@@ -293,3 +293,11 @@ def test_decisions_and_exclusions_may_be_split_into_folders(tmp_path):
     p = Project(root)
     assert set(p.exclusions()) == {"S1", "S2"}
     assert {i.code for i in p.issues} >= {"decision-dup", "decision-field", "decision-ref", "entry-dup"}
+
+
+def test_outputs_that_must_be_equal_do_not_need_one_witness_per_value(tmp_path):
+    sig = {"a": {"t": "0..65535", "owner": "dev", "cover": "hold", "init": 0, "desc": "granted"},
+           "b": {"t": "0..65535", "owner": "dev", "cover": "free", "why": "w", "desc": "reported"}, "n": {**SIGNALS["n"], "t": "0..65535"}}
+    cs = [(D, {"when": "go", "then": "a == b"}), (D, {"when": "cap > 3", "then": "a >= 2 or out"}), (D, {"when": "go and n > 7", "then": "a != n"})]
+    codes, _, r = build(tmp_path, cs, signals=sig)
+    assert not codes and all(c["solvers"] == {"z3": "unsat", "cvc5": "unsat"} for c in r["components"])

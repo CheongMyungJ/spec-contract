@@ -27,7 +27,7 @@ from . import second
 from .expr import BOOL, TRUE, E, ExprError, Z3Env, evaluate, shift_pre, show
 from .model import Clause, Issue, Project
 
-ENGINE = f"specc-{__version__}/10"
+ENGINE = f"specc-{__version__}/11"
 TIMEOUT_MS = 30_000
 MAX_CONFLICTS = 25
 
@@ -214,13 +214,14 @@ class Witness:
     When no input defeats all collected witnesses, the claim is proved, whatever the way they were found.
     When an input admits no output at all, it is a counterexample.
     """
-    ROUNDS, SECONDS = 40, 6.0
+    ROUNDS, SECONDS = 400, 12.0
 
     def __init__(self, env: Z3Env, k: Component, signals: dict, dom_out: list, zc: dict):
         self.env, self.outs = env, [(n, False) for n in k.outs]
         self.body = z3.And(*dom_out, *[z3.Implies(g, t) for g, t in zc.values()])
         self.cs = [env.consts[o][0] for o in self.outs]
         self.pool = {o: self._pool(o, k, signals) for o in self.outs}
+        self._share(k)
         self.found: list = []            # shared by all queries about this component
 
     def _pool(self, o, k, signals):
@@ -251,6 +252,28 @@ class Witness:
             walk(c.guard)
             walk(c.then)
         return terms
+
+    def _share(self, k):
+        """Outputs compared with each other need the same candidates, or equal values would be tried one by one."""
+        seen, pairs = set(), []
+
+        def walk(e):
+            if e in seen or not isinstance(e, E):
+                return
+            seen.add(e)
+            if e.op in ("eq", "le", "lt") and all(a.op == "var" and tuple(a.args) in self.pool for a in e.args):
+                pairs.append([tuple(a.args) for a in e.args])
+            for a in e.args:
+                if isinstance(a, E):
+                    walk(a)
+        for c in k.clauses:
+            walk(c.guard)
+            walk(c.then)
+        for _ in range(3):                                  # enough for chains such as a <= b <= c == d
+            for x, y in pairs:
+                for a, b in ((x, y), (y, x)):
+                    have = {t.get_id() for t in self.pool[a]}
+                    self.pool[a] += [t for t in self.pool[b] if t.get_id() not in have and t.sort() == self.pool[a][0].sort()]
 
     def _fails(self, w):
         return z3.Not(z3.substitute(self.body, *zip(self.cs, w)))
