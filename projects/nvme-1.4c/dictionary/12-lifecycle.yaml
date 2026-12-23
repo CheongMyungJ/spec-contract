@@ -1,3 +1,5 @@
+types:
+  RstTarget: {desc: Controller Level Reset의 결과를 살펴볼 대상, values: {AdminQRegs: AQA와 ASQ와 ACQ, CMBMSC: CMBMSC 레지스터, PMRMSC: PMRMSCL과 PMRMSCU 레지스터, OtherRegs: 3장이 정의한 그 밖의 컨트롤러 레지스터, Internal: 기능 값 같은 내부 컨트롤러 상태}}
 signals:
   IOSQ.Count: {t: 0..65535, owner: ctrl, cover: hold, init: 0, desc: 현재 생성되어 있는 I/O 제출 큐의 수}
   IOCQ.Count: {t: 0..65535, owner: ctrl, cover: hold, init: 0, desc: 현재 생성되어 있는 I/O 완료 큐의 수}
@@ -10,6 +12,10 @@ signals:
   Host.KnowsCtrl: {t: bool, owner: host, init: false, desc: 리셋 이후 Identify Controller 자료 구조를 읽음}
   Host.KnowsNs: {t: bool, owner: host, init: false, desc: 리셋 이후 이 명령이 향하는 네임스페이스의 Identify Namespace 자료 구조를 읽음}
   Host.IrqSetUp: {t: bool, owner: host, init: false, desc: 리셋 이후 큐 수에 맞춰 MSI 또는 MSI-X 레지스터를 설정함}
+  Host.PciSetUp: {t: bool, owner: host, init: false, desc: PCI 레지스터가 마지막으로 초기화된 뒤 PCI와 PCI Express 레지스터를 시스템 구성에 맞게 설정함}
+  Rst.Target: {t: RstTarget, owner: cfg, desc: 리셋의 결과를 살펴보는 임의의 대상 하나. 이 값으로 쓴 계약은 모든 대상에서 성립한다}
+  Rst.TargetAfter: {t: [Kept, Default, Other], owner: ctrl, cover: free, desc: 이 단계의 리셋 처리를 마쳤을 때 살펴보는 대상의 값. Kept는 리셋 전과 같음이고 Default는 각 표의 Reset 열이 정한 리셋 값임, why: 리셋이 없는 단계에서는 의미가 없다}
+  Ctrl.RunsOldCmd: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 단계의 리셋 전에 받은 명령을 계속 처리함, why: 리셋이 없는 단계에서는 의미가 없다}
   Int.VectorsUsed: {t: 1..2048, owner: host, desc: 호스트가 사용하도록 설정한 인터럽트 벡터 수}
   Host.IoOutstanding: {t: 0..65535, owner: env, desc: 호스트가 제출했으나 아직 완료되지 않은 I/O 명령의 수}
   Host.AdminOutstanding: {t: 0..65535, owner: env, desc: Asynchronous Event Request를 뺀 완료되지 않은 Admin 명령의 수}
@@ -18,5 +24,6 @@ signals:
   IDC.RTD3E: {t: 0..0xFFFFFFFF, unit: us, owner: cfg, desc: RTD3 Entry Latency. 0이면 보고하지 않음, ref: Figure 251}
   Ctrl.ShutdownDone: {t: bool, owner: env, desc: 컨트롤러가 셧다운에 필요한 내부 처리를 모두 마침}
 defs:
+  ResetExempt: {expr: "(CtrlReset and Rst.Target in {'AdminQRegs','PMRMSC','CMBMSC'}) or (Rst.Ext == 'FLR' and Rst.Target == 'CMBMSC')", desc: 살펴보는 대상이 이 단계의 리셋에서 초기화하지 않는 레지스터임}
   ShnRequested: {expr: changed(CC.SHN) and CC.SHN != 'None', desc: 호스트가 셧다운 알림을 새로 씀}
   ShutdownWait: {expr: us(1000000) if IDC.RTD3E == 0 else IDC.RTD3E, desc: 셧다운 완료를 기다릴 최소 시간}

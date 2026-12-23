@@ -152,16 +152,16 @@ requirements:
   verify: {method: test, criteria: MSI-X로 설정한 뒤 두 레지스터를 향한 읽기와 쓰기가 한 번도 관찰되지 않는다}
   contracts: [{when: Int.Mode == 'MSIX', then: "Reg.Name not in {'INTMS','INTMC'}"}]
 - id: NVME-REG-014
-  title: 활성 상태에서 필수 설정의 유효성
+  title: 컨트롤러 설정 값의 유효성
   type: interface
   priority: must
   src: [S3.1.5-01, S3.1.5-07, S3.1.5-10, S7.6.1-04, S7.6.1-05, S7.6.1-06, S7.6.1-07]
-  while: "`CC.EN`이 1인 동안"
+  when: "`CC`를 쓰거나 `CC.EN`을 1로 유지하면"
   actor: 호스트
   shall: "`CC.AMS`, `CC.MPS`, `CC.CSS`를 모두 컨트롤러가 지원하는 값으로 두어야 한다"
   why: 컨트롤러는 활성화되는 순간부터 이 값으로 큐와 메모리를 해석한다
-  verify: {method: test, criteria: CAP.AMS와 CAP.CSS가 다른 장치들에서 활성화 시점과 그 이후의 세 필드가 모두 지원 값이다}
-  contracts: [{when: CC.EN, then: MpsValid and AmsValid and CssValid}]
+  verify: {method: test, criteria: CAP.AMS와 CAP.CSS가 다른 장치들에서 활성화 전의 쓰기를 포함해 CC에 쓴 세 필드가 모두 지원 값이다}
+  contracts: [{when: WritesCC or CC.EN, then: MpsValid and AmsValid and CssValid}]
 - id: NVME-REG-015
   title: 지원하는 I/O 명령 집합의 존재
   type: data
@@ -233,17 +233,28 @@ requirements:
   verify: {method: test, criteria: 활성화 중인 드라이버의 모든 CC 쓰기에서 세 필드가 직전 값과 같다}
   contracts: [{when: pre(CC.EN), then: stable(CC.AMS) and stable(CC.MPS) and stable(CC.CSS)}]
 - id: NVME-REG-021
-  title: 선택한 I/O 명령 집합의 적용
+  title: I/O 명령 집합이 없을 때의 거부
   type: functional
   priority: must
-  src: [S3.1.5-12]
+  src: [X3.1.5-C]
   while: "`CC.CSS`가 Admin Command Set만 사용하도록 선택된 동안"
   when: I/O 명령 또는 NVM Command Set 고유 Admin 명령을 처리하면
   actor: 컨트롤러
   shall: 명령을 `InvalidOpcode` 상태로 완료해야 한다
-  why: 선택은 모든 I/O 제출 큐에 똑같이 적용되며 CSS 필드 설명이 이 상태 코드를 지정한다
+  why: 호스트가 지원하지 않는 명령을 보냈음을 알 수 있다
   verify: {method: test, criteria: CC.CSS가 111b일 때 Read와 Format NVM이 모두 0h/01h로 끝난다}
   contracts: [{when: CC.CSS == 'AdminOnly' and (IsIO or IsNvmAdmin), raises: InvalidOpcode}]
+- id: NVME-REG-040
+  title: 모든 I/O 제출 큐에 같은 명령 집합 적용
+  type: functional
+  priority: must
+  src: [S3.1.5-12]
+  when: I/O 제출 큐에서 가져온 명령을 해석하면
+  actor: 컨트롤러
+  shall: 어느 I/O 제출 큐의 명령이든 `CC.CSS`가 선택한 I/O 명령 집합으로 해석해야 한다
+  why: 큐마다 해석이 다르면 같은 opcode가 다른 동작을 일으킨다
+  verify: {method: test, criteria: 서로 다른 I/O 제출 큐 두 개에 같은 Read 명령을 보내면 같은 데이터가 돌아온다}
+  contracts: [{when: IsIO, then: cmd.DecodedSet == CC.CSS}]
 - id: NVME-REG-022
   title: 활성 상태의 명령 처리
   type: functional
@@ -317,7 +328,7 @@ requirements:
   title: 준비 전 명령 제출 금지
   type: interface
   priority: must
-  src: [S3.1.6-03, S6-01]
+  src: [S3.1.6-03, S6-01, S7.6.1-08]
   when: 제출 큐 Tail Doorbell을 쓰면
   actor: 호스트
   shall: "`CC.EN`과 `CSTS.RDY`가 이미 1인 상태여야 한다"
@@ -349,7 +360,7 @@ requirements:
   title: Admin 큐 주소 정렬
   type: interface
   priority: must
-  src: [S3.1.9-01, S3.1.10-01]
+  src: [S3.1.9-01, S3.1.10-01, S7.6.1-03]
   when: "`CC.EN`을 0에서 1로 바꾸면"
   actor: 호스트
   shall: "`ASQ.Addr`와 `ACQ.Addr`를 `CC.MPS`가 정한 메모리 페이지 크기로 정렬한 상태여야 한다"

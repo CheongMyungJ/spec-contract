@@ -52,6 +52,7 @@ requirements:
   type: interface
   priority: should
   src: [S7.3.3-01, S7.3.3-02]
+  derived: 7.3.3절의 권고에는 예외가 없다. 7.4.3절은 한 큐의 명령을 모두 중단하려면 완료를 기다리지 말고 큐를 삭제하라고 권고하므로 그 경우를 뺐다 (NVME-INIT-008)
   while: 큐의 명령을 한꺼번에 중단하려는 경우가 아닌 상태에서
   when: I/O 큐를 삭제하면
   actor: 호스트
@@ -96,7 +97,7 @@ requirements:
   title: 이전 리셋 완료 대기
   type: interface
   priority: should
-  src: [S7.6.1-01, S7.6.1-08]
+  src: [S7.6.1-01]
   when: "`CC.EN`을 0에서 1로 바꾸면"
   actor: 호스트
   shall: 그 전에 `CSTS.RDY`가 0임을 확인한 상태로 두는 것이 권고된다
@@ -141,35 +142,39 @@ requirements:
   type: interface
   priority: should
   src: [S7.6.1-10]
-  when: I/O 큐를 생성하면
+  derived: 확인을 언제까지 마쳐야 하는지는 원문에 없다. 계약은 다음 초기화 단계인 큐 수의 결정과 큐 생성보다 앞선다는 순서를 말한다. I/O 큐가 없는 컨트롤러에서는 뒤따르는 단계가 없어 시험 기준으로만 확인한다
+  when: 활성화한 컨트롤러가 준비되면
   actor: 호스트
-  shall: 그 전에 Identify Controller 자료 구조를 읽어 둔 상태로 두는 것이 권고된다
+  shall: I/O 큐의 수를 정하거나 I/O 큐를 만들기 전에 Identify Controller 자료 구조를 읽어 컨트롤러의 구성을 확인하는 것이 권고된다
   why: 큐 항목 크기와 전송 크기의 한계가 그 자료 구조에 있다
-  verify: {method: test, criteria: 초기화 기록에서 Identify Controller 완료가 첫 큐 생성보다 앞선다}
-  contracts: [{when: not pre(Host.KnowsCtrl), then: "cmd.op not in {'CreateIOCQ','CreateIOSQ'}"}]
+  verify: {method: test, criteria: 초기화 기록에서 Identify Controller 완료가 Number of Queues 설정과 첫 큐 생성보다 앞서며 I/O 큐가 없는 컨트롤러에서도 관찰된다}
+  contracts: [{when: not pre(Host.KnowsCtrl), then: "cmd.op not in {'CreateIOCQ','CreateIOSQ'} and not (cmd.op == 'SetFeatures' and cmd.FID == 'NumQueues')"}]
 - id: NVME-INIT-014
   title: 네임스페이스 구성 확인
   type: interface
   priority: should
   src: [S7.6.1-11]
-  when: "`Read`나 `Write` 명령을 제출하면"
+  derived: 확인을 언제까지 마쳐야 하는지는 원문에 없다. 네임스페이스마다 그 구성이 처음 필요한 시점인 논리 블록 접근 명령보다 앞선다는 순서로 나타냈다
+  when: 네임스페이스의 논리 블록을 지정하는 I/O 명령(Read, Write, Write Uncorrectable, Compare, Write Zeroes, Dataset Management, Verify)을 제출하면
   actor: 호스트
-  shall: 그 전에 대상 네임스페이스의 Identify Namespace 자료 구조를 읽어 둔 상태로 두는 것이 권고된다
+  shall: 그 전에 그 네임스페이스의 Identify Namespace 자료 구조를 읽어 구성을 확인해 둔 상태로 두는 것이 권고된다
   why: 논리 블록 크기와 네임스페이스 크기가 그 자료 구조에 있다
-  verify: {method: test, criteria: 네임스페이스마다 Identify Namespace 완료가 첫 읽기와 쓰기보다 앞선다}
-  contracts: [{when: not pre(Host.KnowsNs), then: "cmd.op not in {'Read','Write'}"}]
+  verify: {method: test, criteria: 네임스페이스마다 Identify Namespace 완료가 그 네임스페이스에 보낸 첫 I/O 명령보다 앞선다}
+  contracts: [{when: not pre(Host.KnowsNs), then: "cmd.op not in {'Read','Write','WriteUncorrectable','Compare','WriteZeroes','DSM','Verify'}"}]
 - id: NVME-INIT-015
   title: 구성 정보의 폐기
   type: interface
   priority: must
   src: []
-  derived: S7.3.2-01은 리셋 뒤 구성을 다시 하도록 한다. 리셋 전에 읽은 정보를 계속 쓰면 NVME-INIT-013과 014가 의미를 잃는다
+  derived: S7.3.2-01은 리셋 뒤 구성을 다시 하도록 한다. 리셋 전에 읽은 정보를 계속 쓰면 NVME-INIT-013과 014가 의미를 잃는다. PCI 레지스터는 Controller Reset을 뺀 모든 리셋에서 초기화된다 (7.3.2절)
   when: Controller Level Reset이 일어나면
   actor: 호스트
-  shall: "`Host.KnowsCtrl`, `Host.KnowsNs`, `Host.IrqSetUp`을 모두 거짓으로 되돌려야 한다"
+  shall: "`Host.KnowsCtrl`, `Host.KnowsNs`, `Host.IrqSetUp`을 모두 거짓으로 되돌리고 Controller Reset이 아니면 `Host.PciSetUp`도 거짓으로 되돌려야 한다"
   why: 새 펌웨어 활성화 등으로 구성이 달라졌을 수 있다
   verify: {method: test, criteria: 리셋 뒤에 두 Identify 명령과 인터럽트 설정이 다시 관찰된다}
-  contracts: [{when: AnyReset, then: not Host.KnowsCtrl and not Host.KnowsNs and not Host.IrqSetUp}]
+  contracts:
+  - {when: AnyReset, then: not Host.KnowsCtrl and not Host.KnowsNs and not Host.IrqSetUp}
+  - {when: "Rst.Ext != 'None'", then: not Host.PciSetUp}
 - id: NVME-INIT-016
   title: 큐 할당 이후의 큐 생성
   type: interface
@@ -232,25 +237,25 @@ requirements:
   type: functional
   priority: must
   src: [X3.1.6-A]
-  while: "`CC.EN`이 1인 동안"
+  while: Controller Level Reset이 일어나지 않는 동안
   when: 호스트가 셧다운 알림을 새로 썼으나 내부 처리가 남아 있으면
   actor: 컨트롤러
   shall: "`CSTS.SHST`를 처리 중으로 설정해야 한다"
   why: 호스트가 전원을 끊어도 되는 시점을 구분할 수 있어야 한다
   verify: {method: test, criteria: 쓰기 부하 직후 CC.SHN을 쓰면 SHST가 01b를 거쳐 10b가 된다}
-  contracts: [{when: CC.EN and ShnRequested and not Ctrl.ShutdownDone, then: CSTS.SHST == 'Occurring'}]
+  contracts: [{when: ShnRequested and not Ctrl.ShutdownDone and not AnyReset, then: CSTS.SHST == 'Occurring'}]
 - id: NVME-INIT-022
   title: 셧다운 처리 완료 표시
   type: functional
   priority: must
   src: [X3.1.6-A]
-  while: "`CC.EN`이 1이고 셧다운 알림이 쓰여 있는 동안"
-  when: 셧다운에 필요한 내부 처리를 모두 마치면
+  while: Controller Level Reset이 일어나지 않는 동안
+  when: 호스트가 알린 셧다운에 필요한 내부 처리를 모두 마치면
   actor: 컨트롤러
   shall: "`CSTS.SHST`를 완료로 설정해야 한다"
   why: 이 값을 본 호스트는 전원을 끊어도 안전하다고 판단한다
   verify: {method: test, criteria: SHST가 10b가 된 직후 전원을 끊는 시험을 1000회 반복해도 완료된 쓰기가 모두 남아 있다}
-  contracts: [{when: CC.EN and CC.SHN != 'None' and Ctrl.ShutdownDone, then: CSTS.SHST == 'Complete'}]
+  contracts: [{when: (ShnRequested or pre(CSTS.SHST) == 'Occurring') and Ctrl.ShutdownDone and not AnyReset, then: CSTS.SHST == 'Complete'}]
 - id: NVME-INIT-023
   title: 리셋에서 셧다운 상태 초기화
   type: functional
@@ -267,12 +272,12 @@ requirements:
   type: interface
   priority: must
   src: [S3.1.6-01, S7.6.2-10]
-  while: "`CSTS.SHST`가 정상 동작이 아닌 동안"
+  while: "`CSTS.SHST`가 셧다운 완료를 나타내는 동안"
   actor: 호스트
-  shall: Controller Level Reset 없이 명령을 제출하지 않아야 한다
+  shall: Controller Level Reset으로 `CSTS.SHST`를 정상 동작으로 되돌리기 전에는 명령을 제출하지 않아야 한다
   why: 셧다운된 컨트롤러는 리셋해야만 명령을 다시 처리한다
   verify: {method: test, criteria: 셧다운 완료 뒤 CC.EN을 0으로 만들기 전에는 Doorbell 쓰기가 관찰되지 않는다}
-  contracts: [{when: pre(CSTS.SHST) != 'Normal', then: not Submits}]
+  contracts: [{when: pre(CSTS.SHST) == 'Complete', then: not Submits}]
 - id: NVME-INIT-025
   title: 셧다운 시작 이후의 I/O 제출 중지
   type: interface
@@ -299,7 +304,7 @@ requirements:
   title: 셧다운 종류의 표시
   type: interface
   priority: should
-  src: [S7.6.2-04, S7.6.2-07]
+  src: [S7.6.2-01, S7.6.2-04, S7.6.2-06, S7.6.2-07]
   when: 정상 셧다운이나 비정상 셧다운을 시작하면
   actor: 호스트
   shall: "`CC.SHN`에 그 종류에 맞는 값(정상 01b, 비정상 10b)을 쓰는 것이 권고된다"
@@ -322,10 +327,10 @@ requirements:
   type: performance
   priority: should
   src: [S7.6.2-08]
-  if: 셧다운이 완료되지 않았고 알림을 쓴 뒤 최소 대기 시간이 지나지 않았으면
+  if: 셧다운이 완료되지 않았고 알림을 쓴 뒤 `IDC.RTD3E`가 보고한 시간(0이면 1초)이 지나지 않았으면
   actor: 호스트
   shall: 컨트롤러의 전원을 끊지 않는 것이 권고된다
-  why: 최소 대기 시간은 `IDC.RTD3E`가 보고한 시간이며 보고값이 0이면 1초이다
+  why: 컨트롤러가 휘발성 데이터를 옮기기 전에 전원이 끊기면 데이터를 잃는다
   verify: {method: test, criteria: RTD3E가 0인 장치에서는 1초, 3초를 보고한 장치에서는 3초 안에 전원을 끊지 않는다}
   contracts: [{when: pre(CC.SHN) != 'None' and pre(CSTS.SHST) != 'Complete' and T.SinceShn < ShutdownWait, then: not Host.CutsPower}]
 - id: NVME-INIT-030
@@ -344,10 +349,65 @@ requirements:
   type: interface
   priority: should
   src: [S7.6.2-12]
-  while: 전원 차단이나 PCI 전원 관리 상태 변경이 임박하지 않은 동안
+  derived: 원문의 권고에는 예외가 없다. 3.1.5절은 전원이 끊기기 전에 셧다운 알림을 쓰도록 권고하므로(NVME-REG-019) 전원 차단이 임박해 Admin 명령의 완료를 기다릴 수 없을 때의 비정상 셧다운 알림만 허용했다
   if: Asynchronous Event Request가 아닌 Admin 명령이 완료되지 않았으면
   actor: 호스트
-  shall: "`CC.SHN`에 셧다운 알림을 새로 쓰지 않는 것이 권고된다"
+  shall: 전원 차단이나 PCI 전원 관리 상태 변경이 임박하여 비정상 셧다운을 알리는 경우 말고는 `CC.SHN`에 셧다운 알림을 새로 쓰지 않는 것이 권고된다
   why: 결과를 모르는 Admin 명령이 남으면 다음 초기화 때 상태를 알 수 없다
   verify: {method: test, criteria: Identify 명령이 처리되는 중에 종료를 시작하면 완료를 확인한 뒤에 CC.SHN 쓰기가 관찰된다}
-  contracts: [{when: not Host.PowerDownNext and Host.AdminOutstanding > 0, then: not ShnRequested}]
+  contracts: [{when: Host.AdminOutstanding > 0 and ShnRequested, then: Host.PowerDownNext and CC.SHN == 'Abrupt'}]
+- id: NVME-INIT-032
+  title: 리셋에서 명령 처리 중단
+  type: functional
+  priority: must
+  src: [X7.3.2-A]
+  when: Controller Level Reset이 일어나면
+  actor: 컨트롤러
+  shall: 리셋 전에 받은 Admin 명령과 I/O 명령의 처리를 모두 멈춰야 한다
+  why: 호스트가 회수한 메모리에 이전 명령의 데이터가 쓰이는 것을 막는다
+  verify: {method: test, criteria: Read 256개를 처리하는 중에 리셋한 뒤 데이터 버퍼를 고정된 무늬로 채우면 10초 뒤에도 무늬가 그대로이다}
+  contracts: [{when: AnyReset, then: not Ctrl.RunsOldCmd}]
+- id: NVME-INIT-033
+  title: 리셋에서 레지스터와 내부 상태 초기화
+  type: functional
+  priority: must
+  src: [X7.3.2-A]
+  when: Controller Level Reset이 일어나면
+  actor: 컨트롤러
+  shall: Controller Reset에서의 Admin 큐 레지스터(AQA, ASQ, ACQ)와 PMRMSCL과 PMRMSCU, Controller Reset과 Function Level Reset에서의 CMBMSC를 뺀 3장의 모든 컨트롤러 레지스터와 내부 컨트롤러 상태를 리셋 값으로 초기화해야 한다
+  why: 호스트가 리셋 뒤의 컨트롤러를 알려진 상태에서 다시 설정할 수 있다
+  verify: {method: test, criteria: 리셋 종류마다 리셋 전에 바꿔 둔 레지스터를 읽어 예외가 아닌 것은 모두 3장 표의 Reset 열과 같다}
+  contracts: [{when: AnyReset and not ResetExempt, then: Rst.TargetAfter == 'Default'}]
+- id: NVME-INIT-034
+  title: Controller Reset에서 Admin 큐 레지스터 유지
+  type: functional
+  priority: must
+  src: [X7.3.2-A]
+  when: Controller Reset이 일어나면
+  actor: 컨트롤러
+  shall: Admin 큐 레지스터(AQA, ASQ, ACQ)의 값을 그대로 유지해야 한다
+  why: 호스트가 Admin 큐를 다시 설정하지 않고 컨트롤러를 다시 활성화할 수 있다
+  verify: {method: test, criteria: CC.EN을 0으로 만든 전후에 읽은 AQA와 ASQ와 ACQ가 같다}
+  contracts: [{when: CtrlReset and Rst.Target == 'AdminQRegs', then: Rst.TargetAfter == 'Kept'}]
+- id: NVME-INIT-035
+  title: 리셋 이후의 재개 순서
+  type: functional
+  priority: must
+  src: [S7.3.2-01]
+  when: Controller Level Reset 뒤에 컨트롤러를 다시 사용하려고 하면
+  actor: 호스트
+  shall: 레지스터를 다시 설정하고 `CC.EN`을 1로 쓰고 `CSTS.RDY`가 1이 되기를 기다린 다음 Admin 명령으로 컨트롤러를 구성하고 I/O 큐를 만든 뒤에 일반 I/O를 시작해야 한다
+  why: 리셋이 레지스터와 큐와 내부 상태를 지우므로 앞 단계를 거치지 않은 동작은 실패한다
+  verify: {method: test, criteria: 리셋 종류마다 리셋 뒤의 기록에서 다섯 단계가 이 순서로 관찰된 다음 첫 I/O Doorbell 쓰기가 나온다}
+  noncontract: 여러 단계에 걸친 절차이다. 단계 사이의 순서는 NVME-REG-014와 REG-028과 REG-031, NVME-INIT-004와 011과 013과 016이 계약으로 정한다
+- id: NVME-INIT-037
+  title: 활성화 전의 PCI 설정
+  type: interface
+  priority: should
+  src: [S7.6.1-01]
+  when: "`CC.EN`을 0에서 1로 바꾸면"
+  actor: 호스트
+  shall: 그 전에 전원 관리 기능을 포함한 PCI와 PCI Express 레지스터를 시스템 구성에 맞게 설정해 둔 상태로 두는 것이 권고된다
+  why: 메모리 접근과 버스 마스터 기능이 꺼져 있으면 컨트롤러가 큐를 읽지 못한다
+  verify: {method: test, criteria: 초기화 기록에서 PCI 설정 공간의 쓰기가 CC.EN 쓰기보다 앞선다}
+  contracts: [{when: rise(CC.EN), then: pre(Host.PciSetUp)}]
