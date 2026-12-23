@@ -151,12 +151,11 @@ requirements:
   priority: must
   src: [S5.15.2.2-12]
   actor: 컨트롤러
-  shall: "`IDC.FRMW`의 비트 3:1을 1 이상 7 이하인 펌웨어 슬롯 수로 보고해야 한다"
+  shall: "`IDC.FRMW_Slots`를 1 이상 7 이하인 펌웨어 슬롯 수로 보고해야 한다"
   why: 실행 중인 이미지를 담는 슬롯이 적어도 하나 있어야 한다
   verify: {method: test, criteria: 모든 장치에서 바이트 260의 비트 3:1이 000b가 아니다}
   contracts:
-  - {then: 1 <= (IDC.FRMW // 2) % 8}
-  - {then: IDC.FRMW_Slots == (IDC.FRMW // 2) % 8}
+  - {then: IDC.FRMW_Slots >= 1}
 - id: NVME-IDC-014
   title: 전력 상태 수의 범위
   type: data
@@ -436,7 +435,7 @@ requirements:
   shall: 지정한 네임스페이스와 관계없이 NVM 서브시스템의 모든 네임스페이스를 포맷해야 한다
   why: 호스트는 비트 0을 보고 다른 네임스페이스의 데이터도 사라짐을 예상한다
   verify: {method: test, criteria: 네임스페이스가 둘인 장치에서 하나만 지정해 포맷하면 다른 하나의 데이터도 사라진다}
-  contracts: [{when: "IDC.FNA_FormatAll and cmd.op == 'FormatNVM' and cmd.SES == 'None' and Done", then: Fmt.OtherFormatted}]
+  contracts: [{when: "IDC.FNA_FormatAll and cmd.op == 'FormatNVM' and cmd.SES == 'None' and Done and Obs.Allocated", then: Fmt.Affects}]
 - id: NVME-IDC-039
   title: 전체 Flush 지원 여부의 명시
   type: data

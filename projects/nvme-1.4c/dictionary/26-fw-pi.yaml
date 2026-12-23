@@ -20,7 +20,7 @@ signals:
   Fw.RunningSlot: {t: 1..7, owner: ctrl, cover: hold, init: 1, desc: 실행 중인 이미지가 온 슬롯. 가장 최근에 활성화에 성공한 슬롯이다}
   Fw.Pending: {t: FwReset, owner: ctrl, cover: hold, init: None, desc: 커밋된 이미지의 활성화를 기다리게 하는 리셋}
   Fw.PendingSlot: {t: 1..7, owner: ctrl, cover: hold, init: 1, desc: "`Fw.Pending`이 가리키는 리셋에서 활성화할 슬롯"}
-  AE.Raises_FwLoadError: {t: bool, owner: ctrl, cover: default=False, desc: 컨트롤러가 이 단계에서 Firmware Image Load Error 비동기 이벤트를 발생시킴. 보고할 AER이 없으면 보류된다}
+  AE.Raised: {t: AeEvent, owner: ctrl, cover: free, desc: 이 단계에서 새로 발생한 이벤트. 보고(`AE.Reports`)되기 전의 발생을 뜻함, why: 매체와 내부 상태에 따라 이벤트가 생기는 시점은 구현이 정한다}
   Power.Cycle: {t: bool, owner: env, desc: 이 단계에서 NVM 서브시스템의 전원이 꺼졌다가 다시 들어옴, ref: 7.3.1}
   # -- 8.2, 8.3 메타데이터와 보호 정보
   cmd.PSDT: {t: Psdt, owner: host, desc: 명령의 데이터 전송 방식 필드 (CDW0.PSDT), ref: Figure 105}
@@ -36,3 +36,4 @@ defs:
   ChecksRef: {expr: "cmd.op in {'Read','Write','Compare','Verify'} and cmd.PRCHK_Ref", desc: 참조 태그 검사를 요청한 명령}
 axioms:
   - {id: AX-PWR, expr: "implies(Power.Cycle, Rst.Ext == 'Subsystem')", desc: NVM 서브시스템에 주 전원이 들어오면 NVM Subsystem Reset이 일어난다 (7.3.1절)}
+  - {id: AX-FWLOAD, expr: "implies(Fw.LoadFails, AnyReset or FwActivatesNow)", desc: 새 펌웨어 이미지는 리셋이나 리셋 없는 활성화 명령에서만 읽어 들인다}

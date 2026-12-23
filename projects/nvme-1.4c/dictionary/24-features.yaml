@@ -1,4 +1,5 @@
 types:
+  GfSelect: {desc: Get Features가 요청하는 값의 종류 (SEL), values: {Current: 000b 현재 값, Default: 001b 기본값, Saved: 010b 저장 값, Capabilities: 011b 지원하는 기능 정보, Reserved: 100b~111b}}
   Psdt: {desc: 데이터 전송에 PRP를 쓰는지 SGL을 쓰는지 (PSDT), values: {PRP: 00b PRP 사용, SGL: 01b SGL 사용. MPTR은 연속 버퍼의 주소, SGLMeta: 10b SGL 사용. MPTR은 기술자 하나만 있는 SGL 세그먼트의 주소, Reserved: 11b}}
   Transport: {desc: 구현이 따르는 NVMe 전송 방식, values: {PCIe: NVMe over PCIe, Fabrics: NVMe over Fabrics}}
   TempKind: {desc: 온도 임계값의 종류 (THSEL), values: {Over: 00b 과열 임계값, Under: 01b 저온 임계값, Reserved: 10b~11b}}
@@ -7,7 +8,9 @@ types:
   TsOrigin: {desc: Timestamp Origin 필드의 값, values: {ClearedByReset: 000b 리셋이 0으로 초기화함, HostSet: 001b Set Features로 설정됨}}
   HmbTarget: {desc: Host Memory Buffer와 관련된 메모리 영역, values: {None: 접근 없음, List: Host Memory Descriptor List, Region: 목록이 가리키는 호스트 메모리 영역}}
   SwPhase: {desc: 컨트롤러를 다루는 호스트 소프트웨어의 단계, values: {Other: 아래 두 경우가 아님, PrebootReady: 부팅 전 소프트웨어가 컨트롤러의 적재와 초기화를 마침, OsReady: 운영체제가 초기화를 마침}}
+  SanLog: {desc: Sanitize Status 로그의 SSTAT 비트 2:0이 보고하는 상태, values: {Never: 000b 한 번도 하지 않음, Completed: 001b 성공으로 끝남, InProgress: 010b 진행 중, Failed: 011b 실패함, CompletedDealloc: 100b 할당 해제를 동반하여 성공함, Reserved: 101b~111b}}
 signals:
+  cmd.SEL: {t: GfSelect, owner: host, desc: Get Features가 요청하는 값의 종류, ref: Figure 185}
   cmd.PSDT: {t: Psdt, owner: host, desc: 명령의 데이터 전송 방식 필드 (CDW0.PSDT), ref: Figure 105}
   # -- 임의의 기능 하나. 모든 기능에 공통인 규칙을 이 기능에 대해 증명하면 모든 기능에 성립한다.
   FV.FID: {t: Fid, owner: cfg, desc: 살펴보는 임의의 기능 하나, ref: Figure 275}
@@ -187,6 +190,7 @@ signals:
   HMB.OnlyCopy: {t: 0..0xFFFFFFFF, unit: bytes, owner: ctrl, cover: free, desc: 컨트롤러에 필요한 데이터 가운데 Host Memory Buffer에만 있고 아직 회수하지 않은 양, why: 버퍼에 무엇을 둘지는 공급사 고유이다}
   GF.HMDLA: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: ctrl, cover: free, desc: Get Features가 돌려주는 목록 주소 (HMDLAU와 HMDLAL을 합친 값), ref: Figure 303, why: Host Memory Buffer의 속성을 읽는 단계에서만 의미가 있다}
   # -- 0Eh Timestamp
+  FCAP.Timestamp_Saveable: {t: bool, owner: cfg, desc: Timestamp 기능의 값을 저장할 수 있음}
   SF.Timestamp: {t: 0..0xFFFFFFFFFFFF, unit: ms, owner: host, desc: Set Features가 지정한 시각 (1970-01-01 UTC 이후의 시간), ref: Figure 304}
   T.SinceTimestamp: {t: 0..0xFFFFFFFFFFFF, unit: ms, owner: env, desc: 시각이 마지막으로 초기화되거나 설정된 뒤 지난 시간}
   TS.CountStopped: {t: bool, owner: env, desc: 시각이 초기화되거나 설정된 뒤 컨트롤러가 시간을 세지 않은 구간이 있음}
@@ -213,7 +217,10 @@ signals:
   SF.PLM_Window: {t: PlmWindow, owner: host, desc: Set Features가 지정한 Window Select, ref: Figure 315}
   FEAT.PLMConfig_Enable: {t: bool, owner: ctrl, cover: hold, init: false, desc: 대상 NVM Set의 Predictable Latency Mode가 켜짐, ref: Figure 312}
   FEAT.PLMConfig_EnableEvent: {t: 0..65535, owner: ctrl, cover: hold, init: 0, desc: 대상 NVM Set에서 로그 항목을 추가할 사건 (사건마다 한 비트), ref: Figure 313}
-  FEAT.PLMWindow_Window: {t: PlmWindow, owner: ctrl, cover: hold, init: None, desc: 대상 NVM Set의 현재 구간, ref: Figure 315}
+  FEAT.PLMWindow_Window: {t: PlmWindow, owner: ctrl, cover: free, init: None, desc: 대상 NVM Set의 현재 구간, ref: Figure 315, why: 한도를 넘으면 컨트롤러가 스스로 NDWIN으로 옮기며 그 조건은 8.18절이 정한다}
+  PLM.SetObserved: {t: 1..65535, owner: cfg, desc: 살펴보는 임의의 NVM Set 하나의 번호}
+  cmd.NVMSETID: {t: 0..65535, owner: host, desc: 명령이 지정하는 NVM Set 번호, ref: Figure 246}
+  PLM.EntryPending: {t: bool, owner: env, desc: 대상 NVM Set의 항목이 직전 단계까지 Predictable Latency Event Aggregate 로그에 남아 있음}
   PLM.Event: {t: PlmEvent, owner: env, desc: 이 단계에서 대상 NVM Set에 일어난 Predictable Latency 사건, ref: Figure 313}
   PLM.AddsEntry: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 단계에서 Predictable Latency Event Aggregate 로그에 대상 NVM Set의 항목을 추가함, why: 사건이 없는 단계에서는 의미가 없다}
   # -- 15h LBA Status Information
@@ -240,16 +247,21 @@ signals:
   SF.NODRM: {t: bool, owner: host, desc: Set Features가 지정한 No-Deallocate Response Mode 비트, ref: Figure 318}
   FCAP.SanitizeConfig_Supported: {t: bool, owner: cfg, desc: Sanitize Config 기능을 지원함}
   FDEF.SanitizeConfig_NODRM: {t: bool, owner: cfg, desc: NODRM 비트의 기본값}
+  San.ReqNDAS: {t: bool, owner: env, desc: 진행 중인 Sanitize 작업을 시작한 명령의 No-Deallocate After Sanitize 비트}
+  San.NoOtherFault: {t: bool, owner: env, desc: No-Deallocate 요청을 빼면 컨트롤러가 이 Sanitize 명령을 중단할 이유가 없음}
+  LOG.San_SSTAT: {t: SanLog, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 Sanitize Status 로그의 SSTAT 비트 2:0이 보고하는 상태, ref: Figure 242, why: 다른 상황의 값은 8.15절이 정한다}
   FEAT.SanitizeConfig_NODRM: {t: bool, owner: ctrl, cover: hold, desc: No-Deallocate 요청에 경고로 응답하는 방식이 선택됨, ref: Figure 318}
   # -- 18h Endurance Group Event Configuration
   EG.Observed: {t: 1..65535, owner: cfg, desc: 살펴보는 임의의 Endurance Group 하나의 번호}
   EG.TargetExists: {t: bool, owner: env, desc: 명령의 ENDGID가 존재하는 Endurance Group을 가리킴}
   SF.ENDGID: {t: 0..65535, owner: host, desc: 명령이 지정한 Endurance Group 번호. 0이면 경고 필드를 쓰지 않음, ref: Figure 319}
   SF.EGCW: {t: 0..255, owner: host, desc: Set Features가 지정한 Endurance Group Critical Warnings 필드, ref: Figure 319}
+  FDEF.EnduranceEvent_EGCW: {t: 0..255, owner: cfg, desc: 살펴보는 Endurance Group의 경고 비트 기본값}
   FEAT.EnduranceEvent_EGCW: {t: 0..255, owner: ctrl, cover: hold, desc: 살펴보는 Endurance Group에서 로그 항목을 추가할 경고 (경고마다 한 비트), ref: Figure 319}
   # -- 80h Software Progress Marker
   Host.Phase: {t: SwPhase, owner: env, desc: 이 단계에서 컨트롤러를 다루는 호스트 소프트웨어의 단계, ref: 7.6.1.1}
   SF.PBSLC: {t: 0..255, owner: host, desc: Set Features가 지정한 부팅 전 소프트웨어 적재 횟수, ref: Figure 320}
+  FCAP.SwProgress_Saveable: {t: bool, owner: cfg, desc: Software Progress Marker 기능의 값을 저장할 수 있음}
   FEAT.SwProgress_PBSLC: {t: 0..255, owner: ctrl, cover: hold, desc: 부팅 전 소프트웨어 적재 횟수의 현재 값, ref: Figure 320}
   # -- 81h Host Identifier
   Impl.Transport: {t: Transport, owner: cfg, desc: 구현이 따르는 전송 방식}
@@ -261,6 +273,8 @@ signals:
   Fab.Connects: {t: bool, owner: host, desc: 호스트가 이 단계에서 Fabrics Connect 명령으로 연결함}
   Fab.HOSTID: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: host, desc: Fabrics Connect 명령이 지정한 Host Identifier}
   Fab.HostIdBits: {t: [Bits64, Bits128], owner: host, desc: Fabrics 호스트가 사용하는 Host Identifier의 크기}
+  FCAP.HostId_Saveable: {t: bool, owner: cfg, desc: Host Identifier 기능의 값을 저장할 수 있음}
+  FDEF.HostId_HOSTID: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: cfg, desc: Host Identifier의 기본값}
   FEAT.HostId_HOSTID: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: ctrl, cover: hold, init: 0, desc: 컨트롤러에 등록된 Host Identifier. 0이면 다른 컨트롤러와 연관되지 않은 호스트, ref: Figure 322}
   GF.HOSTID: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: ctrl, cover: free, desc: Get Features가 돌려주는 Host Identifier, ref: Figure 322, why: Host Identifier 기능을 읽는 단계에서만 의미가 있다}
   # -- 82h Reservation Notification Mask와 83h Reservation Persistence
@@ -268,6 +282,10 @@ signals:
   SF.REGPRE: {t: bool, owner: host, desc: Set Features가 지정한 등록 선점 통지 가리기 비트, ref: Figure 323}
   SF.RESREL: {t: bool, owner: host, desc: Set Features가 지정한 예약 해제 통지 가리기 비트, ref: Figure 323}
   SF.RESPRE: {t: bool, owner: host, desc: Set Features가 지정한 예약 선점 통지 가리기 비트, ref: Figure 323}
+  FCAP.ResvNotMask_Saveable: {t: bool, owner: cfg, desc: Reservation Notification Mask 기능의 값을 저장할 수 있음}
+  FDEF.ResvNotMask_REGPRE: {t: bool, owner: cfg, desc: 등록 선점 통지 가리기 비트의 기본값}
+  FDEF.ResvNotMask_RESREL: {t: bool, owner: cfg, desc: 예약 해제 통지 가리기 비트의 기본값}
+  FDEF.ResvNotMask_RESPRE: {t: bool, owner: cfg, desc: 예약 선점 통지 가리기 비트의 기본값}
   FEAT.ResvNotMask_REGPRE: {t: bool, owner: ctrl, cover: hold, desc: 대상 네임스페이스에서 등록 선점 통지를 가림, ref: Figure 323}
   FEAT.ResvNotMask_RESREL: {t: bool, owner: ctrl, cover: hold, desc: 대상 네임스페이스에서 예약 해제 통지를 가림, ref: Figure 323}
   FEAT.ResvNotMask_RESPRE: {t: bool, owner: ctrl, cover: hold, desc: 대상 네임스페이스에서 예약 선점 통지를 가림, ref: Figure 323}
@@ -278,6 +296,7 @@ signals:
   RPMB.WPAC_UntilPowerCycle: {t: bool, owner: env, desc: Namespace Write Protection Authentication Control의 비트 0 (다음 전원 주기까지 보호하는 상태로의 전환 허용), ref: Figure 467}
   VWC.NsDirty: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: ctrl, cover: free, desc: 대상 네임스페이스의 데이터와 메타데이터 가운데 휘발성 쓰기 캐시에만 있는 논리 블록의 수, why: 언제 매체에 기록할지는 구현이 정한다}
 defs:
+  SanSucceeds: {expr: pre(San.State) == 'InProgress' and San.State == 'Idle', desc: 이 단계에서 Sanitize 작업이 성공으로 끝남}
   NormalUnit: {expr: IDNS.NAWUN if IDNS.NSFEAT_NSABP and IDNS.NAWUN != 0 else IDC.AWUN, desc: 대상 네임스페이스에 적용되는 정상 동작의 원자 쓰기 크기 (0부터 세는 값)}
   PowerFailUnit: {expr: IDNS.NAWUPF if IDNS.NSFEAT_NSABP and IDNS.NAWUPF != 0 else IDC.AWUPF, desc: 대상 네임스페이스에 적용되는 전원 차단 때의 원자 쓰기 크기 (0부터 세는 값)}
   FvPersists: {expr: "FV.FID in {'LbaRange','HCTM','RRL','SanitizeConfig','SwProgress','ResvPersist'}", desc: 저장할 수 없어도 현재 값이 전원 주기와 리셋을 넘어 유지되는 기능 (Figure 275와 Figure 276의 표시가 Yes)}

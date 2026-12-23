@@ -581,12 +581,12 @@ requirements:
   priority: must
   src: [X5.21.1.7-A]
   while: 큐 할당 수가 정해진 상태에서
-  when: Number of Queues 기능의 Set Features나 Get Features를 성공으로 완료하면
+  when: Number of Queues 기능의 Set Features나 현재 값을 요청한 Get Features를 성공으로 완료하면
   actor: 컨트롤러
   shall: 완료 큐 항목의 DW0에 할당한 I/O 완료 큐 수와 I/O 제출 큐 수에서 각각 1을 뺀 값을 담아야 한다
   why: 호스트가 만들 수 있는 큐의 수를 알 수 있는 유일한 곳이다
   verify: {method: test, criteria: DW0의 두 필드에 1을 더한 수만큼 큐를 생성하면 모두 성공하고 하나 더 생성하면 실패한다}
-  contracts: [{when: "Done and cmd.op in {'SetFeatures','GetFeatures'} and cmd.FID == 'NumQueues' and NQ.CqAllocated >= 1 and NQ.SqAllocated >= 1", then: GF.NCQA == NQ.CqAllocated - 1 and GF.NSQA == NQ.SqAllocated - 1}]
+  contracts: [{when: "(SetFDone or (GetFDone and cmd.SEL == 'Current')) and cmd.FID == 'NumQueues' and NQ.CqAllocated >= 1 and NQ.SqAllocated >= 1", then: GF.NCQA == NQ.CqAllocated - 1 and GF.NSQA == NQ.SqAllocated - 1}]
 # -- 5.21.1.8 Interrupt Coalescing, 5.21.1.9 Interrupt Vector Configuration
 - id: NVME-FEA-050
   title: 병합 조건을 채운 인터럽트의 발생

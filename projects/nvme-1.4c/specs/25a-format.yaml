@@ -51,7 +51,7 @@ requirements:
   why: 호스트가 I/O를 멈춘 뒤 다시 시도하면 된다는 것을 알 수 있다
   verify: {method: test, criteria: 대상 네임스페이스에 I/O를 처리하는 중에 보낸 Format NVM이 중단되면 상태가 0h/0Ch이다}
   contracts:
-  - {when: cmd.op == 'FormatNVM' and Fmt.IoBusy and Fmt.AbortsForIo, raises: SequenceError}
+  - {when: cmd.op == 'FormatNVM' and Fmt.IoBusy and Fmt.AbortsForIo, then: cqe.status == 'SequenceError'}
 - id: NVME-FMT-005
   title: 포맷 중에 제출된 I/O의 중단
   type: functional
@@ -75,7 +75,7 @@ requirements:
   why: 호스트가 포맷이 끝난 뒤 다시 보내면 된다는 것을 알 수 있다
   verify: {method: test, criteria: 포맷 중에 보낸 읽기와 쓰기가 중단되면 상태가 0h/84h이다}
   contracts:
-  - {when: IsIO and Fmt.InProgress and Fmt.RejectsIo, raises: FormatInProgress}
+  - {when: IsIO and Fmt.InProgress and Fmt.RejectsIo, then: cqe.status == 'FormatInProgress'}
 - id: NVME-FMT-007
   title: 네임스페이스가 없는 서브시스템 전체의 포맷
   type: functional

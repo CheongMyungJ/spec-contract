@@ -8,26 +8,26 @@ requirements:
   type: functional
   priority: must
   src: [X5.3-A]
-  when: "`CreateIOCQ` 명령이 성공하면"
+  when: 생성된 I/O 완료 큐가 할당된 수보다 적은 상태에서 `CreateIOCQ` 명령이 성공하면
   actor: 컨트롤러
   shall: 지정된 번호의 I/O 완료 큐를 만들어 `IOCQ.Count`를 1 늘려야 한다
   why: 호스트는 성공 응답을 보고 그 번호의 완료 큐를 제출 큐에 연결한다
   verify: {method: test, criteria: 완료 큐 5를 만든 뒤 CQID가 5인 제출 큐 생성이 성공한다}
   contracts:
-  - {when: cmd.op == 'CreateIOCQ' and Done, then: IOCQ.Count == pre(IOCQ.Count) + 1}
+  - {when: cmd.op == 'CreateIOCQ' and Done and pre(IOCQ.Count) < pre(NQ.CqAllocated), then: IOCQ.Count == pre(IOCQ.Count) + 1}
   - {when: cmd.op == 'CreateIOCQ' and Done and cmd.QID == WQ.ID, then: WQ.CQ}
 - id: NVME-IOQ-002
   title: 제출 큐 생성의 결과
   type: functional
   priority: must
   src: [X5.4-A]
-  when: "`CreateIOSQ` 명령이 성공하면"
+  when: 생성된 I/O 제출 큐가 할당된 수보다 적은 상태에서 `CreateIOSQ` 명령이 성공하면
   actor: 컨트롤러
   shall: 지정된 번호의 I/O 제출 큐를 만들어 `IOSQ.Count`를 1 늘려야 한다
   why: 호스트는 성공 응답을 보고 그 번호의 Doorbell을 쓰기 시작한다
   verify: {method: test, criteria: 제출 큐 3을 만든 뒤 3번 Doorbell로 제출한 Read가 완료된다}
   contracts:
-  - {when: cmd.op == 'CreateIOSQ' and Done, then: IOSQ.Count == pre(IOSQ.Count) + 1}
+  - {when: cmd.op == 'CreateIOSQ' and Done and pre(IOSQ.Count) < pre(NQ.SqAllocated), then: IOSQ.Count == pre(IOSQ.Count) + 1}
   - {when: cmd.op == 'CreateIOSQ' and Done and cmd.QID == WQ.ID, then: WQ.SQ}
 - id: NVME-IOQ-003
   title: 완료 큐 삭제의 결과
@@ -114,7 +114,7 @@ requirements:
   shall: "`Q.PRP1`을 `CC.MPS`가 정한 메모리 페이지의 시작 주소로 설정해야 한다"
   why: 큐 메모리와 PRP List는 모두 페이지 단위로 해석된다. CMB 안의 연속 큐에 대한 예외는 NVME-MEM-003이 다룬다
   verify: {method: test, criteria: CC.MPS가 0과 4일 때 두 생성 명령의 PRP1 하위 12비트와 16비트가 각각 모두 0이다}
-  contracts: [{when: CreatesQ and not DwordAlignedQ, then: Q.PRP1 % pow2(12 + CC.MPS) == 0}]
+  contracts: [{when: CreatesQ and not DwordAlignedQ, then: Q.PRP1 % pow2(12 + pre(CC.MPS)) == 0}]
 - id: NVME-IOQ-010
   title: 큐 PRP List 항목의 오프셋
   type: interface
@@ -336,6 +336,8 @@ requirements:
   - {when: DeletesQ and cmd.QID == 0, raises: InvalidQid}
   - {when: cmd.op == 'DeleteIOCQ' and cmd.QID == WQ.ID and not pre(WQ.CQ), raises: InvalidQid}
   - {when: cmd.op == 'DeleteIOSQ' and cmd.QID == WQ.ID and not pre(WQ.SQ), raises: InvalidQid}
+  - {when: cmd.op == 'DeleteIOCQ' and pre(IOCQ.Count) == 0, raises: InvalidQid}
+  - {when: cmd.op == 'DeleteIOSQ' and pre(IOSQ.Count) == 0, raises: InvalidQid}
 - id: NVME-IOQ-029
   title: 삭제된 제출 큐의 남은 명령 정리
   type: functional

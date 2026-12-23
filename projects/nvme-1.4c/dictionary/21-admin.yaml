@@ -20,6 +20,7 @@ signals:
   Abort.TargetCqe: {t: Status, owner: ctrl, cover: free, desc: 이 단계까지 대상 명령의 완료 큐 항목에 게시한 상태. 게시하지 않았으면 None, why: 대상 명령이 언제 어떻게 끝나는지는 구현이 정한다}
   cqe.AbortFailed: {t: bool, owner: ctrl, cover: free, desc: Abort 명령의 완료 큐 항목 Dword 0의 비트 0. 1이면 대상을 중단하지 않음, ref: 5.1.1, why: Abort를 완료하는 단계에서만 의미가 있다}
   # -- 5.7 Doorbell Buffer Config
+  CAP.DSTRD: {t: 0..15, owner: cfg, desc: Doorbell Stride. Doorbell 사이의 간격은 2의 (2 + DSTRD) 거듭제곱 바이트, ref: Figure 69}
   Db.PRP1: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: host, desc: Doorbell Buffer Config가 지정한 Shadow Doorbell 버퍼의 주소, ref: Figure 165}
   Db.PRP2: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: host, desc: Doorbell Buffer Config가 지정한 EventIdx 버퍼의 주소, ref: Figure 166}
   Db.ShadowBytes: {t: 0..0x7FFFFFFF, unit: bytes, owner: host, desc: 호스트가 Shadow Doorbell 버퍼로 준비한 물리적으로 연속인 메모리의 크기}
@@ -37,7 +38,7 @@ signals:
   cmd.CA: {t: 0..7, owner: host, desc: Firmware Commit의 동작 (Commit Action), ref: Figure 178}
   cmd.FS: {t: 0..7, owner: host, desc: Firmware Commit이 지정한 슬롯. 0이면 컨트롤러가 고른다, ref: Figure 178}
   cmd.BPID: {t: 0..1, owner: host, desc: Firmware Commit이 지정한 부트 파티션 번호, ref: Figure 178}
-  IDC.FRMW_Slots: {t: 0..7, owner: cfg, desc: 펌웨어 슬롯 수 (FRMW 비트 3:1), ref: Figure 251}
+  IDC.FRMW_Slots: {t: 1..7, owner: cfg, desc: 펌웨어 슬롯 수 (FRMW 비트 3:1), ref: Figure 251}
   BP.CommitTarget: {t: 0..1, owner: ctrl, cover: free, desc: 이 Firmware Commit이 바꾸거나 활성으로 표시한 부트 파티션 번호, why: 부트 파티션을 다루지 않는 단계에서는 의미가 없다}
   Fw.CommitSlot: {t: 1..7, owner: ctrl, cover: free, desc: 이 Firmware Commit이 사용하는 슬롯, why: "`cmd.FS`가 0이면 컨트롤러가 슬롯을 고른다"}
   Fw.RunningSlot: {t: 1..7, owner: ctrl, cover: hold, init: 1, desc: 실행 중인 이미지가 온 슬롯. 가장 최근에 활성화에 성공한 슬롯이다}
@@ -53,8 +54,8 @@ signals:
   cmd.FwOfstRem: {t: 0..0xFFFFF, unit: dwords, owner: host, desc: 이미지 조각의 시작 오프셋(OFST)을 FWUG가 정한 단위로 나눈 나머지}
   cmd.FwLenRem: {t: 0..0xFFFFF, unit: dwords, owner: host, desc: 이미지 조각의 길이를 FWUG가 정한 단위로 나눈 나머지}
   Fw.EarlierSent: {t: bool, owner: env, desc: 같은 이미지의 다른 조각을 이미 보냄. 그 조각들 가운데 임의의 하나를 살펴봄}
-  Fw.EarlierOFST: {t: 0..0xFFFFFFFF, unit: dwords, owner: env, desc: 이미 보낸 그 조각의 시작 위치}
-  Fw.EarlierNUMD: {t: 0..0xFFFFFFFF, unit: dwords, owner: env, desc: 이미 보낸 그 조각의 dword 수 (0부터 세는 값)}
+  Fw.EarlierOFST: {t: 0..0x7FFFFFFF, unit: dwords, owner: env, desc: 이미 보낸 그 조각의 시작 위치}
+  Fw.EarlierNUMD: {t: 0..0x0FFFFFFF, unit: dwords, owner: env, desc: 이미 보낸 그 조각의 dword 수 (0부터 세는 값). 이미지의 뒤에 다음 조각이 놓일 자리가 있는 범위로 한정함}
   Host.PieceIsStart: {t: bool, owner: host, desc: 이번에 보내는 조각이 펌웨어 이미지의 첫 부분을 담고 있음}
   Host.UpdatesBp: {t: bool, owner: host, desc: 호스트가 부트 파티션을 갱신하는 중임}
   Host.UpdatesFw: {t: bool, owner: host, desc: 호스트가 펌웨어 이미지를 갱신하는 중임}
@@ -75,6 +76,7 @@ signals:
   cmd.NsOp: {t: NsOp, owner: host, desc: Namespace Management의 동작 (CDW10.SEL), ref: Figure 268}
   WNS.ID: {t: 1..0xFFFFFFFE, owner: cfg, desc: 살펴보는 임의의 NSID 하나}
   WNS.Allocated: {t: bool, owner: env, desc: 이 단계를 시작할 때 살펴보는 NSID가 이미 있는 네임스페이스에 할당되어 있음}
+  Ns.AnyFree: {t: bool, owner: env, desc: 유효한 NSID 가운데 아직 할당되지 않은 번호가 있음}
   cqe.NewNSID: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: Namespace Management의 완료 큐 항목 Dword 0에 담은 생성된 NSID, ref: Figure 271, why: 생성이 성공한 단계에서만 의미가 있다}
   Host.NsDataRsvd: {t: 0..0xFFFFFFFF, owner: host, desc: 네임스페이스 생성 자료 구조의 예약된 필드에 넣은 값, ref: Figure 269}
   Ns.NeededBytes: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: env, desc: 요청한 네임스페이스를 생성하는 데 필요한 할당되지 않은 NVM 용량의 합계}
@@ -82,5 +84,8 @@ signals:
 defs:
   IsGetF: {expr: cmd.op == 'GetFeatures' and cmd.FID == FV.FID, desc: 살펴보는 기능에 대한 Get Features 명령}
   StartsSt: {expr: "cmd.op == 'SelfTest' and cmd.STC in {1, 2} and Done", desc: Device Self-test 명령으로 짧은 시험이나 긴 시험이 시작됨}
-  DbPageBytes: {expr: bytes(pow2(12 + CC.MPS)), desc: CC.MPS가 정한 메모리 페이지의 크기}
-  DbQueues: {expr: "max(pre(NQ.SqAllocated), pre(NQ.CqAllocated))", desc: 할당된 I/O 제출 큐 수와 완료 큐 수 가운데 큰 값 (0부터 세는 NSQA와 NCQA의 최댓값에 1을 더한 값)}
+  DbPageBytes: {expr: bytes(pow2(12 + pre(CC.MPS))), desc: CC.MPS가 정해 둔 메모리 페이지의 크기}
+  DbQueues: {expr: "max(max(NQ.SqAllocated, NQ.CqAllocated), 1)", desc: 0부터 세는 NSQA와 NCQA의 최댓값에 1을 더한 값. 할당된 I/O 제출 큐 수와 완료 큐 수 가운데 큰 값이며 할당 전에는 1}
+  DbBufFits: {expr: pow2(2 + CAP.DSTRD) * DbQueues <= pow2(12 + CC.MPS), desc: 5.7절의 부등식이 성립함 (할당된 큐의 항목이 메모리 페이지 하나에 들어감)}
+axioms:
+  - {id: AX-NSFREE, expr: "implies(WNS.Allocated and WNS.ID == 1 and IDC.NN == 1, not Ns.AnyFree)", desc: 유효한 NSID가 하나뿐이고 그 번호가 이미 할당되어 있으면 남은 번호가 없다}

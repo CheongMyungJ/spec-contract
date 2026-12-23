@@ -1,0 +1,34 @@
+types:
+  SglSupport: {desc: SGL 지원과 정렬 조건 (SGLS 비트 1~0), values: {None: 00b SGL을 지원하지 않음, Byte: 01b 지원하며 정렬과 단위 조건 없음, Dword: 10b 지원하며 Data Block의 주소와 길이에 dword 정렬과 단위를 요구함}}
+  SglType: {desc: SGL 서술자의 종류, values: {DataBlock: 0h Data Block, BitBucket: 1h Bit Bucket, Segment: 2h Segment, LastSegment: 3h Last Segment, Keyed: 4h Keyed Data Block, Transport: 5h Transport Data Block, Reserved: 6h~Eh, Vendor: Fh 공급사 고유}}
+  SglSub: {desc: SGL 서술자의 하위 종류, values: {Address: 0h 주소 필드가 메모리 주소, Offset: 1h 주소 필드가 정해진 위치부터의 오프셋, TransportSpecific: Ah~Fh 전송 방식이 정의함, Reserved: 2h~9h}}
+  SglFor: {desc: SGL이 나타내는 버퍼, values: {Data: 데이터 버퍼, Metadata: 별도 메타데이터 버퍼}}
+signals:
+  IDC.SGLS_Support: {t: SglSupport, owner: cfg, desc: SGL 지원과 정렬 조건 (SGLS 비트 1~0), ref: Figure 251}
+  IDC.SGLS_Keyed: {t: bool, owner: cfg, desc: Keyed SGL Data Block 서술자 지원 (SGLS 비트 2), ref: Figure 251}
+  IDC.SGLS_BitBucket: {t: bool, owner: cfg, desc: SGL Bit Bucket 서술자 지원 (SGLS 비트 16), ref: Figure 251}
+  IDC.SGLS_LargerLength: {t: bool, owner: cfg, desc: 전송할 데이터보다 긴 SGL 허용 (SGLS 비트 18), ref: Figure 251}
+  IDC.SGLS_Offset: {t: bool, owner: cfg, desc: 주소 필드에 오프셋을 넣은 서술자 지원 (SGLS 비트 20), ref: Figure 251}
+  IDC.SGLS_Transport: {t: bool, owner: cfg, desc: Transport SGL Data Block 서술자 지원 (SGLS 비트 21), ref: Figure 251}
+  Impl.SglVendor: {t: bool, owner: cfg, desc: 구현이 공급사 고유 SGL 서술자를 지원함}
+  Impl.SglTransportSub: {t: bool, owner: cfg, desc: 구현이 전송 방식이 정의한 하위 종류(Ah~Fh)를 지원함}
+  Sgl.For: {t: SglFor, owner: host, desc: 살펴보는 서술자가 속한 SGL이 나타내는 버퍼}
+  Sgl.Type: {t: SglType, owner: host, desc: 명령의 SGL에 있는 임의의 서술자 하나의 종류, ref: Figure 114}
+  Sgl.SubType: {t: SglSub, owner: host, desc: 살펴보는 서술자의 하위 종류, ref: Figure 115}
+  Sgl.Addr: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: host, desc: 살펴보는 서술자의 Address 필드, ref: Figure 116}
+  Sgl.Len: {t: 0..0xFFFFFFFF, unit: bytes, owner: host, desc: 살펴보는 서술자의 Length 필드, ref: Figure 116}
+  Sgl.IsLast: {t: bool, owner: host, desc: 살펴보는 서술자가 그 세그먼트의 마지막 서술자임}
+  Sgl.InLastSeg: {t: bool, owner: host, desc: 살펴보는 서술자가 Last Segment 서술자가 가리키는 마지막 세그먼트에 있음}
+  Sgl.DataLen: {t: 0..0xFFFFFFFFFF, unit: bytes, owner: host, desc: 데이터 SGL에 있는 모든 Data Block 서술자 길이의 합}
+  Sgl.BucketLen: {t: 0..0xFFFFFFFFFF, unit: bytes, owner: host, desc: 데이터 SGL에 있는 모든 Bit Bucket 서술자 길이의 합}
+  Ctrl.SglAt: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: ctrl, cover: free, desc: 컨트롤러가 살펴보는 Data Block 서술자의 주소로 사용하는 값, why: Data Block이 아닌 서술자에서는 의미가 없다}
+  Ctrl.SglBytes: {t: 0..0xFFFFFFFF, unit: bytes, owner: ctrl, cover: free, desc: 컨트롤러가 살펴보는 Data Block 서술자의 길이로 사용하는 값, why: Data Block이 아닌 서술자에서는 의미가 없다}
+  Ctrl.SglSkip: {t: 0..0xFFFFFFFF, unit: bytes, owner: ctrl, cover: free, desc: 컨트롤러가 살펴보는 서술자 때문에 호스트로 보내지 않고 버린 원본 데이터의 크기, why: Bit Bucket이 아닌 서술자에서는 의미가 없다}
+defs:
+  UsesSgl: {expr: "cmd.op != 'None' and cmd.Xfer != 'None' and cmd.PSDT in {'SGL','SGLMeta'}", desc: SGL로 데이터를 전송하는 명령}
+  SglLinks: {expr: "UsesSgl and Sgl.Type in {'Segment','LastSegment'}", desc: 살펴보는 서술자가 다음 세그먼트를 가리킴}
+  SglDword: {expr: "UsesSgl and IDC.SGLS_Support == 'Dword' and Sgl.Type in {'DataBlock','Keyed'}", desc: dword 정렬과 단위를 요구하는 컨트롤러에 보낸 주소가 있는 Data Block 서술자}
+  SglMisaligned: {expr: "UsesSgl and IDC.SGLS_Support == 'Dword' and ((Sgl.Type in {'DataBlock','Keyed'} and (Sgl.Addr % 4 != 0 or Sgl.Len % 4 != 0)) or (Sgl.Type == 'Transport' and Sgl.Len % 4 != 0))", desc: dword 정렬과 단위를 요구하는 컨트롤러에 보낸 Data Block 서술자의 주소나 길이가 4의 배수가 아님}
+  SglTypeBad: {expr: "Sgl.Type == 'Reserved' or (Sgl.Type == 'BitBucket' and not IDC.SGLS_BitBucket) or (Sgl.Type == 'Keyed' and not IDC.SGLS_Keyed) or (Sgl.Type == 'Transport' and not IDC.SGLS_Transport) or (Sgl.Type == 'Vendor' and not Impl.SglVendor)", desc: 서술자 종류가 예약된 값이거나 지원하지 않는 값임}
+  SglSubBad: {expr: "Sgl.SubType == 'Reserved' or (Sgl.SubType == 'Address' and Sgl.Type == 'Transport') or (Sgl.SubType == 'Offset' and Sgl.Type != 'Vendor' and (Sgl.Type not in {'DataBlock','Segment','LastSegment'} or Impl.Transport == 'PCIe' or not IDC.SGLS_Offset)) or (Sgl.SubType == 'TransportSpecific' and not Impl.SglTransportSub)", desc: 하위 종류가 그 서술자 종류와 전송 방식에서 예약된 값이거나 지원하지 않는 값임 (Figure 115)}
+  SglCounted: {expr: Sgl.DataLen + (Sgl.BucketLen if cmd.Xfer == 'FromCtrl' else 0), desc: 전송 요구량과 비교하는 SGL의 길이. Bit Bucket은 목적지 버퍼일 때만 더한다}

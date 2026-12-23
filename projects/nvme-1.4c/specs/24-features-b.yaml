@@ -1,0 +1,278 @@
+spec: NVME-FEB
+title: 기능 0Dh 이후의 Set Features
+status: active
+purpose: Host Memory Buffer부터 Namespace Write Protection Config까지의 기능별 설정, 거부 조건, 리셋 값을 정합니다 (5.21.1.13~5.21.1.29).
+requirements:
+# -- 5.21.1.13 Host Memory Buffer
+- id: NVME-FEB-001
+  title: 사용 중인 Host Memory Buffer의 쓰기 금지
+  type: interface
+  priority: must
+  src: [S5.21.1.13-01]
+  while: Host Memory Buffer가 켜져 있는 동안
+  actor: 호스트
+  shall: Host Memory Descriptor List와 그 목록이 설명하는 메모리 영역에 쓰지 않아야 한다
+  why: 두 영역은 컨트롤러가 독점해서 쓰는 메모리이므로 호스트가 바꾸면 컨트롤러의 내부 상태가 깨진다
+  verify: {method: test, criteria: 켜기 명령의 완료부터 끄기 명령의 완료까지 두 영역을 쓰기 감시해도 호스트의 쓰기가 한 번도 잡히지 않는다}
+  contracts: [{when: pre(FEAT.HMB_EHM), then: Host.WritesHmb == 'None'}]
+- id: NVME-FEB-002
+  title: 이미 켜진 Host Memory Buffer를 다시 켜는 요청
+  type: functional
+  priority: must
+  src: [S5.21.1.13-02]
+  while: Host Memory Buffer가 켜져 있는 동안
+  if: "`SF.EHM`이 1인 Host Memory Buffer 설정 명령을 받으면"
+  actor: 컨트롤러
+  shall: 명령을 `SequenceError` 상태로 중단해야 한다
+  why: 사용 중인 버퍼를 끄지 않고 다른 버퍼로 바꾸면 이전 버퍼의 데이터를 잃는다
+  verify: {method: test, criteria: 켜기 명령을 연달아 두 번 보내면 두 번째가 0h/0Ch로 끝나고 Get Features로 읽은 버퍼의 크기와 목록 주소가 첫 명령의 값과 같다}
+  contracts: [{when: SetF and cmd.FID == 'HMB' and SF.EHM and pre(FEAT.HMB_EHM), raises: SequenceError}]
+- id: NVME-FEB-003
+  title: 꺼져 있는 Host Memory Buffer를 끄는 요청
+  type: functional
+  priority: must
+  src: [S5.21.1.13-03]
+  while: Host Memory Buffer가 꺼져 있는 동안
+  when: "`SF.EHM`이 0인 Host Memory Buffer 설정 명령을 받으면"
+  actor: 컨트롤러
+  shall: 상태를 바꾸지 않고 명령을 성공으로 완료해야 한다
+  why: 호스트가 현재 상태를 몰라도 안전하게 끌 수 있다
+  verify: {method: test, criteria: 리셋 직후에 보낸 끄기 명령과 끈 뒤에 다시 보낸 끄기 명령이 모두 0h/00h로 끝나고 EHM이 0으로 남는다}
+  contracts:
+  - {when: SetF and cmd.FID == 'HMB' and not SF.EHM and not pre(FEAT.HMB_EHM), raises: Success}
+  - {when: SetF and cmd.FID == 'HMB' and not SF.EHM and not pre(FEAT.HMB_EHM), then: not FEAT.HMB_EHM}
+- id: NVME-FEB-004
+  title: 꺼진 Host Memory Buffer의 접근 금지
+  type: safety
+  priority: must
+  src: [S5.21.1.13-04, S5.21.1.13-08]
+  while: Host Memory Buffer가 꺼져 있는 동안
+  actor: 컨트롤러
+  shall: Host Memory Buffer의 데이터를 읽거나 쓰지 않아야 한다
+  why: 끄기가 완료되면 호스트가 그 메모리를 다른 용도로 다시 쓰므로 컨트롤러의 접근은 호스트 데이터를 손상시킨다
+  verify: {method: test, criteria: 끄기 명령의 완료 뒤 버퍼 영역을 IOMMU로 막고 I/O 부하를 10분 동안 주어도 그 영역을 향한 컨트롤러의 접근이 0건이다}
+  contracts: [{when: not pre(FEAT.HMB_EHM), then: not HMB.CtrlAccess}]
+- id: NVME-FEB-005
+  title: 끄기 완료 전의 데이터 회수
+  type: reliability
+  priority: should
+  src: [S5.21.1.13-05]
+  when: Host Memory Buffer를 끄는 명령을 성공으로 완료하면
+  actor: 컨트롤러
+  shall: 완료를 게시하기 전에 필요한 데이터를 버퍼에서 모두 가져와 두는 것이 권고된다
+  why: 완료 뒤에는 버퍼에 접근할 수 없으므로 버퍼에만 있던 데이터를 잃는다
+  verify: {method: test, criteria: 쓰기 부하 중에 버퍼를 끄고 호스트가 영역을 FFh로 덮어쓴 뒤 전체 데이터를 읽어 비교하면 차이가 없다}
+  contracts: [{when: SetFDone and cmd.FID == 'HMB' and not SF.EHM, then: HMB.OnlyCopy == 0}]
+- id: NVME-FEB-006
+  title: 돌려주는 Host Memory Buffer의 동일성
+  type: interface
+  priority: must
+  src: [S5.21.1.13-06]
+  when: "`SF.MR`과 `SF.EHM`이 1인 Host Memory Buffer 설정 명령을 제출하면"
+  actor: 호스트
+  shall: 버퍼의 크기와 목록 주소와 목록 내용과 버퍼 내용을 버퍼가 꺼지기 전에 컨트롤러가 마지막으로 본 것과 똑같게 해야 한다
+  why: 컨트롤러는 Memory Return 비트를 보고 버퍼의 이전 내용을 그대로 이어서 쓴다
+  verify: {method: test, criteria: 절전에서 돌아온 드라이버가 보낸 CDW12~CDW15가 절전 전의 켜기 명령과 같고 목록과 버퍼의 해시가 끄기 직전과 같다}
+  contracts: [{when: SetF and cmd.FID == 'HMB' and SF.EHM and SF.MR, then: SF.HSIZE == pre(FEAT.HMB_HSIZE) and SF.HMDLA == pre(FEAT.HMB_HMDLA) and SF.HMDLEC == pre(FEAT.HMB_HMDLEC) and SF.HMB_Unmodified}]
+- id: NVME-FEB-007
+  title: Host Memory Buffer 켜기
+  type: functional
+  priority: must
+  src: [S5.21.1.13-07]
+  when: "`SF.EHM`이 1인 Host Memory Buffer 설정 명령을 성공으로 완료하면"
+  actor: 컨트롤러
+  shall: Host Memory Buffer를 켜고 명령이 지정한 크기와 항목 수를 보관해야 한다
+  why: Get Features가 이 값을 호스트에 돌려준다
+  verify: {method: test, criteria: 켜기 명령 직후 Get Features의 EHM이 1이고 HSIZE와 HMDLEC가 지정한 값과 같다}
+  contracts: [{when: SetFDone and cmd.FID == 'HMB' and SF.EHM, then: FEAT.HMB_EHM and FEAT.HMB_HSIZE == SF.HSIZE and FEAT.HMB_HMDLEC == SF.HMDLEC}]
+- id: NVME-FEB-008
+  title: 켜진 Host Memory Buffer의 사용
+  type: functional
+  priority: may
+  src: [S5.21.1.13-07]
+  while: Host Memory Buffer가 켜져 있는 동안
+  actor: 컨트롤러
+  shall: Host Memory Buffer의 데이터를 읽거나 쓸 수 있다
+  why: 버퍼의 용도와 사용 시점은 공급사 고유이다
+  verify: {method: inspection, criteria: 시험 계획이 켜진 버퍼에 대한 컨트롤러의 접근을 불합격으로 처리하지 않음을 확인한다}
+  contracts: [{when: pre(FEAT.HMB_EHM), may: HMB.CtrlAccess}]
+- id: NVME-FEB-009
+  title: Host Memory Buffer 끄기
+  type: functional
+  priority: must
+  src: [S5.21.1.13-08]
+  when: "`SF.EHM`이 0인 Host Memory Buffer 설정 명령을 성공으로 완료하면"
+  actor: 컨트롤러
+  shall: Host Memory Buffer를 꺼야 한다
+  why: 호스트는 이 명령의 완료를 메모리를 다시 써도 된다는 확인으로 사용한다
+  verify: {method: test, criteria: 켜진 상태에서 끄기 명령이 완료된 직후 Get Features의 EHM이 0이다}
+  contracts: [{when: SetFDone and cmd.FID == 'HMB' and not SF.EHM, then: not FEAT.HMB_EHM}]
+- id: NVME-FEB-010
+  title: 끄기 명령의 나머지 필드 무시
+  type: functional
+  priority: must
+  src: [S5.21.1.13-09]
+  when: "`SF.EHM`이 0인 Host Memory Buffer 설정 명령을 처리하면"
+  actor: 컨트롤러
+  shall: CDW12~CDW15의 값을 무시하고 보관 중인 크기와 목록 주소와 항목 수를 그대로 두어야 한다
+  why: 호스트가 끄기 명령에서 이 필드들을 채우지 않아도 되게 한다
+  verify: {method: test, criteria: CDW12~CDW15를 모두 FFFFFFFFh로 채운 끄기 명령이 성공하고 이전에 준 버퍼를 MR 1로 돌려주는 명령도 성공한다}
+  contracts: [{when: SetF and cmd.FID == 'HMB' and not SF.EHM, then: stable(FEAT.HMB_HSIZE) and stable(FEAT.HMB_HMDLA) and stable(FEAT.HMB_HMDLEC)}]
+- id: NVME-FEB-011
+  title: Host Memory Descriptor List 주소의 정렬
+  type: interface
+  priority: must
+  src: [S5.21.1.13-10]
+  when: "`SF.EHM`이 1인 Host Memory Buffer 설정 명령을 제출하면"
+  actor: 호스트
+  shall: "`SF.HMDLA`를 16의 배수로 지정해야 한다"
+  why: 목록의 항목 하나가 16바이트이며 주소의 비트 3:0은 0으로 정해져 있다
+  verify: {method: test, criteria: 드라이버가 보낸 모든 켜기 명령에서 CDW13의 비트 3:0이 0h이다}
+  contracts: [{when: SetF and cmd.FID == 'HMB' and SF.EHM, then: SF.HMDLA % 16 == 0}]
+- id: NVME-FEB-012
+  title: 목록 주소 하위 비트의 처리
+  type: functional
+  priority: must
+  src: [S5.21.1.13-11]
+  when: "`SF.EHM`이 1인 Host Memory Buffer 설정 명령을 성공으로 완료하면"
+  actor: 컨트롤러
+  shall: 목록 주소의 비트 3:0을 0으로 보고 동작해야 한다
+  why: 검사하지 않고 받아들인 주소라도 목록의 시작 위치가 한 가지로 정해진다
+  verify: {method: test, criteria: 비트 3:0이 Fh인 주소로 켜기 명령이 성공한 경우 Get Features가 돌려준 목록 주소의 비트 3:0이 0h이고 목록을 그 주소에서 읽는다}
+  contracts: [{when: SetFDone and cmd.FID == 'HMB' and SF.EHM, then: FEAT.HMB_HMDLA == SF.HMDLA - SF.HMDLA % 16}]
+- id: NVME-FEB-013
+  title: 목록 주소 정렬 검사의 생략
+  type: functional
+  priority: may
+  src: [S5.21.1.13-12]
+  while: Host Memory Buffer가 꺼져 있는 동안
+  if: 목록 주소의 비트 3:0이 0이 아닌 켜기 명령을 받으면
+  actor: 컨트롤러
+  shall: 명령을 성공으로 완료할 수 있다
+  why: 컨트롤러에는 이 비트들을 검사할 의무가 없다
+  verify: {method: inspection, criteria: 시험 계획이 정렬되지 않은 주소의 성공 완료를 불합격으로 처리하지 않음을 확인한다}
+  contracts: [{when: SetF and cmd.FID == 'HMB' and SF.EHM and not pre(FEAT.HMB_EHM) and SF.HMDLA % 16 != 0, may: Done}]
+- id: NVME-FEB-014
+  title: Host Memory Buffer 항목의 크기 단위
+  type: data
+  priority: must
+  src: [S5.21.1.13-13]
+  when: "`SF.EHM`이 1인 Host Memory Buffer 설정 명령을 제출하면"
+  actor: 호스트
+  shall: 목록의 각 항목이 설명하는 영역의 크기를 메모리 페이지의 배수로 하고 그 페이지 수를 `SF.HMB_BSIZE`에 적어야 한다
+  why: BSIZE의 단위는 바이트가 아니라 CC.MPS가 정한 메모리 페이지이다
+  verify: {method: test, criteria: 메모리 페이지가 8KiB일 때 1MiB 영역 하나를 설명하는 항목의 BSIZE가 128이다}
+  contracts: [{when: SetF and cmd.FID == 'HMB' and SF.EHM, then: SF.HMB_EntryBytes % pow2(12 + CC.MPS) == 0 and SF.HMB_EntryBytes // pow2(12 + CC.MPS) == SF.HMB_BSIZE}]
+- id: NVME-FEB-015
+  title: Host Memory Buffer 항목의 주소 정렬
+  type: data
+  priority: must
+  src: [S5.21.1.13-14, S5.21.1.13-13]
+  when: "`SF.EHM`이 1인 Host Memory Buffer 설정 명령을 제출하면"
+  actor: 호스트
+  shall: 목록의 각 항목의 주소 `SF.HMB_BADD`를 메모리 페이지 크기의 배수로 지정해야 한다
+  why: 컨트롤러는 버퍼를 메모리 페이지 단위로 다룬다
+  verify: {method: test, criteria: 메모리 페이지가 4KiB이면 모든 BADD의 비트 11:0이 0이고 8KiB이면 비트 12:0이 0이다}
+  contracts: [{when: SetF and cmd.FID == 'HMB' and SF.EHM, then: SF.HMB_BADD % pow2(12 + CC.MPS) == 0}]
+- id: NVME-FEB-016
+  title: 돌려주는 목록 주소의 정렬
+  type: data
+  priority: must
+  src: [S5.21.1.13-15, S5.21.1.13-16]
+  when: Host Memory Buffer 기능의 현재 값을 요청한 Get Features를 성공으로 완료하면
+  actor: 컨트롤러
+  shall: 보관 중인 목록 주소를 하위 4비트가 0인 값으로 돌려주어야 한다
+  why: 목록 주소는 16바이트로 정렬되어 있다
+  verify: {method: test, criteria: Get Features가 돌려준 자료 구조의 바이트 4의 비트 3:0이 0h이고 나머지 비트가 켜기 명령에 준 주소와 같다}
+  contracts: [{when: GetFDone and cmd.FID == 'HMB' and cmd.SEL == 'Current', then: GF.HMDLA % 16 == 0 and GF.HMDLA == pre(FEAT.HMB_HMDLA)}]
+- id: NVME-FEB-017
+  title: 리셋에 따른 Host Memory Buffer 끄기
+  type: functional
+  priority: must
+  src: [X5.21.1.13-A, S5.21.1-02]
+  when: Controller Level Reset이 일어나면
+  actor: 컨트롤러
+  shall: Host Memory Buffer를 꺼야 한다
+  why: 이 기능의 설정은 저장되지 않으므로 호스트가 리셋 뒤에 메모리를 다시 주어야 한다
+  verify: {method: test, criteria: 버퍼를 켠 상태에서 Controller Reset을 거친 뒤 읽은 EHM이 0이고 버퍼 영역을 향한 컨트롤러의 접근이 없다}
+  contracts: [{when: AnyReset, then: not FEAT.HMB_EHM}]
+# -- 5.21.1.14 Timestamp
+- id: NVME-FEB-018
+  title: 호스트가 지정한 시각의 적용
+  type: functional
+  priority: must
+  src: [X5.21.1.14-A]
+  when: Timestamp 기능의 Set Features를 성공으로 완료하면
+  actor: 컨트롤러
+  shall: 시각의 시작 값을 `SF.Timestamp`로 바꾸고 Timestamp Origin을 001b로 바꾸어야 한다
+  why: Origin은 시각이 호스트의 값에서 시작했는지 리셋에서 시작했는지 구분한다
+  verify: {method: test, criteria: 현재 시각을 설정한 직후에 읽은 값이 설정한 값보다 작지 않고 바이트 6의 비트 3:1이 001b이다}
+  contracts: [{when: SetFDone and cmd.FID == 'Timestamp', then: FEAT.Timestamp_Base == SF.Timestamp and FEAT.Timestamp_Origin == 'HostSet'}]
+- id: NVME-FEB-019
+  title: 경과 시간을 더한 시각의 보고
+  type: data
+  priority: must
+  src: [X5.21.1.14-B]
+  where: 시각이 초기화된 뒤 컨트롤러가 시간을 계속 센 경우
+  if: 시작 값과 경과 시간의 합이 2의 48제곱보다 작으면
+  actor: 컨트롤러
+  shall: Timestamp 기능의 현재 값을 요청한 Get Features에 그 합을 돌려주어야 한다
+  why: 호스트는 이 값으로 컨트롤러 로그의 시각을 해석한다
+  verify: {method: test, criteria: 시각을 설정하고 60초 뒤에 읽은 값에서 설정한 값을 뺀 차이가 60000에서 측정 오차 100 이내이고 Synch가 0이다}
+  contracts: [{when: GetFDone and cmd.FID == 'Timestamp' and cmd.SEL == 'Current' and not TS.CountStopped and pre(FEAT.Timestamp_Base) + T.SinceTimestamp < ms(281474976710656), then: GF.Timestamp == pre(FEAT.Timestamp_Base) + T.SinceTimestamp}]
+- id: NVME-FEB-020
+  title: 시간을 세지 않은 구간의 표시
+  type: data
+  priority: must
+  src: [S5.21.1.14-01]
+  if: 시각이 초기화된 뒤 컨트롤러가 시간을 세지 않은 구간이 있으면
+  actor: 컨트롤러
+  shall: Timestamp 기능의 현재 값을 요청한 Get Features에 Synch 비트를 1로 돌려주어야 한다
+  why: 호스트가 보고된 시각이 실제보다 늦을 수 있음을 알아야 한다
+  verify: {method: test, criteria: 비동작 전력 상태에서 시간을 세지 않는 장치를 그 상태에 10초 두었다가 읽으면 바이트 6의 비트 0이 1이다}
+  contracts: [{when: GetFDone and cmd.FID == 'Timestamp' and cmd.SEL == 'Current' and TS.CountStopped, then: GF.Synch}]
+- id: NVME-FEB-021
+  title: 리셋을 넘어 유지한 시각의 출처 보존
+  type: functional
+  priority: must
+  src: [S5.21.1.14-02]
+  if: 컨트롤러가 Controller Level Reset 동안 시각을 계속 유지하면
+  actor: 컨트롤러
+  shall: Timestamp Origin을 리셋 전의 값으로 보존해야 한다
+  why: 시각이 여전히 호스트의 값에서 이어지는지 호스트가 알 수 있어야 한다
+  verify: {method: test, criteria: 시각을 설정한 장치에서 네 종류의 Controller Level Reset을 각각 일으킨 뒤 시각이 이어진 경우마다 Origin이 001b이다}
+  contracts: [{when: AnyReset and TS.KeptOverReset, then: stable(FEAT.Timestamp_Origin)}]
+- id: NVME-FEB-022
+  title: 유지하지 않은 시각의 리셋 값
+  type: functional
+  priority: must
+  src: [X5.21.1.14-C]
+  where: Timestamp 기능의 값을 저장할 수 없는 경우
+  if: 컨트롤러가 Controller Level Reset 동안 시각을 유지하지 않으면
+  actor: 컨트롤러
+  shall: 시각의 시작 값을 0h로 바꾸고 Timestamp Origin을 000b로 바꾸어야 한다
+  why: 호스트가 시각을 다시 설정해야 함을 알 수 있다. 저장할 수 있는 기능이면 저장 값에서 다시 시작한다
+  verify: {method: test, criteria: 전원 주기 뒤에 읽은 값이 리셋 뒤 지난 밀리초와 같고 바이트 6의 비트 3:1이 000b이다}
+  contracts: [{when: AnyReset and not TS.KeptOverReset, then: FCAP.Timestamp_Saveable or (FEAT.Timestamp_Base == 0 and FEAT.Timestamp_Origin == 'ClearedByReset')}]
+- id: NVME-FEB-023
+  title: 시각의 보안 용도 사용 금지
+  type: security
+  priority: should
+  src: [S5.21.1.14-03]
+  actor: 호스트
+  shall: Timestamp 값을 보안 기능의 판단 근거로 쓰지 않는 것이 권고된다
+  why: 시각은 리셋이나 호스트의 설정으로 언제든 되돌아가거나 바뀔 수 있어 재전송 방지나 만료 검사에 쓸 수 없다
+  verify: {method: inspection, criteria: 호스트 소프트웨어의 인증서 검증과 재전송 방지와 접근 만료 검사 코드에 Timestamp 기능의 값을 읽는 경로가 없다}
+  noncontract: 값을 어떤 용도로 쓰는지는 호스트 소프트웨어의 설계이며 컨트롤러와 주고받는 신호에 나타나지 않는다
+- id: NVME-FEB-024
+  title: 시각의 48비트 넘침 처리
+  type: data
+  priority: should
+  src: [S5.21.1.14-04]
+  where: 시각이 초기화된 뒤 컨트롤러가 시간을 계속 센 경우
+  if: 시작 값과 경과 시간의 합이 2의 48제곱 이상이면
+  actor: 컨트롤러
+  shall: Timestamp 기능의 현재 값을 요청한 Get Features에 그 합을 2의 48제곱으로 나눈 나머지를 돌려주는 것이 권고된다
+  why: 필드가 48비트이므로 넘친 값의 표현을 한 가지로 정한다
+  verify: {method: test, criteria: FFFFFFFFFF00h를 설정하고 1초 뒤에 읽은 값이 744에서 측정 오차 100 이내이다}
+  contracts: [{when: GetFDone and cmd.FID == 'Timestamp' and cmd.SEL == 'Current' and not TS.CountStopped and pre(FEAT.Timestamp_Base) + T.SinceTimestamp >= ms(281474976710656), then: GF.Timestamp == pre(FEAT.Timestamp_Base) + T.SinceTimestamp - ms(281474976710656)}]

@@ -106,21 +106,21 @@ requirements:
   shall: "`Db.PRP1`과 `Db.PRP2`를 모두 메모리 페이지의 시작 주소로 설정해야 한다"
   why: 컨트롤러는 버퍼가 한 페이지 안에 있다고 보고 오프셋을 계산한다
   verify: {method: test, criteria: CC.MPS가 0과 1일 때 두 주소의 하위 12비트와 13비트가 각각 모두 0이다}
-  contracts: [{when: cmd.op == 'DbBufConfig', then: Db.PRP1 % pow2(12 + CC.MPS) == 0 and Db.PRP2 % pow2(12 + CC.MPS) == 0}]
+  contracts: [{when: cmd.op == 'DbBufConfig', then: Db.PRP1 % pow2(12 + pre(CC.MPS)) == 0 and Db.PRP2 % pow2(12 + pre(CC.MPS)) == 0}]
 - id: NVME-ADM-010
   title: Doorbell 버퍼에 들어가는 큐의 수
   type: constraint
   priority: must
   src: [S5.7-02]
-  derived: 부등식은 두 값이 함께 정해질 때 성립해야 하므로 버퍼를 설정하는 명령과 버퍼가 설정된 뒤 큐 수를 할당하는 명령의 두 시점에 적용했다
-  when: Doorbell Buffer Config 명령이 성공하거나 버퍼가 설정된 상태에서 큐 수를 할당하면
+  derived: 원문은 부등식이 성립하게 하라고만 하고 방법은 정하지 않는다. 버퍼가 설정되어 있는 동안 항상 성립해야 한다고 보고 성립하지 않는 상태에서는 버퍼 설정이 성공할 수 없다는 조건을 함께 적었다
+  while: Shadow Doorbell과 EventIdx 버퍼가 설정되어 있는 동안
   actor: 컨트롤러
-  shall: 4바이트를 `CAP.DSTRD`만큼 왼쪽으로 옮긴 값에 할당된 큐 수의 최댓값을 곱한 크기가 메모리 페이지 하나를 넘지 않게 해야 한다
+  shall: 4바이트를 `CAP.DSTRD`만큼 왼쪽으로 옮긴 값에 할당된 제출 큐 수와 완료 큐 수 가운데 큰 값을 곱한 크기가 메모리 페이지 하나를 넘지 않게 해야 한다
   why: 버퍼는 한 페이지뿐이므로 큐가 많으면 뒤쪽 큐의 항목이 버퍼 밖에 놓인다
-  verify: {method: test, criteria: CC.MPS가 0이고 CAP.DSTRD가 4인 장치에서 큐를 65개 할당한 뒤의 Doorbell Buffer Config가 성공하지 않고 64개에서는 성공한다}
+  verify: {method: test, criteria: CC.MPS가 0이고 CAP.DSTRD가 4인 장치에서 큐를 65개 할당한 뒤의 Doorbell Buffer Config는 성공하지 않고 64개에서는 성공한다}
   contracts:
-  - {when: cmd.op == 'DbBufConfig' and Done, then: pow2(2 + CAP.DSTRD) * DbQueues <= pow2(12 + CC.MPS)}
-  - {when: pre(DbBuf.On) and cmd.op == 'SetFeatures' and cmd.FID == 'NumQueues' and Done, then: "pow2(2 + CAP.DSTRD) * max(NQ.SqAllocated, NQ.CqAllocated) <= pow2(12 + CC.MPS)", invariant: true}
+  - {when: DbBuf.On, then: DbBufFits, invariant: true}
+  - {when: cmd.op == 'DbBufConfig' and Done, then: "pow2(2 + CAP.DSTRD) * max(max(pre(NQ.SqAllocated), pre(NQ.CqAllocated)), 1) <= pow2(12 + CC.MPS)"}
 - id: NVME-ADM-011
   title: 잘못된 Doorbell 버퍼 주소의 처리
   type: functional
@@ -137,14 +137,15 @@ requirements:
   type: functional
   priority: must
   src: [X5.7-A]
-  when: Doorbell Buffer Config 명령이 성공하거나 Controller Level Reset이 일어나면
+  when: Doorbell Buffer Config 명령이 성공하거나 Controller Level Reset으로 컨트롤러가 꺼지면
   actor: 컨트롤러
-  shall: 버퍼 설정 `DbBuf.On`을 명령의 성공에서 켜고 리셋에서 꺼야 한다
+  shall: 버퍼 설정 `DbBuf.On`을 명령의 성공에서 켜고 리셋에서 꺼 다시 설정할 때까지 꺼 두어야 한다
   why: 리셋 뒤에는 호스트가 버퍼 메모리를 다른 용도로 쓸 수 있다
   verify: {method: test, criteria: 버퍼를 설정하고 리셋한 뒤 Shadow Doorbell만 바꾸어 제출하면 명령이 처리되지 않고 실제 Doorbell을 쓰면 처리된다}
   contracts:
   - {when: cmd.op == 'DbBufConfig' and Done, then: DbBuf.On}
   - {when: AnyReset, then: not DbBuf.On}
+  - {when: not CC.EN, then: not DbBuf.On}
 - id: NVME-ADM-013
   title: 컨트롤러만 시험하는 자체 시험
   type: functional
@@ -221,7 +222,7 @@ requirements:
   actor: 컨트롤러
   shall: 명령을 `NsWriteProtected` 상태로 완료해야 한다
   why: 쓸 수 없는 네임스페이스에 쓰기용 자원을 묶어 두지 않는다
-  verify: {method: test, criteria: 쓰기 보호 상태에서 Streams의 Allocate Resources 동작은 1h/20h 대신 0h/20h로 끝나고 Return Parameters 동작은 성공한다}
+  verify: {method: test, criteria: 쓰기 보호 상태에서 Streams의 Allocate Resources 동작은 0h/20h로 끝나고 Return Parameters 동작은 성공한다}
   contracts: [{when: cmd.op == 'DirReceive' and cmd.DTYPE == 'Streams' and cmd.DOPER == 3 and pre(NS.WPS) != 'None', raises: NsWriteProtected}]
 - id: NVME-ADM-020
   title: 동작이 예상과 달라지는 펌웨어의 즉시 활성화 거부
@@ -266,7 +267,7 @@ requirements:
   shall: 슬롯 1~7 가운데 자신이 지원하는 슬롯 하나를 골라 사용해야 한다
   why: 호스트가 슬롯 구성을 모르더라도 펌웨어를 갱신할 수 있다
   verify: {method: test, criteria: 슬롯이 3개인 장치에서 FS 0으로 커밋하면 성공하고 로그에서 슬롯 1~3 가운데 하나의 리비전이 바뀐다}
-  contracts: [{when: cmd.op == 'FwCommit' and cmd.CA <= 3 and cmd.FS == 0 and Done, then: 1 <= Fw.CommitSlot and Fw.CommitSlot <= IDC.FRMW_Slots}]
+  contracts: [{when: cmd.op == 'FwCommit' and cmd.CA <= 3 and cmd.FS == 0 and Done, then: Fw.CommitSlot <= IDC.FRMW_Slots}]
 - id: NVME-ADM-024
   title: 활성화를 기다리는 이미지의 기록
   type: functional
@@ -481,6 +482,17 @@ requirements:
   contracts:
   - {when: cmd.op == 'NsMgmt' and cmd.NsOp == 'Create' and Done, then: 1 <= cqe.NewNSID and cqe.NewNSID <= IDC.NN}
   - {when: cmd.op == 'NsMgmt' and cmd.NsOp == 'Create' and Done and WNS.Allocated, then: cqe.NewNSID != WNS.ID}
+- id: NVME-ADM-045
+  title: 남은 NSID가 없을 때의 생성
+  type: functional
+  priority: must
+  src: [X5.20-A]
+  if: 할당되지 않은 유효한 NSID가 없는 상태에서 네임스페이스를 생성하는 Namespace Management 명령을 받으면
+  actor: 컨트롤러
+  shall: 명령을 `NsidUnavailable` 상태로 완료해야 한다
+  why: 지원하는 네임스페이스 수를 넘었음을 용량 부족과 구분해 알린다
+  verify: {method: test, criteria: 최대 수의 네임스페이스를 만든 뒤 한 번 더 생성하면 1h/16h로 끝난다}
+  contracts: [{when: cmd.op == 'NsMgmt' and cmd.NsOp == 'Create' and not Ns.AnyFree, raises: NsidUnavailable}]
 - id: NVME-ADM-042
   title: 생성 자료 구조의 예약 필드
   type: interface

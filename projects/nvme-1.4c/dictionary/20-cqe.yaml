@@ -1,0 +1,43 @@
+types:
+  RetryVia: {desc: 실패한 명령을 호스트가 처리하는 방법, values: {None: 이 단계에서 정하지 않음, Same: 같은 컨트롤러로 다시 제출함, Other: 다른 컨트롤러를 거치는 경로로 다시 제출함, GiveUp: 다시 제출하지 않고 실패로 처리함}}
+signals:
+  # -- 4.5 메타데이터
+  Meta.ExtBytes: {t: 0..0xFFFFFFFF, unit: bytes, owner: ctrl, cover: free, desc: 이 명령에서 논리 블록 데이터 뒤에 이어 붙여 전송한 메타데이터의 크기, why: 전송량은 명령의 블록 수와 보호 정보 동작에 따라 6장이 정한다}
+  Meta.SepBytes: {t: 0..0xFFFFFFFF, unit: bytes, owner: ctrl, cover: free, desc: 이 명령에서 MPTR이 가리키는 별도 버퍼로 전송한 메타데이터의 크기, why: 전송량은 명령의 블록 수와 보호 정보 동작에 따라 6장이 정한다}
+  Blk.DataNew: {t: bool, owner: ctrl, cover: free, desc: 쓰기 대상인 임의의 논리 블록을 지금 읽으면 그 쓰기의 새 데이터가 나옴, why: 쓰기를 언제 반영할지는 구현이 정한다}
+  Blk.MetaNew: {t: bool, owner: ctrl, cover: free, desc: 같은 논리 블록의 메타데이터를 지금 읽으면 그 쓰기의 새 메타데이터가 나옴, why: 쓰기를 언제 반영할지는 구현이 정한다}
+  # -- 4.6 완료 큐 항목
+  AQ.PhaseReady: {t: bool, owner: host, desc: Admin 완료 큐로 쓸 메모리의 모든 항목에서 Phase Tag가 0임, ref: Figure 125}
+  CQ.SlotP: {t: bool, owner: env, desc: 다음 항목을 게시할 완료 큐 슬롯에 지금 들어 있는 Phase Tag, ref: Figure 125}
+  cqe.P: {t: bool, owner: ctrl, cover: free, desc: 게시하는 완료 큐 항목의 Phase Tag, ref: Figure 125, why: 항목을 게시하지 않는 단계에서는 의미가 없다}
+  cqe.Writes: {t: 1..16, owner: ctrl, cover: free, desc: 완료 큐 항목 하나를 호스트 메모리에 기록하는 데 쓴 메모리 쓰기의 수, why: 나누어 쓰는 방식은 구현이 정한다}
+  cqe.PhaseWrite: {t: 1..16, owner: ctrl, cover: total, desc: 그 메모리 쓰기 가운데 Phase Tag를 바꾼 쓰기의 순번 (1부터 셈)}
+  cqe.DNR: {t: bool, owner: ctrl, cover: free, desc: 완료 큐 항목의 Do Not Retry 비트, ref: Figure 126, why: 규격이 따로 정하지 않은 오류에서 재시도가 성공할지는 구현이 판단한다}
+  cqe.CRD: {t: 0..3, owner: ctrl, cover: free, desc: 완료 큐 항목의 Command Retry Delay 필드, ref: Figure 126, why: 재시도 지연을 알릴지와 그 값은 구현이 정한다}
+  cqe.SCT: {t: 0..7, owner: ctrl, cover: free, desc: 완료 큐 항목의 Status Code Type 필드, ref: Figure 127, why: 매체 오류가 아닌 상태의 종류는 상태 코드의 정의를 따른다}
+  Err.TimeLimited: {t: bool, owner: env, desc: 시간이 제한된 오류 복구 안에 끝나지 않아 명령을 중단하게 됨, ref: 5.21.1.5}
+  Err.NoAccess: {t: bool, owner: env, desc: 보안 설정 때문에 명령이 대상 영역에 접근할 권한이 없음}
+  Ctrl.MediaCause: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 명령을 실패로 끝내며 알리기로 고른 이유가 매체 오류나 데이터 무결성 오류임, why: 실패 이유가 여럿이면 어느 것을 알릴지는 구현이 정한다}
+  cmd.BadValue: {t: bool, owner: env, desc: opcode가 아닌 정의된 필드나 그 필드가 가리키는 자료 구조에 컨트롤러가 지원하지 않는 값이 있음}
+  cmd.OwnStatus: {t: bool, owner: env, desc: 그 잘못된 값에 대해 규격이 다른 상태 코드를 따로 지정함}
+  AE.Raised: {t: AeEvent, owner: ctrl, cover: free, desc: 이 단계에서 새로 발생한 이벤트. 보고(`AE.Reports`)되기 전의 발생을 뜻함, why: 매체와 내부 상태에 따라 이벤트가 생기는 시점은 구현이 정한다}
+  FEAT.HostBehavior_ACRE: {t: bool, owner: ctrl, cover: free, init: false, desc: 호스트가 명령 재시도 동작을 지원한다고 알려 둠, ref: Figure 317, why: 값을 바꾸는 규칙은 Host Behavior Support 기능(5.21.1.22절)의 요구사항이 정한다}
+  # -- 실패한 명령의 재시도
+  IDC.CRDT1: {t: 0..65535, owner: cfg, desc: Command Retry Delay Time 1 (100ms 단위), ref: Figure 251}
+  IDC.CRDT2: {t: 0..65535, owner: cfg, desc: Command Retry Delay Time 2 (100ms 단위), ref: Figure 251}
+  IDC.CRDT3: {t: 0..65535, owner: cfg, desc: Command Retry Delay Time 3 (100ms 단위), ref: Figure 251}
+  Fail.Status: {t: Status, owner: env, desc: 호스트가 처리 방법을 정해야 하는 실패한 명령이 받은 상태. 그런 명령이 없으면 None}
+  Fail.DNR: {t: bool, owner: env, desc: 그 실패한 명령의 완료 항목에 있던 Do Not Retry 비트}
+  Fail.CRD: {t: 0..3, owner: env, desc: 그 실패한 명령의 완료 항목에 있던 Command Retry Delay 필드}
+  Fail.Elapsed: {t: 0..100000000, unit: ms, owner: env, desc: 호스트가 그 실패한 명령의 완료 항목을 받은 뒤 지난 시간}
+  Fail.Transients: {t: 0..65535, owner: env, desc: 그 명령이 같은 컨트롤러에서 Transient Transport Error로 실패한 횟수}
+  Fail.OtherPath: {t: bool, owner: env, desc: 그 명령을 다른 컨트롤러를 거쳐 보낼 수 있는 경로가 있음}
+  Fail.Decides: {t: bool, owner: env, desc: 호스트가 이 단계에서 그 실패한 명령의 처리 방법을 정해야 함}
+  Host.RetryVia: {t: RetryVia, owner: host, desc: 호스트가 이 단계에서 정한 실패한 명령의 처리 방법}
+defs:
+  Failed: {expr: "cqe.status not in {'None','Success'}", desc: 명령이 오류 상태로 완료됨}
+  IsMediaStatus: {expr: "cqe.status in {'WriteFault','UnrecoveredRead','GuardCheck','AppTagCheck','RefTagCheck','CompareFailure','AccessDenied','DeallocatedBlock'}", desc: Status Code Type이 2h인 상태 (Figure 132와 133)}
+  MediaAccess: {expr: "cmd.op in {'Read','Write','Compare','Verify','WriteZeroes','WriteUncorrectable','DSM'}", desc: 논리 블록 범위에 접근하는 명령}
+  RetryDelay: {expr: ms(100 * (0 if Fail.DNR or not pre(FEAT.HostBehavior_ACRE) or Fail.CRD == 0 else (IDC.CRDT1 if Fail.CRD == 1 else (IDC.CRDT2 if Fail.CRD == 2 else IDC.CRDT3)))), desc: 실패한 명령의 CRD가 고른 재시도 지연 시간. CRD가 뜻을 갖지 않으면 0}
+  Retryable: {expr: Fail.Decides and not Fail.DNR and Fail.Elapsed >= RetryDelay, desc: DNR이 0이고 재시도 지연이 지난 실패한 명령의 처리 방법을 정할 때임}
+  FailIsPath: {expr: "Fail.Status in {'InternalPathError','AnaPersistentLoss','AnaInaccessible','AnaTransition','CtrlPathingError','HostPathingError','AbortedByHost'}", desc: 경로에 관한 상태로 실패함 (Figure 134)}

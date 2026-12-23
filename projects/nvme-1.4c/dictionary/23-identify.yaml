@@ -4,6 +4,9 @@ types:
   Apw: {desc: 활성 전력을 잰 작업 부하 (APW), values: {NoWorkload: 000b, Workload1: 001b, Workload2: 010b, Reserved: 011b~111b}}
   PowerScale: {desc: 활성 전력과 유휴 전력의 단위 (APS와 IPS), values: {NotReported: 00b 보고하지 않음, W0001: 01b 0.0001W, W01: 10b 0.01W, Reserved: 11b}}
   Psdt: {desc: 데이터 전송에 PRP를 쓰는지 SGL을 쓰는지 (PSDT), values: {PRP: 00b PRP 사용, SGL: 01b SGL 사용. MPTR은 연속 버퍼의 주소, SGLMeta: 10b SGL 사용. MPTR은 기술자 하나만 있는 SGL 세그먼트의 주소, Reserved: 11b}}
+  Ses: {desc: Format NVM이 요청하는 보안 삭제의 종류 (SES), values: {None: 000b 요청하지 않음, UserData: 001b User Data Erase, Crypto: 010b Cryptographic Erase, Reserved: 011b~111b}}
+  Sanact: {desc: Sanitize 명령이 요청하는 동작 (SANACT), values: {ExitFailure: 001b 실패 상태에서 벗어나기, BlockErase: 010b, Overwrite: 011b, CryptoErase: 100b, Reserved: 000b 또는 101b~111b}}
+  NsOp: {desc: Namespace Management의 동작 (SEL), values: {None: 해당 없음, Create: 0h 생성, Delete: 1h 삭제, Reserved: 2h~Fh}}
 signals:
   VS.Value: {t: 0..0xFFFFFFFF, owner: cfg, desc: VS 레지스터가 보고하는 규격 개정판 (비트 31:16은 주 번호이고 15:08은 부 번호이고 07:00은 삼차 번호. 1.4는 10400h), ref: 3.1.2}
   # -- Identify Controller
@@ -15,8 +18,7 @@ signals:
   IDC.RRLS: {t: 0..65535, owner: cfg, desc: 지원하는 Read Recovery Level의 비트 모음. 비트 n이 1이면 수준 n을 지원함, ref: Figure 251}
   IDC.FGUID: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: cfg, desc: FRU의 전역 고유 식별자. 0이면 구현하지 않음, ref: Figure 251}
   IDC.FRMW_NoReset: {t: bool, owner: cfg, desc: 리셋 없는 펌웨어 활성화 지원 (FRMW 비트 4), ref: Figure 251}
-  IDC.FRMW_Slots: {t: 1..7, owner: cfg, desc: 지원하는 펌웨어 슬롯의 수 (FRMW 비트 3:1), ref: Figure 251}
-  IDC.FRMW: {t: 0..255, owner: cfg, desc: 펌웨어 갱신 능력을 담은 FRMW 필드 전체 (1바이트), ref: Figure 251}
+  IDC.FRMW_Slots: {t: 0..7, owner: cfg, desc: 펌웨어 슬롯 수 (FRMW 비트 3:1), ref: Figure 251}
   IDC.NPSS: {t: 0..255, owner: cfg, desc: 지원하는 전력 상태 수 (0부터 세는 값), ref: Figure 251}
   IDC.WCTEMP: {t: 0..65535, unit: kelvin, owner: cfg, desc: 경고 온도 임계값. 0이면 보고하지 않음, ref: Figure 251}
   IDC.CCTEMP: {t: 0..65535, unit: kelvin, owner: cfg, desc: 위험 온도 임계값. 0이면 보고하지 않음, ref: Figure 251}
@@ -87,6 +89,10 @@ signals:
   IDNS.EUI64: {t: 0..0xFFFFFFFFFFFFFFFF, owner: cfg, desc: 네임스페이스의 64비트 확장 고유 식별자. 0이면 없음, ref: Figure 249}
   IDNS.UUID: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: cfg, desc: 네임스페이스의 UUID (식별 서술자 유형 3h의 값). 0이면 없음, ref: Figure 253}
   # -- 명령 필드
+  cmd.SES: {t: Ses, owner: host, desc: Format NVM이 요청한 보안 삭제의 종류, ref: Figure 332}
+  cmd.SANACT: {t: Sanact, owner: host, desc: Sanitize 명령이 요청한 동작, ref: Figure 334}
+  cmd.STC: {t: 0..15, owner: host, desc: Device Self-test의 동작 (1h 짧은 시험. 2h 긴 시험. Eh 공급사 고유. Fh 중단), ref: Figure 168}
+  cmd.NsOp: {t: NsOp, owner: host, desc: Namespace Management의 동작 (CDW10.SEL), ref: Figure 268}
   cmd.PSDT: {t: Psdt, owner: host, desc: 명령이 데이터 위치를 나타내는 방식 (CDW0의 PSDT), ref: Figure 105}
   cmd.XferBytes: {t: 0..0xFFFFFFFFFF, unit: bytes, owner: host, desc: 명령이 호스트가 접근할 수 있는 메모리에서 읽거나 그 메모리에 쓰게 하는 데이터의 크기. 블록에 이어 붙인 메타데이터를 포함하고 Bit Bucket으로 버리는 양은 뺀다}
   cmd.BitBucketBytes: {t: 0..0xFFFFFFFFFF, unit: bytes, owner: host, desc: 명령의 SGL에 있는 Bit Bucket 서술자의 길이 합, ref: Figure 117}
