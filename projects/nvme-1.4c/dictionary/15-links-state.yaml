@@ -28,6 +28,7 @@ axioms:
   - {id: AX-FWPIECES, expr: "implies(Fw.ImageValid, pre(Fw.Pieces) > 0)", desc: 컨트롤러가 가진 조각이 없으면 조각들이 유효한 이미지를 이룰 수 없다}
   - {id: AX-FWSLOT, expr: "implies(cmd.op == 'FwCommit' and cmd.FS == LOG.FwSlot_Idx and Fw.SlotImageValid, FW.SlotValid)", desc: 저장된 이미지가 유효한 슬롯에는 유효한 펌웨어 리비전이 있다}
   - {id: AX-FWRUNSLOT, expr: "implies(LOG.FwSlot_Idx == pre(Fw.RunningSlot), FW.SlotValid)", desc: 실행 중인 이미지가 온 슬롯에는 유효한 펌웨어 리비전이 있다}
+  - {id: AX-FWPEER, expr: "implies(Fw.PeerActivates or Fw.PeerPending != 'None', pre(San.State) == 'Idle' and not San.PeerBegins and Rst.Ext == 'None') and not (Fw.PeerActivates and Fw.PeerPending != 'None') and implies(Fw.PeerActivates, not Fw.LoadFails)", desc: 다른 컨트롤러도 이 규격을 지키므로 Sanitize 작업 중이거나 실패한 뒤 복구되기 전에는 커밋에 성공하지 못한다. 커밋 하나는 바로 활성화하거나 리셋을 기다리게 하는 것 가운데 하나이고 다른 컨트롤러가 활성화에 성공한 이미지는 이 컨트롤러도 읽어 들일 수 있다}
   - {id: AX-FWPEERSAN, expr: "implies(San.PeerBegins, pre(Fw.Pending) == 'None')", desc: 펌웨어 슬롯은 NVM 서브시스템의 컨트롤러가 함께 쓰므로 활성화를 기다리는 이미지가 있으면 다른 컨트롤러도 Sanitize 작업을 시작하지 못한다}
   - {id: AX-LSIPENDING, expr: "implies(pre(AE.Blocking) == 'LbaStatusAlert', LSI.AlertPending) and implies(AE.Watch == 'LbaStatusAlert', LSI.AlertPending == (pre(AE.Blocking) == 'LbaStatusAlert' or pre(AE.WatchRetained)))", desc: 지워지지 않은 LBA Status Information Alert는 보고한 뒤 로그를 읽지 않아 그 유형을 가리고 있거나 보고를 기다리며 간직된 이벤트이다}
   - {id: AX-LSIGEN, expr: "LSI.GenIncreased == (pre(LbaSt.NewRanges) or (pre(LSI.GenIncreased) and pre(AE.Reports) != 'LbaStatusAlert'))", desc: 세대 번호는 새 범위가 로그에 들어온 단계에 늘며 알림을 보내면 그때부터 다시 살펴본다}
