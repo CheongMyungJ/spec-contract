@@ -350,6 +350,8 @@ class Project:
     def _raise_groups(self):
         """`raises` means: when several error conditions hold, any one of their codes may be reported.
 
+        A permission `may: status == 'X'` adds X to the codes that may be reported while its condition holds.
+
         The success code is no error: it yields to every error that applies, and never excuses one.
         """
         groups: dict = {}
@@ -362,6 +364,9 @@ class Project:
             by_code: dict[E, list[E]] = {}
             for c in cs:
                 by_code.setdefault(c.then, []).append(c.guard)
+            for c in self.clauses:                          # a permitted code is an error that may be reported, too
+                if c.kind == "may" and c.then.op == "eq" and (sig, False) in c.then.vars() and len(c.then.vars()) == 1:
+                    by_code.setdefault(c.then, []).append(c.guard)
             errors = disj([conj([disj(gs), code]) for code, gs in by_code.items() if code != ok])
             for c in cs:
                 c.code, c.then = c.then, disj([errors, ok]) if c.then == ok else errors

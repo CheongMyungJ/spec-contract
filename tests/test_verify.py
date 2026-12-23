@@ -206,6 +206,7 @@ MUTANTS = [
     ("DebounceTime + DriveTime <= 100", "DebounceTime + Batt <= 100", "contract-expr"),
     ("켜야 한다", "적절히 켜야 한다", "vague"),
     ("켜야 한다", "켠다", "ears-modal"),
+    ("SensorOk and Service, then: not Fault", "SensorOk and Service, may: not Fault", "contract-modal"),
     ("src: [REQ-3]", "src: [REQ-9]", "trace-missing"),
 ]
 
@@ -371,3 +372,10 @@ def test_blind_review_pack_shows_nested_definitions_but_no_sentence(tmp_path):
     (tmp_path / "specs/s.yaml").write_text(yaml.safe_dump({"spec": "S", "status": "active", "requirements": [req]}))
     text = cli.pack(Project(tmp_path), [])
     assert "Busy := Hot and go" in text and "Hot := n > 3" in text and "Cold" not in text and "SECRET" not in text
+
+
+def test_permitted_code_may_replace_the_recommended_one(tmp_path):
+    a = [(D, {"when": "n > 5", "raises": "Big"}), (D, {"when": "n > 7", "may": "st == 'Odd'"}), (D, {"when": "n > 9", "then": "st == 'Odd'"}), (D, {"when": "n <= 5", "raises": "Ok"})]
+    assert not build(tmp_path, a)[0]
+    a[1][1]["when"] = "n > 10"
+    assert "conflict" in build(tmp_path, a)[0]
