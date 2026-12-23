@@ -18,11 +18,16 @@ from .model import Project
 def similar(p: Project) -> list[tuple[str, str, float]]:
     """Names that may denote the same thing. The solver cannot notice that, a person must."""
     norm = lambda n: n.lower().replace("_", "").replace(".", "")
+
+    def siblings(a, b):
+        """`Cap.Log_Error` and `Cap.Log_Health`: members of one family, named apart on purpose."""
+        x, y = re.split(r"[._]", a), re.split(r"[._]", b)
+        return len(x) == len(y) > 2 and x[0] == y[0] and sum(i != j for i, j in zip(x, y)) == 1 and p.signals[a].desc != p.signals[b].desc
     names, out = sorted(p.signals), []
     for i, a in enumerate(names):
         for b in names[i + 1:]:
             sa, sb = p.signals[a], p.signals[b]
-            if b in sa.distinct_from or a in sb.distinct_from:
+            if b in sa.distinct_from or a in sb.distinct_from or siblings(a, b):
                 continue
             if sa.ty.kind != sb.ty.kind or (sa.owner in p.constants) != (sb.owner in p.constants):
                 continue
