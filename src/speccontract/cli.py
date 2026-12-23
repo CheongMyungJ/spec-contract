@@ -37,13 +37,14 @@ def gate(p: Project, a) -> tuple[dict, list, dict, dict]:
     res = verify.verify(p, jobs=a.jobs, fresh=a.fresh)
     tr, ti = trace.analyse(p)
     rv, ri = trace.reviews(p)
+    au, ai = trace.audits(p, tr["forward"])
     iss = list(p.issues) + ears.lint(p) + verify.structural(p) + verify.issues(res) + ti
     from .model import Issue
     iss += [Issue("error", "signal-similar", f"{x} / {y}", "may be the same signal; merge or set `distinct_from`")
             for x, y, _ in similar(p)]
     if not getattr(a, "no_review", False):
-        iss += ri
-    return res, iss, tr, rv
+        iss += ri + ai
+    return res, iss, tr, {**rv, **au}
 
 
 def report(iss, limit=40, quiet_info=True):
@@ -82,6 +83,12 @@ def main(argv=None) -> int:
     s = sub.add_parser("record", help="store review results and bind them to the current content")
     s.add_argument("file", help="YAML: {REQ-ID: {verdict: match|mismatch, back: text, note: text}}")
     s.add_argument("--by", required=True, help="who reviewed")
+    s = sub.add_parser("audit-pack", help="source statements next to the requirements citing them, for a source audit")
+    s.add_argument("ids", nargs="*", help="statement ids or section prefixes such as S3.1.5; default: all")
+    s.add_argument("--open", action="store_true", help="only statements without a valid audit")
+    s = sub.add_parser("audit-record", help="store audit results and bind them to the current content")
+    s.add_argument("file", help="YAML: {STATEMENT-ID: {verdict: complete|incomplete, duties: [{duty: text, by: [REQ-ID]}], note: text}}")
+    s.add_argument("--by", required=True, help="who audited")
     s = sub.add_parser("extract", help="list every normative sentence of a specification PDF")
     s.add_argument("pdf")
     s.add_argument("--first", type=int, default=1)
@@ -119,6 +126,11 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "record":
         return record(p, Path(a.file), a.by)
+    if a.cmd == "audit-pack":
+        print(audit_pack(p, a.ids, a.open))
+        return 0
+    if a.cmd == "audit-record":
+        return audit_record(p, Path(a.file), a.by)
     if a.cmd == "explain":
         return explain(p, a.id)
     if a.cmd == "lint":
@@ -225,11 +237,65 @@ def record(p: Project, file: Path, by: str) -> int:
     return 0
 
 
+def audit_pack(p: Project, ids, only_open=False) -> str:
+    """Source text next to the finished sentences. Contracts are left out: the blind review compares those."""
+    from .trace import REASONS
+    f = p.root / "private" / "statements.json"
+    text = {s["id"]: s["text"] for s in json.loads(f.read_text(encoding="utf-8"))} if f.exists() else {}
+    tr, _ = trace.analyse(p)
+    exc = p.exclusions()
+    todo = {i.where for i in trace.audits(p, tr["forward"])[1]} if only_open else None
+    out, shown = [], {}
+    for s in p.inventory().get("statements", []):
+        sid, sec = s["id"], str(s.get("section"))
+        if ids and not any(sid == i or sec == i.lstrip("S") or sec.startswith(i.lstrip("S") + ".") for i in ids):
+            continue
+        cites = tr["forward"].get(sid, [])
+        if (todo is not None and sid not in todo) or not (cites or sid in exc):
+            continue
+        out.append(f"## {sid} p.{s.get('page')} [{s.get('kw')}]\n{text.get(sid) or s.get('lead')}")
+        if sid in exc:
+            x = exc[sid]
+            out.append(f"  EXCLUDED {x.get('reason')} ({REASONS.get(x.get('reason'), '?')}) {x.get('of', '')} {x.get('note', '')}".rstrip())
+        for rid in cites:
+            r = p.reqs[rid]
+            if rid in shown:
+                out.append(f"  {rid}: shown under {shown[rid]}")
+                continue
+            shown[rid] = sid
+            out.append(f"  {rid} [{r.get('priority')}] {ears.sentence(r.raw)}" + (f"\n    derived: {r.get('derived')}" if r.get("derived") else ""))
+    return "\n".join(out)
+
+
+def audit_record(p: Project, file: Path, by: str) -> int:
+    import yaml
+    new = yaml.safe_load(file.read_text(encoding="utf-8")) or {}
+    tr, _ = trace.analyse(p)
+    exc, inv = p.exclusions(), {s["id"]: s for s in p.inventory().get("statements", [])}
+    bad = [i for i in new if i not in inv]
+    if bad:
+        print("unknown statements:", ", ".join(bad))
+        return 1
+    files: dict[str, dict] = {}
+    for sid, v in new.items():
+        files.setdefault(str(inv[sid].get("section")).split(".")[0], {})[sid] = {
+            "digest": trace.audit_digest(p, inv[sid], exc, tr["forward"]), "verdict": v.get("verdict", "incomplete"), "by": by,
+            **{k: v[k] for k in ("duties", "note") if v.get(k)}}
+    (p.root / "audits").mkdir(exist_ok=True)
+    for name, rows in files.items():
+        f = p.root / "audits" / f"{name}.yaml"
+        old = yaml.safe_load(f.read_text(encoding="utf-8")) if f.exists() else {}
+        merged = {k: v for k, v in {**(old or {}), **rows}.items() if k in inv}
+        f.write_text(yaml.safe_dump(dict(sorted(merged.items())), allow_unicode=True, sort_keys=False, width=200), encoding="utf-8")
+    print(f"recorded {len(new)} audits")
+    return 0
+
+
 def init(root: Path) -> int:
     if (root / "project.yaml").exists():
         print("project.yaml already exists")
         return 1
-    for d in ("dictionary", "specs", "sources", "reviews"):
+    for d in ("dictionary", "specs", "sources", "reviews", "audits"):
         (root / d).mkdir(parents=True, exist_ok=True)
     (root / "project.yaml").write_text(
         "id: MYPROJ\ntitle: 프로젝트 이름\n"

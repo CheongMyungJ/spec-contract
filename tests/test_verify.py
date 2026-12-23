@@ -309,3 +309,25 @@ def test_error_condition_on_a_current_output_is_circular_and_does_not_disturb_ot
     bad = ok + [(D, {"when": "lvl > 3 and n > 50", "raises": "Odd"})]
     assert build(tmp_path, bad)[0] == {"raise-circular"}
     assert not build(tmp_path, ok + [(D, {"when": "pre(lvl) > 3 and n > 50", "raises": "Odd"})])[0]
+
+
+def test_source_audit_demands_a_carrier_for_every_duty(tmp_path):
+    root = tmp_path / "p"
+    shutil.copytree(ROOT / "examples/fan", root, ignore=shutil.ignore_patterns("proof", "docs", "audits"))
+
+    def codes(rows=None):
+        if rows is not None:
+            (tmp_path / "a.yaml").write_text(yaml.safe_dump(rows, allow_unicode=True))
+            assert cli.main(["-C", str(root), "audit-record", str(tmp_path / "a.yaml"), "--by", "t"]) == 0
+        p = Project(root)
+        return sorted(f"{i.code} {i.where}" for i in trace.audits(p, trace.analyse(p)[0]["forward"])[1])
+    assert codes() == ["audit-missing REQ-1", "audit-missing REQ-1-A1", "audit-missing REQ-2", "audit-missing REQ-3"]
+    rows = {"REQ-1": {"verdict": "complete", "duties": [{"duty": "on", "by": ["FAN-001"]}, {"duty": "off", "by": ["FAN-002"]}]},
+            "REQ-1-A1": {"verdict": "complete", "duties": [{"duty": "priority", "by": ["FAN-001", "FAN-002"]}, {"duty": "failed sensor", "by": []}]},
+            "REQ-2": {"verdict": "complete", "duties": [{"duty": "record", "by": ["FAN-004"]}]},
+            "REQ-3": {"verdict": "incomplete", "duties": [{"duty": "100ms", "by": ["FAN-006"]}], "note": "x"}}
+    # FAN-007 explains itself in `derived`, so it may cite REQ-1 without carrying a duty of it.
+    assert codes(rows) == ["audit-gap REQ-1-A1", "audit-link REQ-1-A1", "audit-link REQ-2", "audit-open REQ-3"]
+    f = next((root / "specs").glob("*.yaml"))
+    f.write_text(f.read_text(encoding="utf-8").replace("100ms 이하로", "90ms 이하로"), encoding="utf-8")
+    assert "audit-stale REQ-3" in codes()

@@ -12,6 +12,7 @@ sources/extra.yaml      규범 키워드가 없지만 동작을 정하는 문장
 sources/exclusions.yaml 요구사항으로 만들지 않는 문장과 사유
 decisions.yaml          해석이 갈려 선택한 내용
 reviews/*.yaml          역번역 검토 기록 (specc record가 작성)
+audits/*.yaml           원문 문장마다 모든 의무가 옮겨졌는지 감사한 기록 (specc audit-record가 작성)
 proof/, docs/           specc가 생성 (직접 수정 금지)
 ```
 
