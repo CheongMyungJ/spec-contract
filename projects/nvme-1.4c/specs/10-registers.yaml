@@ -85,13 +85,13 @@ requirements:
   type: performance
   priority: must
   src: [S3.1.1-04]
-  derived: CAP.TO가 최악 시간이라면 컨트롤러는 그 안에 전환을 마쳐야 하므로 컨트롤러 쪽 의무를 명시했다
-  if: 치명 오류 없이 `CC.EN`이 바뀐 뒤 500ms에 `CAP.TO`를 곱한 시간이 지나면
+  derived: CAP.TO가 최악 시간이라면 컨트롤러는 그 안에 전환을 마쳐야 하므로 컨트롤러 쪽 의무를 명시했다. `CC.EN`을 바꾸는 단계에서는 새 전환의 시간이 이제 시작하므로 뺐다
+  if: 치명 오류가 없고 이 단계에서 `CC.EN`을 바꾸지 않았으며 마지막으로 바뀐 뒤 500ms에 `CAP.TO`를 곱한 시간이 지나면
   actor: 컨트롤러
   shall: "`CSTS.RDY`를 `CC.EN`과 같은 값으로 두어야 한다"
   why: 호스트는 이 시간이 지나면 컨트롤러를 실패로 처리한다
   verify: {method: test, criteria: 활성화와 비활성화 각각에서 전환 시간이 CAP.TO × 500ms 이하이다}
-  contracts: [{when: not CSTS.CFS and T.SinceEn >= ms(500 * CAP.TO), then: CSTS.RDY == CC.EN}]
+  contracts: [{when: not CSTS.CFS and stable(CC.EN) and T.SinceEn >= ms(500 * CAP.TO), then: CSTS.RDY == CC.EN}]
 - id: NVME-REG-009
   title: Round Robin 중재 지원
   type: functional

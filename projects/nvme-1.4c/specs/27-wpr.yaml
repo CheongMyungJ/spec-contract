@@ -40,13 +40,14 @@ requirements:
   type: functional
   priority: must
   src: [X8.19-B]
+  derived: NSID가 FFFFFFFFh인 명령은 이 컨트롤러에 연결된 네임스페이스에만 적용한다 (302쪽)
   while: "`NS.WPS`가 보호 안 함이거나 쓰기 보호인 상태에서"
-  when: 쓰기 보호 상태를 지정한 `SetFeatures` 명령이 성공하면
+  when: 쓰기 보호 상태를 지정한 `SetFeatures` 명령이 대상 네임스페이스에 적용되어(`SetReachesNs`) 성공하면
   actor: 컨트롤러
   shall: "`NS.WPS`를 명령이 지정한 `cmd.WPS`로 바꾸어야 한다"
   why: 두 상태에서는 상태 기계 그림의 모든 전이가 이 명령으로 일어난다
   verify: {method: test, criteria: 000b와 001b 각각에서 네 가지 값을 설정하고 Get Features(84h)로 읽으면 설정한 값과 같다}
-  contracts: [{when: "SetsWps and Done and pre(NS.WPS) in {'None','Protected'}", then: NS.WPS == cmd.WPS}]
+  contracts: [{when: "SetsWps and Done and SetReachesNs and pre(NS.WPS) in {'None','Protected'}", then: NS.WPS == cmd.WPS}]
 - id: NVME-WPR-019
   title: 쓰기 보호 상태가 바뀌는 때
   type: safety
@@ -173,7 +174,7 @@ requirements:
   shall: 매체에 아무것도 기록하지 않고 쓰기 보호를 이유로 실패시키지 않으며 성공으로 완료해야 한다
   why: 캐시 데이터는 보호 상태로 바뀔 때 이미 기록되었으므로 할 일이 없다
   verify: {method: test, criteria: 캐시에 데이터가 있는 상태에서 001b로 바꾼 뒤 보낸 Flush가 0h/00h로 끝나고 매체 쓰기가 일어나지 않는다}
-  contracts: [{when: cmd.op == 'Flush' and NamesNs and WpProtected, then: cqe.status != 'NsWriteProtected' and not VWC.Commits}]
+  contracts: [{when: cmd.op == 'Flush' and NamesNs and WpProtected, then: cqe.status != 'NsWriteProtected' and Flush.Written == 0}]
 - id: NVME-WPR-016
   title: 보호된 네임스페이스의 스트림 자원 할당 거부
   type: functional
@@ -198,5 +199,19 @@ requirements:
   why: 보호된 네임스페이스도 읽기와 예약과 관리는 계속할 수 있어야 한다
   verify: {method: test, criteria: "001b인 네임스페이스에 Read, Compare, Verify, 예약 명령 네 가지, Identify, Device Self-test, Namespace Attachment를 보내면 0h/20h로 끝나는 명령이 없다"}
   contracts: [{when: NamesNs and WpProtected and WpListed and cmd.op != 'Flush' and not (WpConditional and cmd.WritesMedia) and not AllocatesStreams, then: cqe.status != 'NsWriteProtected'}]
+- id: NVME-WPR-018
+  title: 보호된 네임스페이스의 캐시
+  type: functional
+  priority: must
+  src: [S8.19.1.1-02, S5.21.1.29-03, S8.19.1-04]
+  derived: Figure 494의 주 2는 보호된 네임스페이스의 Flush가 아무 효과 없이 성공하는 까닭을 보호 상태로 바꿀 때 캐시를 모두 기록했기 때문이라고 설명한다(373쪽). 보호된 동안에는 새로 쓰는 데이터도 없으므로 캐시는 계속 비어 있다. 매체도 캐시도 바뀌지 않으므로 읽히는 값도 바뀌지 않는다
+  while: 네임스페이스가 쓰기 보호된 동안
+  actor: 컨트롤러
+  shall: 휘발성 쓰기 캐시에만 있는 그 네임스페이스의 블록이 없게 하고, 그 네임스페이스를 지정한 명령을 처리하면서 블록에서 읽히는 데이터와 메타데이터를 바꾸지 않아야 한다
+  why: 캐시에 남은 데이터가 있으면 NVME-IOC-050은 Flush가 그 데이터를 기록하라고 하고 NVME-WPR-015는 기록하지 말라고 하여 함께 지킬 수 없다
+  verify: {method: test, criteria: 캐시에 데이터가 있는 네임스페이스를 001b로 바꾼 뒤 Flush 없이 전원을 끊고 다시 켜서 읽은 모든 블록이 보호 전에 완료된 쓰기의 데이터와 같다}
+  contracts:
+  - {when: NS.WPS != 'None', then: VWC.NsDirty == 0}
+  - {when: NamesNs and WpProtected, then: not Lba.Altered}
 properties:
 - {id: NVME-WPR-P1, text: 영구 쓰기 보호된 네임스페이스는 어떤 명령이나 리셋으로도 보호가 풀리지 않는다, expr: "implies(pre(NS.WPS) == 'Permanent' and not NsCreated, NS.WPS == 'Permanent')", why: 영구 보호의 정의이다 (Figure 492)}

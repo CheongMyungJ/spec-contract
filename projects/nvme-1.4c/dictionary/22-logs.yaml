@@ -58,9 +58,7 @@ signals:
   LOG.Smart_ReadAdded: {t: 0..0xFFFFFFFFFFFF, unit: blocks, owner: ctrl, cover: free, desc: 이 단계에서 SMART 로그의 Data Units Read 집계에 더한 양 (512바이트 단위의 수), ref: Figure 198, why: "Compare, Read, Verify가 아닌 명령이 읽은 양을 셀지는 규격이 정하지 않는다"}
   LOG.Smart_WriteAdded: {t: 0..0xFFFFFFFFFFFF, unit: blocks, owner: ctrl, cover: free, desc: 이 단계에서 SMART 로그의 Data Units Written 집계에 더한 양 (512바이트 단위의 수), ref: Figure 198, why: "Write, Write Uncorrectable, Write Zeroes가 아닌 명령이 쓴 양을 셀지는 규격이 정하지 않는다"}
   Impl.TmtCounters: {t: bool, owner: cfg, desc: SMART 로그의 Thermal Management Temperature 전환 횟수와 누적 시간 필드를 구현함}
-  Therm.Tmt1Starts: {t: bool, owner: env, desc: 이 단계에서 Composite Temperature가 TMT1을 넘어 호스트 제어 열 관리 기능이 성능 영향을 줄이는 열 관리 동작으로 전환함. 자체 보호용 열 관리 동작은 넣지 않음, ref: 8.4.5}
-  Therm.Tmt2Starts: {t: bool, owner: env, desc: 이 단계에서 Composite Temperature가 TMT2를 넘어 호스트 제어 열 관리 기능이 성능 영향과 관계없는 열 관리 동작으로 전환함. 자체 보호용 열 관리 동작은 넣지 않음, ref: 8.4.5}
-  Therm.Tmt1Secs: {t: 0..0xFFFFFFFF, unit: s, owner: env, desc: 이 단계 동안 호스트 제어 열 관리 기능이 TMT1 때문에 열 관리 동작을 한 시간. 자체 보호용 열 관리 동작은 넣지 않음, ref: 8.4.5}
+  Therm.Tmt1Secs: {t: 0..0xFFFFFFFF, unit: s, owner: env, distinct_from: [Therm.Tmt2Secs], desc: 이 단계 동안 호스트 제어 열 관리 기능이 TMT1 때문에 열 관리 동작을 한 시간. 자체 보호용 열 관리 동작은 넣지 않음, ref: 8.4.5}
   Therm.Tmt2Secs: {t: 0..0xFFFFFFFF, unit: s, owner: env, desc: 이 단계 동안 호스트 제어 열 관리 기능이 TMT2 때문에 열 관리 동작을 한 시간. 자체 보호용 열 관리 동작은 넣지 않음, ref: 8.4.5}
   LOG.Smart_Tmt1Count: {t: 0..0xFFFFFFFF, owner: ctrl, cover: hold, init: 0, desc: SMART 로그의 Thermal Management Temperature 1 Transition Count, ref: Figure 198}
   LOG.Smart_Tmt2Count: {t: 0..0xFFFFFFFF, owner: ctrl, cover: hold, init: 0, desc: SMART 로그의 Thermal Management Temperature 2 Transition Count, ref: Figure 198}
@@ -92,14 +90,14 @@ signals:
   Host.ExclAnyNs: {t: bool, owner: env, desc: CSE가 010b인 명령이 아직 완료되지 않음}
   # -- 06h Device Self-test
   LOG.SelfTest_Idx: {t: 1..20, owner: env, desc: 살펴보는 Self-test Result Data Structure의 순번. 1이 가장 최근 (임의로 고른 하나)}
-  LOG.SelfTest_Results: {t: 0..0xFFFFFFFF, owner: env, desc: 지금까지 완료되거나 중단된 자체 시험의 수}
+  LOG.SelfTest_Results: {t: 0..0xFFFFFFFF, owner: ctrl, cover: hold, init: 0, desc: 지금까지 완료되거나 중단되어 로그에 결과를 남긴 자체 시험의 수, ref: 5.14.1.6}
   LOG.SelfTest_Result: {t: 0..15, owner: ctrl, cover: free, desc: 살펴보는 결과 구조의 Device Self-test Status 비트 3:0, ref: Figure 204, why: 시험 결과에 따라 달라진다}
   Host.UsesSegNum: {t: bool, owner: host, desc: 호스트가 살펴보는 결과 구조의 Segment Number 필드를 사용함}
   Host.UsesResultRest: {t: bool, owner: host, desc: 호스트가 살펴보는 결과 구조에서 Device Self-test Status가 아닌 필드를 하나라도 사용함}
 defs:
   ReadsLog: {expr: cmd.op == 'GetLogPage', desc: Get Log Page 명령}
   LidSupported: {expr: "(cmd.LID == 'Error' and Impl.LID_Error) or (cmd.LID == 'Smart' and Impl.LID_Smart) or (cmd.LID == 'FwSlot' and Impl.LID_FwSlot) or (cmd.LID == 'ChangedNs' and Impl.LID_ChangedNs) or (cmd.LID == 'CmdEffects' and IDC.LPA_CmdEffects) or (cmd.LID == 'SelfTest' and Impl.LID_SelfTest) or (cmd.LID in {'TelemetryHost','TelemetryCtrl'} and IDC.LPA_Telemetry) or (cmd.LID == 'EnduranceGroup' and Impl.LID_EnduranceGroup) or (cmd.LID == 'PredLatPerSet' and Impl.LID_PredLatPerSet) or (cmd.LID == 'PredLatEvent' and Impl.LID_PredLatEvent) or (cmd.LID == 'ANA' and Impl.LID_ANA) or (cmd.LID == 'PersistentEvent' and IDC.LPA_PersistentEvent) or (cmd.LID == 'LbaStatus' and Impl.LID_LbaStatus) or (cmd.LID == 'EnduranceEvent' and Impl.LID_EnduranceEvent) or (cmd.LID == 'Discovery' and Impl.LID_Discovery) or (cmd.LID == 'ResvNotification' and Impl.LID_ResvNotification) or (cmd.LID == 'SanitizeStatus' and Impl.LID_SanitizeStatus) or (cmd.LID == 'VendorLid' and Impl.LID_Vendor)", desc: 요청한 로그 페이지 식별자를 컨트롤러가 지원함}
-  LogSize: {expr: "bytes(64 * (IDC.ELPE + 1)) if cmd.LID == 'Error' else (512 if cmd.LID in {'Smart','FwSlot','EnduranceGroup','PredLatPerSet','SanitizeStatus'} else (4096 if cmd.LID in {'ChangedNs','CmdEffects'} else (564 if cmd.LID == 'SelfTest' else (64 if cmd.LID == 'ResvNotification' else LOG.VarSize))))", desc: 요청한 로그 페이지의 크기. 규격이 크기를 정한 로그는 그 값이고 나머지는 현재 크기}
+  LogSize: {expr: "bytes(64 * (IDC.ELPE + 1)) if cmd.LID == 'Error' else (512 if cmd.LID in {'Smart','FwSlot','EnduranceGroup','PredLatPerSet','SanitizeStatus'} else (4096 if cmd.LID in {'ChangedNs','CmdEffects'} else (564 if cmd.LID == 'SelfTest' else (64 if cmd.LID == 'ResvNotification' else (pre(LOG.LbaStatus_Bytes) if cmd.LID == 'LbaStatus' else (PEL.NowLength if cmd.LID == 'PersistentEvent' and cmd.PelAct == 'Establish' else (pre(LOG.PEL_Length) if cmd.LID == 'PersistentEvent' and pre(LOG.PEL_Ctx) else LOG.VarSize)))))))", desc: 요청한 로그 페이지의 크기. 규격이 크기를 정한 로그는 그 값이고 나머지는 현재 크기}
   LogIsGlobal: {expr: "cmd.LID in {'Error','FwSlot','ChangedNs','CmdEffects','SelfTest','TelemetryHost','TelemetryCtrl','EnduranceGroup','PredLatPerSet','PredLatEvent','ANA','PersistentEvent','LbaStatus','EnduranceEvent','ResvNotification','SanitizeStatus'}", desc: 범위가 NVM 서브시스템이나 컨트롤러뿐인 로그 (Figure 195와 196)}
   NsidNamesOne: {expr: cmd.NSID != 0 and cmd.NSID != 0xFFFFFFFF, desc: NSID가 0h도 FFFFFFFFh도 아님}
 axioms:

@@ -10,7 +10,7 @@ from typing import Optional
 
 import yaml
 
-from .expr import BOOL, FALSE, TRUE, E, ExprError, Parser, Ty, conj, conjuncts, disj, neg
+from .expr import BOOL, FALSE, TRUE, E, ExprError, Parser, Ty, cases, conj, conjuncts, disj, neg
 
 Loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
@@ -352,7 +352,10 @@ class Project:
             elif not x.get("desc"):
                 self.err("axiom-desc", x["id"], "no description")
             else:
-                self.clauses.append(Clause(x["id"], "", party, TRUE, e, "axiom", "must", False))
+                parts = list(cases(e))
+                for j, (guard, then) in enumerate(parts, 1):
+                    self.clauses.append(Clause(x["id"] if len(parts) == 1 else f"{x['id']}.{j}", "",
+                                               self.party_of(conj([guard, then])) or party, guard, then, "axiom", "must", False))
 
     def _raise_groups(self):
         """`raises` means: when several error conditions hold, any one of their codes may be reported.

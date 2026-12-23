@@ -4,7 +4,7 @@ import random
 import pytest
 import z3
 
-from speccontract.expr import ExprError, Parser, Ty, Z3Env, evaluate, show
+from speccontract.expr import ExprError, Parser, Ty, Z3Env, cases, evaluate, show
 
 SIG = {"a": Ty("bool"), "b": Ty("bool"), "x": Ty("int", 0, 40), "y": Ty("int", -9, 9), "m": Ty("int", 0, 6),
        "t": Ty("int", 0, 500, unit="ms"), "n": Ty("int", 0, 99, unit="bytes"), "s.k": Ty("enum", values=("A", "B", "C"))}
@@ -72,3 +72,18 @@ def test_unit_casts():
     P.parse_bool("t + 5 <= 100")
     with pytest.raises(ExprError):
         P.parse_bool("t <= 500 * m")
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_splitting_a_rule_keeps_its_meaning(seed):
+    rng = random.Random(seed)
+    parts = 0
+    for _ in range(60):
+        e, env = P.parse_bool(f"implies({gen(rng)}, {gen(rng)} and implies({gen(rng)}, {gen(rng)}))"), Z3Env()
+        split = list(cases(e))
+        parts += len(split)
+        s = z3.Solver()
+        s.add(env(e) != z3.And(*[z3.Implies(env(g), env(t)) for g, t in split]))
+        s.add(*env.domain())
+        assert s.check() == z3.unsat, show(e)
+    assert parts > 120

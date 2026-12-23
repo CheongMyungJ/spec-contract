@@ -156,6 +156,28 @@ def test_history_assumption_is_an_induction(tmp_path):
     assert "conflict" in build(tmp_path, a, signals=bad)[0]
 
 
+def test_a_start_is_chosen_only_where_nothing_is_declared(tmp_path):
+    # Without an initial value the maker chooses one that already satisfies the contracts, here at most 5.
+    a = [(D, {"then": "lvl >= pre(lvl)"}), (D, {"then": "lvl <= 5"})]
+    free = {"lvl": {k: v for k, v in SIGNALS["lvl"].items() if k != "init"}}
+    codes, _, r = build(tmp_path, a, signals=free)
+    assert not codes and r["components"][0]["start"] == ["T-2/C1"] and r["start"]["verdict"] == "proved" and r["start"]["cvc5"] == "unsat"
+    # A level that may never fall cannot follow the surroundings both ways, wherever it starts.
+    b = [(D, {"then": "lvl >= pre(lvl)"}), (D, {"when": "n > 50", "then": "lvl <= 5"}), (D, {"when": "n <= 50", "then": "lvl >= 6"})]
+    assert "conflict" in build(tmp_path, b, signals=free)[0]
+
+
+def test_proofs_share_one_start(tmp_path):
+    from speccontract.model import Project
+    a = [(D, {"then": "lvl <= 5"}), (D, {"then": "implies(out, lvl >= 3)"})]
+    build(tmp_path, a)
+    m = verify.Model(Project(tmp_path / "p"))
+    assert verify.prove_start(m, ["T-1/C1", "T-2/C1"])["verdict"] == "proved"
+    m.p.signals["lvl"].init, m.p.signals["out"].init = 2, True
+    bad = verify.prove_start(m, ["T-1/C1", "T-2/C1"])
+    assert bad["verdict"] == "conflict" and "T-2/C1" in bad["conflicts"][0]["clauses"]
+
+
 def test_error_arbitration(tmp_path):
     a = [(D, {"when": "n > 50", "raises": "Big"}), (D, {"when": "n % 2 == 1", "raises": "Odd"}), (D, {"when": "n <= 50 and n % 2 == 0", "then": "st == 'Ok'"})]
     assert not build(tmp_path, a)[0]

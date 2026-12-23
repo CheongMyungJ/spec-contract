@@ -12,7 +12,6 @@ signals:
   Host.KnownLsiri: {t: 0..65535, owner: host, desc: 호스트가 기능 15h를 마지막으로 읽거나 설정하여 알고 있는 보고 간격 (100ms 단위)}
   Host.LsiriRead: {t: bool, owner: host, init: false, desc: 마지막 Controller Level Reset 뒤에 기능 15h의 Get Features가 성공한 적이 있음}
   Host.WantsLsiAlert: {t: bool, owner: host, desc: 호스트가 LBA Status Information Alert를 받으려 함}
-  Host.SetLsiNotice: {t: bool, owner: host, desc: 호스트가 마지막으로 성공한 Set Features(0Bh)에 넣은 비트 13}
   Host.LsiAlertOpen: {t: bool, owner: host, init: false, desc: LBA Status Information Alert를 받은 뒤 호스트가 로그 0Eh의 처리를 아직 마치지 않음}
   Host.LsiCovered: {t: 0..0xFFFFFFFF, unit: bytes, owner: host, desc: 마지막 알림을 받은 뒤 호스트가 RAE를 1로 두고 로그 0Eh를 처음부터 이어서 읽은 바이트 수}
   Host.LsiGen: {t: 0..65535, owner: host, desc: 호스트가 RAE를 1로 두고 처음 읽은 LBA Status Generation Counter}
@@ -36,9 +35,9 @@ signals:
   VS.Processed: {t: bool, owner: ctrl, cover: free, desc: 이 명령을 공급사 고유 정보로 처리함 (데이터를 돌려주는 명령이면 그 정보를 돌려줌), why: 공급사 고유 정보를 다루지 않는 명령에서는 의미가 없다}
   UUIDL.Slot: {t: 1..127, owner: cfg, desc: 두 펌웨어 이미지에서 살펴보는 UUID List 항목의 번호 (임의로 고른 하나)}
   FwOld.UuidCount: {t: 0..127, owner: cfg, desc: 이전 펌웨어 이미지의 UUID List에서 0h가 아닌 항목의 수}
-  FwNew.UuidCount: {t: 0..127, owner: cfg, desc: 이후 펌웨어 이미지의 UUID List에서 0h가 아닌 항목의 수}
+  FwNew.UuidCount: {t: 0..127, owner: cfg, distinct_from: [FwOld.UuidCount], desc: 이후 펌웨어 이미지의 UUID List에서 0h가 아닌 항목의 수}
   FwOld.Uuid: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: cfg, desc: 이전 펌웨어 이미지에서 살펴보는 항목의 UUID. 0이면 빈 항목}
-  FwNew.Uuid: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: cfg, desc: 이후 펌웨어 이미지에서 살펴보는 항목의 UUID. 0이면 빈 항목}
+  FwNew.Uuid: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: cfg, distinct_from: [FwOld.Uuid], desc: 이후 펌웨어 이미지에서 살펴보는 항목의 UUID. 0이면 빈 항목}
   FwNew.SlotIsAdded: {t: bool, owner: cfg, desc: 이후 이미지의 살펴보는 항목에 있는 UUID가 이전 이미지에서 지원하지 않던 유효한 UUID임}
   FwRun.Uuid: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: env, desc: 살펴보는 컨트롤러가 실행 중인 이미지의 UUID List에서 임의로 고른 항목의 UUID. 0이면 빈 항목}
   FwDl.Uuid: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: env, desc: 활성화하려는 내려받은 이미지가 같은 항목에 보고하는 UUID. 0이면 빈 항목}
@@ -53,7 +52,7 @@ signals:
   RNG.SLBA_RemNPDA: {t: 0..65535, unit: blocks, owner: host, desc: 살펴보는 범위의 시작 LBA를 권장 할당 해제 정렬(NPDA+1)로 나눈 나머지}
   IO.AdviceRejected: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 권장 크기나 정렬이나 최적 I/O 경계를 어겼다는 이유로 이 명령을 중단함, why: 권고를 지킨 명령에서는 의미가 없다}
   IO.BlocksDone: {t: 0..65536, unit: blocks, owner: ctrl, cover: free, desc: 이 단계에 완료된 명령이 요청한 동작을 규격대로 마친 논리 블록의 수, why: 실패한 명령이 처리한 블록 수는 규격이 정하지 않는다}
-  Impl.IopsAligned: {t: 0..0xFFFFFFFF, owner: cfg, desc: 스트림을 쓰지 않고 네임스페이스의 권장 크기와 정렬을 지킨 작업 부하에서 잰 초당 처리 블록 수}
+  Impl.IopsAligned: {t: 0..0xFFFFFFFF, owner: cfg, distinct_from: [Impl.IopsUnaligned], desc: 스트림을 쓰지 않고 네임스페이스의 권장 크기와 정렬을 지킨 작업 부하에서 잰 초당 처리 블록 수}
   Impl.IopsUnaligned: {t: 0..0xFFFFFFFF, owner: cfg, desc: 스트림을 쓰지 않고 권장 크기와 정렬만 어긴 같은 작업 부하에서 잰 초당 처리 블록 수}
 defs:
   NvmeInvalidUuid: {expr: "0xFFFFFFFFFFFFFFFF7FFFFFFFFFFFFFFF", desc: NVMe Invalid UUID의 값 (8.24.2절)}
@@ -61,7 +60,7 @@ defs:
   UsesLbaStatus: {expr: ReadsLbaStatusLog or cmd.op == 'GetLbaStatus', desc: Get LBA Status 기능을 사용하는 명령}
   LsiriWasRead: {expr: "pre(Host.LsiriRead) or (pre(cmd.op) == 'GetFeatures' and pre(cmd.FID) == 'LbaStatusInfo' and pre(cqe.status) == 'Success')", desc: 이 단계 전에 기능 15h의 Get Features가 성공함}
   LsiIntervalPast: {expr: T.LsiReport > ms(100 * pre(FEAT.LbaStatusInfo_LSIRI)) and LSI.GenIncreased, desc: 보고 간격이 지났고 마지막 알림 뒤에 LBA Status Generation Counter가 증가함}
-  LsiNewFailure: {expr: LSI.ComponentFailed and not pre(LSI.ComponentFailed), desc: 읽기 오류를 일으킬 수 있는 부품 고장이 이 단계에 생김}
+  LsiNewFailure: {expr: LbaSt.NewFailure or (LSI.ComponentFailed and not pre(LSI.ComponentFailed)), desc: 읽기 오류를 일으킬 수 있는 부품 고장이 이 단계에 처음 생기거나 더 생김}
   UuidIsValid: {expr: FwNew.Uuid != 0 and FwNew.Uuid != NvmeInvalidUuid, desc: 이후 이미지의 살펴보는 항목에 유효한 UUID가 있음}
   UuidSlotReused: {expr: FwDl.Uuid != 0 and FwDl.Uuid != NvmeInvalidUuid and FwRun.Uuid != 0 and FwDl.Uuid != FwRun.Uuid, desc: 내려받은 이미지의 유효한 UUID가 실행 중인 이미지의 NVMe Invalid UUID나 다른 유효한 UUID를 대신함}
   WritesLba: {expr: "cmd.op in {'Write','WriteUncorrectable','WriteZeroes'}", desc: 권장 쓰기 크기와 정렬이 적용되는 명령}

@@ -33,7 +33,6 @@ signals:
   cmd.STC: {t: 0..15, owner: host, desc: Device Self-test의 동작 (1h 짧은 시험. 2h 긴 시험. Eh 공급사 고유. Fh 중단), ref: Figure 168}
   St.Scope: {t: StScope, owner: ctrl, cover: free, desc: 이 명령으로 시작한 자체 시험에 포함한 대상, why: 시험을 시작하지 않은 단계에서는 의미가 없다}
   St.ScopeNsid: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: 이 명령으로 시작한 자체 시험에 포함한 네임스페이스의 NSID, why: 네임스페이스 하나를 포함한 시험에서만 의미가 있다}
-  LOG.SelfTest_CurOp: {t: StState, owner: ctrl, cover: free, desc: Device Self-test 로그의 Current Device Self-Test Operation 필드, ref: Figure 203, why: 시험이 시작되고 끝나는 시점은 이 신호로 정하지 않는다}
   LOG.SelfTest_ResultMade: {t: bool, owner: ctrl, cover: free, desc: 가장 최근에 시작한 자체 시험의 결과 구조가 로그에 만들어져 있음, ref: Figure 203, why: 시험이 끝나는 시점은 이 신호로 정하지 않는다}
   St.LogChanged: {t: bool, owner: ctrl, cover: free, desc: 이 단계에서 Device Self-test 로그의 내용을 바꿈, ref: Figure 203, why: 시험이 진행되는 동안 로그를 갱신하는 시점은 구현이 정한다}
   cmd.OtherwiseOk: {t: bool, owner: env, desc: 요구사항이 조건으로 적은 필드와 상태를 빼면 컨트롤러가 이 명령을 중단할 이유가 없음 (지원하지 않는 값이나 데이터 전송 오류 같은 다른 오류가 없음)}
@@ -83,8 +82,8 @@ signals:
   FV.Shown: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: Get Features가 돌려주는 살펴보는 기능의 값 (모든 속성을 합친 하나의 값), why: Get Features가 성공한 단계에서만 의미가 있다}
   FV.Changeable: {t: bool, owner: cfg, desc: 살펴보는 기능의 값을 바꿀 수 있음 (Figure 188의 Changeable 비트), ref: Figure 188}
   GF.CapSaveable: {t: bool, owner: ctrl, cover: free, desc: SEL 011b의 Get Features가 완료 큐 항목 Dword 0의 비트 0에 담은 값, ref: Figure 188, why: 지원하는 기능 정보를 읽는 단계에서만 의미가 있다}
-  GF.CapNsSpecific: {t: bool, owner: ctrl, cover: free, desc: SEL 011b의 Get Features가 완료 큐 항목 Dword 0의 비트 1에 담은 값, ref: Figure 188, why: 지원하는 기능 정보를 읽는 단계에서만 의미가 있다}
-  GF.CapChangeable: {t: bool, owner: ctrl, cover: free, desc: SEL 011b의 Get Features가 완료 큐 항목 Dword 0의 비트 2에 담은 값, ref: Figure 188, why: 지원하는 기능 정보를 읽는 단계에서만 의미가 있다}
+  GF.CapNsSpecific: {t: bool, owner: ctrl, cover: free, distinct_from: [GF.CapSaveable], desc: SEL 011b의 Get Features가 완료 큐 항목 Dword 0의 비트 1에 담은 값, ref: Figure 188, why: 지원하는 기능 정보를 읽는 단계에서만 의미가 있다}
+  GF.CapChangeable: {t: bool, owner: ctrl, cover: free, distinct_from: [GF.CapNsSpecific, GF.CapSaveable], desc: SEL 011b의 Get Features가 완료 큐 항목 Dword 0의 비트 2에 담은 값, ref: Figure 188, why: 지원하는 기능 정보를 읽는 단계에서만 의미가 있다}
   # -- 5.19, 5.20 네임스페이스 관리
   Impl.OpNsMgmt: {t: bool, owner: cfg, desc: 컨트롤러가 Namespace Management 명령을 지원함}
   Impl.OpNsAttach: {t: bool, owner: cfg, desc: 컨트롤러가 Namespace Attachment 명령을 지원함}

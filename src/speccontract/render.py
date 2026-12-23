@@ -196,13 +196,15 @@ def _verification(p, res, tr, rv, issues, st) -> str:
          "- **빈틈 없음:** `total`로 선언한 출력은 모든 상황에서 결정됩니다. 나머지 출력은 사전에 적힌 규칙(유지, 기본값, 구현 재량)을 따릅니다.",
          "- **행동을 피해서 통과하지 않음:** 다른 주체의 의무는 그 주체가 고를 수 있는 모든 적법한 행동(사전에 `행동`으로 표시)에 대해 증명합니다.",
          "- **헛된 계약 없음:** 모든 조건은 다른 계약을 모두 지키면서도 발생할 수 있고, 모든 의무는 위반될 수 있습니다.",
+         "- **시작할 수 있음:** 증명이 기댄 상태 계약을 처음부터 모두 지키는 첫 상태가 있습니다. 초깃값을 적은 신호는 그 값으로, 적지 않은 신호는 "
+         f"만드는 쪽이 고를 수 있는 값으로 보았습니다 (첫 상태로 확인한 계약 {len(res['start']['contracts'])}개, {VERDICT.get(res['start']['verdict'])}).",
          "- **조건부 증명:** 표에 적힌 다른 주체의 의무나 직전 상태가 지켜질 때만 성립합니다.\n",
          "보장하지 않는 것: 계약이 원문의 의도와 같다는 것은 증명이 아니라 원문 대조 감사, 역번역 검토, 사람의 승인으로 확인합니다. "
          "사전에 없는 상황과 `계약 없음` 요구사항은 증명 범위 밖입니다.\n",
          "## SWE.1 기준 점검\n\n| 기본 활동 | 확인 방법 | 결과 |\n|---|---|---|",
          f"| BP1 요구사항 명세 | EARS 문형, 모호어, 원자성, 필수 속성 검사 | {none('ears-modal', 'ears-atomic', 'ears-clause', 'vague', 'placeholder', 'pronoun', 'term-unknown', 'swe1-attribute')} |",
          f"| BP2 구조화 | Spec 단위 분류, 유형, 우선순위 | {none('swe1-attribute', 'title-dup', 'req-dup')} |",
-         f"| BP3 분석 (정확성, 실현 가능성, 상호 의존) | 솔버 증명 | {none(*[c for c in by if c.startswith(('conflict', 'unproved', 'incomplete', 'vacu', 'taut', 'property', 'permission', 'contract', 'duplicate', 'signal', 'output'))])} |",
+         f"| BP3 분석 (정확성, 실현 가능성, 상호 의존) | 솔버 증명 | {none(*[c for c in by if c.startswith(('conflict', 'start', 'unproved', 'incomplete', 'vacu', 'taut', 'property', 'permission', 'contract', 'duplicate', 'signal', 'output'))])} |",
          f"| BP4 운영 환경 영향 | 호스트 의무 분리, 조건부 증명의 가정 목록 | {none('contract-owner', 'contract-causality')} |",
          f"| BP5 일관성과 양방향 추적성 | 원문 문장 전수 대조와 감사 | {none(*[c for c in by if c.startswith(('trace', 'exclusion', 'audit'))])} |",
          f"| BP6 합의와 전달 | 검토 기록이 현재 내용과 일치 | {none('review-missing', 'review-stale', 'review-open')} |",

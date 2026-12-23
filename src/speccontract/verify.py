@@ -27,7 +27,7 @@ from . import second
 from .expr import BOOL, FALSE, TRUE, E, Ty, ExprError, Z3Env, conj, evaluate, neg, shift_pre, show
 from .model import Clause, Issue, Project
 
-ENGINE = f"specc-{__version__}/16"
+ENGINE = f"specc-{__version__}/17"
 TIMEOUT_MS = 30_000
 MAX_CONFLICTS = 25
 
@@ -38,6 +38,22 @@ def _solver(asserts, timeout=TIMEOUT_MS):
     s.set("timeout", timeout)
     s.add(*asserts)
     return s
+
+
+def _needed(s) -> str:
+    """The refuted question of `s` for a second solver, without the premises that the refutation did not use.
+
+    What is impossible under fewer premises is impossible under all of them.
+    """
+    xs, smt = list(s.assertions()), s.to_smt2()
+    if len(smt) < 200_000:
+        return smt
+    on = [z3.Bool(f"__use{i}") for i in range(len(xs))]
+    q = _solver([z3.Implies(b, x) for b, x in zip(on, xs)])
+    if q.check(*on) != z3.unsat:
+        return smt
+    core = {str(b) for b in q.unsat_core()}
+    return _solver([x for b, x in zip(on, xs) if str(b) in core]).to_smt2()
 
 
 # -- components -------------------------------------------------------------
@@ -213,6 +229,8 @@ def _solved(a: E, b: E):
         return E(op, (x, y), Ty("int", -(1 << 200), 1 << 200))
     if a.op == "var":
         yield tuple(a.args), b
+    elif a.op == "cast":
+        yield from _solved(a.args[0], b)
     elif a.op == "mod" and a.args[0].op != "var":
         for x, y in _solved(a.args[0], b):
             yield x, new("mod", y, a.args[1])
@@ -320,6 +338,8 @@ class Witness:
             """`x // 256 % 16` is a bit field of x: its place in x."""
             if e.op == "var":
                 return tuple(e.args), 1
+            if e.op == "cast":
+                return field(e.args[0])
             if e.op in ("div", "mod") and e.args[1].op == "const":
                 o, unit = field(e.args[0])
                 return o, unit * (e.args[1].args[0] if e.op == "div" else 1)
@@ -343,6 +363,8 @@ class Witness:
                     for x, y in _solved(a, b) if e.op == "eq" else [(tuple(a.args), b)] if a.op == "var" else []:
                         if x in exact and x not in y.vars():
                             (exact if e.op == "eq" else bound)[x].append((g, y))
+                    while a.op == "cast":
+                        a = a.args[0]
                     if e.op == "eq" and a.op in ("div", "mod") and field(a)[0] in exact and field(a)[0] not in b.vars():
                         fields[field(a)[0]].append((g, b, field(a)[1]))
         for c in self.clauses:
@@ -494,10 +516,20 @@ class Steps:
                     todo += e.args
                     continue
                 vs = e.vars() & self.needs.keys()
-                x = next((tuple(a.args) for a, b in (e.args, e.args[::-1]) if a.op == "var" and tuple(a.args) in vs
-                          and tuple(a.args) not in b.vars()), None) if e.op == "eq" else None
-                self._link([x] if x else vs, vs)
+                self._link(self._derived(e, vs) or vs, vs)
             self._link(mine or head, head)
+
+    @staticmethod
+    def _derived(e, vs):
+        """The output that an equation computes: a bit field or a converted unit is computed from the plain value."""
+        found = []
+        for a, b in (e.args, e.args[::-1]) if e.op == "eq" else ():
+            x = a
+            while x.op in ("div", "mod", "cast"):
+                x = x.args[0]
+            if x.op == "var" and tuple(x.args) in vs and tuple(x.args) not in b.vars():
+                found.append((x is a, tuple(x.args)))
+        return [min(found, key=lambda f: f[0])[1]] if found else []
 
     def _link(self, later, earlier):
         for o in later:
@@ -679,7 +711,9 @@ def _prove(m: Model, k: Component, cfg: list[Clause], advice=()) -> dict:
                 now = [z for cid, z in zextra if cid in set(used_extra) and not cid.endswith("@pre")]
                 r0, s0 = decide(base + now + first)
                 if r0 == "unsat":
-                    first_smt = s0.to_smt2()
+                    first_smt = _needed(s0)
+                elif (st := prove_start(m, held := [c[:-4] for c in used_extra if c.endswith("@pre")]))["verdict"] == "proved":
+                    res["start"], first_smt = held, st["smt"]
                 else:
                     r, s, everything = r0, s0, now + first
             elif _solver(base + pick).check() != z3.sat:
@@ -691,7 +725,7 @@ def _prove(m: Model, k: Component, cfg: list[Clause], advice=()) -> dict:
             r, res["error"] = "unknown", "not decided under the assumptions"
     if r == "unsat":
         res["solvers"]["z3"] = "unsat"
-        smt = s.to_smt2()
+        smt = _needed(s)
         if os.environ.get("SPECC_DUMP"):            # lets a third party re-run the decisive query
             d = Path(os.environ["SPECC_DUMP"])
             d.mkdir(parents=True, exist_ok=True)
@@ -729,6 +763,38 @@ def _prove(m: Model, k: Component, cfg: list[Clause], advice=()) -> dict:
     _clause_checks(m, k, env, zc, base, dom_out, res)
     res["seconds"] = round(time.time() - t0, 2)
     return res
+
+
+def prove_start(m: Model, ids) -> dict:
+    """Is there a state to start from in which these contracts already hold?
+
+    What a product stores when it is first used is chosen by its maker, as long as the declared initial values are kept.
+    The surroundings are not chosen: a start is needed for every state of the parties that have no contracts.
+    """
+    t0, p, ids = time.time(), m.p, set(ids)
+    given = m.first | {o for o in p.order if all(c.kind == "axiom" for c in m.by_party[o])}
+    held = [c for o in p.order for c in m.by_party[o] if c.id in ids]
+    names = set().union(set(), *[_names(c.guard) | _names(c.then) for c in held])
+    fixed = [Clause(f"init:{n}", "", p.signals[n].owner, TRUE,
+                    E("eq", (E("var", (n, False), p.signals[n].ty), E("const", (p.signals[n].init,), p.signals[n].ty)), BOOL), "axiom")
+             for n in sorted(names) if p.signals[n].init is not None]
+    todo = [c for c in held + fixed if c.party not in given]
+    k = Component("start", [n for n in names if p.signals[n].owner not in given], todo)
+    env, outs = Z3Env(), {(n, False) for n in k.outs}
+    zc = {c.id: (env(c.guard), env(c.then)) for c in todo}
+    known = [env(_imp(c)) for c in [c for c in held + fixed if c.party in given]
+             + m.cone(names, [c for c in m.config if c.strength == "must"])]
+    for n in k.outs:
+        env.var(n, False, p.signals[n].ty)
+    dom = env.domain([x for x in env.consts if x not in outs])
+    r, s = "unknown", _solver(dom + known)
+    if s.check() == z3.sat:                         # facts about the surroundings that exclude each other prove nothing
+        r, s = Steps(env, k, p.signals, zc).decide(dom + known) if outs else ("unsat", _solver([z3.BoolVal(False)]))
+    res = {"verdict": {"unsat": "proved", "sat": "conflict"}.get(r, "unknown"), "contracts": sorted(ids), "smt": s.to_smt2()}
+    if r == "sat":
+        core, wit = _explain(k, env, zc, env.domain(outs), s.model(), [x for x in env.consts if x not in outs])
+        res["conflicts"] = [{"clauses": core, "witness": wit}]
+    return {**res, "seconds": round(time.time() - t0, 2)}
 
 
 def _explain(k, env, zc, dom_out, model, ins):
@@ -990,7 +1056,12 @@ def verify(p: Project, jobs=None, fresh=False, only=None) -> dict:
     else:
         for j in todo:
             put(_work(j))
-    return {"engine": ENGINE, "z3": z3.get_version_string(), "cvc5": _cvc5_version(), "components": comps,
+    # Each proof found a start for the contracts it relies on. One start must do for all of them together.
+    start = prove_start(m, set().union(set(), *[c.get("start", ()) for c in comps]))
+    smt = start.pop("smt")
+    if start["verdict"] == "proved":
+        start["cvc5"] = second.check(smt)
+    return {"engine": ENGINE, "z3": z3.get_version_string(), "cvc5": _cvc5_version(), "components": comps, "start": start,
             "permissions": perms, "properties": props, "reused": n_reused, "seconds": round(time.time() - t0, 1)}
 
 
@@ -1017,6 +1088,14 @@ def issues(res: dict) -> list[Issue]:
             out.append(Issue("warn", "single-solver", nm, f"cvc5 answered {c['solvers'].get('cvc5')}"))
         for f in c.get("findings", []):
             out.append(Issue(f["level"], f["code"], f["clause"], f["msg"]))
+    st = res["start"]
+    if st["verdict"] == "conflict":
+        for x in st["conflicts"]:
+            out.append(Issue("error", "start-conflict", " + ".join(x["clauses"]), f"no first state meets them all when {_fmt(x['witness'])}"))
+    elif st["verdict"] != "proved" or st["cvc5"] == "sat":
+        out.append(Issue("error", "unproved-start", "start", "no proof that a first state exists"))
+    elif st["cvc5"] != "unsat":
+        out.append(Issue("warn", "single-solver", "start", f"cvc5 answered {st['cvc5']}"))
     for c in res["permissions"]:
         if c["verdict"] != "proved":
             out.append(Issue("error", f"permission-{c['verdict']}", c.get("id", "?"),
@@ -1037,4 +1116,5 @@ def save(p: Project, res: dict):
     clean = {**res, "components": [{k: v for k, v in c.items() if k not in ("cached", "seconds")}
                                    for c in sorted(res["components"], key=lambda c: c.get("name", ""))]}
     clean.pop("seconds"), clean.pop("reused")
+    clean["start"] = {k: v for k, v in res["start"].items() if k != "seconds"}
     (d / "ledger.json").write_text(json.dumps(clean, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")

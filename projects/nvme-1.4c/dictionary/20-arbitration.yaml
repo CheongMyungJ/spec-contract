@@ -19,17 +19,17 @@ signals:
   Fuse.SecondSq: {t: 0..65535, owner: host, desc: 그 쌍의 둘째 명령을 넣은 제출 큐 번호}
   Fuse.FirstSlot: {t: 0..65535, owner: host, desc: 그 쌍의 첫 명령을 넣은 슬롯 번호}
   Fuse.SecondSlot: {t: 0..65535, owner: host, desc: 그 쌍의 둘째 명령을 넣은 슬롯 번호}
-  Fuse.FirstDb: {t: 0..0xFFFFFFFF, owner: host, desc: 첫 명령을 컨트롤러에 알린 Tail Doorbell 쓰기의 일련번호}
+  Fuse.FirstDb: {t: 0..0xFFFFFFFF, owner: host, distinct_from: [Fuse.SecondDb], desc: 첫 명령을 컨트롤러에 알린 Tail Doorbell 쓰기의 일련번호}
   Fuse.SecondDb: {t: 0..0xFFFFFFFF, owner: host, desc: 둘째 명령을 컨트롤러에 알린 Tail Doorbell 쓰기의 일련번호}
   Fuse.WantsAbort: {t: bool, owner: env, desc: 호스트가 제출한 결합 명령을 중단하려 함}
-  Fuse.AbortsFirst: {t: 0..255, owner: host, desc: 호스트가 첫 명령을 지정하여 제출한 Abort 명령의 수}
+  Fuse.AbortsFirst: {t: 0..255, owner: host, distinct_from: [Fuse.AbortsSecond], desc: 호스트가 첫 명령을 지정하여 제출한 Abort 명령의 수}
   Fuse.AbortsSecond: {t: 0..255, owner: host, desc: 호스트가 둘째 명령을 지정하여 제출한 Abort 명령의 수}
   Fuse.BothRun: {t: bool, owner: env, desc: 결합 명령의 두 명령이 모두 실행됨 (첫 명령이 실패하지 않음)}
   Fuse.SeqFirst: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: 컨트롤러가 모든 명령의 효과를 드러낸 순서로 번호를 매겼을 때 첫 명령의 번호, why: 다른 명령과의 순서는 규격이 정하지 않는다}
   Fuse.SeqSecond: {t: 0..0x100000000, owner: ctrl, cover: free, desc: 같은 방식으로 매긴 둘째 명령의 번호, why: 두 명령이 모두 실행되지 않으면 의미가 없다}
   Fuse.SecondRuns: {t: bool, owner: ctrl, cover: free, desc: 이 단계의 명령이 결합 명령의 둘째 명령일 때 그 명령의 요청대로 데이터나 상태를 바꾸기 시작함, why: 중단하지 않는 명령을 언제 실행할지는 구현이 정한다}
   Fuse.Ended: {t: bool, owner: env, desc: 결합 명령 한 쌍의 처리가 오류로 끝난 경우를 포함하여 모두 끝남}
-  Fuse.CqesFirst: {t: 0..255, owner: ctrl, cover: free, desc: 컨트롤러가 그 쌍의 첫 명령에 대해 게시한 완료 큐 항목의 수, why: 처리가 끝나기 전에 하나씩 게시하는 시점은 구현이 정한다}
+  Fuse.CqesFirst: {t: 0..255, owner: ctrl, cover: free, distinct_from: [Fuse.CqesSecond], desc: 컨트롤러가 그 쌍의 첫 명령에 대해 게시한 완료 큐 항목의 수, why: 처리가 끝나기 전에 하나씩 게시하는 시점은 구현이 정한다}
   Fuse.CqesSecond: {t: 0..255, owner: ctrl, cover: free, desc: 컨트롤러가 그 쌍의 둘째 명령에 대해 게시한 완료 큐 항목의 수, why: 처리가 끝나기 전에 하나씩 게시하는 시점은 구현이 정한다}
   # -- 4.13 중재
   Arb.Started: {t: 0..65535, owner: ctrl, cover: free, desc: 중재로 고른 제출 큐에서 다음 중재 전까지 처리를 시작한 명령의 수. 결합 명령 한 쌍은 하나로 센다, why: 한도 안에서 몇 개를 시작할지는 구현이 정한다}

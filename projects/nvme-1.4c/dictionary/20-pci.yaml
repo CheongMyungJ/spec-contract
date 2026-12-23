@@ -23,7 +23,7 @@ signals:
   Impl.NeedsDsi: {t: bool, owner: cfg, desc: 구현이 표준 초기화 외에 장치 고유의 초기화를 필요로 함}
   PC.DSI: {t: bool, owner: cfg, desc: 장치 고유 초기화가 필요함을 알리는 비트, ref: Figure 32}
   PC.PMEC: {t: bool, owner: cfg, desc: "PME#을 만드는 데 PCI 클록이 필요함을 알리는 비트", ref: Figure 32}
-  Impl.MSI: {t: bool, owner: cfg, desc: MSI Capability를 지원함}
+  Impl.MSI: {t: bool, owner: cfg, distinct_from: [Impl.MSIX], desc: MSI Capability를 지원함}
   Impl.MSIX: {t: bool, owner: cfg, desc: MSI-X Capability를 지원함}
   Impl.RegMUA: {t: bool, owner: cfg, desc: MSI 메시지 상위 주소 레지스터(MUA)를 구현함, ref: Figure 38}
   MC.C64: {t: bool, owner: cfg, desc: 64비트 주소의 MSI 메시지를 만들 수 있음을 알리는 비트, ref: Figure 36}
@@ -57,7 +57,7 @@ signals:
   Tlp.ReadSize: {t: 0..4096, unit: bytes, owner: ctrl, cover: free, desc: 컨트롤러가 보내는 읽기 요청의 요청 크기, why: 한도 안에서 나누는 크기는 구현이 정한다}
   Tlp.TxPayload: {t: 0..4096, unit: bytes, owner: ctrl, cover: free, desc: 컨트롤러가 보내는 TLP의 데이터 크기, why: 한도 안에서 나누는 크기는 구현이 정한다}
   Tlp.ReqFunc: {t: 0..255, owner: ctrl, cover: free, desc: 컨트롤러가 보내는 요청의 Requester ID에 넣은 Function 번호, why: Phantom Function이 허용되면 빈 번호 가운데 어느 것을 쓸지는 구현이 정한다}
-  Tlp.RxPayload: {t: 0..4096, unit: bytes, owner: env, desc: 컨트롤러가 받은 TLP의 데이터 크기}
+  Tlp.RxPayload: {t: 0..4096, unit: bytes, owner: env, distinct_from: [Tlp.TxPayload], desc: 컨트롤러가 받은 TLP의 데이터 크기}
   Tlp.RxPrefixes: {t: 0..4, owner: env, desc: 컨트롤러가 받은 TLP에 붙은 End-End TLP Prefix의 수}
   Tlp.RxValid: {t: bool, owner: env, desc: 이 단계에서 컨트롤러가 받은 TLP가 있고 크기와 Prefix 수 외에는 결함이 없음}
   Tlp.RxResult: {t: TlpRx, owner: ctrl, cover: free, desc: 컨트롤러가 받은 TLP의 처리 결과, why: 그 밖의 결함이 있는 TLP의 처리는 PCI Express 규격이 정한다}

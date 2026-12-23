@@ -20,10 +20,10 @@ signals:
   IDNS.DPS_First8: {t: bool, owner: cfg, desc: 켜진 보호 정보를 메타데이터의 처음 8바이트로 전송함 (DPS 비트 3). 0이면 마지막 8바이트로 전송함, ref: Figure 249}
   NS.TakesMetaExtended: {t: bool, owner: cfg, desc: 대상 네임스페이스가 데이터에 이어 붙인 메타데이터의 전송을 실제로 지원함}
   NS.TakesMetaSeparate: {t: bool, owner: cfg, desc: 대상 네임스페이스가 별도 버퍼를 쓰는 메타데이터의 전송을 실제로 지원함}
-  NS.TakesPi1: {t: bool, owner: cfg, desc: 대상 네임스페이스가 보호 정보 Type 1을 실제로 지원함}
-  NS.TakesPi2: {t: bool, owner: cfg, desc: 대상 네임스페이스가 보호 정보 Type 2을 실제로 지원함}
+  NS.TakesPi1: {t: bool, owner: cfg, distinct_from: [NS.TakesPi2, NS.TakesPi3], desc: 대상 네임스페이스가 보호 정보 Type 1을 실제로 지원함}
+  NS.TakesPi2: {t: bool, owner: cfg, distinct_from: [NS.TakesPi3], desc: 대상 네임스페이스가 보호 정보 Type 2을 실제로 지원함}
   NS.TakesPi3: {t: bool, owner: cfg, desc: 대상 네임스페이스가 보호 정보 Type 3을 실제로 지원함}
-  NS.TakesPiFirst8: {t: bool, owner: cfg, desc: 대상 네임스페이스가 메타데이터의 처음 8바이트로 보호 정보를 전송하는 방식을 실제로 지원함}
+  NS.TakesPiFirst8: {t: bool, owner: cfg, distinct_from: [NS.TakesPiLast8], desc: 대상 네임스페이스가 메타데이터의 처음 8바이트로 보호 정보를 전송하는 방식을 실제로 지원함}
   NS.TakesPiLast8: {t: bool, owner: cfg, desc: 대상 네임스페이스가 메타데이터의 마지막 8바이트로 보호 정보를 전송하는 방식을 실제로 지원함}
   NS.FormatIndex: {t: 0..15, owner: cfg, desc: 대상 네임스페이스를 실제로 포맷한 LBA 형식의 번호}
   NS.FormatExtended: {t: bool, owner: cfg, desc: 대상 네임스페이스를 메타데이터를 데이터에 이어 붙여 전송하도록 실제로 포맷함}
@@ -52,7 +52,7 @@ signals:
   Subsys.OtherCtrls: {t: 0..65535, owner: cfg, desc: NVM 서브시스템에 있는 다른 컨트롤러의 수}
   Subsys.MaxNsid: {t: 1..0xFFFFFFFE, owner: cfg, desc: NVM 서브시스템에서 실제로 유효한 NSID의 최댓값}
   Peer.CNTLID: {t: 0..65535, owner: cfg, desc: NVM 서브시스템에서 임의로 고른 다른 컨트롤러의 번호}
-  Fw.ActiveRev: {t: 0..0xFFFFFFFFFFFFFFFF, owner: env, desc: 이 단계에서 실행 중인 펌웨어의 리비전 문자열. 표기는 `Idfy.FR`과 같음}
+  Fw.ActiveRev: {t: 0..0xFFFFFFFFFFFFFFFF, owner: ctrl, cover: free, desc: 이 단계에서 실행 중인 펌웨어의 리비전 문자열. 표기는 `Idfy.FR`과 같음, why: 새 이미지를 실행하거나 리셋 뒤에 이미지를 다시 읽어 들이면 그 이미지의 리비전이 된다}
   Impl.RabExp: {t: 0..255, owner: cfg, desc: 구현이 권장하는 Arbitration Burst의 지수}
   Impl.AE_NsAttr: {t: bool, owner: cfg, desc: Namespace Attribute Notices 이벤트와 Changed Namespace List 로그를 지원함, ref: Figure 150}
   Impl.AE_FwActivation: {t: bool, owner: cfg, desc: Firmware Activation Notices 이벤트를 지원함, ref: Figure 150}
@@ -97,7 +97,7 @@ signals:
   Impl.KaUnit: {t: 1..65535, owner: cfg, desc: 구현이 쓰는 Keep Alive 타이머의 단위 (100ms). `Impl.KaSupport`가 1일 때만 의미가 있음}
   Impl.QueueCmds: {t: 1..65535, owner: cfg, desc: 컨트롤러가 큐 하나에서 한꺼번에 처리하는 명령의 최대 수}
   Impl.SqesMax: {t: 6..15, owner: cfg, desc: 구현이 받을 수 있는 가장 큰 제출 큐 항목 크기의 지수}
-  Impl.CqesMax: {t: 4..15, owner: cfg, desc: 구현이 쓸 수 있는 가장 큰 완료 큐 항목 크기의 지수}
+  Impl.CqesMax: {t: 4..15, owner: cfg, distinct_from: [Impl.SqesMax], desc: 구현이 쓸 수 있는 가장 큰 완료 큐 항목 크기의 지수}
   Impl.AwunBlocks: {t: 0..65535, unit: blocks, owner: cfg, desc: 구현이 모든 네임스페이스와 지원하는 모든 형식에서 정상 동작 중에 보장하는 실제 원자 쓰기 크기 (0부터 세는 값)}
   Impl.AwupfBlocks: {t: 0..65535, unit: blocks, owner: cfg, desc: 구현이 모든 네임스페이스와 지원하는 모든 형식에서 전원 차단이나 오류 중에 보장하는 실제 원자 쓰기 크기 (0부터 세는 값)}
   Impl.Rtd3Resume: {t: 0..0xFFFFFFFF, unit: us, owner: cfg, desc: 구현이 RTD3에서 돌아오는 데 걸릴 것으로 예상하는 시간, ref: 8.4.4}

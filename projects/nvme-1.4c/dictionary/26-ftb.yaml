@@ -18,10 +18,10 @@ signals:
   Frame.Target: {t: 0..255, owner: host, desc: 명령에 딸린 RPMB 데이터 프레임의 RPMB Target 필드, ref: Figure 471}
   Frame.Counter: {t: 0..0xFFFFFFFF, owner: host, desc: 요청 프레임의 Write Counter 필드, ref: Figure 471}
   Frame.BpProtect: {t: bool, owner: host, desc: 장치 구성 블록 쓰기의 데이터에 든 Boot Partition Protection Enable 비트, ref: Figure 467}
-  Frame.Bp0Lock: {t: bool, owner: host, desc: 장치 구성 블록 쓰기의 데이터에 든 부트 파티션 0의 잠금 비트, ref: Figure 467}
+  Frame.Bp0Lock: {t: bool, owner: host, distinct_from: [Frame.Bp1Lock], desc: 장치 구성 블록 쓰기의 데이터에 든 부트 파티션 0의 잠금 비트, ref: Figure 467}
   Frame.Bp1Lock: {t: bool, owner: host, desc: 장치 구성 블록 쓰기의 데이터에 든 부트 파티션 1의 잠금 비트, ref: Figure 467}
   Frame.WpacUntilPc: {t: bool, owner: host, desc: 장치 구성 블록 쓰기의 데이터에 든 Namespace Write Protection Authentication Control 비트 0, ref: Figure 467}
-  Frame.WpacPermanent: {t: bool, owner: host, desc: 장치 구성 블록 쓰기의 데이터에 든 Namespace Write Protection Authentication Control 비트 1, ref: Figure 467}
+  Frame.WpacPermanent: {t: bool, owner: host, distinct_from: [Frame.WpacUntilPc], desc: 장치 구성 블록 쓰기의 데이터에 든 Namespace Write Protection Authentication Control 비트 1, ref: Figure 467}
   RPMB.MacOk: {t: bool, owner: env, desc: 컨트롤러가 계산한 MAC이 요청 프레임의 MAC과 같음, ref: 8.10.1}
   RPMB.AddrOk: {t: bool, owner: env, desc: 요청 프레임의 주소와 섹터 수가 RPMB 데이터 영역의 범위와 정렬에 맞음}
   RPMB.Media: {t: RpmbMedia, owner: env, desc: 검사를 통과한 이 RPMB 쓰기를 매체에 기록한 결과}
@@ -67,8 +67,6 @@ signals:
   Host.BpVerified: {t: bool, owner: env, desc: 마지막으로 기록한 뒤 호스트가 대상 부트 파티션의 내용을 읽어 확인함}
   Host.BpWriting: {t: bool, owner: env, desc: 부트 파티션을 바꾸는 Firmware Commit이 제출되었고 아직 완료되지 않음}
   # -- 8.14 Telemetry
-  Tel.HostAreaState: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: Telemetry Host-Initiated 로그의 세 Telemetry Data Area 가운데 임의로 고른 하나가 나타내는 컨트롤러 내부 상태를 대표하는 값, why: 캡처하지 않는 단계의 내용은 5.14.1.7절이 정한다}
-  Tel.CtrlAreaState: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: Telemetry Controller-Initiated 로그의 세 Telemetry Data Area 가운데 임의로 고른 하나가 나타내는 컨트롤러 내부 상태를 대표하는 값, why: 캡처하지 않는 단계의 내용은 5.14.1.8절이 정한다}
   Host.TelRead: {t: 0..65535, owner: env, desc: 호스트가 지금 수집하는 Telemetry 로그에서 블록 1부터 이어서 읽은 블록의 수}
   Host.TelFromCtrl: {t: bool, owner: env, desc: 호스트가 지금 수집하는 로그가 Telemetry Controller-Initiated 로그임}
   Host.EndsTelemetry: {t: bool, owner: host, desc: 호스트가 이 단계에서 Telemetry 수집을 마친 것으로 처리함}

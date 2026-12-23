@@ -402,12 +402,13 @@ requirements:
   type: data
   priority: must
   src: [S5.14.1.13.1.5-07, X5.14.1.13.1.5-A]
+  derived: Endurance Group Information 로그의 비트는 살펴보는 그룹 하나의 값으로만 적혀 있으므로 바이트 0은 경고가 생긴 그룹이 그 그룹일 때로 정했다. 그룹은 임의로 고른 것이어서 모든 그룹에 적용된다
   when: 코드가 07h인 하드웨어 오류 이벤트를 기록하면
   actor: 컨트롤러
-  shall: Additional Hardware Error Information을 4바이트로 하고 바이트 0에 이벤트 시점의 Endurance Group Critical Warning을, 바이트 3:2에 그 Endurance Group의 식별자를 넣어야 한다
+  shall: Additional Hardware Error Information을 4바이트로 하고 바이트 3:2에 경고가 생긴 Endurance Group의 식별자를 넣고, 그 그룹이 살펴보는 그룹(`EG.Observed`)이면 바이트 0에 이벤트 시점의 그 그룹의 Critical Warning을 넣어야 한다
   why: 호스트가 어느 그룹에 어떤 경고가 생겼는지 로그 09h를 읽지 않고도 안다
   verify: {method: test, criteria: 그룹 3의 여분 용량 경고를 일으키면 이벤트의 추가 정보가 4바이트이고 바이트 0이 01h이고 바이트 3:2가 0003h이다}
-  contracts: [{when: HwErrLogged and HwErr.Code == 'GroupWarning', then: LOG.PEL_HwErrInfoLen == 4 and LOG.PEL_HwErrInfo % 256 == GroupWarningByte and LOG.PEL_HwErrInfo // 65536 == HwErr.GroupId}]
+  contracts: [{when: HwErrLogged and HwErr.Code == 'GroupWarning', then: "LOG.PEL_HwErrInfoLen == 4 and LOG.PEL_HwErrInfo // 65536 == HwErr.GroupId and implies(HwErr.GroupId == EG.Observed, LOG.PEL_HwErrInfo % 256 == GroupWarningByte)"}]
 - id: NVME-LGB-034
   title: ANA를 지원하지 않는 네임스페이스 변경 이벤트
   type: data
@@ -521,12 +522,13 @@ requirements:
   priority: must
   src: [S5.14.1.13.1.11-02]
   where: Persistent Event Log와 Set Feature 이벤트와 그 기능의 기록을 지원하는 경우
-  when: 기능 설정을 다른 값으로 바꾸는 Set Features 명령이 성공으로 완료되면
+  derived: 원문은 설정이 바뀐 경우라고 하면서 같은 설정을 다시 한 경우가 아니라고 풀어 쓴다(150쪽). 뒤의 풀이에 따라 요청한 값과 직전 값을 견주었다. 해석은 D-K02에 기록했다
+  when: 명령의 대상(`FvTargeted`)인 기능의 현재 값과 다른 값을 지정한 Set Features 명령이 성공으로 완료되면
   actor: 컨트롤러
   shall: 공급사의 빈도 기준을 넘지 않는 한 Set Feature 이벤트를 기록해야 한다
   why: 성능이나 동작이 바뀐 시점을 설정 변경과 견줄 수 있다
   verify: {method: test, criteria: 기록을 지원하는 기능의 값을 바꾸면 Event Type 0Bh 항목이 하나 는다. 같은 값을 다시 설정한 경우의 기록 여부는 검사하지 않는다}
-  contracts: [{when: "cmd.op == 'SetFeatures' and Done and PEL.FidLogged and PEL.FeatureChanged and PEL.Kind == 'SetFeature' and PelDue", then: LOG.PEL_NewEntries >= 1}]
+  contracts: [{when: "SetsWatched and Done and FV.Logged and FvTargeted and SF.Value != pre(FV.Current) and PEL.Kind == 'SetFeature' and PelDue", then: LOG.PEL_NewEntries >= 1}]
 - id: NVME-LGB-044
   title: Set Feature 이벤트에 담는 Command Dword
   type: data
@@ -887,12 +889,16 @@ requirements:
   type: data
   priority: must
   src: [S5.14.1.16.2-02, X5.14.1.16.2-A]
-  when: 성공으로 완료된 Sanitize 명령이 새 작업을 시작해 `LOG.San_SSTAT`이 `InProgress`로 바뀌면
+  derived: 이 필드는 SSTAT가 상태를 보고하는 작업을 시작한 명령의 값이므로 새 작업이 시작되기 전에는 바뀌지 않는다. 작업은 NVM 서브시스템 전체에 적용되고 모든 컨트롤러가 로그를 갱신하므로(238쪽) 다른 컨트롤러가 시작한 작업에도 적용했다
+  when: 이 컨트롤러나 같은 NVM 서브시스템의 다른 컨트롤러가 성공으로 완료한 Sanitize 명령이 새 작업을 시작하면
   actor: 컨트롤러
-  shall: "`LOG.San_SCDW10`을 그 명령의 Command Dword 10 값으로 설정해야 한다"
+  shall: "`LOG.San_SCDW10`을 그 명령의 Command Dword 10 값으로 설정하고 새 작업이 시작되지 않는 동안에는 바꾸지 않아야 한다"
   why: 다른 호스트나 재시작한 호스트가 어떤 방식과 옵션의 작업인지 알 수 있다
   verify: {method: test, criteria: 3회 덮어쓰기를 요청한 명령과 Block Erase를 요청한 명령이 완료된 직후 읽은 바이트 7:4가 각각 보낸 명령의 Command Dword 10과 같다}
-  contracts: [{when: "cmd.op == 'Sanitize' and Done and pre(LOG.San_SSTAT) != 'InProgress' and LOG.San_SSTAT == 'InProgress'", then: LOG.San_SCDW10 == cmd.CDW10}]
+  contracts:
+  - {when: SanBegins and not San.PeerBegins, then: LOG.San_SCDW10 == cmd.CDW10}
+  - {when: San.PeerBegins, then: LOG.San_SCDW10 == San.PeerCDW10}
+  - {when: not SanBegins, then: stable(LOG.San_SCDW10)}
 - id: NVME-LGB-071
   title: Sanitize Status 로그의 지원
   type: functional

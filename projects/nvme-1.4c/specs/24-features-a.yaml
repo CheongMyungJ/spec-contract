@@ -19,25 +19,29 @@ requirements:
   type: functional
   priority: must
   src: [S5.21-02]
+  derived: 네임스페이스별 기능은 네임스페이스마다 따로 저장할 수 있으므로(302쪽) 명령의 대상인 네임스페이스에만 적용한다. 요청 값을 조정하는 기능에 조정하지 않은 값을 저장하면 리셋 뒤의 현재 값(NVME-FEA-003)이 컨트롤러가 지원하지 않는 값이 되므로 조정한 현재 값을 저장한다
   where: "`IDC.ONCS_Save`가 1인 경우"
   when: "`cmd.SV`가 1인 Set Features가 성공하면"
   actor: 컨트롤러
-  shall: 명령이 지정한 값을 그 기능의 저장 값 `FV.Saved`로 기록해야 한다
+  shall: 명령의 대상(`FvTargeted`)인 기능의 저장 값 `FV.Saved`를 명령이 지정한 값으로 기록하고, 컨트롤러가 요청 값을 조정하는 기능(`FvAdjusted`)이면 조정한 현재 값으로 기록해야 한다
   why: 저장 값은 전원 상태가 바뀌거나 리셋이 일어난 뒤에 다시 적용할 값이다
   verify: {method: test, criteria: 저장 가능한 기능마다 SV를 1로 두고 기본값과 다른 값을 설정한 뒤 Select가 010b인 Get Features로 읽으면 그 값이다}
-  contracts: [{when: IDC.ONCS_Save and SetFDone and cmd.FID == FV.FID and cmd.SV, then: FV.Saved == SF.Value}]
+  contracts:
+  - {when: IDC.ONCS_Save and SetFDone and cmd.FID == FV.FID and cmd.SV and FvTargeted and not FvAdjusted, then: FV.Saved == SF.Value}
+  - {when: IDC.ONCS_Save and SetFDone and cmd.FID == FV.FID and cmd.SV and FvTargeted and FvAdjusted, then: FV.Saved == FV.Current}
 - id: NVME-FEA-003
   title: 저장 값의 리셋 이후 적용
   type: reliability
   priority: must
   src: [S5.21-02]
-  where: 저장할 수 있는 기능의 경우
+  derived: Fabrics의 Host Identifier와 Keep Alive Timeout은 Connect 명령이 정하고 리셋이 되돌리지 않으므로(230쪽, 307쪽, 308쪽, NVME-FEB-071, NVME-EXE-070) 뺐다
+  where: 저장할 수 있고 Fabrics의 Connect 명령이 값을 정하는 기능(`FvByConnect`)이 아닌 경우
   when: Controller Level Reset이 일어나면
   actor: 컨트롤러
   shall: 기능의 현재 값 `FV.Current`를 저장 값 `FV.Saved`로 바꾸어야 한다
   why: 저장한 설정은 모든 전원 상태와 리셋을 넘어 유지된다. 저장한 적이 없으면 저장 값은 기본값과 같다
   verify: {method: test, criteria: 값 A를 저장하고 값 B를 저장 없이 설정한 뒤 Controller Reset과 전원 주기를 각각 거치면 현재 값이 A이다}
-  contracts: [{when: AnyReset and FV.Saveable, then: FV.Current == pre(FV.Saved)}]
+  contracts: [{when: AnyReset and FV.Saveable and not FvByConnect, then: FV.Current == pre(FV.Saved)}]
 - id: NVME-FEA-004
   title: 저장할 수 없는 기능의 저장 요청 거부
   type: functional
@@ -54,14 +58,14 @@ requirements:
   type: functional
   priority: must
   src: [S5.21.1-02]
-  derived: 원문은 유지되지 않는 모든 기능을 말한다. Timestamp는 221쪽이 리셋 뒤의 값을 따로 정하고 Namespace Write Protection Config는 232쪽이 기본값이 없다고 정하므로 뺐다. 공급사 기능은 Figure 275가 유지 여부를 공급사에 맡긴다
-  where: 저장할 수 없고 리셋을 넘어 유지되지도 않으며 리셋 뒤의 값을 따로 정한 기능(`FvResetByRule`)도 아닌 경우
+  derived: 원문은 유지되지 않는 모든 기능을 말한다. Timestamp는 221쪽이 리셋 뒤의 값을 따로 정하고 Namespace Write Protection Config는 232쪽이 기본값이 없다고 정하므로 뺐다. 공급사 기능은 Figure 275가 유지 여부를 공급사에 맡긴다. Fabrics의 Host Identifier와 Keep Alive Timeout은 Connect 명령이 정하고 리셋이 되돌리지 않으므로(230쪽, 307쪽, 308쪽, NVME-FEB-071, NVME-EXE-070) 뺐다
+  where: 저장할 수 없고 리셋을 넘어 유지되지도 않으며 리셋 뒤의 값을 따로 정한 기능(`FvResetByRule`)도 Fabrics의 Connect 명령이 값을 정하는 기능(`FvByConnect`)도 아닌 경우
   when: Controller Level Reset이 일어나면
   actor: 컨트롤러
   shall: 기능의 현재 값 `FV.Current`를 기본값 `FV.Default`로 되돌려야 한다
   why: 호스트가 리셋 뒤의 설정을 예측할 수 있어야 한다
   verify: {method: test, criteria: Figure 275와 Figure 276에서 유지 여부가 No인 기능에 기본값과 다른 값을 설정하고 리셋하면 Select가 000b와 001b인 Get Features의 결과가 같다}
-  contracts: [{when: AnyReset and not FV.Saveable and not FvPersists and not FvResetByRule, then: FV.Current == FV.Default}]
+  contracts: [{when: AnyReset and not FV.Saveable and not FvPersists and not FvResetByRule and not FvByConnect, then: FV.Current == FV.Default}]
 - id: NVME-FEA-006
   title: 저장 없이 유지되는 기능의 값
   type: functional
@@ -824,6 +828,18 @@ requirements:
   why: Get Features도 같은 형식의 자료 구조를 돌려주므로 호스트가 지원하지 않는 상태의 항목을 유효한 설정으로 읽지 않게 한다
   verify: {method: test, criteria: NPSS가 4인 장치에서 Select 000b와 001b로 읽은 자료 구조의 바이트 40~255가 모두 00h이다}
   contracts: [{when: "GetFDone and cmd.FID == 'APST' and cmd.SEL in {'Current','Default','Saved'} and GF.APST_Entry > IDC.NPSS", then: GF.APST_ITPT == 0 and GF.APST_ITPS == 0 and GF.APST_Reserved == 0}]
+- id: NVME-FEA-075
+  title: 돌려주는 자율 전환 항목과 적용 항목의 일치
+  type: data
+  priority: must
+  src: [X5.21.1.12-B]
+  derived: Get Features가 돌려주는 현재 값은 컨트롤러가 자율 전환에 쓰는 자료 구조이므로 현재 전력 상태의 항목도 컨트롤러가 따르는 항목과 같다
+  when: 자율 전력 상태 전환 기능의 현재 값을 요청한 Get Features를 성공으로 완료하면
+  actor: 컨트롤러
+  shall: 돌려주는 자료 구조에서 현재 전력 상태의 항목에 컨트롤러가 자율 전환에 쓰는 전환할 상태와 전환 전 유휴 시간을 담아야 한다
+  why: 돌려준 표와 실제 동작이 다르면 호스트가 지연 시간을 잘못 계산한다
+  verify: {method: test, criteria: 유휴 시간이 상태마다 다른 표를 설정한 뒤 Get Features로 읽은 항목의 시간과 실제로 전환이 일어난 유휴 시간이 맞는다}
+  contracts: [{when: "GetFDone and cmd.FID == 'APST' and cmd.SEL == 'Current' and GF.APST_Entry == pre(FEAT.PowerMgmt_PS) and GF.APST_Entry <= IDC.NPSS", then: GF.APST_ITPS == APST.CurITPS and GF.APST_ITPT == APST.CurITPT}]
 - id: NVME-FEA-067
   title: 자율 전력 상태 전환 데이터 버퍼
   type: interface
@@ -870,3 +886,59 @@ requirements:
   why: ITPT가 0이면 그 상태에서 전환하지 않으므로 대상 상태에는 의미가 없다
   verify: {method: test, criteria: 드라이버가 보낸 자료 구조에서 ITPT가 0인 모든 항목의 ITPS가 0h이다}
   contracts: [{when: SetF and cmd.FID == 'APST' and SF.APST_ITPT == 0, then: SF.APST_ITPS == 0}]
+- id: NVME-FEA-072
+  title: 컨트롤러 기능의 현재 값과 속성의 일치
+  type: data
+  priority: must
+  src: [X5.21.1.6-A, X5.21.1.16-A, X5.21.1.17-B, X5.21.1.23-A, X5.21.1.25-A]
+  derived: 기능의 값을 합친 하나의 값과 속성별 현재 값은 같은 상태를 두 방법으로 적은 것이다. 비트 자리는 각 기능의 표에서 왔고 예약된 비트는 정하지 않았다. 리셋에서는 두 값이 함께 정해진다
+  where: 살펴보는 기능이 Volatile Write Cache이거나 Host Controlled Thermal Management이거나 Non-Operational Power State Config이거나 Sanitize Config이거나 Software Progress Marker인 경우
+  actor: 컨트롤러
+  shall: 리셋이 일어난 단계를 포함해 언제나 `FV.Current`의 해당 비트를 각 속성(WCE, TMT1과 TMT2, NOPPME, NODRM, PBSLC)의 현재 값과 같게 유지해야 한다
+  why: Get Features가 알리는 값과 컨트롤러가 적용하는 값이 다르면 호스트가 설정을 확인할 수 없다
+  verify: {method: test, criteria: 기능마다 속성을 바꾸고 리셋한 앞뒤로 Get Features가 돌려준 비트 자리의 값이 실제 동작(캐시 사용, 열 관리 시작 온도, NODRM 응답)과 맞는다}
+  contracts:
+  - {when: FV.FID == 'VWC', then: FV.Current % 2 == (1 if FEAT.VWC_WCE else 0), invariant: true}
+  - {when: FV.FID == 'VWC' and AnyReset, then: FV.Current % 2 == (1 if FEAT.VWC_WCE else 0)}
+  - {when: FV.FID == 'HCTM', then: kelvin(FV.Current // 65536) == FEAT.HCTM_TMT1 and kelvin(FV.Current % 65536) == FEAT.HCTM_TMT2, invariant: true}
+  - {when: FV.FID == 'HCTM' and AnyReset, then: kelvin(FV.Current // 65536) == FEAT.HCTM_TMT1 and kelvin(FV.Current % 65536) == FEAT.HCTM_TMT2}
+  - {when: FV.FID == 'NOPSC', then: FV.Current % 2 == (1 if FEAT.NOPSC_NOPPME else 0), invariant: true}
+  - {when: FV.FID == 'NOPSC' and AnyReset, then: FV.Current % 2 == (1 if FEAT.NOPSC_NOPPME else 0)}
+  - {when: FV.FID == 'SanitizeConfig', then: FV.Current % 2 == (1 if FEAT.SanitizeConfig_NODRM else 0), invariant: true}
+  - {when: FV.FID == 'SanitizeConfig' and AnyReset, then: FV.Current % 2 == (1 if FEAT.SanitizeConfig_NODRM else 0)}
+  - {when: FV.FID == 'SwProgress', then: FV.Current % 256 == FEAT.SwProgress_PBSLC, invariant: true}
+  - {when: FV.FID == 'SwProgress' and AnyReset, then: FV.Current % 256 == FEAT.SwProgress_PBSLC}
+- id: NVME-FEA-073
+  title: 조정한 기능 값과 적용 값의 일치
+  type: data
+  priority: must
+  src: [X5.21.1.15-A, X5.21.1.7-A, X5.21.1.21-C, X5.21.1.21-B]
+  derived: 이 기능들의 Set Features는 요청과 다른 값을 적용할 수 있고 Get Features는 적용한 값을 돌려준다. 그래서 설정한 단계와 리셋한 단계에서 현재 값이 적용한 값을 따르게 했다. LSIPI는 호스트가 바꿀 수 없으므로(226쪽) 저장 값에서도 같다. 큐 수는 할당한 뒤에만 정해진다
+  where: 살펴보는 기능이 Keep Alive Timer이거나 LBA Status Information이거나 Number of Queues인 경우
+  actor: 컨트롤러
+  shall: 설정이나 리셋이 일어난 단계를 포함해 언제나 `FV.Current`를 컨트롤러가 적용한 Keep Alive Timeout과 같게, LSIPI를 비트 31:16에 두고 LSIRI를 비트 15:0에 둔 값과 같게, 큐를 할당한 뒤이면 할당한 완료 큐 수에서 1을 뺀 값을 비트 31:16에 두고 제출 큐 수에서 1을 뺀 값을 비트 15:0에 둔 값과 같게 유지하고, LBA Status Information의 저장 값에도 같은 LSIPI를 두어야 한다
+  why: 요청한 값을 그대로 돌려주면 호스트가 실제보다 긴 시간 제한이나 많은 큐를 가정한다
+  verify: {method: test, criteria: 지원하는 단위의 배수가 아닌 KATO와 지원하지 않는 LSIRI와 최대보다 큰 큐 수를 설정한 뒤 Get Features가 돌려준 값이 조정된 값이다}
+  contracts:
+  - {when: FV.FID == 'KATO', then: ms(FV.Current) == KA.KATO, invariant: true}
+  - {when: FV.FID == 'KATO' and (AnyReset or SetsWatched), then: ms(FV.Current) == KA.KATO}
+  - {when: FV.FID == 'LbaStatusInfo', then: FV.Current == LSI.LSIPI * 65536 + FEAT.LbaStatusInfo_LSIRI and FV.Saved // 65536 == LSI.LSIPI, invariant: true}
+  - {when: FV.FID == 'LbaStatusInfo' and (AnyReset or SetsWatched), then: FV.Current == LSI.LSIPI * 65536 + FEAT.LbaStatusInfo_LSIRI}
+  - {when: FV.FID == 'NumQueues' and NQ.SqAllocated > 0 and NQ.CqAllocated > 0, then: FV.Current == (NQ.CqAllocated - 1) * 65536 + NQ.SqAllocated - 1, invariant: true}
+  - {when: FV.FID == 'NumQueues' and SetsWatched and NQ.SqAllocated > 0 and NQ.CqAllocated > 0, then: FV.Current == (NQ.CqAllocated - 1) * 65536 + NQ.SqAllocated - 1}
+- id: NVME-FEA-074
+  title: 네임스페이스 기능의 현재 값과 상태의 일치
+  type: data
+  priority: must
+  src: [X5.21.1.28-A, X5.21.1.29-B]
+  derived: PTPL 상태는 Reservation Register로도 바뀌고(NVME-RSV-018, 231쪽) 쓰기 보호 상태는 전원 주기와 네임스페이스 생성으로도 바뀌므로(NVME-WPR-004, NVME-WPR-007, 232쪽) 그 단계에서도 기능의 현재 값이 상태를 따르게 했다
+  where: 살펴보는 기능이 Reservation Persistence이거나 Namespace Write Protection Config이고 살펴보는 네임스페이스가 대상 네임스페이스인 경우
+  actor: 컨트롤러
+  shall: 예약 등록이나 네임스페이스 생성이나 리셋이 일어난 단계를 포함해 언제나 `FV.Current`의 비트 0을 PTPL 상태와, 비트 2:0을 `NS.WPS`가 나타내는 상태의 값과 같게 유지해야 한다
+  why: 다른 명령이나 전원 주기가 바꾼 상태를 Get Features가 옛 값으로 알리면 호스트가 예약이나 보호가 남아 있다고 잘못 안다
+  verify: {method: test, criteria: CPTPL 11b로 등록한 뒤 읽은 기능 83h의 비트 0이 1이고 전원 주기까지 보호를 설정하고 전원을 껐다 켠 뒤 읽은 기능 84h가 0h이다}
+  contracts:
+  - {when: FV.FID == 'ResvPersist' and FvIsTarget, then: FV.Current % 2 == (1 if FEAT.ResvPersist_PTPL else 0), invariant: true}
+  - {when: FV.FID == 'ResvPersist' and FvIsTarget and (AnyReset or cmd.op == 'ResvRegister'), then: FV.Current % 2 == (1 if FEAT.ResvPersist_PTPL else 0)}
+  - {when: FV.FID == 'NsWriteProtect' and FvIsTarget, then: FV.Current % 8 == (0 if NS.WPS == 'None' else (1 if NS.WPS == 'Protected' else (2 if NS.WPS == 'UntilPowerCycle' else 3))), invariant: true}
+  - {when: FV.FID == 'NsWriteProtect' and FvIsTarget and (AnyReset or NsCreated), then: FV.Current % 8 == (0 if NS.WPS == 'None' else (1 if NS.WPS == 'Protected' else (2 if NS.WPS == 'UntilPowerCycle' else 3)))}

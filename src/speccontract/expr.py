@@ -109,6 +109,18 @@ def conjuncts(e: E) -> list[E]:
     return [e]
 
 
+def cases(e: E, guard: E = TRUE):
+    """`implies(a, b and implies(c, d))` as separate rules: when a then b, when a and c then d."""
+    rest = [a for a in e.args if a.op != "not"] if e.op == "or" else []
+    if e.op == "and":
+        for a in e.args:
+            yield from cases(a, guard)
+    elif len(rest) == 1 and len(e.args) > 1:
+        yield from cases(rest[0], conj([guard, *[a.args[0] for a in e.args if a.op == "not"]]))
+    else:
+        yield guard, e
+
+
 def shift_pre(e: E, constant: Callable[[str], bool], memo: Optional[dict] = None) -> E:
     """Rewrite `e` to talk about the previous step."""
     memo = {} if memo is None else memo

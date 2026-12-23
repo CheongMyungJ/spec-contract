@@ -26,7 +26,7 @@ signals:
   Impl.AtomAcross: {t: bool, owner: cfg, desc: 컨트롤러가 원자 경계를 넘는 쓰기에도 원자성을 보장함}
   cmd.BlocksToNabspf: {t: 1..65536, unit: blocks, owner: host, desc: "명령의 시작 블록부터 전원 차단 때의 다음 원자 경계(NABO + y × NABSPF 크기)까지 남은 논리 블록의 수. NABSPF가 0이면 의미가 없음", ref: 6.4.3}
   Host.SharesLbas: {t: bool, owner: env, desc: 명령이 지정한 블록에 둘 이상의 호스트가 접근함, ref: 6.2.1}
-  cmd.BlocksToNabsn: {t: 1..65536, unit: blocks, owner: host, desc: "명령의 시작 블록부터 정상 동작의 다음 원자 경계(NABO + y × NABSN 크기)까지 남은 논리 블록의 수. NABSN이 0이면 의미가 없음", ref: 6.4.3}
+  cmd.BlocksToNabsn: {t: 1..65536, unit: blocks, owner: host, distinct_from: [cmd.BlocksToNabspf], desc: "명령의 시작 블록부터 정상 동작의 다음 원자 경계(NABO + y × NABSN 크기)까지 남은 논리 블록의 수. NABSN이 0이면 의미가 없음", ref: 6.4.3}
   Host.NeedsAtomic: {t: bool, owner: host, desc: 호스트가 이 쓰기 명령이나 Compare and Write 결합 명령의 전체가 다른 명령과 섞이지 않는다고 가정함}
   Host.NeedsPfAtomic: {t: bool, owner: host, desc: 호스트가 이 쓰기 명령이 전원 차단이나 오류로 중단되어도 이전 데이터 전체나 새 데이터 전체만 남는다고 가정함, ref: 6.4.2}
   Write.NewBlocks: {t: 0..65536, unit: blocks, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 이 Write가 지정한 블록 가운데 이 명령이 전송한 데이터로 읽히는 블록의 수, ref: 6.2.1, why: 실패한 쓰기가 남기는 데이터는 6.4절이 정한다}
@@ -48,7 +48,7 @@ signals:
   Pi.ChecksRef: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 명령에서 Reference Tag 필드를 검사함, why: 유형 3에서 비교할지는 8.3.2절이 정한다}
   Pi.UsesRefTag: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 명령의 처리 결과를 정할 때 첫 참조 태그 필드(ILBRT 또는 EILBRT)를 반영함, why: 보호 정보를 쓰는 네임스페이스에서는 PRINFO에 따라 반영한다}
   Pi.UsesAppTag: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 명령의 처리 결과를 정할 때 Application Tag 필드(LBAT 또는 ELBAT)를 반영함, why: 보호 정보를 쓰는 네임스페이스에서는 PRINFO에 따라 반영한다}
-  Pi.UsesAppMask: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 명령의 처리 결과를 정할 때 Application Tag 마스크 필드(LBATM 또는 ELBATM)를 반영함, why: 보호 정보를 쓰는 네임스페이스에서는 PRINFO에 따라 반영한다}
+  Pi.UsesAppMask: {t: bool, owner: ctrl, cover: free, distinct_from: [Pi.UsesAppTag], desc: 컨트롤러가 이 명령의 처리 결과를 정할 때 Application Tag 마스크 필드(LBATM 또는 ELBATM)를 반영함, why: 보호 정보를 쓰는 네임스페이스에서는 PRINFO에 따라 반영한다}
   Meta.HostPerBlock: {t: 0..65535, unit: bytes, owner: ctrl, cover: free, desc: 이 명령에서 블록마다 호스트와 컨트롤러 사이에 전송한 메타데이터의 크기, ref: Figure 359, why: 메타데이터를 다루지 않는 명령에서는 의미가 없다}
   Meta.KeptPerBlock: {t: 0..65535, unit: bytes, owner: ctrl, cover: free, desc: 블록마다 보낸 쪽의 값 그대로 받은 쪽에 전달한 메타데이터의 크기. 쓰기이면 호스트에서 매체로 읽기이면 매체에서 호스트로, ref: Figure 359, why: 메타데이터를 다루지 않는 명령에서는 의미가 없다}
   Meta.PiStored: {t: PiOrigin, owner: ctrl, cover: free, desc: 이 Write가 매체에 기록한 보호 정보의 출처, ref: 8.3.1.1, why: 보호 정보가 없는 네임스페이스에서는 의미가 없다}
@@ -68,9 +68,9 @@ signals:
   cmd.RangeSR: {t: bool, owner: host, desc: 임의로 고른 범위의 Sequential Read Range 속성, ref: Figure 371}
   cmd.RangeHasLba: {t: bool, owner: host, desc: Dataset Management 명령의 범위 가운데 관찰 대상 LBA(`Lba.Addr`)를 포함하는 것이 있음}
   Dsm.TunedIdw: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 명령의 모든 범위를 한 번에 쓰는 동작에 맞게 배치를 조정함, why: 따르지 않아도 되는 조언이다}
-  Dsm.TunedIdr: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 명령의 모든 범위를 한 번에 읽는 동작에 맞게 배치를 조정함, why: 따르지 않아도 되는 조언이다}
+  Dsm.TunedIdr: {t: bool, owner: ctrl, cover: free, distinct_from: [Dsm.TunedIdw], desc: 컨트롤러가 이 명령의 모든 범위를 한 번에 읽는 동작에 맞게 배치를 조정함, why: 따르지 않아도 되는 조언이다}
   Dsm.TunedSw: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 그 범위를 순차 쓰기에 맞게 조정함, why: 따르지 않아도 되는 조언이다}
-  Dsm.TunedSr: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 그 범위를 순차 읽기에 맞게 조정함, why: 따르지 않아도 되는 조언이다}
+  Dsm.TunedSr: {t: bool, owner: ctrl, cover: free, distinct_from: [Dsm.TunedSw], desc: 컨트롤러가 그 범위를 순차 읽기에 맞게 조정함, why: 따르지 않아도 되는 조언이다}
   Lba.Altered: {t: bool, owner: ctrl, cover: free, desc: 관찰 대상 LBA에서 읽히는 데이터나 메타데이터가 이 단계의 명령 때문에 달라짐, why: 쓰기와 할당 해제는 값을 바꾼다}
   # -- 6.7.1.1 할당 해제된 블록
   cmd.HitsDealloc: {t: bool, owner: host, desc: 명령을 처리하기 직전에 명령의 범위에 할당 해제되었거나 쓴 적이 없는 블록이 하나 이상 있음}

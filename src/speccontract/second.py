@@ -55,6 +55,7 @@ def _solve(smt2: str, options: dict, ms: int) -> str:
     import cvc5
     s = cvc5.Solver(cvc5.TermManager())
     s.setOption("tlimit-per", str(ms))
+    s.setOption("incremental", "false")         # one question each time, so it may simplify more
     for k, v in options.items():
         s.setOption(k, v)
     s.setLogic("ALL")

@@ -163,7 +163,7 @@ requirements:
   shall: 목록의 각 항목이 설명하는 영역의 크기를 메모리 페이지의 배수로 하고 그 페이지 수를 `SF.HMB_BSIZE`에 적어야 한다
   why: BSIZE의 단위는 바이트가 아니라 CC.MPS가 정한 메모리 페이지이다
   verify: {method: test, criteria: 메모리 페이지가 8KiB일 때 1MiB 영역 하나를 설명하는 항목의 BSIZE가 128이다}
-  contracts: [{when: SetF and cmd.FID == 'HMB' and SF.EHM, then: SF.HMB_EntryBytes % pow2(12 + CC.MPS) == 0 and SF.HMB_EntryBytes // pow2(12 + CC.MPS) == SF.HMB_BSIZE}]
+  contracts: [{when: SetF and cmd.FID == 'HMB' and SF.EHM, then: SF.HMB_EntryBytes == SF.HMB_BSIZE * pow2(12 + CC.MPS)}]
 - id: NVME-FEB-015
   title: Host Memory Buffer 항목의 주소 정렬
   type: data
@@ -655,7 +655,7 @@ requirements:
   shall: 명령을 중단하지 않고 성공으로 완료해야 한다
   why: 이 방식에서는 할당 해제가 일어난다는 사실을 오류가 아니라 작업 뒤의 상태로 알린다
   verify: {method: test, criteria: NDI가 1인 장치에서 NODRM 1을 설정하고 NDAS 1로 Block Erase를 요청하면 0h/00h로 끝나고 로그 81h가 진행 중을 보고한다}
-  contracts: [{when: IDC.SANICAP_NDI and pre(FEAT.SanitizeConfig_NODRM) and cmd.op == 'Sanitize' and cmd.NDAS and San.NoOtherFault, raises: Success}]
+  contracts: [{when: IDC.SANICAP_NDI and pre(FEAT.SanitizeConfig_NODRM) and cmd.op == 'Sanitize' and cmd.NDAS and cmd.OtherwiseOk, raises: Success}]
 - id: NVME-FEB-057
   title: 할당 해제를 동반한 Sanitize 완료의 표시
   type: data
@@ -967,9 +967,10 @@ requirements:
   type: functional
   priority: must
   src: [S5.21.1-03, S5.21.2-01]
+  derived: 예약 기능 두 개는 NSID가 FFFFFFFFh이면 이 컨트롤러에 연결되어 있고 예약을 지원하는 네임스페이스에만 적용한다 (231쪽)
   when: "열 관리(TMT1, TMT2), 비동작 전력 상태 구성(NOPPME), 예측 가능 지연 모드 구성(지정한 NVM Set의 Enable Event), 호스트 동작 지원(ACRE), Sanitize 구성(NODRM), 적재 횟수(PBSLC), 예약 통지 가리기(REGPRE, RESREL, RESPRE), 예약 유지(PTPL) 기능의 Set Features를 성공으로 완료하면"
   actor: 컨트롤러
-  shall: 괄호에 적은 각 속성의 현재 값(FEAT 신호)을 명령의 같은 속성 필드(SF 신호) 값으로 바꾸어야 한다
+  shall: 괄호에 적은 각 속성의 현재 값(FEAT 신호)을 명령의 같은 속성 필드(SF 신호) 값으로 바꾸되, NSID가 FFFFFFFFh인 명령이면 예약 기능의 값은 이 컨트롤러에 연결되어 있고 예약을 지원하는 네임스페이스에서만 바꾸어야 한다
   why: 이 문서의 다른 요구사항이 속성별 현재 값에 따라 동작을 정한다
   verify: {method: test, criteria: 각 기능의 모든 필드에 허용되는 최솟값과 최댓값을 설정하고 완료 직후 Get Features로 읽은 필드가 설정한 값과 같다}
   contracts:
@@ -979,8 +980,8 @@ requirements:
   - {when: SetFDone and cmd.FID == 'HostBehavior', then: FEAT.HostBehavior_ACRE == SF.ACRE}
   - {when: SetFDone and cmd.FID == 'SanitizeConfig', then: FEAT.SanitizeConfig_NODRM == SF.NODRM}
   - {when: SetFDone and cmd.FID == 'SwProgress', then: FEAT.SwProgress_PBSLC == SF.PBSLC}
-  - {when: SetFDone and cmd.FID == 'ResvNotMask', then: FEAT.ResvNotMask_REGPRE == SF.REGPRE and FEAT.ResvNotMask_RESREL == SF.RESREL and FEAT.ResvNotMask_RESPRE == SF.RESPRE}
-  - {when: SetFDone and cmd.FID == 'ResvPersist', then: FEAT.ResvPersist_PTPL == SF.PTPL}
+  - {when: SetFDone and cmd.FID == 'ResvNotMask' and SetReachesNs and (cmd.NsidKind != 'Broadcast' or IDNS.RESCAP_Any), then: FEAT.ResvNotMask_REGPRE == SF.REGPRE and FEAT.ResvNotMask_RESREL == SF.RESREL and FEAT.ResvNotMask_RESPRE == SF.RESPRE}
+  - {when: SetFDone and cmd.FID == 'ResvPersist' and SetReachesNs and (cmd.NsidKind != 'Broadcast' or IDNS.RESCAP_Any), then: FEAT.ResvPersist_PTPL == SF.PTPL}
 - id: NVME-FEB-084
   title: 비동작 전력과 이벤트와 예약 통지 기능의 속성별 리셋 값
   type: functional

@@ -21,7 +21,7 @@ signals:
   Reg.IDX: {t: 0..0x3FFFFFFF, unit: dwords, owner: host, desc: Index 레지스터에 쓰는 dword 오프셋, ref: Figure 101}
   Impl.MaxRegOffset: {t: 0..0x3FFFFFFF, unit: dwords, owner: cfg, desc: 구현된 레지스터의 가장 큰 dword 오프셋}
   Impl.IoQueues: {t: bool, owner: cfg, desc: 컨트롤러가 I/O 큐를 지원함}
-  CAP.MPSMAX: {t: 0..15, owner: cfg, desc: 지원하는 최대 메모리 페이지 크기의 지수 (2^(12+값) 바이트), ref: Figure 69}
+  CAP.MPSMAX: {t: 0..15, owner: cfg, distinct_from: [CAP.MPSMIN], desc: 지원하는 최대 메모리 페이지 크기의 지수 (2^(12+값) 바이트), ref: Figure 69}
   CAP.MPSMIN: {t: 0..15, owner: cfg, desc: 지원하는 최소 메모리 페이지 크기의 지수 (2^(12+값) 바이트), ref: Figure 69}
   CAP.TO: {t: 0..255, owner: cfg, desc: CSTS.RDY 전환의 최악 시간 (500ms 단위), ref: Figure 69}
   CAP.CQR: {t: bool, owner: cfg, desc: I/O 큐가 물리적으로 연속이어야 함을 알림, ref: Figure 69}
@@ -46,7 +46,6 @@ signals:
   Ctrl.CanProcess: {t: bool, owner: env, desc: 활성화 후 내부 준비가 끝나 명령을 처리할 수 있음}
   Ctrl.CanReEnable: {t: bool, owner: env, desc: 비활성화 후 내부 정리가 끝나 다시 활성화할 수 있음}
   Ctrl.Fetches: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 단계에서 제출 큐의 명령을 가져와 처리함, why: 준비된 명령을 언제 처리할지는 중재와 구현이 정한다}
-  Ctrl.WorkPending: {t: bool, owner: env, desc: Doorbell로 알려진 처리하지 않은 명령이 있음}
   Ctrl.FetchDue: {t: bool, owner: env, desc: 중재 결과 이번 단계에 그 명령을 처리할 차례임}
   Arb.Used: {t: Arb, owner: ctrl, cover: free, desc: 컨트롤러가 실제로 쓰는 중재 방식, why: 지원하지 않는 값을 고르면 동작이 정의되지 않는다}
   Host.GivesUp: {t: bool, owner: host, desc: 호스트가 CSTS.RDY 전환을 더 기다리지 않고 실패로 처리함}

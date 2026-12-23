@@ -481,3 +481,16 @@ requirements:
   - {when: IsPrimary and SC.OfThisPrimary and ScAct and cmd.ACT == 'ScOffline' and cmd.OtherwiseOk, raises: Success}
   - {when: "IsPrimary and SC.OfThisPrimary and ScAct and cmd.ACT == 'ScAssign' and pre(SC.State) == 'Offline' and (cmd.RT == 'VQ' and PCC.CRT_VQ or cmd.RT == 'VI' and PCC.CRT_VI) and cmd.OtherwiseOk", raises: Success}
   - {when: IsPrimary and SC.OfThisPrimary and ScAct and cmd.ACT == 'ScOnline' and ScHasMinimum and not (Impl.SRIOV and ScVfOff) and cmd.OtherwiseOk, raises: Success}
+- id: NVME-VRT-040
+  title: 가변 자원 할당의 합
+  type: functional
+  priority: must
+  src: [X5.15.2.10-A, S8.5-04]
+  derived: 가변 자원 하나는 한 번에 한 컨트롤러에만 할당되므로(NVME-VRT-013, 326쪽) 할당한 수의 합은 총수를 넘을 수 없다. 주 컨트롤러가 다음 리셋 뒤에 쓰도록 보관한 수는 리셋 때 그대로 적용되므로(NVME-FEB-088) 보관할 때와 부 컨트롤러에 할당할 때 이미 합에 넣어야 한다
+  actor: 컨트롤러
+  shall: 주 컨트롤러에 지금 할당했거나 다음 Controller Level Reset 뒤에 쓰도록 보관한 가변 자원의 수가, 그 주 컨트롤러에 속한 부 컨트롤러에 할당한 수를 더해도 `PCC.VQFRT`와 `PCC.VIFRT`를 넘지 않게 해야 한다
+  why: 보관한 수를 빼고 부 컨트롤러에 나누어 주면 리셋 뒤에 같은 자원을 두 컨트롤러가 갖게 된다
+  verify: {method: test, criteria: 주 컨트롤러에 가변 큐 자원 전부를 ACT 1h로 할당한 뒤 리셋 전에 보낸 부 컨트롤러의 ACT 8h가 0h/00h로 끝나지 않거나 NRM이 0이다}
+  contracts:
+  - {then: PCC.VQRFAP <= PCC.VQFRT and PC.VqNext <= PCC.VQFRT and PCC.VIRFAP <= PCC.VIFRT and PC.ViNext <= PCC.VIFRT, invariant: true}
+  - {then: "implies(SC.OfThisPrimary, PCC.VQRFAP + SC.VqFlex <= PCC.VQFRT and PC.VqNext + SC.VqFlex <= PCC.VQFRT and PCC.VIRFAP + SC.ViFlex <= PCC.VIFRT and PC.ViNext + SC.ViFlex <= PCC.VIFRT)", invariant: true}
