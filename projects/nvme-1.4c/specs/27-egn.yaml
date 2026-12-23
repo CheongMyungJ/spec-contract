@@ -21,34 +21,34 @@ requirements:
   type: data
   priority: must
   src: [S8.17-02]
-  where: NVM 서브시스템에 Endurance Group이 하나 이상 있는 경우
+  where: NVM 서브시스템이 Endurance Group을 지원하는 경우
   actor: NVM 서브시스템
   shall: 모든 컨트롤러가 `IDC.CTRATT_EndGroups`를 1로 보고하게 해야 한다
   why: 호스트는 이 비트를 보고 Endurance Group 정보를 읽는다
   verify: {method: test, criteria: Endurance Group을 지원하는 서브시스템의 모든 컨트롤러에서 CTRATT 비트 4가 1이다}
-  contracts: [{when: Impl.EndGroups >= 1, then: IDC.CTRATT_EndGroups}]
+  contracts: [{when: Impl.EgSupport, then: IDC.CTRATT_EndGroups}]
 - id: NVME-EGN-003
   title: 네임스페이스의 Endurance Group 번호
   type: data
   priority: must
   src: [S8.17-02]
-  where: NVM 서브시스템에 Endurance Group이 하나 이상 있는 경우
+  where: NVM 서브시스템이 Endurance Group을 지원하는 경우
   actor: 컨트롤러
   shall: "`IDNS.ENDGID`에 그 네임스페이스가 실제로 속한 Endurance Group의 번호를 보고해야 한다"
   why: 호스트가 네임스페이스의 수명을 어느 로그에서 읽을지 정한다
   verify: {method: test, criteria: 모든 네임스페이스의 ENDGID가 NVM Set List에서 그 네임스페이스의 NVM Set에 적힌 Endurance Group 번호와 같다}
-  contracts: [{when: Impl.EndGroups >= 1, then: IDNS.ENDGID == Impl.NsEndGroup}]
+  contracts: [{when: Impl.EgSupport, then: IDNS.ENDGID == Impl.NsEndGroup}]
 - id: NVME-EGN-004
   title: Endurance Group Information 로그 지원
   type: interface
   priority: must
   src: [S8.17-02]
-  where: NVM 서브시스템에 Endurance Group이 하나 이상 있는 경우
+  where: NVM 서브시스템이 Endurance Group을 지원하는 경우
   actor: NVM 서브시스템
   shall: 모든 컨트롤러가 로그 09h(Endurance Group Information)를 지원하게 해야 한다
   why: Endurance Group의 수명 정보는 이 로그에만 있다
   verify: {method: test, criteria: 모든 컨트롤러에서 존재하는 각 Endurance Group 번호로 보낸 로그 09h 읽기가 성공한다}
-  contracts: [{when: Impl.EndGroups >= 1, then: Impl.LID_EnduranceGroup}]
+  contracts: [{when: Impl.EgSupport, then: Impl.LID_EnduranceGroup}]
 - id: NVME-EGN-005
   title: 설정된 Endurance Group 경고의 로그 항목 추가
   type: functional
@@ -79,13 +79,13 @@ requirements:
   type: performance
   priority: should
   src: [S8.18-01]
-  while: 대상 NVM Set의 Predictable Latency Mode가 켜져 있는 동안
-  when: NVM Set에 속한 네임스페이스로 I/O 명령을 보내면
+  while: "`PLM.SetObserved`번 NVM Set의 Predictable Latency Mode가 켜져 있는 동안"
+  when: 그 NVM Set에 속한 네임스페이스로 I/O 명령을 보내면
   actor: 호스트
   shall: 다른 NVM Set으로 가는 명령을 보낸 적이 없는 I/O 제출 큐를 사용하는 것이 권고된다
   why: 한 큐를 함께 쓰면 느린 NVM Set의 명령이 다른 NVM Set의 명령을 늦춘다
   verify: {method: test, criteria: NVM Set 두 개에 부하를 주고 제출 큐마다 명령의 네임스페이스를 모으면 한 큐에 NVM Set이 하나씩만 나온다}
-  contracts: [{when: pre(FEAT.PLMConfig_Enable) and IsIO and IDNS.NVMSETID != 0, then: Host.SqSet == 0 or Host.SqSet == IDNS.NVMSETID}]
+  contracts: [{when: pre(FEAT.PLMConfig_Enable) and IsIO and IDNS.NVMSETID == PLM.SetObserved, then: Host.SqSet == 0 or Host.SqSet == IDNS.NVMSETID}]
 - id: NVME-EGN-008
   title: Predictable Latency Mode와 Read Recovery Level
   type: interface

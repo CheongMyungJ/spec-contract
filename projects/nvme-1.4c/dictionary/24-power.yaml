@@ -51,7 +51,7 @@ signals:
   Therm.ActiveCooling: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 냉각 팬처럼 전력이 필요한 열 관리 수단을 쓰고 있음, why: 열 관리 수단의 사용은 구현이 정한다}
 defs:
   SetsPower: {expr: cmd.op == 'SetFeatures' and cmd.FID == 'PowerMgmt', desc: 전력 상태를 바꾸는 Set Features 명령}
-  IoDoorbell: {expr: Submits and Reg.DbQid != 0, desc: 호스트가 I/O 제출 큐의 Tail Doorbell을 씀}
+  IoDoorbell: {expr: RegSubmits and Reg.DbQid != 0, desc: 호스트가 I/O 제출 큐의 Tail Doorbell을 씀}
   IdleDue: {expr: cmd.op == 'None' and Reg.Access == 'None' and not AnyReset and PWR.Serving == 'None' and pre(San.State) != 'InProgress' and pre(FEAT.APST_APSTE) and APST.CurITPT > 0 and T.IoIdle > APST.CurITPT, desc: "자율 전환이 켜져 있고 다른 처리가 없으며, 모든 I/O 제출 큐에 완료되지 않은 명령이 없는 상태가 현재 전력 상태에 설정된 전환 전 유휴 시간보다 오래 이어짐"}
 glossary:
   비동작 전력 상태: 컨트롤러가 I/O 명령을 처리하지 않는 전력 상태 (8.4.1절)

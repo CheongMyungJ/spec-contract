@@ -1,0 +1,49 @@
+# 호스트와 설정과 명령 필드의 이름을 여러 장에 걸쳐 잇는 정의와 공리
+defs:
+  # -- 인터럽트
+  Int.Messages: {expr: "(MXC.TS + 1) if Int.Mode == 'MSIX' else pow2(MC.MME)", desc: 설정된 인터럽트 방식에서 쓸 수 있는 메시지 수. MSI는 2의 MSICAP.MC.MME 거듭제곱이고 MSI-X는 MSIXCAP.MXC.TS에 1을 더한 값이다, ref: "Figure 36, Figure 44"}
+  Int.Signals: {expr: Int.Sent != 'None', desc: 컨트롤러가 이 단계에서 살펴보는 벡터의 인터럽트를 보냄}
+  IntVecMasked: {expr: "MsixMasked if Int.Mode == 'MSIX' else (Int.Masked or (Int.Mode in {'MSI1','MSIn'} and MMASK.MASK))", desc: 살펴보는 벡터의 인터럽트가 설정된 방식의 마스크로 가려져 있음}
+  IV.TargetValid: {expr: "SF.IV < (Int.Messages if Int.Mode in {'MSIn','MSIX'} else 1)", desc: 명령이 지정한 인터럽트 벡터가 설정된 방식에서 쓸 수 있는 번호임. 핀 기반과 단일 메시지 MSI에는 0번 벡터만 있다}
+  # -- 리셋
+  Host.ResetsCtrl: {expr: Host.ResetPlan != 'None', desc: 호스트가 이 단계에서 NSSR이나 PCI Express의 수단으로 컨트롤러를 리셋함}
+  CfsRead: {expr: "pre(CSTS.CFS) if pre(Reg.Access == 'Read' and Reg.Name == 'CSTS') else pre(Host.CfsSeen)", desc: 호스트가 이 단계 전에 마지막으로 읽은 CSTS.CFS가 1이었음}
+  # -- ANA 재시도
+  FailIsAna: {expr: "Fail.Status in {'AnaInaccessible','AnaPersistentLoss','AnaTransition'}", desc: 호스트가 처리 방법을 정해야 하는 실패한 명령이 ANA 상태 때문에 실패함}
+  # -- LBA Status Information 로그
+  Host.LbaLogAllRead: {expr: Host.LsiCovered >= pre(LOG.LbaStatus_Bytes), desc: 호스트가 알림을 받은 뒤 로그 0Eh 전체를 읽음}
+axioms:
+  # -- 인터럽트
+  - {id: AX-INTCAP, expr: "implies(Impl.Transport == 'PCIe', implies(Int.Mode == 'MSIX', Impl.MSIX) and implies(Int.Mode in {'MSI1','MSIn'}, Impl.MSI) and implies(Int.Mode == 'MSIn', MC.MMC >= 1))", desc: 인터럽트 방식은 컨트롤러가 가진 Capability 가운데서만 설정된다. 다중 메시지 MSI는 메시지를 두 개 이상 요청하는 컨트롤러에서만 설정된다}
+  - {id: AX-INTMODE, expr: "implies(Impl.Transport == 'PCIe', MXC.MXE == (Int.Mode == 'MSIX') and MC.MSIE == (Int.Mode in {'MSI1','MSIn'}) and implies(Int.Mode == 'MSI1', MC.MME == 0) and implies(Int.Mode == 'MSIn', MC.MME >= 1))", desc: 설정된 인터럽트 방식은 호스트가 써 둔 MSI-X 활성화 비트와 MSI 활성화 비트와 할당한 메시지 수가 나타내는 방식이다. 두 활성화 비트를 함께 켜는 경우는 PCI 규격이 정하지 않으므로 다루지 않는다}
+  - {id: AX-IVCQ, expr: "implies(IV.TargetHasCq, pre(IOCQ.Count) >= 1)", desc: 벡터에 연결된 I/O 완료 큐가 있으면 생성되어 있는 I/O 완료 큐가 하나 이상이다}
+  # -- 명령의 필드와 데이터 전송
+  - {id: AX-OPC, expr: "implies(cmd.op in {'DeleteIOSQ','DeleteIOCQ','Abort','AER','FwCommit','SelfTest','KeepAlive','VirtMgmt','FormatNVM','Sanitize','DbBufConfig','Flush','WriteUncorrectable','WriteZeroes','Verify'}, cmd.OPC % 4 == 0) and implies(cmd.op in {'CreateIOSQ','CreateIOCQ','SetFeatures','NsMgmt','FwDownload','NsAttach','DirSend','MiSend','SecSend','Write','Compare','DSM','ResvRegister','ResvAcquire','ResvRelease'}, cmd.OPC % 4 == 1 and cmd.Xfer in {'None','ToCtrl'}) and implies(cmd.op in {'GetLogPage','Identify','GetFeatures','DirReceive','MiReceive','SecReceive','GetLbaStatus','Read','ResvReport'}, cmd.OPC % 4 == 2 and cmd.Xfer in {'None','FromCtrl'})", desc: 명령마다 opcode가 정해져 있고 opcode의 비트 1~0이 데이터를 전송할 수 있는 방향을 나타낸다 (Figure 141과 Figure 142와 Figure 350)}
+  - {id: AX-XFERLEN, expr: "implies(cmd.op != 'None' and cmd.Xfer != 'None', cmd.XferLen == RequestedBytes) and implies(cmd.PSDT == 'PRP', Sgl.DataLen == 0 and Sgl.BucketLen == 0)", desc: 명령이 요구한 전송 크기는 메모리를 오가는 데이터의 크기에 받는 버퍼의 Bit Bucket 길이를 더한 값이다. PRP로 전송하는 명령에는 SGL 서술자가 없다}
+  - {id: AX-LISTPLACE, expr: "implies(UsesPrp, Prp2IsList == (cmd.ListPlace != 'None'))", desc: PRP로 전송하는 명령에는 PRP2가 PRP List를 가리킬 때만 PRP List가 있다}
+  - {id: AX-ADMINSQ, expr: "implies(cmd.op != 'None' and cmd.SQID == 0 and AdminQ.SqPlace != 'Mixed', cmd.SqInCmb == (AdminQ.SqPlace == 'CMB'))", desc: Admin 제출 큐에 넣은 명령이 CMB에 있는지는 Admin 제출 큐의 위치가 정한다. 큐의 일부만 CMB에 있으면 명령의 위치에 따라 다르다}
+  # -- 큐의 존재
+  - {id: AX-SQUSERS, expr: "Q.SqUsers <= pre(IOSQ.Count)", desc: 완료 큐를 사용하는 제출 큐의 수는 생성되어 있는 제출 큐의 수를 넘지 않는다}
+  # -- 리셋과 전원
+  - {id: AX-CUTSPOWER, expr: "implies(Host.CutsPower, pre(Host.PowerDownNext))", desc: 호스트가 스스로 전원을 끊는 단계보다 앞선 단계에서 이미 전원 차단이 임박해 있다}
+  - {id: AX-CFSSEEN, expr: "Host.CfsSeen == CfsRead", desc: "`Host.CfsSeen`의 정의. CSTS를 읽으면 그때의 CFS 값이 되고 다시 읽기 전에는 바뀌지 않는다"}
+  - {id: AX-KNOWSCTRL, expr: "implies(rise(Host.KnowsCtrl), pre(cmd.op == 'Identify' and cmd.CNS == 'Controller' and Done))", desc: 호스트는 Identify Controller 자료 구조를 요청한 명령이 성공한 다음에야 그 자료 구조를 읽은 상태가 된다}
+  # -- ANA 재시도
+  - {id: AX-ANAPATH, expr: "implies(FailIsAna, Fail.OtherPath == OtherUsable)", desc: ANA 상태 때문에 실패한 명령을 보낼 수 있는 다른 경로는 대상 네임스페이스에 접근할 수 있는 상태를 보고하는 다른 컨트롤러이다}
+  # -- 명령이 가리키는 대상
+  - {id: AX-FORSC, expr: "implies(cmd.op == 'VirtMgmt' and cmd.ForSC, cmd.CntlidIsOwnSc == SC.OfThisPrimary and not cmd.CntlidIsSelf)", desc: 살펴보는 부 컨트롤러를 가리키는 번호가 자신의 부 컨트롤러의 번호인지는 그 부 컨트롤러가 이 주 컨트롤러에 속하는지로 정해지며 주 컨트롤러 자신의 번호는 아니다}
+  - {id: AX-WINDOWREQ, expr: "implies(cmd.op == 'SetFeatures' and cmd.FID == 'PLMWindow' and cmd.NVMSETID == PLM.SetObserved, SF.PLM_Window == Host.WantsWindow)", desc: 호스트는 원하는 구간을 Predictable Latency Mode Window 기능의 Set Features로 요청한다}
+  - {id: AX-UUIDENTRY, expr: "implies(IDC.CTRATT_UuidList and cmd.UIDX > UUIDL.LastNonzero, UUIDL.Entry == 'Zero')", desc: 0h가 아닌 마지막 항목보다 뒤에 있는 UUID List 항목은 모두 0h이다}
+  # -- 펌웨어와 부트 파티션 이미지
+  - {id: AX-FWIMAGE, expr: "implies(cmd.op == 'FwDownload', Host.UpdatesBp if Host.SendsBpImage else Host.UpdatesFw) and Host.UpdatesFw == (Host.FwImages > 0)", desc: 부트 파티션 이미지의 조각을 보내는 동안은 부트 파티션을 갱신하는 중이고 펌웨어 이미지의 조각을 보내는 동안은 펌웨어 이미지를 갱신하는 중이다. 펌웨어 갱신은 시작한 이미지의 Firmware Commit이 완료될 때까지 이어진다}
+  - {id: AX-BPSENT, expr: "implies(cmd.op == 'FwDownload' and Host.SendsBpImage and Fw.EarlierSent, Fw.EarlierOFST + Fw.EarlierNUMD < Host.BpSent)", desc: 부트 파티션 이미지에서 이미 보낸 조각은 처음부터 이어서 보낸 양 안에 들어 있다. NUMD는 0부터 세는 값이다}
+  # -- 호스트가 아는 사실
+  - {id: AX-PTPLSEEN, expr: "implies(Host.PtplSaveableSeen, FCAP.ResvPersist_Saveable)", desc: 호스트가 읽은 지원 능력에서 저장 가능 비트가 1이면 컨트롤러가 그 기능을 저장할 수 있다}
+  - {id: AX-HMBSAME, expr: "implies(Host.HmbUnchanged, SF.HMB_Unmodified)", desc: 컨트롤러가 쓰던 영역을 바꾸지 않고 다시 제공하면 목록과 버퍼의 내용도 컨트롤러가 마지막으로 본 그대로이다}
+  # -- 컨트롤러의 구성
+  - {id: AX-IOQUEUES, expr: "implies(IDC.CNTRLTYPE == 'IO', Impl.IoQueues) and implies(IDC.CNTRLTYPE in {'Admin','Discovery'}, not Impl.IoQueues)", desc: I/O 큐는 I/O 컨트롤러에만 있다. Administrative 컨트롤러와 Discovery 컨트롤러에는 I/O 큐가 없다}
+  - {id: AX-EGSUPPORT, expr: "implies(Impl.EndGroups >= 1, Impl.EgSupport)", desc: Endurance Group이 있으면 Endurance Group을 지원하는 것이다. 지원하더라도 아직 만들어진 그룹이 없을 수 있다}
+  - {id: AX-CHANGEDNS, expr: "implies(Impl.AE_NsAttr, Impl.LID_ChangedNs)", desc: 네임스페이스 속성 변경 알림을 지원하는 컨트롤러는 Changed Namespace List 로그도 지원한다}
+  - {id: AX-VIRTROLE, expr: "implies(Impl.VirtRole != 'None', Impl.Virt)", desc: 주 컨트롤러나 부 컨트롤러가 있는 NVM 서브시스템은 Virtualization Enhancements를 지원한다}
+  - {id: AX-KAPCIE, expr: "implies(Impl.Transport == 'PCIe', not Impl.KaRequired and not Impl.KaHasMax)", desc: PCI Express는 Keep Alive 기능을 필수로 요구하지 않고 제한 시간의 최댓값도 정하지 않는다}
+  - {id: AX-RPMBOBS, expr: "implies(IDC.RPMBS_Units != 0, RPMB.Obs < IDC.RPMBS_Units)", desc: 살펴보는 RPMB 대상은 컨트롤러가 지원하는 대상 가운데 하나이다}

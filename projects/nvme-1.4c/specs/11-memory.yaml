@@ -33,10 +33,10 @@ requirements:
   while: "`CMBLOC.CQDA`가 1인 동안"
   when: 물리적으로 연속인 I/O 큐를 CMB에 생성하면
   actor: 호스트
-  shall: "`Q.PRP1`을 4바이트의 배수로 설정해야 한다"
+  shall: "`cmd.PRP1`을 4바이트의 배수로 설정해야 한다"
   why: CQDA는 페이지 정렬 조건을 dword 정렬로 완화하는 비트이다
   verify: {method: test, criteria: CQDA가 1인 장치에서 생성 명령의 PRP1 하위 2비트가 항상 00b이다}
-  contracts: [{when: CMBLOC.CQDA and CreatesQ and QueuePC and Q.Place == 'CMB', then: Q.PRP1 % 4 == 0}]
+  contracts: [{when: CMBLOC.CQDA and CreatesQ and QueuePC and Q.Place == 'CMB', then: cmd.PRP1 % 4 == 0}]
 - id: NVME-MEM-004
   title: 명령과 떨어진 PRP List와 SGL의 배치
   type: interface
@@ -370,7 +370,7 @@ requirements:
   shall: 명령에 필요한 CMB 쓰기를 모두 보낸 상태여야 한다
   why: 컨트롤러는 Doorbell을 본 뒤 바로 명령과 데이터를 읽는다
   verify: {method: test, criteria: 버스 기록에서 명령과 데이터의 CMB 쓰기가 항상 Doorbell 쓰기보다 앞선다}
-  contracts: [{when: Submits, then: Host.CmbWritesSent}]
+  contracts: [{when: RegSubmits, then: Host.CmbWritesSent}]
 - id: NVME-MEM-033
   title: Doorbell 쓰기의 순서 보장
   type: interface
@@ -381,7 +381,7 @@ requirements:
   shall: 쓰기 요청의 Relaxed Ordering 비트를 0으로 두어야 한다
   why: 이 비트가 1이면 Doorbell이 앞선 CMB 쓰기를 앞지를 수 있다
   verify: {method: test, criteria: 버스 기록에서 모든 Doorbell 쓰기의 Relaxed Ordering 비트가 0이다}
-  contracts: [{when: Submits, then: not Db.RelaxedOrdering}]
+  contracts: [{when: RegSubmits, then: not Db.RelaxedOrdering}]
 - id: NVME-MEM-034
   title: PMR 레지스터의 0 값
   type: data

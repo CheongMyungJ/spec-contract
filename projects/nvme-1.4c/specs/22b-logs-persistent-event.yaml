@@ -664,9 +664,9 @@ requirements:
   why: 이벤트를 해제하면 컨트롤러가 로그를 갱신할 수 있어 나누어 읽는 데이터가 섞인다
   verify: {method: test, criteria: 이벤트를 받은 호스트가 LSLPLEN까지 로그를 빠짐없이 읽고 그 명령이 모두 RAE를 1로 두며 해제하는 명령은 그 뒤에 나온다}
   contracts:
-  - {when: rise(Host.LbaAlerted), then: Host.LsiReadDue}
+  - {when: rise(Host.LsiAlertOpen), then: Host.LsiReadDue}
   - {when: pre(Host.LsiReadDue) and not Host.LbaLogAllRead, then: Host.LsiReadDue}
-  - {when: "ReadsLog and cmd.LID == 'LbaStatus' and Host.LbaAlerted and not Host.LbaLogAllRead", then: cmd.RAE}
+  - {when: "ReadsLog and cmd.LID == 'LbaStatus' and Host.LsiAlertOpen and not Host.LbaLogAllRead", then: cmd.RAE}
 - id: NVME-LGB-056
   title: 요소 없이 추정값만 있는 로그의 조사 범위
   type: interface
@@ -677,7 +677,7 @@ requirements:
   shall: 연결된 모든 네임스페이스의 전체 LBA 범위를 Get LBA Status 명령으로 조사하는 것이 권고된다
   why: 의심되는 블록이 있지만 어느 네임스페이스에 있는지 알 수 없다
   verify: {method: test, criteria: NLSLNE가 0h이고 ESTULB가 5인 로그를 받은 호스트가 연결된 두 네임스페이스 모두의 LBA 0부터 끝까지 Get LBA Status를 보낸다}
-  contracts: [{when: "Host.LbaLogCurrent and pre(LOG.LbaSt_NLSLNE) == 0 and pre(LOG.LbaSt_ESTULB) != 0 and Host.LbaScanPlan != 'None'", then: Host.LbaScanPlan == 'AllAttached'}]
+  contracts: [{when: "Host.LsiFresh and pre(LOG.LbaSt_NLSLNE) == 0 and pre(LOG.LbaSt_ESTULB) != 0 and Host.LbaScanPlan != 'None'", then: Host.LbaScanPlan == 'AllAttached'}]
 - id: NVME-LGB-057
   title: 의심되는 블록이 없을 때의 조사 생략
   type: interface
@@ -688,7 +688,7 @@ requirements:
   shall: 연결된 어느 네임스페이스에도 Get LBA Status 명령을 보내지 않는 것이 권고된다
   why: 컨트롤러가 아는 의심 블록이 없으므로 조사가 성능만 떨어뜨린다
   verify: {method: test, criteria: NLSLNE와 ESTULB가 모두 0h인 로그를 읽은 뒤 드라이버가 Get LBA Status 명령을 보내지 않는다}
-  contracts: [{when: Host.LbaLogCurrent and pre(LOG.LbaSt_NLSLNE) == 0 and pre(LOG.LbaSt_ESTULB) == 0, then: cmd.op != 'GetLbaStatus'}]
+  contracts: [{when: Host.LsiFresh and pre(LOG.LbaSt_NLSLNE) == 0 and pre(LOG.LbaSt_ESTULB) == 0, then: cmd.op != 'GetLbaStatus'}]
 - id: NVME-LGB-058
   title: LBA 상태 세대 번호의 증가
   type: data

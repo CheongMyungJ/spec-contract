@@ -32,35 +32,40 @@ requirements:
   type: reliability
   priority: should
   src: [S10.1-03]
+  derived: 원문의 권고에는 조건이 없다. 부트 파티션을 읽는 동안의 리셋은 8.13.1절이 의무로 금지하므로(NVME-FTB-010) 그동안은 권고에서 뺐다 (D-L01)
+  while: 부트 파티션 읽기가 진행 중이 아닌 동안
   if: Admin 명령에서 심각한 오류가 생기면
   actor: 호스트
   shall: Controller Level Reset으로 컨트롤러 전체를 리셋하는 것이 권고된다
   why: Admin 큐는 따로 삭제하고 다시 만들 수 없다
   verify: {method: test, criteria: Admin 완료 큐가 손상되는 오류를 주입하면 호스트가 Controller Level Reset을 일으키고 다시 초기화한다}
-  contracts: [{when: pre(Admin.Serious), then: Host.ResetPlan != 'None'}]
+  contracts: [{when: "pre(Admin.Serious) and pre(BPINFO.BRS) != 'InProgress'", then: Host.ResetsCtrl or not CC.EN}]
 - id: NVME-PLT-004
   title: 큐 삭제가 완료되지 않을 때의 리셋
   type: reliability
   priority: should
   src: [S10.1-04]
+  derived: 원문의 권고에는 조건이 없다. 부트 파티션을 읽는 동안의 리셋은 8.13.1절이 의무로 금지하므로(NVME-FTB-010) 그동안은 권고에서 뺐다 (D-L01)
+  while: 부트 파티션 읽기가 진행 중이 아닌 동안
   if: 제출 큐나 완료 큐를 삭제하는 명령의 완료가 `Host.QDeleteTimeout` 안에 오지 않으면
   actor: 호스트
   shall: Controller Level Reset으로 컨트롤러 전체를 리셋하는 것이 권고된다
   why: 삭제가 끝났는지 모르는 큐의 메모리는 안전하게 다시 쓸 수 없다
   verify: {method: test, criteria: Delete I/O Submission Queue의 완료를 막으면 호스트가 정한 한도가 지난 뒤 Controller Level Reset이 관찰된다}
-  contracts: [{when: QDeleteOverdue, then: Host.ResetPlan != 'None'}]
+  contracts: [{when: "QDeleteOverdue and pre(BPINFO.BRS) != 'InProgress'", then: Host.ResetsCtrl or not CC.EN}]
 - id: NVME-PLT-005
   title: 명령 오류 뒤 호스트의 계속 처리
   type: reliability
   priority: should
   src: [S10.1-05]
+  derived: 원문은 대부분의 명령 오류에서 처리를 이어 가라고 하고 예외를 열거하지 않는다. 8.1절의 펌웨어 갱신 절차는 활성화에 리셋이 필요하다는 상태로 완료되면 리셋을 하도록 정하므로(NVME-FWU-010, NVME-FWU-011, NVME-FWU-012) 그 상태를 뺐다
   while: 큐 삭제 대기 초과와 치명적 오류가 없고 삭제하거나 다시 생성해야 할 손상된 큐가 남아 있지 않은 동안
-  if: 큐나 컨트롤러의 문제가 아닌 오류로 명령이 완료되면
+  if: 큐나 컨트롤러의 문제도 아니고 펌웨어 활성화에 리셋이 필요하다는 것도 아닌 오류로 명령이 완료되면
   actor: 호스트
   shall: 큐를 삭제하거나 컨트롤러를 리셋하지 않고 명령 처리를 이어 가는 것이 권고된다
   why: 대부분의 명령 오류는 큐 자체의 문제가 아니다
   verify: {method: test, criteria: 범위를 벗어난 LBA의 읽기가 0h/80h로 끝난 뒤에도 큐 삭제나 리셋 없이 같은 큐에서 다음 명령이 성공한다}
-  contracts: [{when: CmdErrorOnly and not QDeleteOverdue and not Host.CfsSeen and Host.QRepair == 'Normal', then: Host.ResetPlan == 'None' and not Host.DeletesBadQ}]
+  contracts: [{when: "CmdErrorOnly and pre(cqe.status) not in {'FwNeedsCtrlReset','FwNeedsSubsysReset','FwNeedsConvReset'} and not QDeleteOverdue and not CfsRead and pre(Host.QRepair) == 'Normal'", then: not Host.ResetsCtrl and not HostClearsEn and not Host.DeletesBadQ}]
 - id: NVME-PLT-006
   title: 명령 오류 뒤 컨트롤러의 계속 처리
   type: reliability
@@ -123,13 +128,14 @@ requirements:
   type: reliability
   priority: should
   src: [S10.5-01, S10.5-03]
-  while: 현재의 치명적 오류에 대해 아직 Controller Reset을 하지 않은 상태에서
+  derived: 원문의 권고에는 조건이 없다. 부트 파티션을 읽는 동안의 리셋은 8.13.1절이 의무로 금지하므로(NVME-FTB-010) 그동안은 권고에서 뺐다 (D-L01). 리셋을 언제까지 해야 하는지는 원문에 없다. 리셋을 언젠가 한다는 진행성은 한 단계의 값으로 판정할 수 없어 계약에는 오류를 확인한 뒤 호스트가 레지스터를 쓰면 그 쓰기가 Controller Reset이라는 조건을 두었다. 셧다운을 처리하는 중에도 이 권고를 따른다 (D-L03)
+  while: 현재의 치명적 오류에 대해 아직 Controller Reset을 하지 않았고 부트 파티션 읽기가 진행 중이 아닌 동안
   if: NVM 서브시스템의 한 컨트롤러에서 CSTS.CFS가 1임을 확인하면
   actor: 호스트
   shall: 그 컨트롤러에 Controller Reset을 하는 것이 권고된다
   why: 컨트롤러가 완료 큐로 오류를 알릴 수 없는 상태이므로 명령으로는 복구할 수 없다
   verify: {method: test, criteria: CSTS.CFS를 1로 만들면 호스트가 그 값을 읽은 뒤 그 컨트롤러의 CC.EN을 0으로 쓴다}
-  contracts: [{when: Host.CfsSeen and not Host.CfsResetTried, then: Host.ResetPlan == 'CtrlReset'}]
+  contracts: [{when: "CfsRead and not pre(Host.CfsResetTried) and pre(BPINFO.BRS) != 'InProgress' and Reg.Access == 'Write'", then: not CC.EN}]
 - id: NVME-PLT-012
   title: 치명적 오류 리셋 뒤의 다시 초기화
   type: reliability
@@ -159,14 +165,15 @@ requirements:
   type: reliability
   priority: should
   src: [S10.5-04]
-  derived: 10.5절의 마지막 문단은 링크 단절이 해로운 호스트 소프트웨어에서 이 리셋을 쓰지 말라고 하고 Firmware First Error Handling을 사용하는 운영체제를 그런 소프트웨어의 예로 들며 치명적 오류의 복구에도 쓰지 말라고 한다. 두 경우는 NVME-PLT-015가 다루므로 여기서 뺐다
+  derived: 10.5절의 마지막 문단은 링크 단절이 해로운 호스트 소프트웨어에서 이 리셋을 쓰지 말라고 하고 Firmware First Error Handling을 사용하는 운영체제를 그런 소프트웨어의 예로 들며 치명적 오류의 복구에도 쓰지 말라고 한다. 두 경우는 NVME-PLT-015가 다루므로 여기서 뺐다. 부트 파티션을 읽는 동안의 리셋은 8.13.1절이 의무로 금지하므로(NVME-FTB-010) 그동안도 뺐다 (D-L01)
   where: "`CAP.NSSRS`가 1이고 PCI Express 링크 단절이 호스트 소프트웨어에 바람직하지 않은 영향을 주지 않으며 호스트 운영체제가 Firmware First Error Handling을 사용하지 않는 경우"
+  while: 부트 파티션 읽기가 진행 중이 아닌 동안
   if: Controller Reset 뒤에도 CSTS.CFS가 1이면
   actor: 호스트
   shall: NVM Subsystem Reset을 하는 것이 권고된다
   why: 한 컨트롤러의 리셋으로 풀리지 않는 오류는 서브시스템 전체의 리셋이 필요하다
   verify: {method: test, criteria: Controller Reset 뒤에도 CSTS.CFS가 1로 남게 하면 호스트가 NSSR 레지스터에 4E564D65h를 쓴다}
-  contracts: [{when: Host.CfsSeen and Host.CfsResetTried and CAP.NSSRS and not NssrHarmful, then: Host.ResetPlan == 'Subsystem'}]
+  contracts: [{when: "Host.CfsSeen and Host.CfsResetTried and CAP.NSSRS and not NssrHarmful and pre(BPINFO.BRS) != 'InProgress'", then: Host.ResetPlan == 'Subsystem'}]
 - id: NVME-PLT-015
   title: 링크 단절이 해로운 호스트의 NVM Subsystem Reset 금지
   type: safety

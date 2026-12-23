@@ -111,10 +111,10 @@ requirements:
   src: [S5.3-02, S5.4-02]
   when: CMB 안에 dword 정렬이 허용된 연속 큐가 아닌 I/O 큐를 생성하면
   actor: 호스트
-  shall: "`Q.PRP1`을 `CC.MPS`가 정한 메모리 페이지의 시작 주소로 설정해야 한다"
+  shall: "`cmd.PRP1`을 `CC.MPS`가 정한 메모리 페이지의 시작 주소로 설정해야 한다"
   why: 큐 메모리와 PRP List는 모두 페이지 단위로 해석된다. CMB 안의 연속 큐에 대한 예외는 NVME-MEM-003이 다룬다
   verify: {method: test, criteria: CC.MPS가 0과 4일 때 두 생성 명령의 PRP1 하위 12비트와 16비트가 각각 모두 0이다}
-  contracts: [{when: CreatesQ and not DwordAlignedQ, then: Q.PRP1 % pow2(12 + pre(CC.MPS)) == 0}]
+  contracts: [{when: CreatesQ and not DwordAlignedQ, then: cmd.PRP1 % pow2(12 + pre(CC.MPS)) == 0}]
 - id: NVME-IOQ-010
   title: 큐 PRP List 항목의 오프셋
   type: interface
@@ -239,15 +239,17 @@ requirements:
   title: 제출 큐보다 먼저 만드는 완료 큐
   type: interface
   priority: must
-  src: [S7.2.5.1-01]
+  src: [S7.2.5.1-01, S4.1-05, S4.1-06, S7.3.3-03, S7.6.1-01]
+  derived: 7.3.3절은 완료 큐를 리셋할 때 같은 순서를 권고로 적지만 4.1절과 7.2.5.1절이 의무로 정하므로 의무를 따랐다
   when: I/O 제출 큐를 생성하면
   actor: 호스트
   shall: "`cmd.CQID`에 이미 생성되어 있고 번호가 0이 아닌 I/O 완료 큐의 번호를 설정해야 한다"
   why: 완료 큐가 없으면 그 제출 큐의 명령을 완료할 곳이 없다. 0은 I/O 완료를 받을 수 없는 Admin 완료 큐의 번호이다
-  verify: {method: test, criteria: 초기화와 큐 재설정 기록에서 모든 제출 큐 생성보다 그 CQID의 완료 큐 생성 완료가 앞선다}
+  verify: {method: test, criteria: 초기화 기록과 제출 큐 두 개가 공유하는 완료 큐를 재설정한 기록에서 모든 제출 큐 생성보다 그 CQID의 완료 큐 생성 완료가 앞선다}
   contracts:
   - {when: cmd.op == 'CreateIOSQ' and not pre(WQ.CQ), then: cmd.CQID != WQ.ID}
   - {when: cmd.op == 'CreateIOSQ', then: cmd.CQID != 0}
+  - {when: pre(IOCQ.Count) == 0, then: cmd.op != 'CreateIOSQ'}
 - id: NVME-IOQ-021
   title: 범위를 벗어난 완료 큐 번호의 처리
   type: functional
@@ -293,7 +295,7 @@ requirements:
   shall: 연결된 NVM Set에 속한 네임스페이스만 대상으로 하는 것이 권고된다
   why: 다른 NVM Set의 명령이 섞이면 예측 가능한 지연 시간이 깨질 수 있다
   verify: {method: test, criteria: NVM Set 1에 연결한 큐에 제출된 모든 명령의 네임스페이스가 NVM Set 1에 속한다}
-  contracts: [{when: IsIO and SQ.NvmSet != 0, then: IDNS.NVMSETID == SQ.NvmSet}]
+  contracts: [{when: IsIO and Host.SqAssocSet != 0, then: IDNS.NVMSETID == Host.SqAssocSet}]
 - id: NVME-IOQ-026
   title: 사용 중인 완료 큐의 삭제 거부
   type: functional
@@ -330,6 +332,8 @@ requirements:
   - {when: DeletesQ and cmd.QID == 0, raises: InvalidQid}
   - {when: cmd.op == 'DeleteIOCQ' and cmd.QID == WQ.ID and not pre(WQ.CQ), raises: InvalidQid}
   - {when: cmd.op == 'DeleteIOSQ' and cmd.QID == WQ.ID and not pre(WQ.SQ), raises: InvalidQid}
+  - {when: cmd.op == 'DeleteIOCQ' and cmd.QID != WQ.ID and pre(WQ.CQ) and pre(IOCQ.Count) == 1, raises: InvalidQid}
+  - {when: cmd.op == 'DeleteIOSQ' and cmd.QID != WQ.ID and pre(WQ.SQ) and pre(IOSQ.Count) == 1, raises: InvalidQid}
   - {when: cmd.op == 'DeleteIOCQ' and pre(IOCQ.Count) == 0, raises: InvalidQid}
   - {when: cmd.op == 'DeleteIOSQ' and pre(IOSQ.Count) == 0, raises: InvalidQid}
 - id: NVME-IOQ-029
@@ -357,3 +361,17 @@ requirements:
   contracts:
   - {when: cqe.status != 'None' and not pre(WQ.SQ), then: cqe.SQID != WQ.ID}
   - {when: cqe.status != 'None' and pre(WQ.SQ) and cqe.SQID == WQ.ID, then: cqe.SqGen == WQ.Gen}
+- id: NVME-IOQ-031
+  title: 생성된 큐의 수와 큐의 존재
+  type: data
+  priority: must
+  src: [X5.3-A, X5.4-A]
+  derived: "`IOSQ.Count`와 `IOCQ.Count`는 생성되어 있는 큐를 센 값이고 `WQ.SQ`와 `WQ.CQ`는 임의로 고른 번호의 큐가 생성되어 있는지를 나타내는 값이다. 두 신호의 뜻에서 도출했다"
+  while: 어떤 번호의 I/O 제출 큐나 I/O 완료 큐가 생성되어 있는 동안
+  actor: 컨트롤러
+  shall: 같은 종류의 생성된 큐의 수를 1 이상으로 유지해야 한다
+  why: 남아 있는 큐를 없는 것으로 세면 셧다운과 초기화의 조건을 잘못 판단한다
+  verify: {method: test, criteria: 큐 3과 5를 만들고 3을 지운 뒤에도 5에 보낸 명령이 처리되고 만들지 않은 큐 7의 삭제 요청은 성공하지 않는다}
+  contracts:
+  - {when: WQ.SQ, then: IOSQ.Count >= 1, invariant: true}
+  - {when: WQ.CQ, then: IOCQ.Count >= 1, invariant: true}

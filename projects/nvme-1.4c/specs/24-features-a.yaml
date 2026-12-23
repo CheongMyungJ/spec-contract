@@ -13,7 +13,7 @@ requirements:
   shall: 데이터 포인터가 PRP List를 가리키지 않게 해야 한다
   why: 데이터 버퍼는 페이지 경계를 한 번까지만 넘을 수 있어 PRP 항목 두 개로 표현된다
   verify: {method: test, criteria: 페이지 중간에서 시작하는 4096바이트 버퍼로 LBA Range Type을 설정할 때 PRP Entry 2가 목록이 아니라 둘째 페이지를 직접 가리킨다}
-  contracts: [{when: SetF and cmd.PSDT == 'PRP', then: not cmd.PRP2_IsList}]
+  contracts: [{when: SetF and cmd.PSDT == 'PRP', then: not Prp2IsList}]
 - id: NVME-FEA-002
   title: Save 비트에 따른 값 저장
   type: functional
@@ -610,13 +610,14 @@ requirements:
   type: functional
   priority: should
   src: [S5.21.1.8-01]
-  while: 인터럽트로 알리지 않은 I/O 완료 큐 항목이 있는 동안
+  derived: 가려진 벡터의 인터럽트는 NVME-PCI-014와 NVME-EXE-031과 NVME-EXE-089가 보내지 못하게 하므로 뺐다. 가려진 동안 채워진 조건은 마스크를 풀 때 NVME-EXE-034와 NVME-EXE-091이 처리한다
+  while: 벡터가 가려져 있지 않고 인터럽트로 알리지 않은 I/O 완료 큐 항목이 있는 동안
   when: 그 항목 수가 병합 항목 수에 이르거나 가장 오래된 항목이 병합 시간만큼 기다리면
   actor: 컨트롤러
   shall: 해당 벡터의 인터럽트를 보내는 것이 권고된다
   why: 병합은 인터럽트 수를 줄이되 완료를 알리는 시간이 설정한 값보다 늦어지지 않게 하는 기능이다
   verify: {method: test, criteria: TIME 10과 THR 7이면 완료 항목이 8개 쌓이거나 첫 항목 뒤 1ms가 지나는 시점에 인터럽트가 관찰된다}
-  contracts: [{when: Int.PendingCqes > pre(FEAT.IntCoalescing_THR) or (Int.PendingCqes > 0 and T.SinceCqe >= us(100 * pre(FEAT.IntCoalescing_TIME))), then: Int.Signals}]
+  contracts: [{when: not IntVecMasked and (Int.PendingCqes > pre(FEAT.IntCoalescing_THR) or (Int.PendingCqes > 0 and T.SinceCqe >= us(100 * pre(FEAT.IntCoalescing_TIME)))), then: Int.Signals}]
 - id: NVME-FEA-051
   title: 벡터 설정 전의 완료 큐 연결
   type: interface
@@ -656,24 +657,24 @@ requirements:
   type: reliability
   priority: must
   src: [S5.21.1.9-04, S5.21.1.10-01]
-  if: "크기가 `PowerFailUnit` 이하이고 원자 경계를 넘지 않는 `Write`가 전원 차단이나 오류로 중단되면"
+  if: "크기가 `PowerFailUnit` 이하이고 NABSPF가 정한 원자 경계를 넘지 않는 `Write`가 전원 차단이나 오류로 중단되면"
   actor: 컨트롤러
   shall: 일부 블록만 새 데이터가 된 상태를 남기지 않아야 한다
   why: AWUPF와 NAWUPF의 보장은 Disable Normal 비트의 값과 관계없이 유지된다
   verify: {method: test, criteria: Disable Normal 비트가 0일 때와 1일 때 각각 AWUPF 크기의 쓰기를 반복하며 전원을 끊은 뒤 읽으면 쓰기마다 모두 이전 데이터이거나 모두 새 데이터이다}
-  contracts: [{when: cmd.op == 'Write' and cmd.NLB <= PowerFailUnit and not Write.CrossesBoundary, then: not Write.Torn}]
+  contracts: [{when: cmd.op == 'Write' and cmd.NLB <= PowerFailUnit and not CrossesNabspf, then: not Write.Torn}]
 - id: NVME-FEA-055
   title: 정상 동작 원자 쓰기 크기의 준수
   type: reliability
   priority: must
   src: [S5.21.1.10-01]
   while: "`FEAT.WriteAtomicity_DN`이 0인 동안"
-  when: "크기가 `NormalUnit` 이하이고 원자 경계를 넘지 않는 `Write`를 처리하면"
+  when: "크기가 `NormalUnit` 이하이고 NABSN이 정한 원자 경계를 넘지 않는 `Write`를 처리하면"
   actor: 컨트롤러
   shall: 그 쓰기의 블록에 다른 명령의 데이터가 섞이지 않게 해야 한다
   why: 비트가 0이면 호스트가 AWUN과 NAWUN의 보장에 의존한다
   verify: {method: test, criteria: 겹치는 LBA에 AWUN 크기의 서로 다른 데이터를 쓰는 두 명령을 동시에 반복 제출한 뒤 읽은 겹친 영역이 항상 한 명령의 데이터로만 되어 있다}
-  contracts: [{when: cmd.op == 'Write' and not pre(FEAT.WriteAtomicity_DN) and cmd.NLB <= NormalUnit and not Write.CrossesBoundary, then: not Write.Mixed}]
+  contracts: [{when: cmd.op == 'Write' and not pre(FEAT.WriteAtomicity_DN) and cmd.NLB <= NormalUnit and not CrossesNabsn, then: not Write.Mixed}]
 - id: NVME-FEA-056
   title: 정상 동작 원자성을 끈 뒤에도 남는 보장
   type: reliability
@@ -681,12 +682,12 @@ requirements:
   src: [S5.21.1.9-04]
   derived: 215쪽은 비트가 1이어도 AWUPF와 NAWUPF를 지키라고 하고 Identify Controller의 AWUPF 설명(189쪽)은 이 크기 이하의 쓰기가 다른 읽기와 쓰기 명령에 대해 원자적이라고 보장한다. NAWUPF는 같은 값을 네임스페이스별로 더 크게 보고하는 필드이므로 같은 보장을 적용했다
   while: "`FEAT.WriteAtomicity_DN`이 1인 동안"
-  when: "크기가 `PowerFailUnit` 이하이고 원자 경계를 넘지 않는 `Write`를 처리하면"
+  when: "크기가 `PowerFailUnit` 이하이고 NABSN과 NABSPF가 정한 원자 경계를 모두 넘지 않는 `Write`를 처리하면"
   actor: 컨트롤러
   shall: 그 쓰기의 블록에 다른 명령의 데이터가 섞이지 않게 해야 한다
   why: 호스트가 AWUN을 포기해도 AWUPF 이하 쓰기는 다른 명령에 대해 원자적이라고 Identify의 AWUPF 설명이 보장한다
   verify: {method: test, criteria: 비트를 1로 두고 겹치는 LBA에 AWUPF 크기의 두 쓰기를 동시에 반복 제출한 뒤 읽은 겹친 영역이 항상 한 명령의 데이터로만 되어 있다}
-  contracts: [{when: cmd.op == 'Write' and pre(FEAT.WriteAtomicity_DN) and cmd.NLB <= PowerFailUnit and not Write.CrossesBoundary, then: not Write.Mixed}]
+  contracts: [{when: cmd.op == 'Write' and pre(FEAT.WriteAtomicity_DN) and cmd.NLB <= PowerFailUnit and not CrossesAny, then: not Write.Mixed}]
 - id: NVME-FEA-057
   title: 정상 동작 원자성을 끈 뒤의 큰 쓰기
   type: functional

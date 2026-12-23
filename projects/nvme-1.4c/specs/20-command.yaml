@@ -690,26 +690,29 @@ requirements:
   type: reliability
   priority: should
   src: [S4.6.1.2.4-03, S4.6.1.2.4-04]
-  if: 실패한 명령의 상태가 `AnaPersistentLoss`이거나 `AnaInaccessible`이면
+  derived: Figure 134는 두 상태에서 같은 컨트롤러로 다시 제출하지 말라고 예외 없이 권고한다. 8.20.3.3절은 접근할 수 있는 컨트롤러가 하나도 없으면 ANA Inaccessible 상태를 보고하는 컨트롤러에 ANATT초 동안 다시 시도하라고 권고하므로(NVME-ANA-035) 그 경우를 뺐다 (D-L02)
+  if: 실패한 명령의 상태가 `AnaPersistentLoss`이거나, 상태가 `AnaInaccessible`이고 접근할 수 있는 다른 컨트롤러가 있거나 처음 실패한 뒤 `IDC.ANATT`초가 지났으면
   actor: 호스트
   shall: 그 명령을 같은 컨트롤러로 다시 제출하지 않는 것이 권고된다
   why: 그 컨트롤러와 네임스페이스의 관계가 바뀌기 전에는 같은 오류로 끝난다
   verify: {method: test, criteria: 3h/01h나 3h/02h로 끝난 명령이 같은 컨트롤러의 제출 큐에 곧바로 다시 나타나지 않는다}
-  contracts: [{when: "Fail.Status in {'AnaPersistentLoss','AnaInaccessible'}", then: Host.RetryVia != 'Same'}]
+  contracts:
+  - {when: Fail.Status == 'AnaPersistentLoss', then: Host.RetryVia != 'Same'}
+  - {when: Fail.Status == 'AnaInaccessible' and (Fail.OtherPath or not AnaWindow), then: Host.RetryVia != 'Same'}
 - id: NVME-CMD-061
   title: ANA 전이가 끝난 뒤의 재시도
   type: reliability
   priority: should
   src: [S4.6.1.2.4-05]
-  derived: DNR이 1이면 다시 제출해도 실패할 것으로 알린 것이고 재시도 지연 전에는 재시도하지 않는 것이 권고된다는 Figure 126의 규칙을 함께 적용했다
+  derived: DNR이 1이면 다시 제출해도 실패할 것으로 알린 것이고 재시도 지연 전에는 재시도하지 않는 것이 권고된다는 Figure 126의 규칙을 함께 적용했다. ANATT가 지나도록 호스트가 전이의 끝을 확인하지 못했으면 8.21.4절이 다른 컨트롤러를 쓰라고 하므로(NVME-ANA-041) 재시도에서 뺐다
   if: 실패한 명령의 상태가 `AnaTransition`이고 DNR이 0이면
   actor: 호스트
-  shall: "`ANA.State`가 `Change`인 동안은 포기하지 않고, 전이가 끝나고 재시도 지연도 지난 뒤 그 명령을 다시 제출하는 것이 권고된다"
+  shall: "`ANA.State`가 `Change`인 동안은 포기하지 않고, 처음 실패한 뒤 `IDC.ANATT`초가 지나도록 전이의 끝을 확인하지 못한 경우가 아니면 전이가 끝나고 재시도 지연도 지난 뒤 그 명령을 다시 제출하는 것이 권고된다"
   why: 전이가 끝나면 새 상태에 따라 명령이 처리될 수 있다
   verify: {method: test, criteria: 전이를 5초 동안 유지하면 3h/03h로 끝난 명령이 상위에 오류로 보고되지 않고 전이가 끝난 뒤 다시 제출된다}
   contracts:
   - {when: Fail.Status == 'AnaTransition' and not Fail.DNR and ANA.State == 'Change', then: Host.RetryVia != 'GiveUp'}
-  - {when: Retryable and Fail.Status == 'AnaTransition' and ANA.State != 'Change', then: "Host.RetryVia in {'Same','Other'}"}
+  - {when: "Retryable and Fail.Status == 'AnaTransition' and ANA.State != 'Change' and (AnaWindow or pre(Host.AnaSeen) not in {'Inaccessible','Change'})", then: "Host.RetryVia in {'Same','Other'}"}
 - id: NVME-CMD-062
   title: 생성할 I/O 완료 큐의 Phase Tag 초기화
   type: interface

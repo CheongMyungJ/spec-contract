@@ -41,12 +41,14 @@ requirements:
   type: interface
   priority: must
   src: [S7.3.2-01]
-  when: 번호가 0이 아닌 제출 큐의 Tail Doorbell을 쓰면
+  when: 번호가 0이 아닌 제출 큐의 Tail Doorbell을 쓰거나 Shadow Doorbell로 명령을 제출하면
   actor: 호스트
   shall: 마지막 Controller Level Reset 이후에 I/O 제출 큐와 완료 큐를 생성해 둔 상태여야 한다
   why: 리셋은 모든 I/O 큐를 삭제한다. 활성화와 준비 비트 대기는 NVME-REG-028이 다룬다
   verify: {method: test, criteria: 리셋을 일으킨 뒤 큐 생성 명령이 완료되기 전에는 I/O Doorbell 쓰기가 관찰되지 않는다}
-  contracts: [{when: Submits and pre(IOSQ.Count) == 0 or Submits and pre(IOCQ.Count) == 0, then: Reg.DbQid == 0}]
+  contracts:
+  - {when: RegSubmits and (pre(IOSQ.Count) == 0 or pre(IOCQ.Count) == 0), then: Reg.DbQid == 0}
+  - {when: Sh.Submits and (pre(IOSQ.Count) == 0 or pre(IOCQ.Count) == 0), then: Sh.Qid == 0}
 - id: NVME-INIT-005
   title: 큐 삭제 전의 명령 완료 대기
   type: interface
@@ -266,7 +268,7 @@ requirements:
   shall: Controller Level Reset으로 `CSTS.SHST`를 정상 동작으로 되돌리기 전에는 명령을 제출하지 않아야 한다
   why: 셧다운된 컨트롤러는 리셋해야만 명령을 다시 처리한다
   verify: {method: test, criteria: 셧다운 완료 뒤 CC.EN을 0으로 만들기 전에는 Doorbell 쓰기가 관찰되지 않는다}
-  contracts: [{when: pre(CSTS.SHST) == 'Complete', then: not Submits}]
+  contracts: [{when: pre(CSTS.SHST) == 'Complete', then: not RegSubmits and not Sh.Submits}]
 - id: NVME-INIT-025
   title: 셧다운 시작 이후의 I/O 제출 중지
   type: interface
@@ -274,10 +276,12 @@ requirements:
   src: [S7.6.2-01, S7.6.2-06]
   while: "`CC.SHN`에 셧다운 알림이 쓰여 있는 동안"
   actor: 호스트
-  shall: I/O 제출 큐의 Doorbell을 쓰지 않는 것이 권고된다
+  shall: I/O 제출 큐의 Doorbell을 쓰거나 Shadow Doorbell을 갱신하여 명령을 제출하지 않는 것이 권고된다
   why: 새 명령은 셧다운 처리 시간을 늘리고 중단될 수 있다
   verify: {method: test, criteria: 부하 중에 정상 셧다운과 비정상 셧다운을 시작하면 이후 I/O Doorbell 쓰기가 없다}
-  contracts: [{when: Submits and pre(CC.SHN) != 'None', then: Reg.DbQid == 0}]
+  contracts:
+  - {when: RegSubmits and pre(CC.SHN) != 'None', then: Reg.DbQid == 0}
+  - {when: Sh.Submits and pre(CC.SHN) != 'None', then: Sh.Qid == 0}
 - id: NVME-INIT-026
   title: 정상 셧다운 전의 정리
   type: interface
@@ -327,12 +331,13 @@ requirements:
   type: interface
   priority: should
   src: [S7.6.2-09]
-  while: "`CSTS.SHST`가 처리 중인 동안"
+  derived: 원문의 권고에는 예외가 없다. 10.5절은 CSTS.CFS가 1이면 Controller Reset을 하라고 권고하므로(NVME-PLT-011) 치명적 오류를 확인한 경우를 뺐다 (D-L03)
+  while: "`CSTS.SHST`가 처리 중이고 호스트가 마지막으로 읽은 `CSTS.CFS`가 1이 아닌 동안"
   actor: 호스트
   shall: "`CC.EN`을 1에서 0으로 바꾸지 않는 것이 권고된다"
   why: Controller Reset이 겹치면 셧다운 처리 시간이 늘어난다
-  verify: {method: test, criteria: SHST가 01b인 동안에는 CC.EN을 지우는 쓰기가 관찰되지 않는다}
-  contracts: [{when: pre(CSTS.SHST) == 'Occurring', then: not CtrlReset}]
+  verify: {method: test, criteria: SHST가 01b이고 CFS가 0인 동안에는 CC.EN을 지우는 쓰기가 관찰되지 않는다}
+  contracts: [{when: pre(CSTS.SHST) == 'Occurring' and not CfsRead, then: not CtrlReset}]
 - id: NVME-INIT-031
   title: 셧다운 시점의 Admin 명령
   type: interface
@@ -400,14 +405,3 @@ requirements:
   why: 메모리 접근과 버스 마스터 기능이 꺼져 있으면 컨트롤러가 큐를 읽지 못한다
   verify: {method: test, criteria: 초기화 기록에서 PCI 설정 공간의 쓰기가 CC.EN 쓰기보다 앞선다}
   contracts: [{when: rise(CC.EN), then: pre(Host.PciSetUp)}]
-- id: NVME-INIT-036
-  title: 완료 큐를 다시 만든 뒤의 제출 큐 재생성
-  type: interface
-  priority: should
-  src: [S7.3.3-03]
-  when: 완료 큐를 리셋하면서 그 완료 큐를 쓰던 I/O 제출 큐를 다시 만들면
-  actor: 호스트
-  shall: 그 완료 큐를 먼저 다시 만들어 둔 상태로 두는 것이 권고된다
-  why: 완료 큐가 없는 제출 큐의 동작은 정의되지 않는다
-  verify: {method: test, criteria: 제출 큐 두 개가 공유하는 완료 큐를 재설정하면 완료 큐 생성의 완료가 두 제출 큐의 생성보다 앞선다}
-  contracts: [{when: cmd.op == 'CreateIOSQ', then: Q.CqCreated}]

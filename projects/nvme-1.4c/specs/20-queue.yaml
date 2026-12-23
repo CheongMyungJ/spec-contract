@@ -93,17 +93,6 @@ requirements:
   why: 한 큐를 느리게 처리하는 호스트 스레드가 다른 큐까지 멈추게 하지 않는다
   verify: {method: test, criteria: 완료 큐 1을 가득 채운 채 두어도 완료 큐 2를 쓰는 명령 1000개가 모두 완료된다}
   contracts: [{when: CC.EN and pre(CSTS.RDY) and CqFull and OtherQ.Due, then: OtherQ.Fetches}]
-- id: NVME-QUE-009
-  title: 완료 큐를 먼저 생성하는 순서
-  type: interface
-  priority: must
-  src: [S4.1-05, S4.1-06, S7.6.1-01]
-  if: 사용할 완료 큐가 아직 생성되지 않았으면
-  actor: 호스트
-  shall: 그 완료 큐를 쓰는 제출 큐를 생성하지 않아야 한다
-  why: 완료를 게시할 곳이 없는 제출 큐는 명령 결과를 알릴 수 없다
-  verify: {method: test, criteria: 초기화 기록에서 제출 큐마다 연결된 완료 큐 생성의 완료가 제출 큐 생성보다 앞선다}
-  contracts: [{when: not Q.CqCreated, then: cmd.op != 'CreateIOSQ'}]
 - id: NVME-QUE-010
   title: 연결된 제출 큐를 먼저 삭제하는 순서
   type: interface

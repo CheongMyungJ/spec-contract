@@ -15,7 +15,8 @@ requirements:
   why: 준비되지 않은 컨트롤러는 제출 큐를 읽지 않으며 생성되지 않은 큐의 Doorbell 쓰기는 오류로 처리된다
   verify: {method: test, criteria: CSTS.RDY가 1이 되기 전과 Create I/O Completion Queue와 Create I/O Submission Queue가 모두 성공하기 전에는 버스 추적에 I/O 큐의 Tail Doorbell 쓰기가 없다}
   contracts:
-  - {when: not pre(CSTS.RDY) or pre(IOSQ.Count) == 0 or pre(IOCQ.Count) == 0 or not cmd.SqCreated, then: not IsIO}
+  - {when: not pre(CSTS.RDY) or pre(IOSQ.Count) == 0 or pre(IOCQ.Count) == 0, then: not IsIO}
+  - {when: IsIO and not pre(WQ.SQ), then: cmd.SQID != WQ.ID}
 - id: NVME-IOC-002
   title: 오류 복구 시간 제한의 요청
   type: interface
@@ -298,14 +299,15 @@ requirements:
   title: 명령 사이의 순서 보장
   type: constraint
   priority: must
-  src: [S6.3-01]
-  if: 새 명령이 먼저 처리되어야 하는 다른 명령에 의존하고 그 명령이 아직 완료되지 않았으면
+  src: [S6.3-01, S7.1-02]
+  derived: 6.3절은 결합 명령을 순서를 보장하지 않는 명령에서 뺀다. 결합 명령의 짝은 NVME-ARB-011에 따라 한 번에 알려야 하므로 여기서도 뺐다. 7.1절은 같은 내용을 권고로 적지만 6.3절이 의무로 정하므로 의무를 따랐다
+  if: 새 명령이 먼저 처리되어야 하는 다른 명령에 의존하고 그 명령이 결합 명령의 짝이 아니며 아직 완료되지 않았으면
   actor: 호스트
   shall: 앞선 명령의 완료를 확인할 때까지 새 명령을 제출하지 않아야 한다
   why: 컨트롤러는 명령을 서로 독립으로 처리하므로 같은 제출 큐에서도 나중 명령이 먼저 끝날 수 있다
   verify: {method: test, criteria: 같은 블록에 Write와 Read를 순서대로 요구한 응용의 추적에서 Read의 Doorbell 쓰기가 Write의 완료 큐 항목을 읽은 뒤에만 나타난다}
   contracts:
-  - {when: Order.DependsOn and not Order.EarlierDone, then: not Submits}
+  - {when: Order.DependsOn and not Order.EarlierDone, then: not RegSubmits and not Sh.Submits}
 # -- 6.4 원자적 동작
 - id: NVME-IOC-022
   title: 전원 차단 원자 크기와 정상 원자 크기의 관계
