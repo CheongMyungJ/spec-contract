@@ -31,7 +31,7 @@ requirements:
   priority: must
   src: [S8.8-03]
   actor: 컨트롤러
-  shall: 예약 기능을 구현했을 때만 `IDC.ONCS_Resv`를 1로 표시해야 한다
+  shall: 예약 기능을 구현했으면 `IDC.ONCS_Resv`를 1로 표시하고 구현하지 않았으면 0으로 표시해야 한다
   why: 호스트는 이 비트를 보고 예약 명령을 쓸지 정한다
   verify: {method: test, criteria: 예약 명령이 동작하는 컨트롤러의 ONCS 비트 5가 1이고 동작하지 않는 컨트롤러에서는 0이다}
   contracts:
@@ -127,8 +127,8 @@ requirements:
   type: security
   priority: must
   src: [X8.8.3-B]
-  while: 예약 보유자가 아닌 호스트에게 읽기를 허용하지 않는 예약이 걸려 있는 동안
-  if: 그 호스트가 Compare, Read, Security Receive, Verify 가운데 하나를 그 네임스페이스에 보내면
+  while: 대상 네임스페이스에 `EA`, `EARO`, `EAAR` 가운데 한 종류의 예약이 걸려 있는 동안
+  if: "`EA` 예약의 보유자가 아닌 호스트나 `EARO` 또는 `EAAR` 예약에서 등록자가 아닌 호스트가 Compare, Read, Security Receive, Verify 가운데 하나를 그 네임스페이스에 보내면"
   actor: 컨트롤러
   shall: 명령을 `ResvConflict` 상태로 중단해야 한다
   why: Exclusive Access 예약은 다른 호스트가 갱신 중인 데이터를 읽는 것까지 막는다
@@ -140,8 +140,8 @@ requirements:
   type: security
   priority: must
   src: [X8.8.3-B]
-  while: 예약 보유자가 아닌 호스트에게 쓰기를 허용하지 않는 예약이 걸려 있는 동안
-  if: 그 호스트가 Figure 466의 쓰기 명령 가운데 하나를 그 네임스페이스에 보내면
+  while: 대상 네임스페이스에 예약이 걸려 있는 동안
+  if: "`WE` 또는 `EA` 예약의 보유자가 아닌 호스트나 나머지 네 종류의 예약에서 등록자가 아닌 호스트가 Figure 466의 쓰기 명령 가운데 하나를 그 네임스페이스에 보내면"
   actor: 컨트롤러
   shall: 명령을 `ResvConflict` 상태로 중단해야 한다
   why: 권한 없는 호스트의 쓰기는 보유자의 데이터를 손상시킨다
@@ -153,7 +153,7 @@ requirements:
   type: functional
   priority: must
   src: [X8.8.3-B]
-  if: 예약 명령도 공급사 고유 명령도 아닌 명령이 네임스페이스 하나를 지정하고 예약이 그 명령을 막지 않으면
+  if: 예약 명령도 공급사 고유 명령도 아닌 명령이 네임스페이스 하나를 지정하고 보낸 호스트의 지위에서 예약의 종류가 Figure 466에 따라 그 명령을 막지 않으면
   actor: 컨트롤러
   shall: 명령을 `ResvConflict` 상태로 끝내지 않아야 한다
   why: 허용된 접근까지 막으면 예약을 지킨 호스트가 데이터를 쓸 수 없다
@@ -237,4 +237,39 @@ requirements:
   verify: {method: test, criteria: 식별자 A로 종류 1h의 예약을 얻은 컨트롤러의 식별자를 B로 바꾸면 Write가 0h/83h로 끝나고 다시 A로 바꾸면 성공한다}
   contracts:
   - {when: HostRemapped and not PtplLost, then: "Resv.HostRegistered == (FEAT.HostId_HOSTID != 0 and NewHost.Registered) and implies(Resv.HostRegistered, Resv.HostKey == NewHost.Key) and Resv.HostHolds == (Resv.HostRegistered and (Resv.Type in {'WEAR','EAAR'} or (Resv.Type != 'None' and NewHost.Holds)))"}
-  - {when: cmd.op == 'SetFeatures' and cmd.FID == 'HostId' and SF.HOSTID != pre(FEAT.HostId_HOSTID) and Done, then: FEAT.HostId_HOSTID == SF.HOSTID}
+- id: NVME-RSV-020
+  title: 전원 차단 뒤 유지 능력의 지원
+  type: functional
+  priority: must
+  src: [S8.8-04, S8.8-05]
+  where: 네임스페이스가 예약 기능을 구현한 경우
+  actor: NVM 서브시스템
+  shall: 그 네임스페이스에서 PTPL 상태를 지원하고 Reservation Capabilities의 비트 0인 `IDNS.RESCAP_PTPL`을 1로 표시해야 한다
+  why: 전원이 나간 사이에 예약이 사라지면 다른 호스트가 보호하던 데이터에 먼저 쓸 수 있다
+  verify: {method: test, criteria: RESCAP이 0이 아닌 모든 네임스페이스에서 비트 0이 1이고 CPTPL 11b를 담은 등록이 성공한다}
+  contracts:
+  - {when: Impl.NsResv, then: IDNS.RESCAP_PTPL}
+- id: NVME-RSV-021
+  title: 전원 차단 뒤에도 유지하는 예약과 등록
+  type: reliability
+  priority: must
+  src: [X8.8.3-C, X6.11-A]
+  while: 전원 차단 후 유지 상태인 `FEAT.ResvPersist_PTPL`이 1이고 컨트롤러의 Host Identifier가 0이 아닌 동안
+  when: NVM 서브시스템의 전원이 꺼졌다가 들어오면
+  actor: 컨트롤러
+  shall: 대상 네임스페이스의 예약을 유지하고 같은 Host Identifier를 쓰는 호스트의 등록과 보유자 지위를 바꾸지 않아야 한다
+  why: 유지하겠다고 정한 예약이 전원 차단으로 풀리면 다른 호스트가 보유자보다 먼저 데이터를 바꿀 수 있다
+  verify: {method: test, criteria: CPTPL 11b로 등록하고 종류 1h의 예약을 얻은 뒤 전원을 끊었다 넣고 Host Identifier를 다시 설정하면 Reservation Report의 RTYPE과 등록 목록과 키가 전원 차단 전과 같다}
+  contracts:
+  - {when: Power.Cycle and pre(FEAT.ResvPersist_PTPL) and pre(FEAT.HostId_HOSTID) != 0, then: stable(Resv.Type), invariant: true}
+  - {when: Power.Cycle and pre(FEAT.ResvPersist_PTPL) and pre(FEAT.HostId_HOSTID) != 0 and not HostRemapped, then: stable(Resv.HostRegistered) and stable(Resv.HostHolds) and stable(Resv.HostKey), invariant: true}
+- id: NVME-RSV-022
+  title: 네임스페이스 사이의 예약 지원 일치
+  type: constraint
+  priority: should
+  src: [S8.8-02]
+  actor: NVM 서브시스템
+  shall: 모든 네임스페이스가 예약을 똑같이 지원하게 하는 것이 권고된다
+  why: 네임스페이스마다 지원이 다르면 호스트가 공유 데이터를 둘 네임스페이스를 따로 골라야 한다
+  verify: {method: test, criteria: 서브시스템에 있는 모든 네임스페이스의 RESCAP이 같은 값이다}
+  noncontract: 같은 문장이 네임스페이스마다 지원이 달라도 된다고 허용한다(NVME-RSV-002). 권고를 계약으로 두면 허용한 구현이 위반으로 증명되므로 시험으로 확인한다

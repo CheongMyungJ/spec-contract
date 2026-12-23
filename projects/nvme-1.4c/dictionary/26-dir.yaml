@@ -17,7 +17,7 @@ signals:
   cmd.EnDtype: {t: DirType, owner: host, desc: Enable Directive 동작이 켜거나 끌 대상 지시어 종류 (Command Dword 12의 DTYPE), ref: Figure 514}
   cmd.ENDIR: {t: bool, owner: host, desc: Enable Directive 동작의 Enable Directive 비트. 1이면 켜고 0이면 끔, ref: Figure 514}
   cmd.NSR: {t: 0..65535, owner: host, desc: Allocate Resources가 요청한 스트림 자원의 수, ref: Figure 521}
-  cmd.OtherwiseOk: {t: bool, owner: env, desc: 지시어 관련 필드를 빼면 컨트롤러가 이 명령을 중단할 이유가 없음}
+  cmd.OtherwiseOk: {t: bool, owner: env, desc: 요구사항이 조건으로 적은 필드와 상태를 빼면 컨트롤러가 이 명령을 중단할 이유가 없음 (지원하지 않는 값이나 데이터 전송 오류 같은 다른 오류가 없음)}
   Impl.Directives: {t: bool, owner: cfg, desc: 컨트롤러가 지시어를 구현함, ref: "9"}
   Impl.DirSend: {t: bool, owner: cfg, desc: Directive Send 명령을 지원함}
   Impl.DirReceive: {t: bool, owner: cfg, desc: Directive Receive 명령을 지원함}
@@ -47,8 +47,8 @@ signals:
   STR.NsExclusive: {t: 0..65535, owner: ctrl, cover: free, desc: 대상 네임스페이스에 전용으로 할당된 모든 호스트의 스트림 자원의 수, why: 다른 호스트도 할당하고 해제할 수 있다}
   STR.HostOpen: {t: 0..65535, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 이 호스트가 대상 네임스페이스에 열어 둔 스트림의 수, why: 같은 호스트가 다른 컨트롤러로도 스트림을 여닫을 수 있다}
   STR.Grantable: {t: 0..65535, owner: env, desc: 컨트롤러가 이 요청에 대해 전용으로 할당할 수 있는 스트림 자원의 수}
-  STR.SubsysAvail: {t: 0..65535, owner: env, desc: 어떤 네임스페이스에도 전용으로 할당되지 않은 NVM 서브시스템 스트림 자원의 수, ref: Figure 519}
-  STR.CanServe: {t: bool, owner: env, desc: 지정한 스트림이 이미 열려 있거나 새로 여는 데 쓸 자원이 있음. 전용 자원이 없고 NVM 서브시스템의 자원이 모두 다른 네임스페이스에 전용으로 할당되었으면 거짓}
+  STR.SubsysAvail: {t: 0..65535, owner: env, desc: 어떤 네임스페이스에도 전용으로 할당되지 않은 NVM 서브시스템 스트림 자원의 수. 열린 스트림이 쓰고 있는 자원도 포함한다, ref: Figure 519}
+  STR.FallsBack: {t: bool, owner: env, desc: "전용으로 할당할 자원이 없고 공용 자원만 남은 이번 요청을 컨트롤러가 오류 대신 0개 할당의 성공으로 끝내기로 함. 규격은 두 방법을 모두 허용한다", ref: 9.3.1.3}
   cqe.NSA: {t: 0..65535, owner: ctrl, cover: free, desc: Allocate Resources의 완료 큐 항목 Dword 0이 담은 할당한 자원의 수, ref: Figure 522, why: 이 동작을 처리하지 않는 단계에서는 의미가 없다}
   STR.RetNSA: {t: 0..65535, owner: ctrl, cover: free, desc: Streams의 Return Parameters 자료 구조의 Namespace Streams Allocated 필드, ref: Figure 519, why: 이 동작을 처리하지 않는 단계에서는 의미가 없다}
   STR.WriteId: {t: 0..65535, owner: ctrl, cover: free, desc: 컨트롤러가 이 Write의 데이터를 연결한 스트림의 식별자. 0이면 일반 쓰기로 처리함, why: Write를 처리하지 않는 단계에서는 의미가 없다}

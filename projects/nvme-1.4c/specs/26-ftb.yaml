@@ -20,10 +20,10 @@ requirements:
   type: interface
   priority: should
   src: [S8.9-03]
-  derived: 전원 차단이 임박했을 때의 셧다운 알림만 3.1.5절의 권고에 따라 예외로 두었다 (D-G14)
+  derived: 3.1.5절은 전원 차단이나 PCI 전원 관리 상태 변경 전에 셧다운 알림을 쓰라고 권고한다 (47쪽). 두 사건이 임박했을 때의 셧다운 알림만 예외로 두었다 (D-G14)
   while: 컨트롤러가 호스트가 제공한 Host Memory Buffer를 쓰고 있는 동안
   actor: 호스트
-  shall: 컨트롤러에 반환을 요청하기 전에는 전원 차단과 메모리 회수를 하지 않고 전원 차단이 임박하지 않았으면 셧다운 알림도 보내지 않는 것이 권고된다
+  shall: 컨트롤러에 반환을 요청하기 전에는 전원 차단과 메모리 회수를 하지 않고 전원 차단이나 PCI 전원 관리 상태 변경이 임박하지 않았으면 셧다운 알림도 보내지 않는 것이 권고된다
   why: 컨트롤러가 버퍼에만 있는 데이터를 옮길 시간을 가진다
   verify: {method: test, criteria: 계획된 셧다운과 Runtime D3 진입마다 CC.SHN 쓰기와 전원 차단보다 앞서 EHM이 0인 Set Features의 성공 완료가 관찰된다}
   contracts:
@@ -70,6 +70,7 @@ requirements:
   type: safety
   priority: must
   src: [S8.9-05]
+  derived: 원문은 버퍼를 쓰는 동안 갑작스러운 제거로 데이터 손실이 없어야 한다고만 했다 (337쪽). 버퍼가 없어도 전원이 끊기면 사라지는 휘발성 쓰기 캐시의 데이터까지 지키라는 뜻으로 읽으면 캐시를 둔 장치가 모두 어기게 되므로 버퍼 때문에 생기는 손실로 한정했다 (D-G17)
   while: 컨트롤러가 호스트가 제공한 Host Memory Buffer를 쓰고 있는 동안
   actor: 컨트롤러
   shall: 장치가 예고 없이 제거되어도 버퍼의 내용이 없어진 탓에 잃거나 손상되는 사용자 데이터가 없게 해야 한다
@@ -139,17 +140,18 @@ requirements:
   contracts:
   - {when: not Host.BpVerified, then: not (cmd.op == 'FwCommit' and cmd.CA == 7)}
 - id: NVME-FTB-014
-  title: 기록 중인 부트 파티션의 읽기 회피
+  title: 부트 파티션 읽기와 기록의 겹침 회피
   type: interface
   priority: should
   src: [S8.13.2-03]
-  while: 부트 파티션을 바꾸는 Firmware Commit이 완료되지 않은 동안
+  while: 부트 파티션을 바꾸는 Firmware Commit이 완료되지 않았거나 부트 파티션 읽기가 진행 중인 동안
   actor: 호스트
-  shall: 부트 파티션 읽기를 시작하지 않는 것이 권고된다
+  shall: 부트 파티션 읽기와 기록이 겹치지 않게 하는 것이 권고된다
   why: 컨트롤러가 이전 데이터와 새 데이터를 섞어 돌려줄 수 있다
-  verify: {method: test, criteria: Commit Action 110b인 Firmware Commit의 제출과 완료 사이에 BPRSEL 쓰기가 0건이다}
+  verify: {method: test, criteria: Commit Action 110b인 Firmware Commit의 제출과 완료 사이에 BPRSEL 쓰기가 0건이고 BPINFO.BRS가 01b인 동안 제출한 Commit Action 110b인 Firmware Commit도 0건이다}
   contracts:
   - {when: Host.BpWriting, then: not WritesBpRead}
+  - {when: pre(BPINFO.BRS) == 'InProgress', then: not (cmd.op == 'FwCommit' and cmd.CA == 6)}
 - id: NVME-FTB-015
   title: 부트 파티션 보호의 지원
   type: security
@@ -186,8 +188,8 @@ requirements:
   why: 영역마다 다른 시점의 상태가 섞이면 문제의 원인을 가려낼 수 없다
   verify: {method: test, criteria: 표시 값을 바꾸는 시험용 상태를 둔 장치에서 캡처한 세 영역의 표시 값이 모두 캡처 순간의 값과 같다}
   contracts:
-  - {when: cmd.op == 'GetLogPage' and cmd.LID == 'TelemetryHost' and cmd.CreateTelemetry and Done and Tel.Area >= 1, then: Tel.HostAreaState == Ctrl.StateId}
-  - {when: LOG.TelCtrl_Captures and Tel.Area >= 1, then: Tel.CtrlAreaState == Ctrl.StateId}
+  - {when: cmd.op == 'GetLogPage' and cmd.LID == 'TelemetryHost' and cmd.CreateTelemetry and Done, then: Tel.HostAreaState == Ctrl.StateId}
+  - {when: LOG.TelCtrl_Captures, then: Tel.CtrlAreaState == Ctrl.StateId}
 - id: NVME-FTB-021
   title: 세 Telemetry 영역의 수집
   type: interface
@@ -218,8 +220,8 @@ requirements:
   src: [S8.14-05]
   when: 새 캡처를 요청한 Telemetry Host-Initiated 로그의 Get Log Page를 받으면
   actor: 컨트롤러
-  shall: 사용자가 시스템을 다시 시작하기 전에 수집이 끝나도록 명령을 완료하는 것이 권고된다
-  why: 이 캡처는 대개 시스템이 멈춘 뒤에 일어나므로 사용자가 곧 전원을 끌 수 있다. 원문은 1초 미만을 예로 든다
+  shall: 사용자가 시스템을 다시 시작하기 전에 수집이 끝나도록 명령을 1초 미만 정도로 빨리 완료하는 것이 권고된다
+  why: 이 캡처는 대개 시스템이 멈춘 뒤에 일어나므로 사용자가 곧 전원을 끌 수 있다. 1초 미만은 원문이 든 예이다
   verify: {method: test, criteria: Create Telemetry Host-Initiated Data가 1인 명령 100번의 완료 시간이 모두 1초 미만이다}
   noncontract: 원문의 1초는 예시이며 규격이 완료 시간의 한도를 정하지 않았다
 - id: NVME-FTB-024
@@ -283,3 +285,15 @@ requirements:
   verify: {method: test, criteria: CTRATT 비트 3이 1이고 기능 12h의 Get Features와 Set Features가 성공한다}
   contracts:
   - {when: Impl.RRL, then: IDC.CTRATT_RRL and FCAP.RRL_Supported}
+- id: NVME-FTB-033
+  title: 지원하는 읽기 복구 수준의 표시
+  type: interface
+  priority: must
+  src: [S8.16-03]
+  where: Read Recovery Level을 지원하는 구현인 경우
+  actor: 컨트롤러
+  shall: 지원하는 수준의 비트만 1인 값을 Read Recovery Levels Supported 필드인 `IDC.RRLS`로 보고해야 한다
+  why: 호스트는 이 필드에 있는 수준만 고를 수 있고 없는 수준을 고르면 설정이 거부된다
+  verify: {method: test, criteria: 수준 0부터 15까지 차례로 설정했을 때 RRLS의 비트가 1인 수준만 성공하고 0인 수준은 0h/02h로 끝난다}
+  contracts:
+  - {when: Impl.RRL, then: IDC.RRLS == Impl.RrlMask}

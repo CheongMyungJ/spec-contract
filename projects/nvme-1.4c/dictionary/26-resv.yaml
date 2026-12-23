@@ -15,6 +15,7 @@ signals:
   FCAP.ResvPersist_Supported: {t: bool, owner: cfg, desc: Reservation Persistence 기능을 지원함}
   IDNS.RESCAP_Any: {t: bool, owner: cfg, desc: 대상 네임스페이스가 예약을 지원함 (RESCAP이 0이 아님), ref: Figure 249}
   Peer.ONCS_Resv: {t: bool, owner: cfg, desc: 같은 NVM 서브시스템에 있는 다른 컨트롤러가 표시한 예약 기능 지원}
+  IDNS.RESCAP_PTPL: {t: bool, owner: cfg, desc: 대상 네임스페이스가 전원 차단 뒤에도 예약을 유지하는 능력을 가짐 (RESCAP 비트 0), ref: Figure 249}
   OtherNs.RESCAP_Any: {t: bool, owner: cfg, desc: 같은 NVM 서브시스템에 있는 다른 네임스페이스가 예약을 지원함}
   Resv.Capacity: {t: 0..65535, owner: cfg, desc: 대상 네임스페이스가 동시에 저장할 수 있는 등록의 수}
   NS.Controllers: {t: 1..65535, owner: cfg, desc: 대상 네임스페이스에 접근할 수 있는 컨트롤러의 최대 수}
@@ -48,6 +49,9 @@ signals:
   Peer.Resv: {t: PeerResv, owner: env, desc: 이 단계에서 다른 호스트의 예약 명령이 만든 변화}
   Peer.RTYPE: {t: ResvType, owner: env, desc: 이 단계에서 다른 호스트가 새로 만든 예약의 종류}
   Peer.HitsUs: {t: bool, owner: env, desc: 다른 호스트의 선점이 이 호스트의 등록을 지움 (PRKEY가 이 호스트의 키와 같거나 모든 등록자 예약에서 0임)}
+  Peer.WithAbort: {t: bool, owner: env, desc: 다른 호스트의 선점이 RACQA 010b(선점과 중단)로 요청됨, ref: Figure 382}
+  Peer.InFlightHere: {t: 0..65535, owner: env, desc: 다른 호스트의 선점이 끝난 순간 이 컨트롤러가 처리하고 있던 대상 네임스페이스에 보낸 명령의 수, ref: "4.13"}
+  Resv.AbortsAsked: {t: 0..65535, owner: ctrl, cover: default=0, desc: 이 단계에서 다른 호스트의 선점 때문에 이 컨트롤러가 중단을 시도하기 시작한 명령의 수, ref: 8.8.7}
   Resv.Notice: {t: ResvNotice, owner: ctrl, cover: default='None', desc: 이 단계에서 이 컨트롤러에 생긴 예약 통지, ref: 8.8.1}
 defs:
   PeerStep: {expr: cmd.op == 'None' and Reg.Access == 'None' and Rst.Ext == 'None', desc: 이 컨트롤러의 명령과 레지스터 접근과 리셋이 없는 단계. 다른 호스트의 예약 명령은 이런 단계에서 처리된 것으로 본다}

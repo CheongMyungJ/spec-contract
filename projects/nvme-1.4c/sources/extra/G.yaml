@@ -6,12 +6,15 @@ X5.22-D: {section: "5.22", page: 234, note: "동작 7h는 부 컨트롤러를 Of
 X8.5.2-A: {section: 8.5.2, page: 327, note: 이 판에서 할당할 수 있는 인터럽트 자원의 종류는 MSI-X뿐이다}
 X8.5.3-A: {section: 8.5.3, page: 328, note: Online에서 Offline으로 바뀔 때 부 컨트롤러의 가변 자원이 모두 회수된다}
 X8.1-B: {section: "8.1", page: 311, note: 이미지가 유효하지 않거나 활성화가 성공하지 않으면 컨트롤러는 Firmware Commit의 완료에서 오류를 보고한다}
+X8.1-C: {section: "8.1", page: 312, note: "활성화 시간이 MTFA를 넘어 활성화하지 못하면 Firmware Activation Requires Maximum Time Violation 오류를 보고한다. 이때 활성화하려면 Firmware Commit을 다시 보내고 리셋으로 활성화해야 한다"}
+X8.5.4-A: {section: 8.5.4, page: 329, note: "Physical Function의 VF BAR0, 1, 2, 4, 5가 지킬 요구사항은 2.1.10절과 2.1.11절과 2.1.14절과 2.1.15절이 정한 PCI의 BAR와 같다"}
 X5.21.1.26.1-A: {section: 5.21.1.26.1, page: 230, note: Host Identifier가 0h인 호스트의 예약과 등록은 Controller Level Reset 뒤에 유지되지 않는다}
 X6.10-A: {section: "6.10", page: 265, note: 예약 종류의 0h와 7h~FFh는 예약된 값이다 (Figure 384)}
 X6.11-A: {section: "6.11", page: 266, note: "CPTPL 10b는 PTPL 상태를 0으로, 11b는 1로 바꾼다. 상태가 0이면 전원이 들어올 때 예약과 등록이 지워지고 1이면 유지된다 (Figure 386)"}
 X8.8-A: {section: "8.8", page: 330, note: 컨트롤러와 네임스페이스가 모두 예약을 지원하지 않으면 예약 명령은 Invalid Command Opcode로 중단된다}
 X8.8-B: {section: "8.8", page: 329, note: "NSID가 FFFFFFFFh인 명령이 영향을 주는 네임스페이스에 예약이 있고 호스트의 권한이 부족하면 Reservation Conflict로 중단된다. Sanitize는 네임스페이스를 지정하지 않으므로 같은 규칙으로 다룬다"}
 X8.8.2-A: {section: 8.8.2, page: 331, note: "RREGA 000b의 성공은 호스트를 NRKEY의 등록자로 만든다. IEKEY가 1인 교체는 등록 여부와 관계없이 성공하며 예약에는 영향을 주지 않는다"}
+X8.8.7-C: {section: 8.8.7, page: 335, note: "RACQA 010b의 선점은 원자적 동작으로 상태를 바꾼 뒤 예약이나 등록을 빼앗긴 호스트와 연관된 모든 컨트롤러에 그 네임스페이스에 보낸 처리 중인 명령 전부의 중단을 요청한다"}
 X8.8.3-A: {section: 8.8.3, page: 332, note: 모든 등록자를 보유자로 하는 두 종류의 정의 (Figure 465)}
 X8.8.3-B: {section: 8.8.3, page: 333, note: 예약 종류와 등록 여부에 따른 명령별 허용과 충돌 표 (Figure 466)}
 X8.8.3-C: {section: 8.8.3, page: 332, note: "예약과 등록은 전원 차단에 따른 리셋을 뺀 모든 Controller Level Reset과 NVM Subsystem Reset에서 유지된다. 전원 차단 뒤의 유지는 PTPL 상태가 정한다"}
@@ -29,6 +32,7 @@ X8.15-A: {section: "8.15", page: 362, note: 컨트롤러는 명령의 매개변�
 X8.15-B: {section: "8.15", page: 360, note: 시작한 작업은 중단할 수 없으며 Controller Level Reset과 전원 주기를 넘어 계속된다}
 X8.15-C: {section: "8.15", page: 363, note: 실패한 작업은 이후의 성공한 작업이나 Exit Failure Mode 동작으로 복구할 수 있다}
 X8.15-D: {section: "8.15", page: 361, note: "반전 요청 여부와 전체 패스 수의 홀짝에 따라 사용자 데이터와 보호 정보에 쓰는 값의 표 (Figure 484)"}
+X8.15-E: {section: "8.15", page: 360, note: "작업의 범위는 캐시와 PMR과 할당되지 않은 영역을 포함하여 사용자 데이터를 담을 수 있는 모든 자리이다. RPMB와 부트 파티션처럼 사용자 데이터를 담지 않는 매체에는 영향을 주지 않는다"}
 X5.21.1.29-A: {section: 5.21.1.29, page: 232, note: 인증 비트 0이 0일 때 다음 전원 주기까지의 보호로 바꾸려는 Set Features는 Feature Not Changeable로 중단된다}
 X8.9-A: {section: "8.9", page: 337, note: 컨트롤러가 반환을 확인하면 호스트는 그 메모리를 다른 용도로 쓸 수 있다}
 X8.10-A: {section: "8.10", page: 340, note: 인증 키는 한 번만 쓸 수 있고 지우거나 읽을 수 없다 (Figure 470)}
@@ -36,10 +40,22 @@ X8.10-B: {section: "8.10", page: 339, note: 인증 키가 프로그램될 때까
 X8.10.2.3-A: {section: 8.10.2.3, page: 344, note: "인증된 쓰기의 처리가 끝나면 쓰기의 성공 여부와 관계없이 Security Send를 성공으로 완료한다. 장치 구성 블록 쓰기도 같다 (347쪽)"}
 X8.10.2.3-B: {section: 8.10.2.3, page: 343, note: "인증된 데이터 쓰기는 카운터 만료, 주소, MAC, 카운터 일치의 순서로 검사하고 모두 통과하면 데이터를 쓰고 카운터를 늘린다. 기록 실패와 그 밖의 오류의 결과 값도 정한다"}
 X8.10.3-A: {section: 8.10.3, page: 346, note: "장치 구성 블록 쓰기는 카운터 만료, MAC, 부트 파티션 보호 해제의 순서로 검사하고 통과하면 요청의 데이터를 저장한다. 이 블록의 쓰기 카운터는 대상 0의 쓰기 카운터와 별개이다"}
+X8.10-C: {section: "8.10", page: 339, note: "요청 종류마다 정해진 응답 종류 0100h~0700h의 표 (Figure 468)"}
+X8.10.2.1-A: {section: 8.10.2.1, page: 342, note: "키 프로그래밍 응답 0100h는 대상과 결과와 종류를 뺀 모든 필드가 0이다 (Figure 472)"}
+X8.10.2.2-A: {section: 8.10.2.2, page: 343, note: "쓰기 카운터 응답 0200h는 MAC, 복사한 Nonce, 현재 쓰기 카운터, 결과를 담고 주소와 섹터 수가 0이다 (Figure 473)"}
+X8.10.2.3-C: {section: 8.10.2.3, page: 345, note: "쓰기 응답 0300h는 MAC, 늘어난 쓰기 카운터, 주소, 결과를 담고 Nonce와 섹터 수가 0이다. 결과가 준비되면 결과 읽기 요청과 응답 수신 명령을 성공으로 완료한다 (344쪽, Figure 474)"}
+X8.10.2.4-A: {section: 8.10.2.4, page: 346, note: "읽기 응답 0400h는 MAC, 복사한 Nonce, 주소, 섹터 수, 결과, 데이터를 담고 쓰기 카운터가 0이다 (Figure 475)"}
+X8.10.2.4-B: {section: 8.10.2.4, page: 346, note: "읽기의 결과 값은 주소 오류이면 0004h, 데이터 전송 실패이면 0006h, 그 밖의 오류이면 0001h이다 (345쪽과 346쪽)"}
+X8.10.3-B: {section: 8.10.3, page: 347, note: "장치 구성 블록 쓰기 응답 0600h는 MAC, 늘어난 쓰기 카운터, 결과를 담고 나머지 필드가 0이다 (Figure 476)"}
+X8.10.4-A: {section: 8.10.4, page: 348, note: "장치 구성 블록 읽기 응답 0700h는 MAC, 복사한 Nonce, 이 블록의 현재 쓰기 카운터, 섹터 수 1, 결과, 블록의 내용을 담고 나머지 필드가 0이다 (Figure 477)"}
+X8.10.4-B: {section: 8.10.4, page: 349, note: 장치 구성 블록 읽기의 결과 값은 MAC 계산 실패이면 0002h이고 그 밖의 오류이면 0001h이다}
+X8.13.3-B: {section: 8.13.3, page: 356, note: 부트 파티션 보호를 켠 뒤 모든 부트 파티션의 기본 상태는 잠김이다}
 X8.13.3-A: {section: 8.13.3, page: 356, note: 잠긴 부트 파티션에 쓰려는 Firmware Commit은 거부된다. 두 부트 파티션은 장치 구성 블록의 비트로 따로 잠그고 푼다}
 X9.2.2.1-A: {section: 9.2.2.1, page: 396, note: "Enable Directive는 지시어를 켜고 끈다. NVM Subsystem Reset은 모든 컨트롤러에서 Identify가 아닌 지시어를 끄고 Controller Level Reset은 그 컨트롤러에서만 끈다. 같은 Host Identifier의 활성화된 다른 컨트롤러는 영향을 받지 않는다"}
 X9.3-A: {section: "9.3", page: 399, note: "Write가 지정한 식별자의 스트림이 없으면 새로 연다. 자원이 모두 다른 네임스페이스에 전용으로 할당되었으면 스트림을 지정하지 않은 일반 쓰기로 다룬다 (400쪽)"}
+X9.3-B: {section: "9.3", page: 399, note: "NSA는 동시에 열 수 있는 스트림의 최대 수이다. 자원이 다 찼을 때 열려 있지 않은 식별자로 쓰면 컨트롤러가 임의의 열린 스트림을 해제하여 새 스트림에 자원을 준다. 전용 자원이 없는 네임스페이스에서 공용 자원이 다 찼을 때도 같다 (400쪽)"}
 X9.3.1.3-A: {section: 9.3.1.3, page: 402, note: 할당한 수는 완료 큐 항목의 Dword 0으로 돌려주며 요청한 수보다 적을 수 있다}
 X9.3.2.1-A: {section: 9.3.2.1, page: 403, note: 식별자를 해제해도 전용으로 할당된 자원은 네임스페이스에 남는다}
+X9.3.2.1-B: {section: 9.3.2.1, page: 403, note: 지정한 식별자가 대상 네임스페이스의 열린 스트림이 아니어도 명령은 성공으로 끝난다}
 X9.3.2.2-A: {section: 9.3.2.2, page: 403, note: 해제가 성공하면 전용 스트림 자원이 풀리고 NSA가 0h가 된다}
 X8.19-A: {section: "8.19", page: 372, note: 쓰기 보호 상태는 전원 주기로 풀리는 경우를 빼면 Set Features 명령으로만 바뀐다}

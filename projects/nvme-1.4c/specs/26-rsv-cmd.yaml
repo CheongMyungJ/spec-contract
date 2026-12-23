@@ -44,13 +44,14 @@ requirements:
   type: functional
   priority: must
   src: [S8.8.2-03]
-  if: 이미 등록한 호스트가 `cmd.IEKEY`를 1로 하여 다른 키의 등록을 요청하면
+  if: "`cmd.IEKEY`가 1이고 RREGA가 등록인 Reservation Register를 받으면"
   actor: 컨트롤러
-  shall: "`cmd.IEKEY`를 무시하여 등록된 키를 그대로 두어야 한다"
+  shall: "`cmd.IEKEY`를 무시하여 등록하지 않은 호스트의 등록과 같은 키의 재등록은 다른 오류가 없으면 성공으로 완료하고 다른 키의 재등록에서는 등록된 키를 그대로 두어야 한다"
   why: 키를 확인하지 않고 바꾸는 방법은 교체 동작 하나로 제한된다
-  verify: {method: test, criteria: 키 1로 등록한 뒤 RREGA 000b와 IEKEY 1로 키 2를 보내면 IEKEY가 0일 때와 같은 상태로 끝나고 RKEY가 1로 남는다}
+  verify: {method: test, criteria: IEKEY 1로 보낸 비등록자의 등록과 키 1의 재등록이 0h/00h로 끝난다. 키 1로 등록한 뒤 IEKEY 1로 키 2를 보내면 IEKEY가 0일 때와 같은 0h/83h로 끝나고 RKEY가 1로 남는다}
   contracts:
   - {when: RegCmd and cmd.RREGA == 'Register' and cmd.IEKEY and pre(Resv.HostRegistered) and cmd.NRKEY != pre(Resv.HostKey), then: Resv.HostKey == pre(Resv.HostKey), invariant: true}
+  - {when: RegCmd and ResvSupported and cmd.OtherwiseOk and cmd.RREGA == 'Register' and cmd.IEKEY and (not pre(Resv.HostRegistered) or cmd.NRKEY == pre(Resv.HostKey)), raises: Success}
 - id: NVME-RSV-034
   title: 등록의 반영
   type: functional
@@ -93,11 +94,12 @@ requirements:
   type: security
   priority: must
   src: [S8.8.2-06]
-  if: "`cmd.IEKEY`가 0인 교체 요청의 `cmd.CRKEY`가 호스트가 등록한 키와 다르면"
+  derived: 등록하지 않은 호스트에는 연관된 키가 없으므로 어떤 CRKEY도 일치하지 않는다. 8.8.2절은 IEKEY가 1일 때만 등록 여부를 따지지 않는다고 했다 (332쪽)
+  if: "`cmd.IEKEY`가 0인 교체 요청을 보낸 호스트가 등록자가 아니거나 `cmd.CRKEY`가 그 호스트가 등록한 키와 다르면"
   actor: 컨트롤러
   shall: 명령을 `ResvConflict` 상태로 중단해야 한다
   why: 현재 키를 모르는 프로그램이 등록을 바꾸지 못하게 한다
-  verify: {method: test, criteria: 키 1로 등록한 뒤 CRKEY 3으로 교체를 요청하면 0h/83h로 끝나고 IEKEY를 1로 하면 성공한다}
+  verify: {method: test, criteria: 키 1로 등록한 뒤 CRKEY 3으로 교체를 요청하거나 비등록자가 IEKEY 0으로 교체를 요청하면 0h/83h로 끝나고 IEKEY를 1로 하면 둘 다 성공한다}
   contracts:
   - {when: RegCmd and cmd.RREGA == 'Replace' and not cmd.IEKEY and not KeyMatches, raises: ResvConflict}
 - id: NVME-RSV-038
@@ -215,7 +217,7 @@ requirements:
   type: functional
   priority: should
   src: [X8.8.6-A]
-  if: 보유자가 보낸 예약 해제 요청의 `cmd.RTYPE`이 현재 예약의 종류와 다르면
+  if: "보유자가 등록한 키와 같은 `cmd.CRKEY`로 보낸 예약 해제 요청의 `cmd.RTYPE`이 현재 예약의 종류와 다르면"
   actor: 컨트롤러
   shall: 명령을 `InvalidField` 상태로 중단하는 것이 권고된다
   why: 호스트가 생각하는 예약과 실제 예약이 다르다는 사실을 알릴 수 있다
@@ -229,17 +231,17 @@ requirements:
   src: [X8.8.6-A]
   when: 보유자가 보낸 예약 해제 요청이 성공하면
   actor: 컨트롤러
-  shall: 예약을 풀고 보유자 지위를 지우되 등록은 그대로 두어야 한다
+  shall: 예약을 풀고 보유자 지위를 지우되 이 호스트와 다른 호스트의 등록은 모두 그대로 두어야 한다
   why: 호스트는 같은 등록으로 예약을 다시 얻을 수 있다
-  verify: {method: test, criteria: 해제 뒤 RTYPE이 0h이고 이 호스트의 등록 항목이 남아 있다}
+  verify: {method: test, criteria: 해제 뒤 RTYPE이 0h이고 이 호스트와 다른 모든 등록자의 항목이 키까지 그대로 남아 있다}
   contracts:
-  - {when: RelCmd and cmd.RRELA == 'Release' and pre(Resv.HostHolds) and Done, then: Resv.Type == 'None' and not Resv.HostHolds and stable(Resv.HostRegistered)}
+  - {when: RelCmd and cmd.RRELA == 'Release' and pre(Resv.HostHolds) and Done, then: Resv.Type == 'None' and not Resv.HostHolds and stable(Resv.HostRegistered) and stable(Resv.HostKey) and stable(Resv.OtherRegs)}
 - id: NVME-RSV-049
   title: 보유하지 않은 예약 해제 요청의 성공
   type: functional
   priority: must
   src: [S8.8.6-01]
-  if: 예약이 없거나 보유자가 아닌 상태에서 등록자가 등록한 키로 예약 해제를 요청하면
+  if: 예약이 없거나 보유자가 아닌 상태에서 등록자가 등록한 키로 예약 해제를 요청하고 다른 오류가 없으면
   actor: 컨트롤러
   shall: 명령을 `Success` 상태로 완료해야 한다
   why: 이미 풀린 예약을 다시 푸는 요청을 오류로 다루면 복구 절차가 멈춘다
@@ -253,11 +255,11 @@ requirements:
   src: [S8.8.6-01]
   if: 예약이 없거나 보유자가 아닌 상태에서 등록자가 예약 해제를 요청하면
   actor: 컨트롤러
-  shall: 네임스페이스의 예약과 등록 상태를 바꾸지 않아야 한다
+  shall: 네임스페이스의 예약과 모든 호스트의 등록과 PTPL 상태를 바꾸지 않고 예약 통지도 만들지 않아야 한다
   why: 보유자가 아닌 호스트의 요청으로 다른 호스트의 예약이 풀리면 안 된다
-  verify: {method: test, criteria: 호스트 A가 종류 3h를 보유할 때 등록자 B가 RRELA 000b를 보내도 RTYPE이 3h이고 두 호스트의 등록 항목이 그대로이다}
+  verify: {method: test, criteria: 호스트 A가 종류 3h를 보유할 때 등록자 B가 RRELA 000b를 보내도 RTYPE이 3h이고 두 호스트의 등록 항목이 그대로이며 어느 컨트롤러에도 새 Reservation Notification 로그가 생기지 않는다}
   contracts:
-  - {when: RelCmd and cmd.RRELA == 'Release' and not pre(Resv.HostHolds), then: stable(Resv.Type) and stable(Resv.HostRegistered) and stable(Resv.HostHolds), invariant: true}
+  - {when: RelCmd and cmd.RRELA == 'Release' and pre(Resv.HostRegistered) and not pre(Resv.HostHolds), then: stable(Resv.Type) and stable(Resv.HostRegistered) and stable(Resv.HostHolds) and stable(Resv.HostKey) and stable(Resv.OtherRegs) and stable(FEAT.ResvPersist_PTPL) and Resv.Notice == 'None', invariant: true}
 - id: NVME-RSV-051
   title: 예약 제거 요청의 키 확인
   type: security
@@ -301,11 +303,11 @@ requirements:
   src: [X8.8.7-A]
   when: 보유자의 키를 지정한 선점이나 모든 등록자 예약에서 0을 지정한 선점이 성공하면
   actor: 컨트롤러
-  shall: 기존 예약을 풀고 명령을 보낸 호스트가 보유하는 `cmd.RTYPE` 종류의 예약을 하나의 원자적 동작으로 만들어야 한다
+  shall: "`cmd.PRKEY`가 가리키는 다른 호스트의 등록 제거와 기존 예약의 해제, 그리고 명령을 보낸 호스트가 보유하는 `cmd.RTYPE` 종류의 예약 생성을 하나의 원자적 동작으로 마쳐야 한다"
   why: 예약이 비는 순간이 있으면 세 번째 호스트가 예약을 가로챌 수 있다. 보유자가 자신을 선점하면 등록을 유지한 채 종류만 바뀐다
-  verify: {method: test, criteria: B가 A의 키로 선점하면 RTYPE이 B가 요청한 값이고 RCSTS 비트 0이 B에서만 1이다. A가 자기 키로 선점하면 종류만 바뀌고 등록이 남는다}
+  verify: {method: test, criteria: B가 A의 키로 선점하는 동안 세 번째 호스트가 Reservation Report를 반복해도 이전 상태와 새 상태만 보인다. 새 상태에서는 RTYPE이 B가 요청한 값이고 RCSTS 비트 0이 B에서만 1이며 A의 항목이 없다. A가 자기 키로 선점하면 종류만 바뀌고 등록이 남는다}
   contracts:
-  - {when: PreemptTakes and Done, then: Resv.Type == cmd.RTYPE and Resv.HostHolds and stable(Resv.HostRegistered)}
+  - {when: PreemptTakes and Done, then: Resv.Type == cmd.RTYPE and Resv.HostHolds and stable(Resv.HostRegistered) and Resv.OtherRegs == (0 if ResvAllRegs else pre(Resv.OtherRegs) - Peer.PrkeyHits)}
 - id: NVME-RSV-055
   title: 선점에 따른 다른 등록의 제거
   type: functional
@@ -313,7 +315,7 @@ requirements:
   src: [X8.8.7-A]
   when: 선점이 성공하면
   actor: 컨트롤러
-  shall: "`cmd.PRKEY`와 같은 키로 등록한 다른 호스트를 모두 등록자에서 제외하고 모든 등록자 예약에서 `cmd.PRKEY`가 0이면 다른 호스트를 전부 제외해야 한다"
+  shall: "`cmd.PRKEY`와 같은 키로 등록한 다른 호스트를 모두, 그리고 모든 등록자 예약에서 `cmd.PRKEY`가 0이면 다른 호스트를 전부 등록자에서 제외하되 예약도 바꾸는 선점이면 예약의 교체와 같은 원자적 동작 안에서 제외해야 한다"
   why: 실패했거나 협조하지 않는 호스트의 접근을 끊는 것이 선점의 목적이다
   verify: {method: test, criteria: 키 5로 등록한 호스트 둘과 키 6으로 등록한 호스트 하나가 있을 때 PRKEY 5의 선점 뒤 키 6의 등록만 남는다}
   contracts:
@@ -350,13 +352,14 @@ requirements:
   type: safety
   priority: must
   src: [S8.8.7-03, S8.8.7-04]
-  while: RACQA가 선점과 중단인 Reservation Acquire 때문에 중단을 요청받은 명령이 완료되지 않은 동안
+  derived: 선점을 수행하지 않고 거부한 명령은 중단을 요청한 명령이 없으므로 오류로 바로 끝낼 수 있다. 계약은 오류 완료를 예약과 등록이 그대로인 경우로 한정한다
+  while: RACQA가 선점과 중단인 Reservation Acquire가 선점을 수행하며 중단을 요청한 명령 가운데 완료되지 않은 것이 있는 동안
   actor: 컨트롤러
-  shall: 그 Reservation Acquire를 성공으로 완료하지 않아야 한다
+  shall: 그 Reservation Acquire를 성공이든 오류이든 어떤 상태로도 완료하지 않아야 한다
   why: 완료 뒤에 선점당한 호스트의 쓰기가 매체에 반영되면 새 보유자의 데이터가 손상된다. 중단을 요청받은 명령은 중단되지 않더라도 완료되기만 하면 된다
-  verify: {method: test, criteria: 선점당하는 호스트에 큰 Write 256개를 남겨 두고 선점하면 Write가 모두 완료된 뒤에만 Reservation Acquire의 완료가 관찰되고 그 뒤에는 해당 블록의 내용이 바뀌지 않는다}
+  verify: {method: test, criteria: 선점당하는 호스트에 큰 Write 256개를 남겨 두고 선점하면 Write가 모두 완료된 뒤에만 Reservation Acquire의 완료 큐 항목이 관찰되고 그 뒤에는 해당 블록의 내용이 바뀌지 않는다}
   contracts:
-  - {when: AcqCmd and cmd.RACQA == 'PreemptAbort' and Peer.AbortsLeft > 0, then: not Done}
+  - {when: AcqCmd and cmd.RACQA == 'PreemptAbort' and Peer.AbortsLeft > 0, then: not Done and (cqe.status == 'None' or stable(Resv.Type) and stable(Resv.HostHolds) and stable(Resv.HostRegistered) and stable(Resv.OtherRegs))}
 - id: NVME-RSV-059
   title: 다른 호스트가 얻은 예약의 반영
   type: functional
@@ -465,3 +468,69 @@ requirements:
   verify: {method: test, criteria: 제거를 요청한 호스트가 아닌 모든 등록자의 컨트롤러에 유형 3h의 Reservation Notification 로그가 생긴다}
   contracts:
   - {when: PeerStep and Peer.Resv == 'Clears' and pre(Resv.HostRegistered), then: Resv.Notice == 'ResvPreempted'}
+- id: NVME-RSV-068
+  title: 조건을 갖춘 등록 명령의 성공
+  type: functional
+  priority: must
+  src: [S8.8.2-05, X8.8.2-A, X8.8.4-A]
+  if: "등록하지 않은 호스트의 등록이나 같은 키의 재등록, `cmd.IEKEY`가 1이거나 키가 맞는 교체, 그리고 등록자가 `cmd.IEKEY`를 1로 하거나 맞는 키로 보낸 등록 해제를 받았고 다른 오류가 없으면"
+  actor: 컨트롤러
+  shall: 명령을 `Success` 상태로 완료해야 한다
+  why: 교체를 비등록자라는 이유로 거부하거나 등록을 자원 부족으로 거부하면 호스트가 접근 권한을 복구할 수 없다
+  verify: {method: test, criteria: 비등록자의 RREGA 000b와 같은 키의 재등록과 비등록자가 IEKEY 1로 보낸 RREGA 010b와 CRKEY가 틀린 등록자가 IEKEY 1로 보낸 RREGA 001b가 모두 0h/00h로 끝난다}
+  contracts:
+  - {when: RegCmd and ResvSupported and cmd.OtherwiseOk and cmd.RREGA == 'Register' and (not pre(Resv.HostRegistered) or cmd.NRKEY == pre(Resv.HostKey)), raises: Success}
+  - {when: RegCmd and ResvSupported and cmd.OtherwiseOk and cmd.RREGA == 'Replace' and (cmd.IEKEY or KeyMatches), raises: Success}
+  - {when: RegCmd and ResvSupported and cmd.OtherwiseOk and cmd.RREGA == 'Unregister' and pre(Resv.HostRegistered) and (cmd.IEKEY or KeyMatches), raises: Success}
+- id: NVME-RSV-069
+  title: 조건을 갖춘 예약 획득의 성공
+  type: functional
+  priority: must
+  src: [X8.8.5-A]
+  if: 등록자가 맞는 키로 예약이 없는 네임스페이스의 예약을 얻으려 하거나 보유자가 이미 보유한 것과 같은 종류를 다시 얻으려 하고 다른 오류가 없으면
+  actor: 컨트롤러
+  shall: 명령을 `Success` 상태로 완료해야 한다
+  why: 완료를 받지 못해 같은 획득을 다시 보낸 보유자가 오류를 받으면 예약을 잃은 것으로 잘못 판단한다
+  verify: {method: test, criteria: 예약이 없을 때 등록자의 종류 1h 획득이 0h/00h로 끝나고 같은 명령을 바로 다시 보내도 0h/00h로 끝나며 예약이 그대로이다}
+  contracts:
+  - {when: "AcqCmd and ResvSupported and cmd.OtherwiseOk and cmd.RACQA == 'Acquire' and KeyMatches and cmd.RTYPE != 'None' and (pre(Resv.Type) == 'None' or pre(Resv.HostHolds) and cmd.RTYPE == pre(Resv.Type))", raises: Success}
+- id: NVME-RSV-070
+  title: 키 교체와 예약의 독립
+  type: functional
+  priority: must
+  src: [X8.8.2-A]
+  derived: 모든 등록자 예약에서는 등록하지 않은 호스트가 교체로 등록자가 되면 Figure 465의 정의에 따라 보유자도 되므로 보유자 지위는 나머지 종류에서만 그대로 두게 했다
+  when: RREGA가 교체인 Reservation Register가 성공하면
+  actor: 컨트롤러
+  shall: 네임스페이스에 걸린 예약의 종류와 보유자를 바꾸지 않아야 한다
+  why: 키를 주기적으로 바꾸는 호스트가 그때마다 예약을 잃으면 공유 데이터가 보호되지 않는다
+  verify: {method: test, criteria: 종류 1h의 보유자가 키 1을 키 2로 교체한 뒤에도 RTYPE이 1h이고 RCSTS 비트 0이 이 호스트에서 1이다}
+  contracts:
+  - {when: RegCmd and cmd.RREGA == 'Replace' and Done, then: stable(Resv.Type) and (ResvAllRegs or stable(Resv.HostHolds)), invariant: true}
+- id: NVME-RSV-071
+  title: 조건을 갖춘 선점과 해제와 제거의 성공
+  type: functional
+  priority: must
+  src: [X8.8.6-A, X8.8.7-A, X8.8.8-A]
+  derived: 규격은 실패하는 경우만 나열하고 나머지는 동작이 수행된다고 적었다. 모든 등록자 예약에서 일치하는 등록자가 없는 선점은 거부가 권고되므로 조건에서 뺐다 (335쪽)
+  if: 등록자가 맞는 키로 보낸 선점이나 제거, 그리고 보유자가 맞는 키와 현재 종류로 보낸 해제에 거부할 조건이 없으면
+  actor: 컨트롤러
+  shall: 명령을 `Success` 상태로 완료해야 한다
+  why: 조건을 갖춘 선점이 거부되면 고장 난 호스트가 가진 예약을 복구할 방법이 없다
+  verify: {method: test, criteria: 보유자의 해제와 등록자의 제거와 다른 보유자의 키를 지정한 선점이 0h/00h로 끝난다. 선점 후 중단은 남은 명령이 모두 완료된 뒤에 0h/00h로 끝난다}
+  contracts:
+  - {when: RelCmd and ResvSupported and cmd.OtherwiseOk and cmd.RRELA == 'Release' and KeyMatches and pre(Resv.HostHolds) and cmd.RTYPE == pre(Resv.Type), raises: Success}
+  - {when: RelCmd and ResvSupported and cmd.OtherwiseOk and cmd.RRELA == 'Clear' and KeyMatches, raises: Success}
+  - {when: "PreemptCmd and ResvSupported and cmd.OtherwiseOk and KeyMatches and not (cmd.RACQA == 'PreemptAbort' and Peer.AbortsLeft > 0) and (PreemptTakes and cmd.RTYPE != 'None' or not PreemptTakes and cmd.PRKEY != 0 and (not ResvAllRegs or Peer.PrkeyHits > 0 or cmd.PRKEY == pre(Resv.HostKey)))", raises: Success}
+- id: NVME-RSV-072
+  title: 선점당한 호스트의 명령 중단 요청
+  type: safety
+  priority: must
+  src: [X8.8.7-C]
+  when: 다른 호스트가 RACQA 010b로 요청한 선점이 이 컨트롤러와 연관된 호스트의 예약이나 등록을 지우면
+  actor: 컨트롤러
+  shall: 대상 네임스페이스에 보낸 명령 가운데 처리하고 있던 명령 전부의 중단을 시도해야 한다
+  why: 선점당한 호스트의 쓰기가 남아 있으면 새 보유자가 복구한 데이터를 덮어쓴다
+  verify: {method: test, criteria: 선점당하는 호스트가 대상 네임스페이스와 다른 네임스페이스에 Write를 128개씩 남겨 둔 상태에서 선점하면 대상 네임스페이스의 Write는 모두 0h/07h나 0h/00h로 선점 완료 전에 끝나고 다른 네임스페이스의 Write는 모두 0h/00h로 끝난다}
+  contracts:
+  - {when: "PeerStep and Peer.Resv in {'PreemptsRegs','PreemptsResv'} and Peer.WithAbort and Peer.HitsUs and pre(Resv.HostRegistered)", then: Resv.AbortsAsked == Peer.InFlightHere}

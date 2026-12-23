@@ -27,12 +27,18 @@ signals:
   SC.ViType: {t: VecType, owner: cfg, desc: 살펴보는 부 컨트롤러의 인터럽트 자원이 다루는 벡터의 종류}
   SC.VqPrivate: {t: 0..65535, owner: cfg, desc: 살펴보는 부 컨트롤러의 고정 큐 자원 수}
   SC.ViPrivate: {t: 0..65535, owner: cfg, desc: 살펴보는 부 컨트롤러의 고정 인터럽트 자원 수}
+  SC.OfThisPrimary: {t: bool, owner: cfg, desc: 살펴보는 부 컨트롤러가 이 컨트롤러에 속함 (이 컨트롤러의 Secondary Controller List에 있음), ref: Figure 257}
+  Impl.OpNsMgmt: {t: bool, owner: cfg, desc: 컨트롤러가 Namespace Management 명령을 지원함}
+  Impl.OpNsAttach: {t: bool, owner: cfg, desc: 컨트롤러가 Namespace Attachment 명령을 지원함}
   SC.VfNo: {t: 0..65535, owner: cfg, desc: 살펴보는 부 컨트롤러가 있는 Virtual Function의 번호 (1부터). 0이면 Virtual Function이 아님}
   Flex.Managers: {t: 0..65535, owner: cfg, desc: 임의로 고른 가변 자원 하나를 할당하고 회수할 수 있는 주 컨트롤러의 수}
   Flex.Holders: {t: 0..65535, owner: ctrl, cover: free, desc: 임의로 고른 가변 자원 하나를 할당받은 컨트롤러의 수, why: 어느 자원이 할당되어 있는지는 호스트의 요청에 달렸다}
   SRIOV.VfEnable: {t: bool, owner: host, desc: SR-IOV Capability의 VF Enable 비트}
   SRIOV.NumVFs: {t: 0..65535, owner: host, desc: SR-IOV Capability의 NumVFs 값}
   SRIOV.VfBar2: {t: BarUse, owner: cfg, desc: SR-IOV Capability의 VF BAR2와 VF BAR3이 나타내는 공간의 용도}
+  SRIOV.VfBar0_RwMask: {t: 0..0xFFFFFFFF, owner: cfg, desc: SR-IOV Capability의 VF BAR0에서 호스트가 쓸 수 있는 비트의 모음, ref: Figure 20}
+  SRIOV.VfBar0_RoBits: {t: 0..16383, owner: cfg, desc: SR-IOV Capability의 VF BAR0에서 읽은 비트 13:0. 비트 2:1은 배치할 주소 공간의 종류이다, ref: Figure 20}
+  SRIOV.VfBar1_RwMask: {t: 0..0xFFFFFFFF, owner: cfg, desc: SR-IOV Capability의 VF BAR1에서 호스트가 쓸 수 있는 비트의 모음, ref: Figure 21}
   SRIOV.VfBar23_Pref64: {t: bool, owner: cfg, desc: VF BAR2와 VF BAR3을 합쳐 64비트 prefetchable 메모리 공간으로 구현함}
   cmd.ACT: {t: VirtAct, owner: host, desc: Virtualization Management가 요청하는 동작, ref: Figure 327}
   cmd.RT: {t: VirtRt, owner: host, desc: Virtualization Management가 바꾸려는 자원의 종류, ref: Figure 327}
@@ -44,6 +50,7 @@ signals:
   SC.VqFlex: {t: 0..65535, owner: ctrl, cover: hold, init: 0, desc: 살펴보는 부 컨트롤러에 할당된 가변 큐 자원의 수}
   SC.ViFlex: {t: 0..65535, owner: ctrl, cover: hold, init: 0, desc: 살펴보는 부 컨트롤러에 할당된 가변 인터럽트 자원의 수}
   SC.CFS: {t: bool, owner: ctrl, cover: free, desc: 살펴보는 부 컨트롤러의 CSTS.CFS 비트, why: Online 상태의 값은 3.1.6절의 치명적 오류 조건이 정한다}
+  SC.RDY: {t: bool, owner: ctrl, cover: free, desc: 살펴보는 부 컨트롤러의 CSTS.RDY 비트, why: Online 상태의 값은 그 부 컨트롤러의 CC.EN에 따라 3.1.6절이 정한다}
   SC.MsixTS: {t: 0..2047, owner: ctrl, cover: free, desc: 살펴보는 부 컨트롤러의 MSI-X 표 크기 필드 (MSIXCAP.MXC.TS), ref: 2.4.2, why: Offline 상태에서 값을 바꾸는 시점은 구현이 정한다}
   SC.VecIdx: {t: 0..2047, owner: env, desc: 살펴보는 MSI-X 표 항목의 번호}
   SC.VecIsDefault: {t: bool, owner: ctrl, cover: free, desc: 살펴보는 MSI-X 표 항목이 기본값임, why: 사용 중인 항목의 값은 부 컨트롤러의 호스트가 정한다}

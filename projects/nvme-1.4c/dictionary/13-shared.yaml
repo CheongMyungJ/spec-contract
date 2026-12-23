@@ -85,7 +85,7 @@ signals:
   Resv.HostRegistered: {t: bool, owner: ctrl, cover: hold, init: false, desc: 명령을 보낸 호스트가 대상 네임스페이스의 등록자임 (G)}
   Resv.HostHolds: {t: bool, owner: ctrl, cover: hold, init: false, desc: 명령을 보낸 호스트가 예약 보유자임 (G)}
   Fmt.InProgress: {t: bool, owner: env, desc: 대상 네임스페이스에 Format 작업이 진행 중임 (F)}
-  AER.Outstanding: {t: 0..255, owner: ctrl, cover: hold, init: 0, desc: 완료되지 않은 Asynchronous Event Request의 수 (B)}
+  AER.Outstanding: {t: 0..256, owner: ctrl, cover: hold, init: 0, desc: "완료되지 않은 Asynchronous Event Request의 수. AERL이 0부터 세므로 최대 256이다"}
   AE.Reports: {t: AeEvent, owner: ctrl, cover: free, desc: 이 단계에서 AER을 완료하여 보고하는 이벤트 (B), why: 여러 이벤트가 겹쳤을 때의 보고 순서와 시점은 구현이 정한다}
 axioms:
   - {id: AX-NSID, expr: "(cmd.NSID == 0) == (cmd.NsidKind == 'Zero') and (cmd.NSID == 0xFFFFFFFF) == (cmd.NsidKind == 'Broadcast') and implies(cmd.NsidKind in {'Active','Inactive','Unallocated'}, 1 <= cmd.NSID <= IDC.NN) and implies(cmd.NsidKind == 'Invalid', cmd.NSID > IDC.NN)", desc: NSID 분류의 정의 (6.1절)}

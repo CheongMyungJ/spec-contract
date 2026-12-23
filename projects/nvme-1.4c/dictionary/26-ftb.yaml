@@ -4,7 +4,10 @@ types:
   RpmbReq: {desc: RPMB 데이터 프레임의 요청 종류, values: {KeyProgram: 0001h 인증 키 프로그래밍, ReadCounter: 0002h 쓰기 카운터 읽기, DataWrite: 0003h 인증된 데이터 쓰기, DataRead: 0004h 인증된 데이터 읽기, ResultRead: 0005h 결과 읽기, DcbWrite: 0006h 인증된 장치 구성 블록 쓰기, DcbRead: 0007h 인증된 장치 구성 블록 읽기, OtherReq: 그 밖의 값}}
   RpmbResult: {desc: RPMB 동작의 결과 값 (Figure 469의 비트 6:0), values: {Successful: 00h, GeneralFailure: 01h, AuthFailure: 02h 인증 실패, CounterFailure: 03h 카운터 불일치, AddrFailure: 04h 주소 오류, WriteFailure: 05h 쓰기 실패 또는 카운터 만료, ReadFailure: 06h, KeyNotSet: 07h 인증 키가 아직 프로그램되지 않음, InvalidDcb: 08h 잘못된 장치 구성 블록}}
   RpmbMedia: {desc: 검사를 통과한 RPMB 쓰기를 매체에 기록한 결과, values: {Ok: 기록함, WriteFails: 데이터나 카운터나 결과를 기록하지 못함, OtherError: 그 밖의 오류}}
-  RpmbNext: {desc: 앞선 RPMB 명령의 성공 완료 뒤에 절차가 요구하는 호스트의 다음 RPMB 명령, values: {Any: 정해진 명령이 없음, ResultRequest: 쓰기 요청이 끝났고 결과를 아직 요청하지 않음, Response: 읽기 요청이 끝났고 응답을 아직 받지 않음}}
+  RpmbReadMedia: {desc: RPMB에서 요청한 데이터를 읽어 내는 동작의 결과, values: {Ok: 모두 읽음, TransferFails: 주소가 가리키는 자리에서 데이터를 옮기지 못함, OtherError: 그 밖의 오류}}
+  RpmbLast: {desc: 호스트가 어떤 RPMB 대상에 보내 성공으로 완료된 가장 최근의 명령, values: {None: 아직 없음, KeyProgram: 0001h를 담은 Security Send, ReadCounter: 0002h를 담은 Security Send, DataWrite: 0003h를 담은 Security Send, DataRead: 0004h를 담은 Security Send, ResultRead: 0005h를 담은 Security Send, DcbWrite: 0006h를 담은 Security Send, DcbRead: 0007h를 담은 Security Send, Receive: Security Receive}}
+  RpmbRspKind: {desc: RPMB 응답 프레임의 종류 (Figure 468), values: {KeyProgrammed: 0100h 인증 키 프로그래밍 응답, Counter: 0200h 쓰기 카운터 읽기 응답, DataWritten: 0300h 인증된 데이터 쓰기 응답, DataRead: 0400h 인증된 데이터 읽기 응답, DcbWritten: 0600h 장치 구성 블록 쓰기 응답, DcbRead: 0700h 장치 구성 블록 읽기 응답, Other: 그 밖의 값}}
+  RpmbRspMac: {desc: RPMB 응답 프레임의 MAC 필드에 든 값, values: {Zero: 모두 0, Computed: 대상에 저장된 인증 키로 8.10.1절에 따라 계산한 MAC, Wrong: 그 밖의 값}}
 signals:
   # -- 8.9 Host Memory Buffer
   SF.EHM: {t: bool, owner: host, desc: Set Features가 지정한 Enable Host Memory 비트, ref: Figure 295}
@@ -47,7 +50,25 @@ signals:
   DCB.WpacUntilPc: {t: bool, owner: ctrl, cover: hold, init: false, desc: Namespace Write Protection Authentication Control의 비트 0 (다음 전원 주기까지 보호하는 상태로의 전환 허용), ref: Figure 467}
   DCB.WpacPermanent: {t: bool, owner: ctrl, cover: hold, init: false, desc: Namespace Write Protection Authentication Control의 비트 1 (영구 보호 상태로의 전환 허용), ref: Figure 467}
   Host.RpmbOutstanding: {t: 0..65535, owner: env, desc: 호스트가 관찰 대상 RPMB에 보냈고 아직 완료되지 않은 Security Send와 Receive의 수}
-  Host.RpmbNext: {t: RpmbNext, owner: env, desc: 관찰 대상 RPMB에 대한 절차에서 호스트가 다음에 보낼 명령의 종류}
+  Host.RpmbLast: {t: RpmbLast, owner: env, desc: 호스트가 관찰 대상 RPMB에 보내 성공으로 완료된 가장 최근의 Security Send나 Security Receive의 종류}
+  Frame.Key: {t: 0..0xFFFFFFFFFFFFFFFF, owner: host, desc: 키 프로그래밍 요청의 프레임에 든 인증 키를 대표하는 값 (키가 다르면 값도 다름), ref: Figure 472}
+  RPMB.Key: {t: 0..0xFFFFFFFFFFFFFFFF, owner: ctrl, cover: hold, init: 0, desc: 관찰 대상 RPMB에 저장된 인증 키를 대표하는 값 (키가 다르면 값도 다름). 키가 프로그램되지 않았으면 의미가 없다, ref: Figure 470}
+  RPMB.KeyBytesOut: {t: 0..65535, unit: bytes, owner: ctrl, cover: total, desc: 이 단계에 컨트롤러가 명령의 응답이나 로그나 레지스터나 관리 인터페이스로 내보낸 데이터에 든 인증 키의 바이트 수}
+  RPMB.ReadMedia: {t: RpmbReadMedia, owner: env, desc: 이 RPMB 읽기 요청이 가리키는 데이터를 읽어 낸 결과}
+  RPMB.MacCalcOk: {t: bool, owner: env, desc: 컨트롤러가 이 읽기 요청의 응답에 넣을 MAC을 계산해 냄, ref: 8.10.4}
+  RPMB.ReplyTo: {t: RpmbReq, owner: env, desc: 이 Security Receive가 응답을 받으려는 요청의 종류. 결과 읽기 요청(0005h)을 거쳤으면 그보다 앞서 보낸 요청의 종류}
+  RPMB.ReqNonce: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: env, desc: 이 Security Receive가 응답을 받으려는 요청 프레임의 Nonce 필드, ref: Figure 471}
+  RPMB.ReqAddr: {t: 0..0xFFFFFFFF, owner: env, desc: 이 Security Receive가 응답을 받으려는 요청 프레임의 Address 필드, ref: Figure 471}
+  RPMB.ReqSectors: {t: 0..0xFFFFFFFF, owner: env, desc: 이 Security Receive가 응답을 받으려는 요청 프레임의 Sector Count 필드, ref: Figure 471}
+  RpmbRsp.Kind: {t: RpmbRspKind, owner: ctrl, cover: free, desc: 응답 프레임의 종류, ref: Figure 468, why: RPMB 응답을 돌려주는 명령이 아니면 의미가 없다}
+  RpmbRsp.Target: {t: 0..255, owner: ctrl, cover: free, desc: 응답 프레임의 RPMB Target 필드, ref: Figure 471, why: RPMB 응답을 돌려주는 명령이 아니면 의미가 없다}
+  RpmbRsp.Mac: {t: RpmbRspMac, owner: ctrl, cover: free, desc: 응답 프레임의 MAC 필드에 든 값, ref: Figure 471, why: RPMB 응답을 돌려주는 명령이 아니면 의미가 없다}
+  RpmbRsp.Nonce: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: ctrl, cover: free, desc: 응답 프레임의 Nonce 필드, ref: Figure 471, why: RPMB 응답을 돌려주는 명령이 아니면 의미가 없다}
+  RpmbRsp.Counter: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: 응답 프레임의 Write Counter 필드, ref: Figure 471, why: RPMB 응답을 돌려주는 명령이 아니면 의미가 없다}
+  RpmbRsp.Addr: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: 응답 프레임의 Address 필드, ref: Figure 471, why: RPMB 응답을 돌려주는 명령이 아니면 의미가 없다}
+  RpmbRsp.Sectors: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: 응답 프레임의 Sector Count 필드, ref: Figure 471, why: RPMB 응답을 돌려주는 명령이 아니면 의미가 없다}
+  RpmbRsp.Result: {t: RpmbResult, owner: ctrl, cover: free, desc: 응답 프레임의 Result 필드 비트 6:0, ref: Figure 469, why: RPMB 응답을 돌려주는 명령이 아니면 의미가 없다}
+  RpmbRsp.BadSectors: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: 응답 프레임의 Data 필드에 든 섹터 가운데 요청한 주소에 저장된 데이터나 저장된 장치 구성 블록과 내용이 다른 섹터의 수, ref: Figure 471, why: RPMB 응답을 돌려주는 명령이 아니면 의미가 없다}
   # -- 8.13 부트 파티션
   Impl.BpProtect: {t: bool, owner: cfg, desc: 부트 파티션 보호를 지원함, ref: 8.13.3}
   Host.ResetsCtrl: {t: bool, owner: host, desc: 호스트가 이 단계에서 NSSR이나 PCI Express의 수단으로 컨트롤러를 리셋함}
@@ -65,15 +86,15 @@ signals:
   LOG.TelCtrl_Data: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: Telemetry Controller-Initiated Data가 담고 있는 컨트롤러 내부 상태를 대표하는 값, ref: Figure 207, why: 컨트롤러가 스스로 캡처하는 시점은 공급사가 정한다}
   LOG.TelCtrl_Captures: {t: bool, owner: ctrl, cover: free, desc: 이 단계에서 컨트롤러가 스스로 내부 상태를 Telemetry Controller-Initiated Data에 캡처함, ref: 5.14.1.8, why: 캡처하는 시점은 공급사가 정한다}
   LOG.TelCtrl_Gen: {t: 0..255, owner: ctrl, cover: hold, init: 0, desc: Telemetry Controller-Initiated Data Generation Number 필드, ref: Figure 207}
-  Tel.Area: {t: 1..3, owner: cfg, desc: 임의로 고른 Telemetry Data Area의 번호}
-  Tel.HostAreaState: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: Telemetry Host-Initiated 로그의 고른 영역이 나타내는 컨트롤러 내부 상태를 대표하는 값, why: 캡처하지 않는 단계의 내용은 5.14.1.7절이 정한다}
-  Tel.CtrlAreaState: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: Telemetry Controller-Initiated 로그의 고른 영역이 나타내는 컨트롤러 내부 상태를 대표하는 값, why: 캡처하지 않는 단계의 내용은 5.14.1.8절이 정한다}
+  Tel.HostAreaState: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: Telemetry Host-Initiated 로그의 세 Telemetry Data Area 가운데 임의로 고른 하나가 나타내는 컨트롤러 내부 상태를 대표하는 값, why: 캡처하지 않는 단계의 내용은 5.14.1.7절이 정한다}
+  Tel.CtrlAreaState: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: Telemetry Controller-Initiated 로그의 세 Telemetry Data Area 가운데 임의로 고른 하나가 나타내는 컨트롤러 내부 상태를 대표하는 값, why: 캡처하지 않는 단계의 내용은 5.14.1.8절이 정한다}
   Host.TelRead: {t: 0..65535, owner: env, desc: 호스트가 지금 수집하는 Telemetry 로그에서 블록 1부터 이어서 읽은 블록의 수}
   Host.TelFromCtrl: {t: bool, owner: env, desc: 호스트가 지금 수집하는 로그가 Telemetry Controller-Initiated 로그임}
   Host.EndsTelemetry: {t: bool, owner: host, desc: 호스트가 이 단계에서 Telemetry 수집을 마친 것으로 처리함}
   Host.ReadsTelCtrl: {t: bool, owner: env, desc: 호스트가 Telemetry Controller-Initiated 로그를 읽기 시작했고 아직 다 읽지 않음}
   # -- 8.16 Read Recovery Level
   Impl.RRL: {t: bool, owner: cfg, desc: 구현이 Read Recovery Level을 지원함}
+  Impl.RrlMask: {t: 0..65535, owner: cfg, desc: 구현이 실제로 제공하는 Read Recovery Level의 비트 모음, ref: "8.16"}
   FCAP.RRL_Supported: {t: bool, owner: cfg, desc: Read Recovery Level Config 기능을 지원함}
   FDEF.RRL_Level: {t: 0..15, owner: cfg, desc: Read Recovery Level Config 기능의 기본값}
   RRL.Obs: {t: 0..15, owner: cfg, desc: 임의로 고른 Read Recovery Level의 번호}
@@ -91,6 +112,8 @@ defs:
   DataWriteValid: {expr: pre(RPMB.Counter) < 0xFFFFFFFF and RPMB.AddrOk and RPMB.MacOk and Frame.Counter == pre(RPMB.Counter), desc: 인증된 데이터 쓰기가 네 가지 검사를 모두 통과함}
   DcbWriteReq: {expr: RpmbSend and RPMB.Obs == 0 and Frame.Req == 'DcbWrite', desc: RPMB 대상 0에 보낸 인증된 장치 구성 블록 쓰기 요청}
   DcbWriteDone: {expr: DcbWriteReq and Done and pre(RPMB.KeySet), desc: 인증 키가 있는 대상 0에서 인증된 장치 구성 블록 쓰기의 처리가 끝남}
+  RpmbReply: {expr: RpmbObsCmd and cmd.op == 'SecReceive' and Frame.Target == cmd.NSSF and Done and pre(RPMB.KeySet), desc: 인증 키가 있는 관찰 대상 RPMB가 응답 프레임을 돌려주는 Security Receive를 성공으로 완료함}
+  DcbWriteBad: {expr: not pre(RPMB.KeySet) or pre(DCB.Counter) == 0xFFFFFFFF or not RPMB.MacOk or DropsBpProtect, desc: 인증 키가 없거나 장치 구성 블록 쓰기가 카운터 만료와 MAC과 보호 해제의 세 검사 가운데 하나라도 통과하지 못함}
   DropsBpProtect: {expr: pre(DCB.BpProtect) and not Frame.BpProtect, desc: 장치 구성 블록 쓰기가 켜져 있는 부트 파티션 보호를 끄려고 함}
   DcbWriteOk: {expr: DcbWriteDone and pre(DCB.Counter) < 0xFFFFFFFF and RPMB.MacOk and not DropsBpProtect and Frame.Counter == pre(DCB.Counter) and RPMB.Media == 'Ok', desc: 장치 구성 블록 쓰기가 검사를 모두 통과하고 매체에 기록됨}
   HostClearsEn: {expr: Rst.Ext == 'None' and pre(CC.EN) and not CC.EN, desc: 외부 리셋이 아닌데 호스트가 CC.EN을 0으로 바꿈}

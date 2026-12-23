@@ -114,17 +114,17 @@ requirements:
   contracts:
   - {when: IsPrimary, then: PCC.VQPRT >= 2}
 - id: NVME-VRT-010
-  title: 주 컨트롤러의 능력 표시
+  title: 주 컨트롤러의 지원 표시
   type: interface
   priority: must
   src: [S8.5-04]
   where: 컨트롤러가 주 컨트롤러인 경우
   actor: 컨트롤러
-  shall: Virtualization Management, 주 컨트롤러 능력과 부 컨트롤러 목록의 조회, 네임스페이스 관리를 모두 지원한다고 표시해야 한다
+  shall: Virtualization Management와 네임스페이스 관리를 지원한다고 `IDC.OACS_Virt`와 `IDC.OACS_NsMgmt`로 표시해야 한다
   why: 호스트는 이 표시를 보고 구성 조회와 자원 할당을 시작한다
-  verify: {method: test, criteria: OACS 비트 3과 7이 1이고 CNS 14h와 15h를 요청한 Identify가 성공한다}
+  verify: {method: test, criteria: 주 컨트롤러의 OACS 비트 3과 비트 7이 모두 1이다}
   contracts:
-  - {when: IsPrimary, then: IDC.OACS_Virt and IDC.OACS_NsMgmt and Impl.CnsVirt}
+  - {when: IsPrimary, then: IDC.OACS_Virt and IDC.OACS_NsMgmt}
 - id: NVME-VRT-011
   title: 주 컨트롤러의 할당 명령 처리
   type: functional
@@ -339,11 +339,11 @@ requirements:
   src: [S8.5.3-05]
   when: 주 컨트롤러가 비활성화되거나 Controller Level Reset을 겪으면
   actor: 컨트롤러
-  shall: 그 주 컨트롤러에 속한 부 컨트롤러를 Offline 상태로 바꾸어야 한다
+  shall: 그 주 컨트롤러에 속한 모든 부 컨트롤러를 Offline 상태로 바꾸어야 한다
   why: 자원을 관리하는 컨트롤러가 멈추면 부 컨트롤러의 할당을 보장할 수 없다
   verify: {method: test, criteria: 주 컨트롤러의 CC.EN을 0으로 쓰면 부 컨트롤러의 CSTS.CFS가 1이 되고 다시 활성화한 뒤 SCS 비트 0이 0이다}
   contracts:
-  - {when: AnyReset or not CC.EN, then: SC.State == 'Offline'}
+  - {when: IsPrimary and SC.OfThisPrimary and (AnyReset or not CC.EN), then: SC.State == 'Offline'}
 - id: NVME-VRT-029
   title: SR-IOV 설정에 따른 Offline 전이
   type: functional
@@ -428,3 +428,56 @@ requirements:
   verify: {method: test, criteria: VF Enable이 0일 때와 NumVFs가 대상 번호보다 작을 때 ACT 9h가 1h/20h로 끝난다}
   contracts:
   - {when: Impl.SRIOV and ScAct and cmd.ACT == 'ScOnline' and ScVfOff, raises: InvalidSecCtrlState}
+- id: NVME-VRT-036
+  title: 주 컨트롤러가 제공하는 조회와 관리 기능
+  type: functional
+  priority: must
+  src: [S8.5-04]
+  where: 컨트롤러가 주 컨트롤러인 경우
+  actor: 컨트롤러
+  shall: CNS 14h의 Primary Controller Capabilities 구조와 CNS 15h의 Secondary Controller List를 돌려주는 Identify, 그리고 Namespace Management와 Namespace Attachment 명령을 지원해야 한다
+  why: 하이퍼바이저는 두 구조로 나눌 자원과 부 컨트롤러를 찾고 네임스페이스 관리로 가상 머신마다 저장 공간을 나눈다
+  verify: {method: test, criteria: 주 컨트롤러에 보낸 CNS 14h와 15h의 Identify와 네임스페이스를 만들고 부 컨트롤러에 연결하는 명령이 모두 0h/00h로 끝난다}
+  contracts:
+  - {when: IsPrimary, then: Impl.CnsVirt and Impl.OpNsMgmt and Impl.OpNsAttach}
+- id: NVME-VRT-037
+  title: Offline 상태에서 활성화 금지
+  type: safety
+  priority: must
+  src: [S8.5.3-01]
+  derived: 부 컨트롤러는 Online 상태일 때만 활성화될 수 있고 활성화는 CC.EN과 CSTS.RDY가 모두 1인 상태이다. Offline 상태에서는 CSTS 말고는 레지스터 값이 정의되지 않으므로 CSTS.RDY로 판단한다 (328쪽)
+  while: 부 컨트롤러가 Offline 상태인 동안
+  actor: 컨트롤러
+  shall: 그 부 컨트롤러의 CSTS.RDY인 `SC.RDY`를 0으로 두어야 한다
+  why: 자원을 갖추지 못한 부 컨트롤러를 호스트가 준비된 것으로 보고 명령을 보내면 안 된다
+  verify: {method: test, criteria: Offline 상태의 부 컨트롤러에서 CC.EN에 1을 쓰고 CAP.TO가 나타내는 시간의 두 배를 기다려도 CSTS.RDY가 0이다}
+  contracts:
+  - {when: SC.State == 'Offline', then: not SC.RDY}
+- id: NVME-VRT-038
+  title: VF BAR0과 VF BAR1의 형식
+  type: interface
+  priority: must
+  src: [X8.5.4-A]
+  derived: 원문은 VF BAR0, 1, 2, 4, 5가 PCI의 BAR0, BAR1, BAR4, BAR5와 같은 요구사항을 따른다고 했다. BAR4와 BAR5는 공급사 고유여서 지킬 내용이 없고(25쪽) VF BAR2는 이 절의 다른 문장이 따로 정한다 (D-G18)
+  where: 컨트롤러가 Physical Function에 있는 경우
+  actor: 컨트롤러
+  shall: SR-IOV Capability의 VF BAR0을 비트 0과 비트 3과 비트 13:4가 모두 읽기 전용 0인 메모리 공간의 하위 주소로, VF BAR1을 32비트를 모두 쓸 수 있는 상위 주소로 구현해야 한다
+  why: Virtual Function의 레지스터 공간도 같은 형식이어야 하이퍼바이저와 호스트 드라이버가 같은 방법으로 찾는다
+  verify: {method: test, criteria: VF BAR0과 VF BAR1에 FFFFFFFFh를 쓰고 읽으면 VF BAR0의 비트 0과 3과 13:4가 0이고 VF BAR1이 FFFFFFFFh이다}
+  contracts:
+  - {when: Impl.PciFn == 'PF', then: SRIOV.VfBar0_RwMask % 16384 == 0 and SRIOV.VfBar0_RoBits % 2 == 0 and SRIOV.VfBar0_RoBits // 8 == 0 and SRIOV.VfBar1_RwMask == 0xFFFFFFFF}
+- id: NVME-VRT-039
+  title: 조건을 갖춘 부 컨트롤러 관리 요청의 성공
+  type: functional
+  priority: must
+  src: [X5.22-A, X5.22-C, X5.22-D]
+  derived: Figure 327은 세 동작이 하는 일과 거부하는 경우를 나열했다. 거부할 경우가 아니면 동작을 수행해야 한다 (234쪽)
+  if: 주 컨트롤러가 자신에게 속한 부 컨트롤러를 Offline으로 바꾸거나, Offline 상태에서 지원하는 종류의 자원을 할당하거나, 최소 자원을 갖추고 SR-IOV 설정으로 꺼지지 않은 상태에서 Online으로 바꾸는 요청을 받고 다른 오류가 없으면
+  actor: 컨트롤러
+  shall: 명령을 `Success` 상태로 완료해야 한다
+  why: 절차를 지킨 요청이 거부되면 하이퍼바이저가 가상 머신에 컨트롤러를 줄 수 없다
+  verify: {method: test, criteria: 부 컨트롤러 하나에 ACT 7h와 큐 자원 2개와 인터럽트 자원 1개의 ACT 8h와 Function Level Reset과 ACT 9h를 차례로 수행하면 모든 명령이 0h/00h로 끝난다}
+  contracts:
+  - {when: IsPrimary and SC.OfThisPrimary and ScAct and cmd.ACT == 'ScOffline' and cmd.OtherwiseOk, raises: Success}
+  - {when: "IsPrimary and SC.OfThisPrimary and ScAct and cmd.ACT == 'ScAssign' and pre(SC.State) == 'Offline' and (cmd.RT == 'VQ' and PCC.CRT_VQ or cmd.RT == 'VI' and PCC.CRT_VI) and cmd.OtherwiseOk", raises: Success}
+  - {when: IsPrimary and SC.OfThisPrimary and ScAct and cmd.ACT == 'ScOnline' and ScHasMinimum and not (Impl.SRIOV and ScVfOff) and cmd.OtherwiseOk, raises: Success}

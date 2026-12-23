@@ -52,17 +52,17 @@ requirements:
   contracts:
   - {when: AnyReset, then: Fw.Pieces == 0}
 - id: NVME-FWU-005
-  title: 커밋이 사용하는 슬롯
+  title: 즉시 활성화가 사용하는 슬롯
   type: functional
   priority: must
-  src: [S8.1-06, S5.11-02]
-  when: "`cmd.FS`가 0이 아닌 Firmware Commit을 처리하면"
+  src: [S8.1-06]
+  when: "`cmd.CA`가 3(011b)이고 `cmd.FS`가 0이 아닌 Firmware Commit을 처리하면"
   actor: 컨트롤러
   shall: "`cmd.FS`가 지정한 슬롯을 `Fw.CommitSlot`으로 사용해야 한다"
-  why: 다른 슬롯을 쓰면 호스트가 남겨 두려던 이미지가 바뀐다
-  verify: {method: test, criteria: FS를 3으로 커밋하면 Firmware Slot Information 로그에서 슬롯 3의 리비전만 바뀐다}
+  why: 다른 슬롯을 쓰면 호스트가 고르지 않은 이미지가 실행되거나 남겨 두려던 이미지가 바뀐다
+  verify: {method: test, criteria: FS를 3으로 하여 즉시 활성화하면 Firmware Slot Information 로그의 활성 슬롯이 3이 되고 다른 슬롯의 리비전이 그대로이다}
   contracts:
-  - {when: cmd.op == 'FwCommit' and cmd.FS != 0, then: Fw.CommitSlot == cmd.FS}
+  - {when: FwActivatesNow and cmd.FS != 0, then: Fw.CommitSlot == cmd.FS}
 - id: NVME-FWU-006
   title: 즉시 활성화에서 슬롯 이미지 교체
   type: functional
@@ -222,3 +222,55 @@ requirements:
   verify: {method: test, criteria: 적재에 실패하도록 만든 이미지를 CA 011b로 커밋하면 0h/00h가 아닌 상태로 끝나고 FR 필드가 새 리비전이 아니다}
   contracts:
   - {when: FwActivatesNow and Fw.LoadFails, then: not Done}
+- id: NVME-FWU-019
+  title: 유효하지 않은 새 이미지의 거부
+  type: safety
+  priority: must
+  src: [X8.1-B]
+  derived: 원문은 알맞은 오류를 보고하라고 하며 Invalid Firmware Image를 예로 들었다 (311쪽). Figure 179의 07h가 이 경우의 정의와 같아 이 상태로 정했다 (112쪽)
+  if: 새로 내려받은 이미지를 슬롯에 두거나 바로 활성화하도록 요청하는 Firmware Commit을 받았고 내려받은 조각들이 유효한 이미지를 이루지 않으면
+  actor: 컨트롤러
+  shall: 명령을 `InvalidFwImage` 상태로 중단해야 한다
+  why: 손상된 이미지가 슬롯에 들어가면 다음 리셋 뒤에 컨트롤러가 동작하지 않을 수 있다
+  verify: {method: test, criteria: 오프셋 0의 조각이 빠진 이미지와 가운데가 빈 이미지와 조각이 겹친 이미지와 한 비트를 바꾼 이미지를 CA 000b와 001b와 011b로 커밋하면 모두 1h/07h로 끝나고 슬롯의 리비전이 그대로이다}
+  contracts:
+  - {when: "cmd.op == 'FwCommit' and cmd.CA in {0, 1} and not Fw.ImageValid", raises: InvalidFwImage}
+  - {when: FwActivatesNow and Fw.Downloads > 0 and not Fw.ImageValid, raises: InvalidFwImage}
+- id: NVME-FWU-020
+  title: 최대 활성화 시간을 넘는 즉시 활성화의 거부
+  type: performance
+  priority: must
+  src: [X8.1-C]
+  where: "`IDC.MTFA`가 0이 아닌 경우"
+  if: 리셋 없이 활성화하도록 요청받은 이미지의 활성화 시간이 `IDC.MTFA`가 나타내는 시간을 넘으면
+  actor: 컨트롤러
+  shall: 명령을 `FwNeedsMaxTime` 상태로 중단해야 한다
+  why: 호스트는 이 시간까지만 명령 처리가 멈춘다고 보고 시간 제한을 정하므로 더 길게 멈추면 컨트롤러가 고장 난 것으로 처리한다
+  verify: {method: test, criteria: 활성화 시간이 MTFA에 100ms를 곱한 값보다 길게 만든 이미지를 CA 011b로 커밋하면 1h/12h로 끝나고 같은 값인 이미지는 1h/12h로 끝나지 않는다}
+  contracts:
+  - {when: FwActivatesNow and IDC.MTFA != 0 and Fw.ActivateTime > ms(100 * IDC.MTFA), raises: FwNeedsMaxTime}
+- id: NVME-FWU-021
+  title: 시간 초과로 거부한 이미지의 미적용
+  type: functional
+  priority: must
+  src: [X8.1-C]
+  when: Firmware Commit을 `FwNeedsMaxTime` 상태로 완료하면
+  actor: 컨트롤러
+  shall: 실행 중인 이미지를 바꾸지 않고 다음 리셋에서 활성화할 이미지도 새로 정하지 않아야 한다
+  why: 리셋을 요구하는 다른 세 상태와 달리 호스트가 리셋으로 활성화하는 Firmware Commit을 다시 보내야 이미지가 적용된다
+  verify: {method: test, criteria: 1h/12h로 끝난 뒤 NVM Subsystem Reset을 해도 FR 필드가 이전 리비전이고 CA 001b나 010b로 다시 커밋한 뒤 리셋하면 새 리비전이다}
+  contracts:
+  - {when: cmd.op == 'FwCommit' and cqe.status == 'FwNeedsMaxTime', then: stable(Fw.RunningSlot) and stable(Fw.Pending) and stable(Fw.PendingSlot), invariant: true}
+- id: NVME-FWU-022
+  title: 조건을 갖춘 저장된 이미지 활성화의 성공
+  type: functional
+  priority: must
+  src: [S8.1-06, X8.1-B]
+  derived: 원문은 새로 내려받은 이미지가 없으면 지정한 슬롯의 이미지를 확인하고 활성화하라고 하며 하지 못하는 경우를 따로 나열했다 (311쪽, 312쪽). 어느 경우도 아니면 활성화를 마치고 성공을 알려야 한다
+  if: 새로 내려받은 이미지 없이 유효한 이미지가 있는 슬롯을 지정하여 리셋 없는 활성화를 요청받았고 그 이미지가 리셋을 요구하지 않으며 적재에 성공하고 활성화 시간이 `IDC.MTFA`가 나타내는 시간을 넘지 않으며 다른 오류가 없으면
+  actor: 컨트롤러
+  shall: 명령을 `Success` 상태로 완료해야 한다
+  why: 이미지를 활성화할 수 있는데 오류로 끝내면 호스트가 이전 펌웨어로 되돌아갈 수 없다
+  verify: {method: test, criteria: 유효한 이미지를 저장한 슬롯 1을 다운로드 없이 CA 011b로 커밋하면 0h/00h로 끝나고 FR 필드가 슬롯 1의 리비전이다}
+  contracts:
+  - {when: FwActivatesNow and Fw.Downloads == 0 and cmd.FS != 0 and Fw.SlotImageValid and Fw.Needs == 'None' and not Fw.LoadFails and (IDC.MTFA == 0 or Fw.ActivateTime <= ms(100 * IDC.MTFA)) and cmd.OtherwiseOk, raises: Success}
