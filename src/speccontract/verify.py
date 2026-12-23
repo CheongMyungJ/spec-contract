@@ -27,7 +27,7 @@ from . import second
 from .expr import BOOL, FALSE, TRUE, E, ExprError, Z3Env, conj, evaluate, neg, shift_pre, show
 from .model import Clause, Issue, Project
 
-ENGINE = f"specc-{__version__}/14"
+ENGINE = f"specc-{__version__}/15"
 TIMEOUT_MS = 30_000
 MAX_CONFLICTS = 25
 
@@ -387,9 +387,27 @@ class Witness:
 
 # -- component proof --------------------------------------------------------
 def prove_component(m: Model, k: Component) -> dict:
+    """Proves `k` for every configuration that obeys the duties, and only if that fails for those that also follow the recommendations."""
+    cfg = m.constants_for(k)
+    advice = [c for c in cfg if c.strength != "must"]
+    first = _prove(m, k, [c for c in cfg if c.strength == "must"], advice)
+    if not advice or first["verdict"] in ("proved", "conditional"):
+        return first
+    res = _prove(m, k, cfg)
+    if res["verdict"] in ("proved", "conditional"):
+        for c in first["conflicts"]:
+            res["findings"].append({"level": "warn", "code": "needs-advice", "clause": " + ".join(c["clauses"]), "msg": "cannot all be met by "
+                                    f"a configuration that ignores the recommendation {', '.join(c['ignores'])}, when {_fmt(c['witness'])}"})
+        if not first["conflicts"]:
+            res["findings"].append({"level": "warn", "code": "needs-advice", "clause": k.name,
+                                    "msg": "not decided for configurations that ignore a recommendation"})
+    res["seconds"] = round(res["seconds"] + first["seconds"], 2)
+    return res
+
+
+def _prove(m: Model, k: Component, cfg: list[Clause], advice=()) -> dict:
     t0 = time.time()
     p = m.p
-    cfg = m.constants_for(k)
     env = Z3Env()
     outs = {(n, False) for n in k.outs}
     zc = {c.id: (env(c.guard), env(c.then)) for c in k.clauses}
@@ -490,8 +508,13 @@ def prove_component(m: Model, k: Component) -> dict:
         block = []
         ctx = base + everything
         while r == "sat" and len(res["conflicts"]) < MAX_CONFLICTS:
-            core, wit = _explain(k, env, zc, dom_out, s.model(), [x for x in env.consts if x not in outs])
+            model = s.model()
+            core, wit = _explain(k, env, zc, dom_out, model, [x for x in env.consts if x not in outs])
             res["conflicts"].append({"clauses": core, "witness": wit})
+            if advice:
+                off = Z3Env()
+                off.consts = dict(env.consts)
+                res["conflicts"][-1]["ignores"] = sorted({c.req for c in advice if z3.is_false(model.eval(off(_imp(c)), model_completion=True))})
             real = [zc[c][0] for c in core if c in zc]
             if not real:
                 break
