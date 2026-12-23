@@ -424,7 +424,8 @@ requirements:
   type: functional
   priority: must
   src: [S5.14.1.13.1.7-01]
-  where: Persistent Event Log를 지원하는 경우
+  derived: 원문은 검사를 통과한 뒤이자 NVM의 내용을 바꾸기 전을 기록할 때로 정한다. 내용을 바꾸지 못하고 끝나는 명령에는 뒤쪽 기한이 없으므로 명령의 완료를 기한으로 두었다
+  where: Persistent Event Log를 지원하고 그 로그가 Format NVM Start 이벤트를 지원한다고 보고하는 경우
   when: Format NVM 명령의 파라미터가 모든 검사를 통과하면
   actor: 컨트롤러
   shall: 공급사의 빈도 기준을 넘지 않는 한 NVM의 내용을 바꾸기 전에, 내용을 바꾸지 못하고 끝나는 명령이면 명령을 완료하기 전에 Format NVM Start 이벤트를 기록해야 한다
@@ -635,7 +636,7 @@ requirements:
   title: 권장 조사 방법의 사용
   type: interface
   priority: should
-  src: [S5.14.1.14-09]
+  src: [S5.14.1.14-09, S5.14.1.14-02]
   when: 로그의 네임스페이스 요소에 있는 범위를 조사하려고 Get LBA Status 명령을 보내면
   actor: 호스트
   shall: "`cmd.ATYPE`을 그 요소의 `LOG.LbaSt_RATYPE`과 같은 값으로 설정하는 것이 권고된다"
@@ -802,7 +803,7 @@ requirements:
   type: reliability
   priority: must
   src: [S5.14.1.16.2-01]
-  derived: 원문은 로그 전체의 유지를 요구한다. 진행 중인 작업의 값은 NVME-LGB-069가, Global Data Erased 비트와 예상 시간은 NVME-LGB-079가 다루고 SPROG는 NVME-LGB-072가 FFFFh로 정한다. 계약은 리셋 전의 로그가 실제 상태와 맞는 경우만 판정하며 맞지 않는 로그는 NVME-LGB-070이 금지한다
+  derived: 원문은 로그 전체의 유지를 요구한다. 진행 중인 작업의 값은 NVME-LGB-069가, Global Data Erased 비트와 예상 시간은 NVME-LGB-079가 다루고 SPROG는 NVME-LGB-072가 FFFFh로 정한다. 계약은 리셋 전의 로그가 실제 상태와 맞는 경우만 판정하며 맞지 않는 로그는 NVME-LGB-070이 금지한다. 진행 중인 작업의 상태 값은 NVME-LGB-070이 정한다
   while: Sanitize 작업이 진행 중이 아닌 동안
   when: Sanitize 상태를 바꾸지 않는 전원 주기나 리셋이 일어나면
   actor: 컨트롤러
@@ -815,7 +816,7 @@ requirements:
   type: reliability
   priority: must
   src: [S5.14.1.16.2-01]
-  derived: 작업은 리셋 뒤에도 이어지므로 끝난 덮어쓰기 횟수는 늘 수 있고 줄지는 않는 것으로 읽었다. SPROG는 작업의 진행에 따라 바뀌므로 유지할 값이 정해져 있지 않다
+  derived: 작업은 리셋 뒤에도 이어지므로 끝난 덮어쓰기 횟수는 늘 수 있고 줄지는 않는 것으로 읽었다. SPROG는 작업의 진행에 따라 바뀌므로 유지할 값이 정해져 있지 않다. 덮어쓰기 횟수의 계약은 리셋 전의 로그가 실제 상태와 맞는 경우만 판정하며 맞지 않는 로그는 NVME-LGB-070이 금지한다
   while: Sanitize 작업이 진행 중인 동안
   when: 전원 주기나 리셋이 일어나면
   actor: 컨트롤러
@@ -844,7 +845,7 @@ requirements:
   type: data
   priority: must
   src: [S5.14.1.16.2-02, X5.14.1.16.2-A]
-  derived: 원문은 로그 전체가 유효해야 한다고 적었다. 이 요구사항은 SSTAT의 상태를 정하고 나머지 필드의 유효한 값은 NVME-LGB-072~076과 NVME-LGB-081~083이 정한다. 끝난 작업의 결과가 그 뒤에 바뀌지 않는 것은 NVME-LGB-080이 정한다. 제조된 뒤 한 번도 작업하지 않은 상태인 `Never`에서 시작하고 작업이 시작되기 전에는 NVME-LGB-080에 따라 그 값이 유지된다
+  derived: 원문은 로그 전체가 유효해야 한다고 적었다. 이 요구사항은 SSTAT의 상태를 정하고 나머지 필드의 유효한 값은 NVME-LGB-072~076과 NVME-LGB-081~083이 정한다. 끝난 작업의 결과가 그 뒤에 바뀌지 않는 것은 NVME-LGB-080이 정한다. 제조된 뒤 한 번도 작업하지 않은 상태인 `Never`에서 시작하고 작업이 시작되기 전에는 NVME-LGB-080에 따라 그 값이 유지된다. 작업이 끝난 때의 값은 NVME-SOP-014가 정하고 그 가운데 할당 해제를 함께 알리는 값은 NVME-FEB-057이 정한다
   while: "`CSTS.RDY`가 1인 동안"
   actor: 컨트롤러
   shall: Sanitize Status 로그의 상태를 가장 최근 Sanitize 작업의 실제 상태와 맞게 보고해야 한다
@@ -852,7 +853,6 @@ requirements:
   verify: {method: test, criteria: CSTS.RDY가 1이 된 직후 읽은 바이트 3:2의 비트 2:0이 진행 중이면 010b이고 실패했으면 011b이다. 진행 중이던 작업이 성공한 뒤에는 001b나 100b이고 000b가 아니다}
   contracts:
   - {when: CSTS.RDY, then: SanLogMatches}
-  - {when: "CSTS.RDY and pre(LOG.San_SSTAT) == 'InProgress' and San.State == 'Idle'", then: "LOG.San_SSTAT in {'Completed','CompletedDealloc'}"}
 - id: NVME-LGB-080
   title: 다음 작업 전까지의 Sanitize 결과 표시
   type: data

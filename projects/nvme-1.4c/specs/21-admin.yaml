@@ -306,6 +306,17 @@ requirements:
   why: 다른 파티션을 바꾸면 부팅에 쓰던 이미지가 사라진다
   verify: {method: test, criteria: BPID 1로 CA 110b를 커밋하면 부트 파티션 1의 내용만 바뀌고 CA 111b를 커밋하면 BPINFO.ABPID가 1이 된다}
   contracts: [{when: "cmd.op == 'FwCommit' and cmd.CA in {6, 7} and Done", then: BP.CommitTarget == cmd.BPID}]
+- id: NVME-ADM-081
+  title: 활성 부트 파티션 번호의 갱신
+  type: functional
+  priority: must
+  src: [X5.11-A]
+  when: 부트 파티션을 활성으로 표시하는 Firmware Commit(`cmd.CA`가 111b)이 성공하면
+  actor: 컨트롤러
+  shall: "`BPINFO.ABPID`를 `cmd.BPID`로 바꾸어야 한다"
+  why: 호스트는 이 번호로 다음에 부팅할 파티션을 고른다
+  verify: {method: test, criteria: BPID 1로 CA 111b를 커밋한 직후에 읽은 BPINFO의 비트 31이 1이고 BPID 0으로 다시 커밋하면 0이다}
+  contracts: [{when: cmd.op == 'FwCommit' and cmd.CA == 7 and Done, then: BPINFO.ABPID == cmd.BPID}]
 - id: NVME-ADM-022
   title: 커밋이 다루는 펌웨어 슬롯
   type: functional
@@ -483,17 +494,17 @@ requirements:
   - {when: cmd.op == 'FwDownload' and Fw.EarlierSent and cmd.OFST <= Fw.EarlierOFST + Fw.EarlierNUMD and Fw.EarlierOFST <= cmd.OFST + cmd.NUMD, may: cqe.status == 'OverlappingRange'}
   - {when: cmd.op == 'FwCommit' and Fw.HasOverlap, may: cqe.status == 'OverlappingRange'}
 - id: NVME-ADM-034
-  title: 커밋 뒤 첫 다운로드에서 이전 조각 폐기
+  title: 커밋이나 리셋 뒤 첫 다운로드에서 이전 조각 폐기
   type: functional
   priority: must
   src: [S5.12-04, S8.1-12]
-  derived: 원문은 명령을 처리하면 버리라고만 하고 성공을 조건으로 두지 않는다. 그래서 실패한 다운로드에서도 이전 조각은 버리며 이번 조각은 있을 수도 없을 수도 있다
-  when: Firmware Commit이 완료된 뒤 첫 `FwDownload` 명령을 처리하면
+  derived: 원문은 명령을 처리하면 버리라고만 하고 성공을 조건으로 두지 않는다. 그래서 실패한 다운로드에서도 이전 조각은 버린다. 원문은 Firmware Commit 완료 뒤를 말하지만 리셋이 일어나면 받은 조각을 모두 버려야 하므로(NVME-FWU-004) 리셋 전에 받은 조각도 남아 있지 않아야 한다
+  when: 마지막 리셋이나 Firmware Commit 완료 뒤에 성공한 `FwDownload`가 아직 없을 때 `FwDownload` 명령을 처리하면
   actor: 컨트롤러
-  shall: 그 전에 내려받은 이미지의 남은 조각을 모두 버려 이번에 받은 조각 외에는 가지고 있지 않아야 한다
+  shall: 마지막 리셋이나 Firmware Commit 완료보다 먼저 내려받은 이미지의 남은 조각을 모두 버려야 한다
   why: 이전 이미지의 조각이 새 이미지에 섞이면 손상된 펌웨어가 커밋된다
   verify: {method: test, criteria: 조각 A와 B를 받아 커밋한 뒤 조각 C만 받아 커밋하면 A와 B의 내용이 새 이미지에 들어가지 않는다}
-  contracts: [{when: cmd.op == 'FwDownload' and Fw.Downloads == 0, then: Fw.Pieces <= 1}]
+  contracts: [{when: cmd.op == 'FwDownload' and Fw.Downloads == 0, then: Fw.StalePieces == 0}]
 - id: NVME-ADM-036
   title: 이미지 첫 조각의 오프셋
   type: interface
@@ -545,7 +556,7 @@ requirements:
   title: 지원하는 기능 정보 요청의 응답
   type: interface
   priority: must
-  src: [X5.13.2-A, X5.13-A]
+  src: [X5.13.2-A, X5.13-A, X5.13.1-A]
   where: Select 필드를 지원하는 경우
   when: 지원하는 기능 정보(SEL 011b)를 요청하는 Get Features 명령이 성공하면
   actor: 컨트롤러
@@ -774,16 +785,17 @@ requirements:
   - {when: IDC.CMIC_ANA and CreatesNs and Create.ANAGRPID > IDC.ANAGRPMAX, raises: AnaGroupInvalid}
   - {when: IDC.CMIC_ANA and CreatesNs and Create.ANAGRPID != 0 and Create.AnaGrpMissing, raises: AnaGroupInvalid}
 - id: NVME-ADM-045
-  title: 남은 NSID가 없을 때의 생성
+  title: 더 만들 수 없는 네임스페이스의 생성
   type: functional
   priority: must
   src: [X5.20-A, X5.20.1-A]
-  if: 할당되지 않은 유효한 NSID가 없는 상태에서 네임스페이스를 생성하는 Namespace Management 명령을 받으면
+  derived: Figure 270은 지원하는 네임스페이스의 수를 넘었다는 이유만 적는다. NSID를 유효한 번호 가운데 줄 수 있어야 만들 수 있으므로 남은 번호가 없는 경우도 같은 상태로 정했다. 최대 수는 MNAN이고 MNAN이 0이면 NN이다 (191쪽)
+  if: 할당되지 않은 유효한 NSID가 없거나 만들어진 네임스페이스의 수가 지원하는 최대 수(`IDC.MNAN`, 0이면 `IDC.NN`)에 이른 상태에서 네임스페이스를 생성하는 Namespace Management 명령을 받으면
   actor: 컨트롤러
   shall: 명령을 `NsidUnavailable` 상태로 완료해야 한다
   why: 지원하는 네임스페이스 수를 넘었음을 용량 부족과 구분해 알린다
   verify: {method: test, criteria: 최대 수의 네임스페이스를 만든 뒤 한 번 더 생성하면 1h/16h로 끝난다}
-  contracts: [{when: cmd.op == 'NsMgmt' and cmd.NsOp == 'Create' and not Ns.AnyFree, raises: NsidUnavailable}]
+  contracts: [{when: cmd.op == 'NsMgmt' and cmd.NsOp == 'Create' and (not Ns.AnyFree or Ns.Existing >= (IDC.MNAN if IDC.MNAN != 0 else IDC.NN)), raises: NsidUnavailable}]
 - id: NVME-ADM-042
   title: 생성 자료 구조의 예약 필드
   type: interface

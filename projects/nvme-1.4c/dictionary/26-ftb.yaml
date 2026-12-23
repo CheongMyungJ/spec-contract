@@ -29,7 +29,8 @@ signals:
   RPMB.KeySet: {t: bool, owner: ctrl, cover: hold, init: false, desc: 관찰 대상 RPMB에 인증 키가 프로그램되어 있음, ref: Figure 470}
   RPMB.Counter: {t: 0..0xFFFFFFFF, owner: ctrl, cover: hold, init: 0, desc: 관찰 대상 RPMB의 쓰기 카운터, ref: Figure 470}
   RPMB.Result: {t: RpmbResult, owner: ctrl, cover: free, desc: 관찰 대상 RPMB의 가장 최근 동작의 결과, ref: Figure 469, why: 읽기 동작과 이미 프로그램된 키를 다시 쓰는 동작의 결과는 규격이 조건을 다 정하지 않는다}
-  RPMB.DataChanged: {t: bool, owner: ctrl, cover: default=False, desc: 이 단계에서 관찰 대상 RPMB의 데이터 영역이 바뀜}
+  RPMB.DataChanged: {t: bool, owner: ctrl, cover: free, desc: 이 단계에서 관찰 대상 RPMB의 데이터 영역이 바뀜, why: 저장한 데이터가 이전과 같으면 바뀌지 않는다}
+  RPMB.DataStored: {t: bool, owner: ctrl, cover: default=False, desc: 요청 프레임의 데이터가 관찰 대상 RPMB의 요청한 주소에 저장됨}
   DCB.Counter: {t: 0..0xFFFFFFFF, owner: ctrl, cover: hold, init: 0, desc: 장치 구성 블록의 쓰기 카운터. RPMB 대상 0의 쓰기 카운터와 별개임, ref: 8.10.3}
   DCB.BpProtect: {t: bool, owner: ctrl, cover: hold, init: false, desc: 장치 구성 블록에 저장된 Boot Partition Protection Enable 비트, ref: Figure 467}
   DCB.Bp0Lock: {t: bool, owner: ctrl, cover: hold, init: false, desc: 부트 파티션 0이 잠겨 있음, ref: Figure 467}
@@ -56,6 +57,7 @@ signals:
   RpmbRsp.Sectors: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: 응답 프레임의 Sector Count 필드, ref: Figure 471, why: RPMB 응답을 돌려주는 명령이 아니면 의미가 없다}
   RpmbRsp.Result: {t: RpmbResult, owner: ctrl, cover: free, desc: 응답 프레임의 Result 필드 비트 6:0, ref: Figure 469, why: RPMB 응답을 돌려주는 명령이 아니면 의미가 없다}
   RpmbRsp.BadSectors: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: 응답 프레임의 Data 필드에 든 섹터 가운데 요청한 주소에 저장된 데이터나 저장된 장치 구성 블록과 내용이 다른 섹터의 수, ref: Figure 471, why: RPMB 응답을 돌려주는 명령이 아니면 의미가 없다}
+  RpmbRsp.StuffByte: {t: 0..255, owner: ctrl, cover: free, desc: 응답 프레임의 Stuff Bytes 가운데 임의로 고른 한 바이트. 이 값으로 쓴 계약은 모든 바이트에서 성립한다, ref: Figure 471, why: RPMB 응답을 돌려주는 명령이 아니면 의미가 없다}
   # -- 8.13 부트 파티션
   Impl.BpProtect: {t: bool, owner: cfg, desc: 부트 파티션 보호를 지원함, ref: 8.13.3}
   Host.WritesPciReg: {t: bool, owner: host, desc: 호스트가 이 단계에서 컨트롤러의 PCI Express 레지스터를 바꿈, ref: "2"}
@@ -89,6 +91,7 @@ defs:
   DcbWriteReq: {expr: RpmbSend and RPMB.Obs == 0 and Frame.Req == 'DcbWrite', desc: RPMB 대상 0에 보낸 인증된 장치 구성 블록 쓰기 요청}
   DcbWriteDone: {expr: DcbWriteReq and Done and pre(RPMB.KeySet), desc: 인증 키가 있는 대상 0에서 인증된 장치 구성 블록 쓰기의 처리가 끝남}
   RpmbReply: {expr: RpmbObsCmd and cmd.op == 'SecReceive' and Frame.Target == cmd.NSSF and Done and pre(RPMB.KeySet), desc: 인증 키가 있는 관찰 대상 RPMB가 응답 프레임을 돌려주는 Security Receive를 성공으로 완료함}
+  RpmbAnyReply: {expr: RpmbObsCmd and cmd.op == 'SecReceive' and Frame.Target == cmd.NSSF and Done, desc: 관찰 대상 RPMB가 응답 프레임을 돌려주는 Security Receive를 성공으로 완료함. 인증 키가 없는 대상의 응답도 든다}
   RpmbKeyReply: {expr: RpmbObsCmd and cmd.op == 'SecReceive' and Frame.Target == cmd.NSSF and Done and RPMB.ReplyTo == 'KeyProgram', desc: 관찰 대상 RPMB가 인증 키 프로그래밍의 응답 프레임을 돌려주는 Security Receive를 성공으로 완료함. 프로그래밍이 실패하여 키가 없는 경우도 든다}
   DcbWriteBad: {expr: not pre(RPMB.KeySet) or pre(DCB.Counter) == 0xFFFFFFFF or not RPMB.MacOk or DropsBpProtect, desc: 인증 키가 없거나 장치 구성 블록 쓰기가 카운터 만료와 MAC과 보호 해제의 세 검사 가운데 하나라도 통과하지 못함}
   DropsBpProtect: {expr: pre(DCB.BpProtect) and not Frame.BpProtect, desc: 장치 구성 블록 쓰기가 켜져 있는 부트 파티션 보호를 끄려고 함}

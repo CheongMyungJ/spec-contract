@@ -179,11 +179,11 @@ requirements:
   src: [X8.10.2.3-B]
   when: 인증 키가 있는 대상에서 카운터 만료와 주소와 MAC과 카운터 일치의 네 가지 검사를 모두 통과한 인증된 데이터 쓰기가 매체에 기록되면
   actor: 컨트롤러
-  shall: 데이터를 저장하고 쓰기 카운터를 1만큼 늘리고 결과를 `Successful`로 정해야 한다
+  shall: 요청한 주소에 데이터를 저장하고 쓰기 카운터를 1만큼 늘리고 결과를 `Successful`로 정해야 한다
   why: 카운터가 늘어야 같은 프레임을 다시 쓸 수 없다
   verify: {method: test, criteria: 쓰기를 10번 하면 카운터가 정확히 10만큼 늘고 읽은 데이터가 마지막 쓰기와 같다}
   contracts:
-  - {when: DataWriteDone and DataWriteValid and RPMB.Media == 'Ok', then: RPMB.DataChanged and RPMB.Counter == pre(RPMB.Counter) + 1 and RPMB.Result == 'Successful'}
+  - {when: DataWriteDone and DataWriteValid and RPMB.Media == 'Ok', then: RPMB.DataStored and RPMB.Counter == pre(RPMB.Counter) + 1 and RPMB.Result == 'Successful'}
 - id: NVME-FTB-055
   title: 매체 기록에 실패한 쓰기의 결과
   type: interface
@@ -208,7 +208,7 @@ requirements:
   why: 실패한 요청이 카운터를 늘리면 공격자가 카운터를 만료시킬 수 있다
   verify: {method: test, criteria: 키가 없는 대상에 보낸 쓰기와 각 검사에서 실패하는 쓰기 뒤에 읽은 데이터와 카운터가 이전과 같다}
   contracts:
-  - {when: DataWriteReq and (not pre(RPMB.KeySet) or not DataWriteValid), then: not RPMB.DataChanged and stable(RPMB.Counter)}
+  - {when: DataWriteReq and (not pre(RPMB.KeySet) or not DataWriteValid), then: not RPMB.DataChanged and not RPMB.DataStored and stable(RPMB.Counter)}
 - id: NVME-FTB-057
   title: 최댓값에 이른 쓰기 카운터
   type: security
@@ -226,6 +226,7 @@ requirements:
   type: interface
   priority: should
   src: [S8.10.2.3-01]
+  derived: 원문은 언제까지 하라는 기한이 없는 권고이다. 언젠가 한다는 진행성은 한 단계의 값으로 판정할 수 없어 계약에는 같은 대상에 보내는 다음 RPMB 명령이 이것이라는 조건을 두었다. 결과를 가져오는 Security Receive는 NVME-FTB-059가 정한다
   when: 인증된 데이터 쓰기나 장치 구성 블록 쓰기를 담은 Security Send가 성공으로 완료된 뒤 같은 대상에 다음 RPMB 명령을 보내면
   actor: 호스트
   shall: 결과 읽기 요청(0005h)을 담은 Security Send를 보내는 것이 권고된다
@@ -237,7 +238,8 @@ requirements:
   title: 응답 프레임의 수신
   type: interface
   priority: should
-  src: [S8.10.2.3-02, S8.10.2.4-01, S8.10.3-01, S8.10.4-01]
+  src: [S8.10.2.3-02, S8.10.2.4-01, S8.10.3-01, S8.10.4-01, S8.10.2.3-01]
+  derived: 원문은 언제까지 하라는 기한이 없는 권고이다. 언젠가 한다는 진행성은 한 단계의 값으로 판정할 수 없어 계약에는 같은 대상에 보내는 다음 RPMB 명령이 이것이라는 조건을 두었다. 8.10.3절의 본문은 쓰기를 담은 Security Send 뒤에 바로 Security Receive를 보내라고 하지만 Figure 476(348쪽)은 그 사이에 결과 읽기 요청(0005h)을 둔다. 다른 쓰기의 절차와 같은 그림을 따랐다
   when: 결과나 데이터나 장치 구성 블록의 읽기 요청이 성공으로 완료된 뒤 같은 대상에 다음 RPMB 명령을 보내면
   actor: 호스트
   shall: 응답을 받는 Security Receive를 보내는 것이 권고된다
@@ -390,7 +392,7 @@ requirements:
   type: functional
   priority: must
   src: [S8.10-09, S8.10-11]
-  derived: 값을 바꿀 수 없는 기능의 설정은 5.21.1절에 따라 Feature Not Changeable로 거부되므로 바꿀 수 있는 경우로 한정했다
+  derived: 값을 바꿀 수 없는 기능의 설정은 5.21.1절에 따라 Feature Not Changeable로 거부되므로 바꿀 수 있는 경우로 한정했다. 네임스페이스의 상태 조건은 232쪽에서 왔다. 전원 주기까지의 보호와 영구 보호에서는 인증과 관계없이 상태를 바꿀 수 없다
   where: Namespace Write Protection Config 기능의 값을 바꿀 수 있는 경우
   while: 네임스페이스가 전원 주기까지의 보호도 영구 보호도 아닌 상태에서
   if: 인증 비트가 1인 쓰기 보호 상태로 바꾸려는 Set Features를 받으면
@@ -437,16 +439,18 @@ requirements:
   contracts:
   - {when: DcbWriteReq and DcbWriteBad, then: stable(DCB.BpProtect) and stable(DCB.Bp0Lock) and stable(DCB.Bp1Lock) and stable(DCB.WpacUntilPc) and stable(DCB.WpacPermanent) and stable(DCB.Counter), invariant: true}
 - id: NVME-FTB-090
-  title: 장치 구성 블록 쓰기와 대상 0의 쓰기 카운터
+  title: 서로 별개인 두 쓰기 카운터
   type: functional
   priority: must
   src: [X8.10.3-A]
-  when: 장치 구성 블록 쓰기를 처리하면
+  when: 장치 구성 블록 쓰기나 RPMB 대상 0의 데이터 쓰기를 처리하면
   actor: 컨트롤러
-  shall: RPMB 대상 0의 쓰기 카운터 `RPMB.Counter`를 바꾸지 않아야 한다
+  shall: 장치 구성 블록 쓰기에서는 RPMB 대상 0의 쓰기 카운터 `RPMB.Counter`를, 데이터 쓰기에서는 장치 구성 블록의 쓰기 카운터 `DCB.Counter`를 바꾸지 않아야 한다
   why: 두 카운터가 함께 바뀌면 호스트가 따로 세는 데이터 쓰기의 카운터가 어긋나 다음 쓰기가 거부된다
   verify: {method: test, criteria: 대상 0의 카운터를 읽고 장치 구성 블록 쓰기를 성공과 실패로 한 번씩 끝낸 뒤 다시 읽은 카운터가 처음과 같다}
-  contracts: [{when: DcbWriteReq, then: stable(RPMB.Counter), invariant: true}]
+  contracts:
+  - {when: DcbWriteReq, then: stable(RPMB.Counter), invariant: true}
+  - {when: DataWriteReq and RPMB.Obs == 0, then: stable(DCB.Counter), invariant: true}
 - id: NVME-FTB-075
   title: 장치 구성 블록 쓰기의 그 밖의 오류
   type: interface
@@ -478,21 +482,32 @@ requirements:
   title: 응답 프레임의 종류와 대상과 결과
   type: interface
   priority: must
-  src: [X8.10-C, X8.10.2.1-A, X8.10.2.2-A, X8.10.2.3-C, X8.10.2.4-A, X8.10.3-B, X8.10.4-A]
-  while: 대상에 인증 키가 프로그램되어 있는 동안
+  src: [X8.10-C, X8.10.2.1-A, X8.10.2.2-A, X8.10.2.3-C, X8.10.2.4-A, X8.10.3-B, X8.10.4-A, S8.10.2.3-01]
+  derived: 인증 키가 없는 대상도 요청의 종류에 맞는 응답 종류로 답하며 그때의 결과는 NVME-FTB-048에 따라 07h이다. 키가 없으면 MAC을 계산할 수 없으므로 나머지 필드를 정한 NVME-FTB-079부터 NVME-FTB-083까지는 키가 있는 대상으로 한정한다
   when: 요청에 대한 응답을 받으려는 Security Receive를 성공으로 완료하면
   actor: 컨트롤러
   shall: 요청 종류 0001h, 0002h, 0003h, 0004h, 0006h, 0007h에 차례로 0100h, 0200h, 0300h, 0400h, 0600h, 0700h를 응답 종류로 넣고 대상 번호와 그 동작의 결과를 담아 돌려주어야 한다
   why: 호스트는 종류와 대상으로 응답이 자신의 요청에 대한 것인지 확인하고 결과로 성공 여부를 안다
   verify: {method: test, criteria: 여섯 요청 각각에 대한 응답 프레임의 바이트 255:254가 정한 값이고 바이트 223이 NSSF와 같으며 바이트 253:252가 성공한 동작에서 0000h이다}
   contracts:
-  - {when: RpmbReply, then: RpmbRsp.Target == cmd.NSSF and RpmbRsp.Result == pre(RPMB.Result)}
-  - {when: RpmbReply and RPMB.ReplyTo == 'KeyProgram', then: RpmbRsp.Kind == 'KeyProgrammed'}
-  - {when: RpmbReply and RPMB.ReplyTo == 'ReadCounter', then: RpmbRsp.Kind == 'Counter'}
-  - {when: RpmbReply and RPMB.ReplyTo == 'DataWrite', then: RpmbRsp.Kind == 'DataWritten'}
-  - {when: RpmbReply and RPMB.ReplyTo == 'DataRead', then: RpmbRsp.Kind == 'DataRead'}
-  - {when: RpmbReply and RPMB.ReplyTo == 'DcbWrite', then: RpmbRsp.Kind == 'DcbWritten'}
-  - {when: RpmbReply and RPMB.ReplyTo == 'DcbRead', then: RpmbRsp.Kind == 'DcbRead'}
+  - {when: RpmbAnyReply, then: RpmbRsp.Target == cmd.NSSF and RpmbRsp.Result == pre(RPMB.Result)}
+  - {when: RpmbAnyReply and RPMB.ReplyTo == 'KeyProgram', then: RpmbRsp.Kind == 'KeyProgrammed'}
+  - {when: RpmbAnyReply and RPMB.ReplyTo == 'ReadCounter', then: RpmbRsp.Kind == 'Counter'}
+  - {when: RpmbAnyReply and RPMB.ReplyTo == 'DataWrite', then: RpmbRsp.Kind == 'DataWritten'}
+  - {when: RpmbAnyReply and RPMB.ReplyTo == 'DataRead', then: RpmbRsp.Kind == 'DataRead'}
+  - {when: RpmbAnyReply and RPMB.ReplyTo == 'DcbWrite', then: RpmbRsp.Kind == 'DcbWritten'}
+  - {when: RpmbAnyReply and RPMB.ReplyTo == 'DcbRead', then: RpmbRsp.Kind == 'DcbRead'}
+- id: NVME-FTB-092
+  title: 응답 프레임의 채움 바이트
+  type: data
+  priority: must
+  src: [X8.10.2.1-A, X8.10.2.2-A, X8.10.2.3-C, X8.10.2.4-A, X8.10.3-B, X8.10.4-A]
+  when: RPMB의 응답 프레임을 돌려주면
+  actor: 컨트롤러
+  shall: Stuff Bytes의 모든 바이트를 0으로 채워야 한다
+  why: 쓰이지 않는 바이트로 컨트롤러 메모리의 내용이 새어 나가지 않게 한다
+  verify: {method: test, criteria: 요청 종류 0001h~0004h와 0006h와 0007h의 응답 프레임에서 바이트 0부터 MAC 바로 앞까지가 모두 0이다}
+  contracts: [{when: RpmbAnyReply, then: RpmbRsp.StuffByte == 0}]
 - id: NVME-FTB-078
   title: 키 프로그래밍 응답의 나머지 필드
   type: data
@@ -565,10 +580,11 @@ requirements:
   type: security
   priority: must
   src: [X8.10.4-A]
+  derived: MAC을 계산하지 못하면 결과가 `AuthFailure`이고(NVME-FTB-085) 넣을 MAC이 없으므로 그때의 MAC 값은 정하지 않는다
   while: 대상에 인증 키가 프로그램되어 있는 동안
   when: 장치 구성 블록 읽기의 응답 프레임을 돌려주면
   actor: 컨트롤러
-  shall: 요청의 Nonce와 장치 구성 블록의 현재 쓰기 카운터와 섹터 수 1과 프레임으로 계산한 MAC, 그리고 읽기가 성공했으면 저장된 장치 구성 블록을 담고 주소를 0으로 채워야 한다
+  shall: 요청의 Nonce와 장치 구성 블록의 현재 쓰기 카운터와 섹터 수 1, 결과가 `AuthFailure`가 아니면 프레임으로 계산한 MAC, 그리고 읽기가 성공했으면 저장된 장치 구성 블록을 담고 주소를 0으로 채워야 한다
   why: 호스트는 이 응답의 카운터로 다음 블록 쓰기를 서명하고 잠금 상태를 확인한다
   verify: {method: test, criteria: 응답 종류 0700h의 프레임에서 카운터가 성공한 블록 쓰기의 수와 같고 바이트 251:248이 1이며 데이터 512바이트가 마지막으로 저장한 블록과 같고 호스트가 계산한 MAC과 일치한다}
   contracts:

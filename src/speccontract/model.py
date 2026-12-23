@@ -143,11 +143,18 @@ class Project:
             names |= {n for n, _ in c.guard.vars() | getattr(c, "code", c.then).vars()}
         return [n for n in self.defs if n in used], sorted(names)
 
+    def meanings(self, names) -> dict[str, dict]:
+        """What the values of the named types of these signals stand for."""
+        used = {self.signals[n].ty.name for n in names if self.signals[n].ty.kind == "enum" and self.signals[n].ty.name}
+        return {t: dict(self.types[t]["values"]) for t in sorted(used)}
+
     def digest(self, rid: str) -> str:
         """Identity of what a reviewer signs off: the requirement and the meaning of every name in its contracts."""
         defs, names = self.uses(rid)
         keep = [self.reqs[rid].digest, self.reqs[rid].get("derived"), [(n, str(self.defs[n]["expr"])) for n in defs],
                 [(n, self.signals[n].ty.show(), self.signals[n].owner, self.signals[n].desc) for n in names]]
+        if values := {t: vs for t, vs in self.meanings(names).items() if any(vs.values())}:
+            keep.append(values)
         return hashlib.sha256(json.dumps(keep, ensure_ascii=False).encode()).hexdigest()[:16]
 
     def _yaml(self, path: Path):

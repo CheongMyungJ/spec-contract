@@ -47,6 +47,18 @@ requirements:
   why: 두 상태에서는 상태 기계 그림의 모든 전이가 이 명령으로 일어난다
   verify: {method: test, criteria: 000b와 001b 각각에서 네 가지 값을 설정하고 Get Features(84h)로 읽으면 설정한 값과 같다}
   contracts: [{when: "SetsWps and Done and pre(NS.WPS) in {'None','Protected'}", then: NS.WPS == cmd.WPS}]
+- id: NVME-WPR-019
+  title: 쓰기 보호 상태가 바뀌는 때
+  type: safety
+  priority: must
+  src: [X8.19-A]
+  derived: 새로 만든 네임스페이스의 처음 상태는 바뀐 것이 아니라 정해지는 것이므로(NVME-WPR-004) 생성을 뺐다
+  when: 쓰기 보호 상태를 지정한 `SetFeatures`도 아니고 네임스페이스 생성도 아니며 전원 주기도 일어나지 않은 단계이면
+  actor: 컨트롤러
+  shall: "`NS.WPS`를 그대로 유지해야 한다"
+  why: 호스트가 요청하지 않은 상태 변화는 보호를 풀거나 쓰기를 막는다
+  verify: {method: test, criteria: 쓰기 보호한 네임스페이스에 Set Features를 뺀 모든 Admin 명령과 Controller Reset을 준 뒤 읽은 WPS가 처음과 같다}
+  contracts: [{when: not SetsWps and not NsCreated and not Power.Cycle, then: stable(NS.WPS), invariant: true}]
 - id: NVME-WPR-006
   title: 명령으로 벗어날 수 없는 보호 상태
   type: security
@@ -109,7 +121,7 @@ requirements:
   title: 보호된 네임스페이스에 허용되지 않은 명령 중단
   type: security
   priority: must
-  src: [S8.19.1.1-04, S5.20.1-02]
+  src: [S8.19.1.1-04, S5.20.1-02, X5.20.1-A]
   if: 쓰기 보호된 네임스페이스를 NSID로 지정한 명령이 Figure 494의 허용 목록에 없으면
   actor: 컨트롤러
   shall: 명령을 `NsWriteProtected` 상태로 중단해야 한다

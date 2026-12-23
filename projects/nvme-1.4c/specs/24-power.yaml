@@ -135,6 +135,7 @@ requirements:
   type: performance
   priority: should
   src: [S8.4-08]
+  derived: 원문에는 언제까지 설정하라는 기한이 없다. 아직 설정하지 않은 것은 한 단계의 값으로 판정할 수 없으므로 전력 상태를 정하는 명령이 고르는 값으로 판정한다
   where: 호스트가 전력을 동적으로 관리하지 않는 경우
   when: 전력 상태를 바꾸는 Set Features를 제출하면
   actor: 호스트
@@ -219,12 +220,12 @@ requirements:
   src: [S8.4.1-03]
   derived: 원문은 I/O 명령을 받거나 Set Features가 전환을 요청하지 않는 한 머무르라고 한다. I/O 명령을 받는 시점은 같은 절의 문장에 따라 I/O 제출 큐의 Tail Doorbell 쓰기로 적었다. 리셋은 5.21.1절(207쪽)이 전력 상태를 기본값으로 되돌리므로 뺐다
   where: I/O 명령을 받지 않고 전력 상태 전환 요청과 리셋도 없는 경우
-  while: 비동작 전력 상태에서 레지스터 접근이나 Admin 명령이나 허용된 백그라운드 동작을 처리하는 동안
+  while: 비동작 전력 상태에서 레지스터 접근이나 Admin 명령이나 `FEAT.NOPSC_NOPPME`가 1이어서 허용된 컨트롤러의 백그라운드 동작을 처리하는 동안
   actor: 컨트롤러
   shall: 현재 비동작 전력 상태에 그대로 머물러야 한다
   why: 관리 명령을 처리할 때마다 동작 상태로 돌아가면 절전 효과가 사라진다
   verify: {method: test, criteria: 비동작 상태에서 Identify와 Get Log Page를 1000번 처리한 뒤 읽은 전력 상태가 처음과 같다}
-  contracts: [{when: pre(PWR.NonOp) and PWR.Serving != 'None' and not IoDoorbell and not SetsPower and not AnyReset, then: PWR.NonOp and stable(FEAT.PowerMgmt_PS)}]
+  contracts: [{when: "pre(PWR.NonOp) and (PWR.Serving in {'Mmio','Admin'} or (PWR.Serving == 'Background' and pre(FEAT.NOPSC_NOPPME))) and not IoDoorbell and not SetsPower and not AnyReset", then: PWR.NonOp and stable(FEAT.PowerMgmt_PS)}]
 - id: NVME-PWR-017
   title: 비동작 상태에서의 처리와 전력 상한
   type: performance

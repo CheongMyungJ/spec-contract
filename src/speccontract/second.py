@@ -11,7 +11,8 @@ import select
 import subprocess
 import sys
 
-PLANS = ((1.0, {}), (3.0, {"cond-var-split-quant": "agg"}), (10.0, {"decision": "internal"}), (10.0, {}))
+PLANS = ((1.0, {}), (3.0, {"cond-var-split-quant": "agg"}), (10.0, {"decision": "internal"}), (10.0, {}),
+         (60.0, {"decision": "internal"}))       # the last one is for a busy computer; only a few queries get there
 _helper = None
 
 

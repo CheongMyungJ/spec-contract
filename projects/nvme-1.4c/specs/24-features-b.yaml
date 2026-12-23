@@ -538,7 +538,10 @@ requirements:
   shall: 지원하는 간격 가운데 `SF.LSIRI`에 가장 가까운 값을 현재 값으로 정하고 DW0의 LSIRI 필드로 돌려주어야 한다
   why: 호스트가 실제로 적용된 간격을 알아야 한다. 지원하는 값이면 요청한 값이 그대로 가장 가까운 값이다
   verify: {method: test, criteria: 지원하는 간격이 10의 배수인 장치에 LSIRI 23을 설정하면 DW0의 비트 15:00이 20이고 Get Features로 읽은 값도 20이다}
-  contracts: [{when: SetFDone and cmd.FID == 'LbaStatusInfo', then: "GF.LSIRI == FEAT.LbaStatusInfo_LSIRI and max(GF.LSIRI - SF.LSIRI, SF.LSIRI - GF.LSIRI) <= max(LSI.AnySupported - SF.LSIRI, SF.LSIRI - LSI.AnySupported)"}]
+  contracts:
+  - {when: SetFDone and cmd.FID == 'LbaStatusInfo', then: GF.LSIRI == FEAT.LbaStatusInfo_LSIRI}
+  - {when: SetFDone and cmd.FID == 'LbaStatusInfo' and LSI.AnySupported >= SF.LSIRI, then: GF.LSIRI <= LSI.AnySupported and SF.LSIRI - GF.LSIRI <= LSI.AnySupported - SF.LSIRI}
+  - {when: SetFDone and cmd.FID == 'LbaStatusInfo' and LSI.AnySupported < SF.LSIRI, then: GF.LSIRI >= LSI.AnySupported and GF.LSIRI - SF.LSIRI <= SF.LSIRI - LSI.AnySupported}
 - id: NVME-FEB-046
   title: LBA 상태 정보 이벤트의 발생 조건
   type: functional
@@ -1001,10 +1004,20 @@ requirements:
   where: Predictable Latency Mode Config 기능의 값을 저장할 수 없는 경우
   when: Controller Level Reset이 일어나면
   actor: 컨트롤러
-  shall: 예측 가능 지연 모드를 끄고 Enable Event 필드의 모든 비트를 0으로 되돌려야 한다
+  shall: 예측 가능 지연 모드의 사용 여부와 Enable Event 필드를 기본값으로 되돌려야 한다
   why: 모드와 이벤트가 모두 꺼진 상태가 이 기능의 기본값이다
   verify: {method: test, criteria: 모드를 켜고 Enable Event의 비트 0~2와 14와 15를 1로 설정한 뒤 리셋하고 읽으면 Predictable Latency Enable이 0이고 Enable Event가 0000h이다}
-  contracts: [{when: AnyReset, then: FCAP.PLMConfig_Saveable or (not FEAT.PLMConfig_Enable and FEAT.PLMConfig_EnableEvent == 0)}]
+  contracts: [{when: AnyReset, then: FCAP.PLMConfig_Saveable or (FEAT.PLMConfig_Enable == FDEF.PLMConfig_Enable and FEAT.PLMConfig_EnableEvent == FDEF.PLMConfig_EnableEvent)}]
+- id: NVME-FEB-095
+  title: 예측 가능 지연 모드 구성의 기본값
+  type: data
+  priority: must
+  src: [X5.21.1.19-B]
+  actor: 컨트롤러
+  shall: Predictable Latency Mode Config 기능의 기본값에서 예측 가능 지연 모드를 끄고 Enable Event 필드의 모든 비트를 0으로 두어야 한다
+  why: 호스트가 구간을 관리하기 전에는 구간을 나누는 동작이 시작되지 않아야 한다
+  verify: {method: test, criteria: SEL 001b로 읽은 기능 13h의 기본값에서 사용 비트와 Enable Event가 모두 0이다}
+  contracts: [{then: not FDEF.PLMConfig_Enable and FDEF.PLMConfig_EnableEvent == 0}]
 - id: NVME-FEB-085
   title: 리셋을 넘어 유지되는 속성의 값
   type: functional

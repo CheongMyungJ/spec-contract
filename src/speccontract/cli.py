@@ -220,12 +220,13 @@ def pack(p: Project, ids) -> str:
         used, names = used | set(defs), names | set(sigs)
     text = "\n".join(out)
     defs = [f"  {n} := {d['expr']}  -- {d.get('desc', '')}" for n, d in p.defs.items() if n in used]
-    sigs = [f"  {n}: {p.signals[n].ty.show()} (set by {p.signals[n].owner}) -- {p.signals[n].desc}" for n in sorted(names)]
+    sigs = [f"  {n}: {p.signals[n].ty.show()} ({'fixed setting, never changes' if p.signals[n].owner == 'config' or p.signals[n].owner == 'cfg' else 'set by ' + p.signals[n].owner}) -- {p.signals[n].desc}" for n in sorted(names)]
+    kinds = [f"  {t} ({p.types[t].get('desc', '')})\n" + "\n".join(f"    {v}: {d}" for v, d in vs.items()) for t, vs in p.meanings(names).items() if any(vs.values())]
     rule = {"hold": "keeps its previous value", "default": "takes its default", "free": "is up to the implementation"}
     idle = [f"  {n} {rule[p.signals[n].cover]}" + (f": {show(p.signals[n].default)}" if p.signals[n].default else "")
             for n in sorted(names) if p.signals[n].cover in rule]
-    sigs += ["", "WHEN NO CONTRACT APPLIES (declared separately, not a defect)"] + idle
-    return "CONTRACTS\n" + text + "\n\nDEFINITIONS\n" + "\n".join(defs) + "\n\nSIGNALS\n" + "\n".join(sigs)
+    sigs += ["", "WHEN NO CONTRACT THAT APPLIES IN A STEP CONSTRAINS THE SIGNAL (declared separately, not a defect)"] + idle
+    return "CONTRACTS\n" + text + "\n\nDEFINITIONS\n" + "\n".join(defs) + ("\n\nVALUES\n" + "\n".join(kinds) if kinds else "") + "\n\nSIGNALS\n" + "\n".join(sigs)
 
 
 def record(p: Project, file: Path, by: str) -> int:

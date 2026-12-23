@@ -14,6 +14,8 @@ signals:
   Xfer.Dir: {t: DataDir, owner: ctrl, cover: free, desc: 이 단계의 명령에서 컨트롤러가 실제로 데이터를 전송한 방향, why: 같은 명령이라도 옵션에 따라 전송하지 않을 수 있다}
   VCmd.OPC: {t: 0xC0..0xFF, owner: cfg, desc: 공급사가 정의한 Admin 명령 하나의 opcode. 임의의 하나를 살펴봄, ref: Figure 141}
   VCmd.Dir: {t: DataDir, owner: cfg, desc: 그 공급사 고유 명령이 데이터를 전송하는 방향}
+  VIoCmd.OPC: {t: 0x80..0xFF, owner: cfg, desc: 공급사가 정의한 I/O 명령 하나의 opcode. 임의의 하나를 살펴봄, ref: Figure 350}
+  VIoCmd.Dir: {t: DataDir, owner: cfg, desc: 그 공급사 고유 I/O 명령이 데이터를 전송하는 방향}
   Ctrl.AdminHeldByIoq: {t: 0..0xFFFFFFFF, unit: us, owner: ctrl, cover: free, desc: 이 단계까지 Admin 명령 하나의 처리를 I/O 큐의 상태를 이유로 늦춘 시간. 다른 이유로 걸린 시간은 넣지 않는다, why: 상한을 권고로만 정하므로 값은 구현이 정한다}
   # -- 5.1 Abort
   IDC.ACL: {t: 0..255, owner: cfg, desc: 동시에 처리하는 Abort 명령의 최대 수 (0부터 세는 값), ref: Figure 251}
@@ -36,7 +38,7 @@ signals:
   St.LogChanged: {t: bool, owner: ctrl, cover: free, desc: 이 단계에서 Device Self-test 로그의 내용을 바꿈, ref: Figure 203, why: 시험이 진행되는 동안 로그를 갱신하는 시점은 구현이 정한다}
   cmd.OtherwiseOk: {t: bool, owner: env, desc: 요구사항이 조건으로 적은 필드와 상태를 빼면 컨트롤러가 이 명령을 중단할 이유가 없음 (지원하지 않는 값이나 데이터 전송 오류 같은 다른 오류가 없음)}
   # -- 5.9 Directive Receive
-  cmd.DTYPE: {t: DirType, owner: host, desc: Directive Send와 Receive의 지시어 종류, ref: "9"}
+  cmd.DTYPE: {t: DirType, owner: host, desc: Directive Send와 Directive Receive와 쓰기 명령이 지정한 지시어의 종류, ref: "9"}
   cmd.DOPER: {t: 0..255, owner: host, desc: Directive Send와 Receive의 동작 번호, ref: "9"}
   DirRcv.ReqBytes: {t: 4..0x400000000, unit: bytes, owner: host, desc: Directive Receive가 요청한 전송 길이. `cmd.NUMD`에 1을 더한 dword 수를 바이트로 나타낸 값이다, ref: Figure 172}
   DirRcv.StructBytes: {t: 0..0xFFFFFFFFFF, unit: bytes, owner: env, desc: Directive Receive가 요청한 동작이 돌려줄 자료 구조의 크기. 돌려줄 구조가 없는 동작이면 0, ref: "9"}
@@ -71,6 +73,7 @@ signals:
   Host.UpdatesFw: {t: bool, owner: host, desc: 호스트가 펌웨어 이미지를 갱신하는 중임}
   Fw.Downloads: {t: 0..65535, owner: env, desc: 마지막 리셋 또는 Firmware Commit 완료 이후 이 단계 전까지 성공한 Firmware Image Download의 수}
   Fw.Pieces: {t: 0..65535, owner: ctrl, cover: free, desc: 컨트롤러가 가지고 있는 커밋되지 않은 이미지 조각의 수, why: 커밋하고 남은 조각을 다음 다운로드 전까지 둘지는 구현이 정한다}
+  Fw.StalePieces: {t: 0..65535, owner: ctrl, cover: free, desc: 컨트롤러가 가지고 있는 커밋되지 않은 이미지 조각 가운데 마지막 리셋이나 Firmware Commit 완료보다 먼저 받은 것의 수, why: 커밋하고 남은 조각을 다음 다운로드 전까지 둘지는 구현이 정한다}
   # -- 5.13 Get Features
   cmd.SEL: {t: GfSelect, owner: host, desc: Get Features가 요청하는 값의 종류, ref: Figure 185}
   FV.FID: {t: Fid, owner: cfg, desc: 살펴보는 임의의 기능 하나, ref: Figure 275}
@@ -103,6 +106,7 @@ signals:
   Subsys.NsCount: {t: 0..0xFFFFFFFE, owner: env, desc: NVM 서브시스템에 있는 네임스페이스의 수}
   NsChg.ByOther: {t: bool, owner: env, desc: 이 단계의 네임스페이스 변화가 이 컨트롤러에 연결되어 있던 네임스페이스에 대해 다른 컨트롤러가 처리한 명령 때문에 생김}
   Ns.AnyFree: {t: bool, owner: env, desc: 유효한 NSID 가운데 아직 할당되지 않은 번호가 있음}
+  Ns.Existing: {t: 0..0xFFFFFFFF, owner: env, desc: NVM 서브시스템에 만들어져 있는 네임스페이스의 수}
   cqe.NewNSID: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: Namespace Management의 완료 큐 항목 Dword 0에 담은 생성된 NSID, ref: Figure 271, why: 생성이 성공한 단계에서만 의미가 있다}
   Host.NsDataRsvd: {t: 0..0xFFFFFFFF, owner: host, desc: 네임스페이스 생성 자료 구조의 예약된 필드에 넣은 값, ref: Figure 269}
   Ns.NeededBytes: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: env, desc: 요청한 네임스페이스를 생성하는 데 필요한 할당되지 않은 NVM 용량의 합계}

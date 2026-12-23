@@ -9,6 +9,7 @@ requirements:
   type: interface
   priority: must
   src: [S6-02]
+  derived: 아직 만들지 않은 큐에 제출하는 것도 큐 번호로 가려 금지했다. Admin 큐의 제출 조건은 NVME-REG-028이 정하므로 0번 큐는 뺐다
   if: 컨트롤러가 준비되지 않았거나 사용할 I/O 제출 큐와 완료 큐가 생성되지 않았으면
   actor: 호스트
   shall: I/O 명령을 제출하지 않아야 한다
@@ -16,7 +17,9 @@ requirements:
   verify: {method: test, criteria: CSTS.RDY가 1이 되기 전과 Create I/O Completion Queue와 Create I/O Submission Queue가 모두 성공하기 전에는 버스 추적에 I/O 큐의 Tail Doorbell 쓰기가 없다}
   contracts:
   - {when: not pre(CSTS.RDY) or pre(IOSQ.Count) == 0 or pre(IOCQ.Count) == 0, then: not IsIO}
+  - {when: not pre(CSTS.RDY) or pre(IOSQ.Count) == 0 or pre(IOCQ.Count) == 0, then: (not RegSubmits or Reg.DbQid == 0) and (not Sh.Submits or Sh.Qid == 0)}
   - {when: IsIO and not pre(WQ.SQ), then: cmd.SQID != WQ.ID}
+  - {when: not pre(WQ.SQ), then: (not RegSubmits or Reg.DbQid != WQ.ID) and (not Sh.Submits or Sh.Qid != WQ.ID)}
 - id: NVME-IOC-002
   title: 오류 복구 시간 제한의 요청
   type: interface
@@ -73,7 +76,7 @@ requirements:
   type: interface
   priority: must
   src: [S6-06]
-  derived: Figure 350의 주 3은 명령의 옵션에 따라 데이터를 전송하지 않을 수도 있다고 적었다. 비트 1:0이 11b인 경우는 NVME-IOC-056이 정한다
+  derived: Figure 350의 주 3은 명령의 옵션에 따라 데이터를 전송하지 않을 수도 있다고 적었다. 비트 1:0이 11b이면 양방향 전송이어서 막을 방향이 없다. 공급사가 명령에 코드를 붙이는 규칙은 NVME-ADM-003과 NVME-IOC-056이 정한다
   when: 공급사 고유 명령을 포함한 명령을 처리하면
   actor: 컨트롤러
   shall: "`cmd.OPC`의 비트 1:0이 00b이면 데이터를 전송하지 않고 01b이면 호스트에서 컨트롤러로 10b이면 컨트롤러에서 호스트로 전송하거나 전송하지 않아야 한다"
@@ -84,24 +87,26 @@ requirements:
   - {when: cmd.op != 'None' and cmd.OPC % 4 == 1, then: "Xfer.Dir in {'None','ToCtrl'}"}
   - {when: cmd.op != 'None' and cmd.OPC % 4 == 2, then: "Xfer.Dir in {'None','FromCtrl'}"}
 - id: NVME-IOC-056
-  title: 양방향으로 전송하는 명령 코드
+  title: I/O 공급사 고유 명령의 opcode 규칙
   type: interface
-  priority: may
+  priority: must
   src: [S6-06]
-  when: "`cmd.OPC`의 비트 1:0이 11b인 명령을 처리하면"
+  derived: 규격이 정의한 I/O 명령의 opcode는 이미 이 규칙에 맞는다. 그래서 구현이 정할 수 있는 공급사 고유 명령(Figure 350의 80h~FFh)을 대상으로 적었다. 명령을 처리할 때 이 방향을 지키는 것은 NVME-IOC-006이 정하고 양방향인 11b에는 처리할 때의 제한이 없다
   actor: 컨트롤러
-  shall: 호스트와 컨트롤러 사이에서 양방향으로 데이터를 전송할 수 있다
-  why: 요청 자료와 응답 자료를 한 명령으로 주고받는 공급사 고유 명령을 만들 수 있다
-  verify: {method: inspection, criteria: 명령 코드가 C3h처럼 비트 1:0이 11b인 공급사 고유 명령이 두 방향으로 전송해도 규격 위반으로 판정하지 않는다}
+  shall: I/O 공급사 고유 명령(80h~FFh)의 opcode 비트 1~0을 데이터를 전송하지 않으면 00b로, 호스트에서 컨트롤러로 전송하면 01b로, 반대 방향이면 10b로, 양방향이면 11b로 정해야 한다
+  why: 명령의 뜻을 모르는 전송 계층도 opcode만 보고 전송 방향을 정한다
+  verify: {method: inspection, criteria: 공급사 명령 목록의 모든 I/O opcode에서 비트 1~0이 명세된 전송 방향과 일치한다}
   contracts:
-  - {when: cmd.op != 'None' and cmd.OPC % 4 == 3, may: Xfer.Dir == 'Both'}
+  - {then: "(VIoCmd.OPC % 4 == 0) == (VIoCmd.Dir == 'None')"}
+  - {then: "(VIoCmd.OPC % 4 == 1) == (VIoCmd.Dir == 'ToCtrl')"}
+  - {then: "(VIoCmd.OPC % 4 == 2) == (VIoCmd.Dir == 'FromCtrl')"}
 # -- 6.1 네임스페이스
 - id: NVME-IOC-007
   title: 비활성 NSID의 상태 코드
   type: functional
   priority: must
   src: [S6.1.5-01, S4.2-06]
-  derived: "원문의 예외는 이렇게 다루었다. Format NVM과 Namespace Attachment와 네임스페이스 삭제는 할당되었으나 연결되지 않은 네임스페이스도 대상으로 하므로(Figure 331, 5.19절, 5.20절) 할당되지 않은 NSID만 거부한다. 컨트롤러나 NVM 서브시스템의 로그는 117쪽이 따로 정하고 네임스페이스에 적용되지 않는 기능은 301쪽이 따로 정하며 Identify는 CNS마다 5.15절이 정한다. 비활성 NSID가 온 공급사 고유 명령(69쪽)과 공급사 고유 기능(208쪽)의 동작은 공급사가 정하므로 뺐다"
+  derived: "원문의 예외는 이렇게 다루었다. Format NVM과 Namespace Attachment와 네임스페이스 삭제는 할당되었으나 연결되지 않은 네임스페이스도 대상으로 하므로(Figure 331, 5.19절, 5.20절) 할당되지 않은 NSID만 거부한다. 컨트롤러나 NVM 서브시스템의 로그는 117쪽이 따로 정하고 네임스페이스에 적용되지 않는 기능은 301쪽이 따로 정한다. Identify는 CNS 00h와 11h가 0으로 채운 자료 구조를 돌려주도록 따로 정해져 있고 CNS 03h는 6.1.5절을 따르며(195쪽) 연결된 컨트롤러 목록인 CNS 12h는 할당된 네임스페이스를 대상으로 하고(197쪽) 나머지 CNS는 NSID를 네임스페이스 하나를 가리키는 데 쓰지 않는다. Security Send와 Security Receive가 NSID를 쓰는 방법은 보안 프로토콜이 정하므로 뺐다. 비활성 NSID가 온 공급사 고유 명령(69쪽)과 공급사 고유 기능(208쪽)의 동작은 공급사가 정하므로 뺐다"
   if: 연결된 네임스페이스를 대상으로 하는 명령의 NSID가 이 컨트롤러에서 비활성이거나 할당된 네임스페이스를 대상으로 하는 명령의 NSID가 할당되지 않은 번호이면
   actor: 컨트롤러
   shall: 명령을 `InvalidField` 상태로 중단해야 한다
@@ -300,8 +305,8 @@ requirements:
   type: constraint
   priority: must
   src: [S6.3-01, S7.1-02]
-  derived: 6.3절은 결합 명령을 순서를 보장하지 않는 명령에서 뺀다. 결합 명령의 짝은 NVME-ARB-011에 따라 한 번에 알려야 하므로 여기서도 뺐다. 7.1절은 같은 내용을 권고로 적지만 6.3절이 의무로 정하므로 의무를 따랐다
-  if: 새 명령이 먼저 처리되어야 하는 다른 명령에 의존하고 그 명령이 결합 명령의 짝이 아니며 아직 완료되지 않았으면
+  derived: 6.3절은 결합 명령을 순서를 보장하지 않는 명령에서 뺀다. 결합 명령의 짝은 NVME-ARB-011에 따라 한 번에 알려야 하므로 여기서도 뺐다. 7.1절은 같은 내용을 권고로 적지만 6.3절이 의무로 정하므로 의무를 따랐다. 다른 컨트롤러에 제출한 명령과의 순서는 NVME-GEN-004가 정한다
+  if: 새 명령이 같은 컨트롤러에 앞서 제출한 다른 명령보다 나중에 처리되어야 하고 그 명령이 결합 명령의 짝이 아니며 아직 완료되지 않았으면
   actor: 호스트
   shall: 앞선 명령의 완료를 확인할 때까지 새 명령을 제출하지 않아야 한다
   why: 컨트롤러는 명령을 서로 독립으로 처리하므로 같은 제출 큐에서도 나중 명령이 먼저 끝날 수 있다
@@ -482,7 +487,7 @@ requirements:
   type: reliability
   priority: may
   src: [S6.4.2.1-01]
-  if: 휘발성 쓰기 캐시가 켜져 있을 때 FUA 0으로 처리한 쓰기가 Flush의 성공이나 종료 절차의 완료 없이 컨트롤러가 종료되어 비휘발성 매체에 기록되지 못했으면
+  if: 블록에 성공한 마지막 쓰기가 휘발성 쓰기 캐시가 켜져 있을 때 FUA 0으로 처리되었고 Flush의 성공이나 종료 절차의 완료 없이 컨트롤러가 종료되어 비휘발성 매체에 기록되지 못했으며 그 뒤로 그 블록을 바꾸거나 지운 명령이 없으면
   actor: 컨트롤러
   shall: 그 블록의 Read에 더 오래된 데이터를 돌려줄 수 있다
   why: 휘발성 캐시의 내용은 전원이 끊기면 사라진다
@@ -493,7 +498,7 @@ requirements:
   title: 원자 경계와 관계없는 기본 원자성
   type: reliability
   priority: must
-  src: [S6.4.3-01]
+  src: [S6.4.3-01, S5.21.1.9-04, S5.21.1.10-01]
   derived: Write Atomicity Normal 기능으로 AWUN이 필요하지 않다고 알린 동안에는 5.21.1.10절에 따라 AWUPF만 보장한다. 네임스페이스별 값에 따른 원자성은 경계를 넘지 않을 때만 보장되므로 NVME-FEA-054와 NVME-FEA-055와 NVME-IOC-062가 따로 정한다
   when: 컨트롤러가 보고한 기본 원자 크기 이하의 쓰기를 처리하면
   actor: 컨트롤러
@@ -533,7 +538,7 @@ requirements:
   - {when: ChecksPi and IDNS.PI != 'None' and not Pi.Escaped, then: "(cmd.PRCHK_Guard or not Pi.ChecksGuard) and (cmd.PRCHK_App or not Pi.ChecksApp)"}
   - {when: ChecksPi and IDNS.PI != 'None' and not Pi.Escaped and Done, then: "implies(cmd.PRCHK_Guard, Pi.ChecksGuard) and implies(cmd.PRCHK_App, Pi.ChecksApp)"}
   - {when: "ChecksPi and IDNS.PI in {'Type1','Type2'} and not Pi.Escaped", then: "(cmd.PRCHK_Ref or not Pi.ChecksRef) and implies(Done and cmd.PRCHK_Ref, Pi.ChecksRef)"}
-  - {when: ChecksPi and not cmd.PRCHK_Guard and not cmd.PRCHK_App and not cmd.PRCHK_Ref, then: "cqe.status not in {'GuardCheck','AppTagCheck','RefTagCheck'}"}
+  - {when: ChecksPi and IDNS.PI != 'None' and not Pi.Escaped and not cmd.PRCHK_Guard and not cmd.PRCHK_App and not cmd.PRCHK_Ref, then: "cqe.status not in {'GuardCheck','AppTagCheck','RefTagCheck'}"}
 - id: NVME-IOC-035
   title: 보호 정보가 없는 네임스페이스의 PRCHK 무시
   type: functional
@@ -831,10 +836,10 @@ requirements:
   type: reliability
   priority: must
   src: [S6.7.1.1-03]
-  derived: 할당 해제한 뒤 처음 읽는 값은 NVME-IOC-045가 정한다
-  if: 할당 해제된 뒤 다시 쓰이지 않은 블록을 이미 읽은 적이 있으면
+  derived: 할당 해제한 뒤 처음 읽는 값은 NVME-IOC-045가 정하고 보호 정보의 값은 NVME-IOC-047이 정한다. 원문은 쓴 적이 없는 블록과 할당 해제된 블록을 한 가지 상태로 정의하므로(260쪽) 두 경우에 똑같이 적용했다
+  if: 할당 해제되었거나 쓴 적이 없고 그 뒤로 쓰이지 않은 블록을 이미 읽은 적이 있으면
   actor: 컨트롤러
-  shall: 그 블록을 다시 읽는 Read에 앞서 읽은 것과 같은 값을 돌려주어야 한다
+  shall: 그 블록을 다시 읽는 Read에 보호 정보를 뺀 데이터와 메타데이터로 앞서 읽은 것과 같은 값을 돌려주어야 한다
   why: 읽을 때마다 값이 달라지면 RAID 패리티 계산과 검증이 실패한다
   verify: {method: test, criteria: 할당 해제한 블록을 100번 읽고 컨트롤러를 리셋한 뒤 다시 읽어도 모두 같은 값이다. 그 블록에 쓴 뒤에는 쓴 값이 나온다}
   contracts:

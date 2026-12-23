@@ -5,6 +5,7 @@ signals:
   CAP.NSSRS: {t: bool, owner: cfg, desc: 컨트롤러가 NVM Subsystem Reset을 지원함 (CAP 비트 36), ref: Figure 69}
   Q.Compromised: {t: bool, owner: env, desc: 이 단계에 Completion Queue Invalid 같은 심각한 오류로 I/O 큐의 동작이 손상됨}
   Admin.Serious: {t: bool, owner: env, desc: 이 단계에 Admin 명령에서 컨트롤러의 동작을 믿을 수 없게 하는 심각한 오류가 생김}
+  Host.AdminResetDue: {t: bool, owner: host, init: false, desc: Admin 명령에서 심각한 오류가 생긴 뒤 아직 컨트롤러 전체의 리셋이 없었음}
   Host.QRepair: {t: QRepair, owner: host, init: Normal, desc: 손상된 I/O 큐를 되살리는 호스트의 단계. 심각한 오류로 큐가 손상되면 Delete가 되고 그 큐의 삭제가 성공하면 Create가 되며 다시 생성이 성공하거나 리셋이 일어나면 Normal이 된다}
   Host.DeletesBadQ: {t: bool, owner: host, desc: 호스트가 오류 때문에 동작이 손상되었다고 보고 이 단계에서 I/O 큐를 삭제함}
   Host.CreatesBadQ: {t: bool, owner: host, desc: 이 단계의 큐 생성 명령이 손상된 큐를 다시 만드는 것임}
@@ -30,7 +31,7 @@ signals:
   Host.FirmwareFirst: {t: bool, owner: cfg, desc: 호스트 운영체제가 ACPI의 Firmware First Error Handling을 사용함}
 defs:
   ReadError: {expr: "pre(cmd.op) in {'Read','Compare','Verify'} and pre(cqe.status) in {'UnrecoveredRead','GuardCheck','AppTagCheck','RefTagCheck'}", desc: 직전 단계에 읽기를 하는 명령이 읽기 오류로 완료됨}
-  CmdErrorOnly: {expr: "pre(cqe.status) not in {'None','Success'} and not pre(Q.Compromised) and not pre(Admin.Serious) and not Ctrl.InternalFault", desc: 직전 단계의 명령이 큐나 컨트롤러의 문제가 아닌 오류로 완료됨}
+  CmdErrorOnly: {expr: "pre(cqe.status) not in {'None','Success'} and not pre(Q.Compromised) and not pre(Admin.Serious) and not pre(Ctrl.InternalFault)", desc: 직전 단계의 명령이 큐나 컨트롤러의 문제가 아닌 오류로 완료됨}
   QDeleteOverdue: {expr: Host.QDeleteWaiting and T.SinceQDelete >= pre(Host.QDeleteTimeout), desc: 큐 삭제 명령의 완료가 호스트의 한도 안에 오지 않음}
   CfsCheckNeeded: {expr: Host.TimeoutSeen or Host.ErrorRun >= Host.ErrorRunLimit, desc: 호스트가 시간 초과나 되풀이되는 오류를 겪음}
   NssrHarmful: {expr: Host.LinkDownHarm or Host.FirmwareFirst, desc: NVM Subsystem Reset으로 PCI Express 링크가 끊기면 호스트 소프트웨어가 피해를 봄}
@@ -39,4 +40,5 @@ defs:
 axioms:
   - {id: AX-QREPAIR, expr: "Host.QRepair == ('Normal' if AnyReset else ('Delete' if pre(Q.Compromised) else ('Create' if BadQDeleted else ('Normal' if BadQRebuilt else pre(Host.QRepair)))))", desc: "`Host.QRepair`의 정의. 손상이 생기면 삭제 단계가 되고 삭제가 성공하면 생성 단계가 되며 생성이 성공하거나 리셋이 일어나면 정상 단계가 된다"}
   - {id: AX-REINIT, expr: "Host.ReinitLeft == ((pre(Host.CfsSeen) and AnyReset) or (pre(Host.ReinitLeft) and not rise(CC.EN)))", desc: "`Host.ReinitLeft`의 정의. 치명적 오류를 본 뒤 리셋이 일어나면 참이 되고 CC.EN을 다시 1로 쓰면 거짓이 된다"}
+  - {id: AX-ADMINDUE, expr: "Host.AdminResetDue == ((pre(Host.AdminResetDue) or pre(Admin.Serious)) and not AnyReset)", desc: "`Host.AdminResetDue`의 정의. 심각한 오류가 생기면 참이 되고 Controller Level Reset이 일어나면 거짓이 된다"}
   - {id: AX-CFSREAD, expr: "Host.CfsConsulted == (CfsCheckNeeded and (pre(Host.CfsConsulted) or pre(CfsCheckNeeded and Reg.Access == 'Read' and Reg.Name == 'CSTS')))", desc: "`Host.CfsConsulted`의 정의. 시간 초과나 되풀이되는 오류가 있는 동안 CSTS를 읽으면 참이 된다"}

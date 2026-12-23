@@ -512,7 +512,7 @@ requirements:
   title: 조건을 갖춘 선점과 해제와 제거의 성공
   type: functional
   priority: must
-  src: [X8.8.6-A, X8.8.7-A, X8.8.8-A]
+  src: [X8.8.6-A, X8.8.7-A, X8.8.8-A, X8.8.3-B]
   derived: 규격은 실패하는 경우만 나열하고 나머지는 동작이 수행된다고 적었다. 모든 등록자 예약에서 일치하는 등록자가 없는 선점은 거부가 권고되므로 조건에서 뺐다 (335쪽). 중단을 요청한 명령이 아직 남은 선점과 중단은 NVME-RSV-058에 따라 완료할 수 없으므로 뺐다
   if: 등록자가 맞는 키로 보낸 선점이나 제거, 그리고 보유자가 맞는 키와 현재 종류로 보낸 해제에 거부할 조건이 없으면
   actor: 컨트롤러
@@ -536,3 +536,16 @@ requirements:
   verify: {method: test, criteria: 선점당하는 호스트가 대상 네임스페이스와 다른 네임스페이스에 Write를 128개씩 남겨 둔 상태에서 선점하면 대상 네임스페이스의 Write는 모두 0h/07h나 0h/00h로 선점 완료 전에 끝나고 다른 네임스페이스의 Write는 모두 0h/00h로 끝난다}
   contracts:
   - {when: "PeerStep and Peer.Resv in {'PreemptsRegs','PreemptsResv'} and Peer.WithAbort and Peer.HitsUs and pre(Resv.HostRegistered)", then: Resv.AbortsAsked == Peer.InFlightHere}
+- id: NVME-RSV-081
+  title: 자기 등록을 지운 선점과 중단의 명령 중단
+  type: functional
+  priority: must
+  src: [X8.8.7-C]
+  derived: 원문은 등록을 빼앗긴 호스트에서 선점을 요청한 호스트를 빼지 않는다. 예약을 이어서 보유하는 자기 선점은 빼앗긴 것이 없으므로 여기에 들지 않는다 (D-V02). 이 Reservation Acquire 자신은 중단할 명령에 들지 않는다
+  when: RACQA 010b로 요청한, 예약을 새로 만들지 않는 선점이 `cmd.PRKEY`에 명령을 보낸 호스트 자신의 키를 지정하고 성공하면
+  actor: 컨트롤러
+  shall: 대상 네임스페이스에 보낸 다른 명령 가운데 처리하고 있던 명령 전부의 중단을 시도해야 한다
+  why: 등록이 없어진 호스트의 쓰기가 뒤늦게 매체에 반영되지 않게 한다
+  verify: {method: test, criteria: 보유자가 아닌 등록자가 큰 Write 32개를 남겨 두고 RACQA 010b로 자기 키를 선점하면 남은 Write가 모두 끝난 뒤에 명령이 완료되고 하나 이상이 0h/07h로 끝난다}
+  contracts:
+  - {when: PreemptCmd and cmd.RACQA == 'PreemptAbort' and not PreemptTakes and Done and cmd.PRKEY == pre(Resv.HostKey), then: Resv.OwnAborts == Resv.OwnInFlight}

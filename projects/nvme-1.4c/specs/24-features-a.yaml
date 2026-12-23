@@ -79,7 +79,7 @@ requirements:
   type: functional
   priority: must
   src: [S5.21.2-01, S7.8-01, S7.8-03]
-  derived: 원문은 모든 기능을 말한다. Number of Queues는 213쪽이 요청과 다른 수의 할당을 허용하고 Keep Alive Timer는 222쪽이 값을 올림하며 LBA Status Information은 226쪽이 가장 가까운 지원 값을 쓰므로 뺐다. 세 기능의 값은 각 기능의 요구사항이 정한다. NSID가 FFFFFFFFh인 경우는 NVME-EXE-046이 다룬다
+  derived: 원문은 모든 기능을 말한다. Number of Queues는 213쪽이 요청과 다른 수의 할당을 허용하고 Keep Alive Timer는 222쪽이 값을 올림하며 LBA Status Information은 226쪽이 가장 가까운 지원 값을 쓰므로 뺐다. 세 기능의 값은 각 기능의 요구사항이 정한다. 네임스페이스에 적용되는 기능을 NSID FFFFFFFFh로 설정하는 경우는 NVME-EXE-046이 다룬다. 컨트롤러에 적용되는 기능은 NSID와 관계없이 이 요구사항을 따른다
   when: 컨트롤러가 요청 값을 조정하는 기능(`FvAdjusted`)이 아닌 기능의 Set Features를 성공으로 완료하면
   actor: 컨트롤러
   shall: 완료 큐 항목을 게시하는 시점까지 명령이 지정한 대상(컨트롤러의 기능이면 컨트롤러, 네임스페이스의 기능이면 `cmd.NSID`의 네임스페이스)의 현재 값 `FV.Current`를 명령이 지정한 값으로 바꾸어 두어야 한다
@@ -233,10 +233,20 @@ requirements:
   where: 자율 전력 상태 전환 기능의 값을 저장할 수 없는 경우
   when: Controller Level Reset이 일어나면
   actor: 컨트롤러
-  shall: "`FEAT.APST_APSTE`를 0으로 되돌려야 한다"
+  shall: "`FEAT.APST_APSTE`를 기본값 `FDEF.APST_APSTE`로 되돌려야 한다"
   why: 자율 전환은 호스트가 켜기 전에는 꺼져 있는 것이 기본이다
   verify: {method: test, criteria: APSTE를 1로 설정하고 리셋한 뒤 읽으면 0이고 유휴 상태를 오래 유지해도 전력 상태가 바뀌지 않는다}
-  contracts: [{when: AnyReset, then: FCAP.APST_Saveable or not FEAT.APST_APSTE}]
+  contracts: [{when: AnyReset, then: FCAP.APST_Saveable or FEAT.APST_APSTE == FDEF.APST_APSTE}]
+- id: NVME-FEA-091
+  title: 자율 전력 상태 전환의 기본값
+  type: data
+  priority: must
+  src: [X5.21.1.12-A]
+  actor: 컨트롤러
+  shall: 자율 전력 상태 전환 기능의 APSTE 비트의 기본값을 0으로 두어야 한다
+  why: 호스트가 전환 표를 정하기 전에는 컨트롤러가 스스로 전력 상태를 바꾸지 않아야 한다
+  verify: {method: test, criteria: SEL 001b로 읽은 기능 0Ch의 기본값에서 Dword 0의 비트 0이 0이다}
+  contracts: [{then: not FDEF.APST_APSTE}]
 # -- 5.21.1.2 Power Management
 - id: NVME-FEA-019
   title: 요청한 전력 상태로의 전환
@@ -611,7 +621,7 @@ requirements:
   priority: should
   src: [S5.21.1.8-01]
   derived: 가려진 벡터의 인터럽트는 NVME-PCI-014와 NVME-EXE-031과 NVME-EXE-089가 보내지 못하게 하므로 뺐다. 가려진 동안 채워진 조건은 마스크를 풀 때 NVME-EXE-034와 NVME-EXE-091이 처리한다
-  while: 벡터가 가려져 있지 않고 인터럽트로 알리지 않은 I/O 완료 큐 항목이 있는 동안
+  while: 벡터가 가려져 있지 않고 인터럽트를 켠 I/O 완료 큐에 인터럽트로 알리지 않은 항목이 있는 동안
   when: 그 항목 수가 병합 항목 수에 이르거나 가장 오래된 항목이 병합 시간만큼 기다리면
   actor: 컨트롤러
   shall: 해당 벡터의 인터럽트를 보내는 것이 권고된다
@@ -680,7 +690,7 @@ requirements:
   type: reliability
   priority: must
   src: [S5.21.1.9-04]
-  derived: 215쪽은 비트가 1이어도 AWUPF와 NAWUPF를 지키라고 하고 Identify Controller의 AWUPF 설명(189쪽)은 이 크기 이하의 쓰기가 다른 읽기와 쓰기 명령에 대해 원자적이라고 보장한다. NAWUPF는 같은 값을 네임스페이스별로 더 크게 보고하는 필드이므로 같은 보장을 적용했다
+  derived: 215쪽은 비트가 1이어도 AWUPF와 NAWUPF를 지키라고 하고 Identify Controller의 AWUPF 설명(189쪽)은 이 크기 이하의 쓰기가 다른 읽기와 쓰기 명령에 대해 원자적이라고 보장한다. NAWUPF는 같은 값을 네임스페이스별로 더 크게 보고하는 필드이므로 같은 보장을 적용했다. 원자 경계를 넘는 쓰기에도 지켜야 하는 AWUPF의 보장은 NVME-IOC-032가 정한다
   while: "`FEAT.WriteAtomicity_DN`이 1인 동안"
   when: "크기가 `PowerFailUnit` 이하이고 NABSN과 NABSPF가 정한 원자 경계를 모두 넘지 않는 `Write`를 처리하면"
   actor: 컨트롤러

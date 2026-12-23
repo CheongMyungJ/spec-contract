@@ -142,6 +142,7 @@ requirements:
   type: security
   priority: must
   src: [X8.8.3-B]
+  derived: 그림의 쓰기 명령에 드는 Sanitize는 네임스페이스를 지정하지 않으므로 여기에 들지 않는다. 여러 네임스페이스에 영향을 주는 명령은 NVME-RSV-014가 정한다
   while: 대상 네임스페이스에 예약이 걸려 있는 동안
   if: "`WE` 또는 `EA` 예약의 보유자가 아닌 호스트나 나머지 네 종류의 예약에서 등록자가 아닌 호스트가 Figure 466의 쓰기 명령 가운데 하나를 그 네임스페이스에 보내면"
   actor: 컨트롤러
@@ -167,7 +168,7 @@ requirements:
   title: 여러 네임스페이스에 영향을 주는 명령의 충돌
   type: security
   priority: must
-  src: [X8.8-B]
+  src: [X8.8-B, X8.8.3-B]
   if: 여러 네임스페이스에 영향을 주는 읽기나 쓰기 명령을 받았고 그 가운데 예약이 걸려 있으며 호스트에 필요한 권한이 없는 네임스페이스가 있으면
   actor: 컨트롤러
   shall: 명령을 `ResvConflict` 상태로 중단해야 한다
@@ -252,7 +253,7 @@ requirements:
   shall: 다른 호스트의 일로 다루어 이 컨트롤러와 연관된 호스트의 등록 여부와 예약 키를 바꾸지 않아야 한다
   why: 0h끼리 같은 호스트로 다루면 등록하지 않은 호스트가 예약된 네임스페이스에 쓸 수 있다
   verify: {method: test, criteria: 두 컨트롤러의 Host Identifier가 모두 0h일 때 한쪽으로 등록하고 Exclusive Access 예약을 얻어도 다른 쪽의 Write가 0h/83h로 끝난다}
-  contracts: [{when: FEAT.HostId_HOSTID == 0 and stable(FEAT.HostId_HOSTID) and PeerStep and Peer.Resv == 'None' and Peer.ZeroIdRegs, then: stable(Resv.HostRegistered) and stable(Resv.HostKey)}]
+  contracts: [{when: "FEAT.HostId_HOSTID == 0 and stable(FEAT.HostId_HOSTID) and PeerStep and Peer.Resv in {'None','Releases'} and Peer.ZeroIdRegs", then: stable(Resv.HostRegistered) and stable(Resv.HostKey)}]
 - id: NVME-RSV-020
   title: 전원 차단 뒤 유지 능력의 지원
   type: functional

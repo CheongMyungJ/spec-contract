@@ -8,6 +8,7 @@ requirements:
   type: functional
   priority: must
   src: [X7.3.2-A]
+  derived: CC.EN을 0으로 쓰는 Controller Reset은 뺐다. 그때의 CSTS.RDY는 CC.EN을 따라가도록 3.1.6절이 정하며 진행 중인 처리를 마친 뒤 CAP.TO 안에 0이 된다
   when: Controller Reset 외의 Controller Level Reset이 일어나면
   actor: 컨트롤러
   shall: "`CSTS.RDY`를 0으로 지워야 한다"
@@ -53,7 +54,7 @@ requirements:
   title: 큐 삭제 전의 명령 완료 대기
   type: interface
   priority: should
-  src: [S7.3.3-01, S7.3.3-02]
+  src: [S7.3.3-01, S7.3.3-02, S7.6.2-01]
   derived: 7.3.3절의 권고에는 예외가 없다. 7.4.3절은 한 큐의 명령을 모두 중단하려면 완료를 기다리지 말고 큐를 삭제하라고 권고하므로 그 경우를 뺐다 (NVME-INIT-008)
   while: 큐의 명령을 한꺼번에 중단하려는 경우가 아닌 상태에서
   when: I/O 큐를 삭제하면
@@ -121,7 +122,7 @@ requirements:
   title: 첫 명령 제출 전의 준비 확인
   type: interface
   priority: should
-  src: [S7.6.1-09]
+  src: [S7.6.1-09, S7.6.1-01]
   when: 활성화한 뒤 첫 명령을 제출하면
   actor: 호스트
   shall: 그 전에 `CSTS.RDY`가 1임을 확인해 두는 것이 권고된다
@@ -194,7 +195,7 @@ requirements:
   title: 비동기 이벤트 알림 준비
   type: functional
   priority: should
-  src: [S7.6.1-16, S7.6.1-17]
+  src: [S7.6.1-16, S7.6.1-17, S7.6.1-01]
   when: 컨트롤러가 준비되면
   actor: 호스트
   shall: 받으려는 선택 이벤트를 Set Features로 켜고 Asynchronous Event Request 명령을 하나 이상 제출해 두는 것이 권고된다
@@ -263,6 +264,7 @@ requirements:
   type: interface
   priority: must
   src: [S3.1.6-01, S7.6.2-10]
+  derived: 7.6.2절은 셧다운 뒤에 명령을 다시 실행하려면 Controller Reset을 하라고 한다. 7.3.2절에 따라 다른 Controller Level Reset도 CSTS.SHST를 같은 상태로 되돌리므로(NVME-INIT-023) 어느 것이든 허용했다
   while: "`CSTS.SHST`가 셧다운 완료를 나타내는 동안"
   actor: 호스트
   shall: Controller Level Reset으로 `CSTS.SHST`를 정상 동작으로 되돌리기 전에는 명령을 제출하지 않아야 한다
@@ -390,7 +392,7 @@ requirements:
   src: [S7.3.2-01]
   when: Controller Level Reset 뒤에 컨트롤러를 다시 사용하려고 하면
   actor: 호스트
-  shall: 레지스터를 다시 설정하고 `CC.EN`을 1로 쓰고 `CSTS.RDY`가 1이 되기를 기다린 다음 Admin 명령으로 컨트롤러를 구성하고 I/O 큐를 만든 뒤에 일반 I/O를 시작해야 한다
+  shall: 필요한 레지스터를 다시 설정하고 `CC.EN`을 1로 쓰고 `CSTS.RDY`가 1이 되기를 기다린 다음 필요한 만큼 Admin 명령으로 컨트롤러를 구성하고 I/O 큐를 만든 뒤에 일반 I/O를 시작해야 한다
   why: 리셋이 레지스터와 큐와 내부 상태를 지우므로 앞 단계를 거치지 않은 동작은 실패한다
   verify: {method: test, criteria: 리셋 종류마다 리셋 뒤의 기록에서 다섯 단계가 이 순서로 관찰된 다음 첫 I/O Doorbell 쓰기가 나온다}
   noncontract: 여러 단계에 걸친 절차이다. 단계 사이의 순서는 NVME-REG-014와 REG-028과 REG-031, NVME-INIT-004와 011과 013과 016이 계약으로 정한다
