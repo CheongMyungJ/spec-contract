@@ -452,3 +452,13 @@ def test_verdicts_agree_with_trying_every_value(tmp_path, seed):
     truth = all(any(all(not eval(g, {}, v) or eval(t, {}, v) for g, t in code)
                     for x in vals for y in vals for z in vals for v in [{"i": i, "j": j, "x": x, "y": y, "z": z}]) for i in vals for j in vals)
     assert ({c["verdict"] for c in r["components"]} <= {"proved", "conditional"}) == truth
+
+
+def test_signals_that_may_be_the_same_are_reported(tmp_path):
+    def names(**desc):
+        build(tmp_path, [(D, {"then": "out"})], signals={k.replace("__", "."): {"t": "bool", "owner": "host", "desc": v} for k, v in desc.items()})
+        return {(a, b) for a, b, _ in cli.similar(Project(tmp_path / "p"))}
+    assert names(Fw__SlotValid="the slot holds a valid image", FW__Slot_Valid="a valid image is in the slot")
+    assert names(A__x="the queue is full", B__y="the queue is full")
+    assert not names(Cap__Log_Error="the error log is supported", Cap__Log_Health="the health log is supported")
+    assert names(Cap__Log_Error="the log is supported", Cap__Log_Errors="the log is supported")
