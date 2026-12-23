@@ -370,18 +370,28 @@ class Project:
             for i, x in (self._yaml(q) or {}).items():
                 inv["statements"].append({"id": i, "section": "request", "page": x.get("date", ""), "kw": "request",
                                           "lead": x.get("text", "")})
-        q = self.root / "sources" / "extra.yaml"
-        if q.exists():
-            # Sentences that fix behaviour without using a normative keyword.
-            for i, x in (self._yaml(q) or {}).items():
-                inv["statements"].append({"id": i, "section": x.get("section"), "page": x.get("page"), "kw": "description",
-                                          "lead": x.get("note", "")})
+        # Sentences that fix behaviour without using a normative keyword.
+        for i, x in self._merged("sources/extra").items():
+            inv["statements"].append({"id": i, "section": str(x.get("section")), "page": x.get("page"), "kw": "description",
+                                      "lead": x.get("note", "")})
         return inv
 
+    def _merged(self, rel: str) -> dict:
+        """One file (`rel.yaml`) or several (`rel/*.yaml`) with the same mapping format."""
+        out: dict = {}
+        files = [self.root / f"{rel}.yaml"] + sorted((self.root / rel).glob("*.yaml"))
+        for f in files:
+            for k, x in ((self._yaml(f) or {}) if f.exists() else {}).items():
+                if k in out:
+                    self.err("entry-dup", k, f"declared again in {f.relative_to(self.root)}")
+                out[k] = x
+        return out
+
     def exclusions(self) -> dict:
-        p = self.root / "sources" / "exclusions.yaml"
-        return (self._yaml(p) or {}) if p.exists() else {}
+        return self._merged("sources/exclusions")
 
     def decisions(self) -> list:
-        p = self.root / "decisions.yaml"
-        return ((self._yaml(p) or {}).get("decisions") or []) if p.exists() else []
+        out = []
+        for f in [self.root / "decisions.yaml"] + sorted((self.root / "decisions").glob("*.yaml")):
+            out += ((self._yaml(f) or {}).get("decisions") or []) if f.exists() else []
+        return out

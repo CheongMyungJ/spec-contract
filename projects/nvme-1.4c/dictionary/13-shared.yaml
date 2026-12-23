@@ -1,0 +1,91 @@
+types:
+  NsidKind: {desc: 명령의 NSID가 현재 가리키는 대상의 분류, values: {Zero: 0h, Active: 이 컨트롤러에 연결된 네임스페이스, Inactive: 할당되었으나 이 컨트롤러에 연결되지 않은 네임스페이스, Unallocated: 유효 범위이나 할당되지 않은 번호, Invalid: 유효 범위(1~NN) 밖의 번호, Broadcast: FFFFFFFFh}}
+  CtrlType: {desc: 컨트롤러 종류 (CNTRLTYPE), values: {NotReported: 0h 보고하지 않음, IO: 1h I/O 컨트롤러, Discovery: 2h Discovery 컨트롤러, Admin: 3h Administrative 컨트롤러}}
+  Fid:
+    desc: 기능 식별자 (Feature Identifier)
+    values: {None: 해당 없음, Arbitration: 01h, PowerMgmt: 02h, LbaRange: 03h, TempThreshold: 04h, ErrorRecovery: 05h, VWC: 06h, NumQueues: 07h, IntCoalescing: 08h, IntVectorCfg: 09h, WriteAtomicity: 0Ah, AsyncEventCfg: 0Bh, APST: 0Ch, HMB: 0Dh, Timestamp: 0Eh, KATO: 0Fh, HCTM: 10h, NOPSC: 11h, RRL: 12h, PLMConfig: 13h, PLMWindow: 14h, LbaStatusInfo: 15h, HostBehavior: 16h, SanitizeConfig: 17h, EnduranceEvent: 18h, SwProgress: 80h, HostId: 81h, ResvNotMask: 82h, ResvPersist: 83h, NsWriteProtect: 84h, VendorFid: C0h~FFh 공급사 고유, OtherFid: 그 밖의 예약 또는 지원하지 않는 값}
+  Lid:
+    desc: 로그 페이지 식별자 (Log Page Identifier)
+    values: {None: 해당 없음, Error: 01h, Smart: 02h, FwSlot: 03h, ChangedNs: 04h, CmdEffects: 05h, SelfTest: 06h, TelemetryHost: 07h, TelemetryCtrl: 08h, EnduranceGroup: 09h, PredLatPerSet: 0Ah, PredLatEvent: 0Bh, ANA: 0Ch, PersistentEvent: 0Dh, LbaStatus: 0Eh, EnduranceEvent: 0Fh, Discovery: 70h, ResvNotification: 80h, SanitizeStatus: 81h, VendorLid: C0h~FFh 공급사 고유, OtherLid: 그 밖의 예약 또는 지원하지 않는 값}
+  Cns:
+    desc: Identify 명령이 요청하는 자료 구조 (CNS)
+    values: {None: 해당 없음, Namespace: 00h, Controller: 01h, ActiveNsList: 02h, NsDescriptors: 03h, NvmSetList: 04h, AllocNsList: 10h, AllocNamespace: 11h, NsCtrlList: 12h, CtrlList: 13h, PrimaryCaps: 14h, SecondaryList: 15h, GranularityList: 16h, UuidList: 17h, OtherCns: 그 밖의 값}
+  AeEvent:
+    desc: 비동기 이벤트의 종류와 정보
+    values: {None: 이 단계에서 보고하지 않음, InvalidRegister: 오류 00h 잘못된 Doorbell 레지스터 쓰기, InvalidDoorbell: 오류 01h 잘못된 Doorbell 값, DiagFailure: 오류 02h, PersistentInternal: 오류 03h, TransientInternal: 오류 04h, FwLoadError: 오류 05h, Reliability: SMART 00h, TempThreshold: SMART 01h, SpareBelow: SMART 02h, NsAttrChanged: 알림 00h, FwActivationStarting: 알림 01h, TelemetryChanged: 알림 02h, AnaChange: 알림 03h, PredLatEvent: 알림 04h, LbaStatusAlert: 알림 05h, EnduranceEvent: 알림 06h, ResvLogAvail: NVM 00h, SanitizeCompleted: NVM 01h, SanitizeUnexpectedDealloc: NVM 02h, VendorEvent: 공급사 고유}
+  WpState: {desc: 네임스페이스 쓰기 보호 상태, values: {None: 000b 보호 안 함, Protected: 001b, UntilPowerCycle: 010b, Permanent: 011b}}
+  AnaState: {desc: 네임스페이스와 컨트롤러 사이의 비대칭 접근 상태, values: {Optimized: 01h, NonOptimized: 02h, Inaccessible: 03h, PersistentLoss: 04h, Change: 0Fh}}
+  SanState: {desc: NVM 서브시스템의 Sanitize 상태, values: {Idle: 진행 중이거나 실패한 작업 없음, InProgress: 진행 중, FailedRestricted: 제한 모드 작업이 실패함, FailedUnrestricted: 비제한 모드 작업이 실패함}}
+  StState: {desc: 자체 시험 진행 상태, values: {Idle: 진행 중 아님, Short: 짧은 시험 진행 중, Extended: 긴 시험 진행 중, Vendor: 공급사 고유 시험 진행 중}}
+  ResvType: {desc: 네임스페이스에 걸린 예약의 종류, values: {None: 0h 예약 없음, WE: 1h Write Exclusive, EA: 2h Exclusive Access, WERO: 3h Write Exclusive - Registrants Only, EARO: 4h Exclusive Access - Registrants Only, WEAR: 5h Write Exclusive - All Registrants, EAAR: 6h Exclusive Access - All Registrants}}
+  PiType: {desc: 보호 정보 유형 (DPS), values: {None: 000b, Type1: 001b, Type2: 010b, Type3: 011b}}
+  Fuse: {desc: 결합 명령에서의 위치 (FUSE), values: {Normal: 00b, First: 01b, Second: 10b, Reserved: 11b}}
+signals:
+  # -- 명령 필드. 다른 필드는 `cmd.<필드 약어>`로 각자 추가한다.
+  cmd.NsidKind: {t: NsidKind, owner: host, desc: 명령의 NSID가 가리키는 대상의 분류, ref: "6.1"}
+  cmd.FID: {t: Fid, owner: host, desc: Set Features와 Get Features가 대상으로 하는 기능}
+  cmd.LID: {t: Lid, owner: host, desc: Get Log Page가 요청하는 로그}
+  cmd.CNS: {t: Cns, owner: host, desc: Identify가 요청하는 자료 구조}
+  cmd.SV: {t: bool, owner: host, desc: Set Features의 Save 비트}
+  cmd.FUSE: {t: Fuse, owner: host, desc: 결합 명령에서의 위치}
+  cmd.SLBA: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: host, desc: 시작 논리 블록 주소}
+  cmd.NLB: {t: 0..65535, unit: blocks, owner: host, desc: 논리 블록 수 (0부터 세는 값)}
+  cmd.FUA: {t: bool, owner: host, desc: Force Unit Access 비트}
+  cmd.PRACT: {t: bool, owner: host, desc: 보호 정보 동작 비트}
+  cmd.PRCHK_Guard: {t: bool, owner: host, desc: Guard 검사 요청 비트}
+  cmd.PRCHK_App: {t: bool, owner: host, desc: Application Tag 검사 요청 비트}
+  cmd.PRCHK_Ref: {t: bool, owner: host, desc: Reference Tag 검사 요청 비트}
+  # -- Identify Controller. 다른 필드는 `IDC.<필드>` 또는 `IDC.<필드>_<비트 뜻>`으로 각자 추가한다. 소유자는 항상 cfg.
+  IDC.CNTRLTYPE: {t: CtrlType, owner: cfg, desc: 컨트롤러 종류, ref: Figure 247}
+  IDC.NN: {t: 1..0xFFFFFFFE, owner: cfg, desc: 유효한 NSID의 최댓값, ref: Figure 247}
+  IDC.MDTS: {t: 0..255, owner: cfg, desc: 최대 데이터 전송 크기 지수. 0이면 제한 없음, ref: Figure 247}
+  IDC.VWC_Present: {t: bool, owner: cfg, desc: 휘발성 쓰기 캐시가 있음, ref: Figure 247}
+  IDC.OACS_Security: {t: bool, owner: cfg, desc: Security Send와 Receive 지원, ref: Figure 247}
+  IDC.OACS_Format: {t: bool, owner: cfg, desc: Format NVM 지원, ref: Figure 247}
+  IDC.OACS_Firmware: {t: bool, owner: cfg, desc: Firmware Commit과 Image Download 지원, ref: Figure 247}
+  IDC.OACS_NsMgmt: {t: bool, owner: cfg, desc: Namespace Management와 Attachment 지원, ref: Figure 247}
+  IDC.OACS_SelfTest: {t: bool, owner: cfg, desc: Device Self-test 지원, ref: Figure 247}
+  IDC.OACS_Directives: {t: bool, owner: cfg, desc: Directive Send와 Receive 지원, ref: Figure 247}
+  IDC.OACS_MI: {t: bool, owner: cfg, desc: NVMe-MI Send와 Receive 지원, ref: Figure 247}
+  IDC.OACS_Virt: {t: bool, owner: cfg, desc: Virtualization Management 지원, ref: Figure 247}
+  IDC.OACS_DbBuf: {t: bool, owner: cfg, desc: Doorbell Buffer Config 지원, ref: Figure 247}
+  IDC.OACS_LbaStatus: {t: bool, owner: cfg, desc: Get LBA Status 지원, ref: Figure 247}
+  IDC.ONCS_Compare: {t: bool, owner: cfg, desc: Compare 지원, ref: Figure 247}
+  IDC.ONCS_WriteUnc: {t: bool, owner: cfg, desc: Write Uncorrectable 지원, ref: Figure 247}
+  IDC.ONCS_DSM: {t: bool, owner: cfg, desc: Dataset Management 지원, ref: Figure 247}
+  IDC.ONCS_WriteZeroes: {t: bool, owner: cfg, desc: Write Zeroes 지원, ref: Figure 247}
+  IDC.ONCS_Save: {t: bool, owner: cfg, desc: Set Features의 Save와 Get Features의 Select 지원, ref: Figure 247}
+  IDC.ONCS_Resv: {t: bool, owner: cfg, desc: 예약 기능 지원, ref: Figure 247}
+  IDC.ONCS_Timestamp: {t: bool, owner: cfg, desc: Timestamp 기능 지원, ref: Figure 247}
+  IDC.ONCS_Verify: {t: bool, owner: cfg, desc: Verify 지원, ref: Figure 247}
+  IDC.CMIC_ANA: {t: bool, owner: cfg, desc: ANA 보고 지원, ref: Figure 247}
+  IDC.CTRATT_NvmSets: {t: bool, owner: cfg, desc: NVM Set 지원, ref: Figure 247}
+  IDC.CTRATT_EndGroups: {t: bool, owner: cfg, desc: Endurance Group 지원, ref: Figure 247}
+  IDC.CTRATT_PLM: {t: bool, owner: cfg, desc: Predictable Latency Mode 지원, ref: Figure 247}
+  IDC.CTRATT_RRL: {t: bool, owner: cfg, desc: Read Recovery Level 지원, ref: Figure 247}
+  IDC.SANICAP_Crypto: {t: bool, owner: cfg, desc: Crypto Erase 방식의 Sanitize 지원, ref: Figure 247}
+  IDC.SANICAP_Block: {t: bool, owner: cfg, desc: Block Erase 방식의 Sanitize 지원, ref: Figure 247}
+  IDC.SANICAP_Overwrite: {t: bool, owner: cfg, desc: Overwrite 방식의 Sanitize 지원, ref: Figure 247}
+  IDC.KAS: {t: 0..65535, owner: cfg, desc: Keep Alive 타이머의 단위 (100ms). 0이면 지원하지 않음, ref: Figure 247}
+  IDC.HMPRE: {t: 0..0xFFFFFFFF, owner: cfg, desc: 권장 Host Memory Buffer 크기 (4KiB 단위). 0이면 지원하지 않음, ref: Figure 247}
+  IDC.NWPC_WP: {t: bool, owner: cfg, desc: 네임스페이스 쓰기 보호 지원, ref: Figure 247}
+  # -- 명령 대상 네임스페이스의 Identify Namespace. 다른 필드는 `IDNS.<필드>`로 각자 추가한다. 소유자는 항상 cfg.
+  IDNS.NSZE: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: cfg, desc: 대상 네임스페이스의 크기, ref: Figure 245}
+  IDNS.NCAP: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: cfg, desc: 대상 네임스페이스의 용량, ref: Figure 245}
+  IDNS.LBADS: {t: 9..31, owner: cfg, desc: 대상 네임스페이스의 논리 블록 데이터 크기 지수, ref: Figure 246}
+  IDNS.MS: {t: 0..65535, unit: bytes, owner: cfg, desc: 대상 네임스페이스의 블록당 메타데이터 크기, ref: Figure 246}
+  IDNS.MetaExtended: {t: bool, owner: cfg, desc: 메타데이터를 데이터에 이어 붙여 전송함 (FLBAS 비트 4), ref: Figure 245}
+  IDNS.PI: {t: PiType, owner: cfg, desc: 대상 네임스페이스의 보호 정보 유형, ref: Figure 245}
+  # -- 여러 장이 함께 쓰는 상태. 전이 규칙을 쓰는 담당자는 괄호 안에 있다.
+  NS.WPS: {t: WpState, owner: ctrl, cover: hold, init: None, desc: 대상 네임스페이스의 쓰기 보호 상태 (H)}
+  ANA.State: {t: AnaState, owner: env, desc: 대상 네임스페이스와 이 컨트롤러의 비대칭 접근 상태 (H)}
+  San.State: {t: SanState, owner: ctrl, cover: hold, init: Idle, desc: NVM 서브시스템의 Sanitize 상태 (H)}
+  St.State: {t: StState, owner: ctrl, cover: hold, init: Idle, desc: 자체 시험 진행 상태 (D)}
+  Resv.Type: {t: ResvType, owner: ctrl, cover: hold, init: None, desc: 대상 네임스페이스에 걸린 예약의 종류 (G)}
+  Resv.HostRegistered: {t: bool, owner: ctrl, cover: hold, init: false, desc: 명령을 보낸 호스트가 대상 네임스페이스의 등록자임 (G)}
+  Resv.HostHolds: {t: bool, owner: ctrl, cover: hold, init: false, desc: 명령을 보낸 호스트가 예약 보유자임 (G)}
+  Fmt.InProgress: {t: bool, owner: env, desc: 대상 네임스페이스에 Format 작업이 진행 중임 (F)}
+  AER.Outstanding: {t: 0..255, owner: ctrl, cover: hold, init: 0, desc: 완료되지 않은 Asynchronous Event Request의 수 (B)}
+  AE.Reports: {t: AeEvent, owner: ctrl, cover: free, desc: 이 단계에서 AER을 완료하여 보고하는 이벤트 (B), why: 여러 이벤트가 겹쳤을 때의 보고 순서와 시점은 구현이 정한다}
+axioms:
+  - {id: AX-NSID, expr: "(cmd.NSID == 0) == (cmd.NsidKind == 'Zero') and (cmd.NSID == 0xFFFFFFFF) == (cmd.NsidKind == 'Broadcast') and implies(cmd.NsidKind in {'Active','Inactive','Unallocated'}, 1 <= cmd.NSID <= IDC.NN) and implies(cmd.NsidKind == 'Invalid', cmd.NSID > IDC.NN)", desc: NSID 분류의 정의 (6.1절)}
