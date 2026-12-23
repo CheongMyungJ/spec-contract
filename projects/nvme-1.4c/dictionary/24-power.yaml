@@ -1,4 +1,5 @@
 types:
+  PerfOrder: {desc: 비교할 전력 상태의 실제 성능을 대상 전력 상태와 견준 결과, values: {Better: 더 좋음 (처리량이 더 높거나 지연이 더 낮음), Same: 같음, Worse: 더 나쁨 (처리량이 더 낮거나 지연이 더 높음)}}
   ServeKind: {desc: 비동작 전력 상태에서도 전력을 더 쓰는 처리, values: {None: 없음, Mmio: 메모리 매핑 레지스터나 구성 레지스터 접근의 처리, Admin: Admin 명령과 그 명령이 시작한 백그라운드 동작의 처리, Background: 컨트롤러가 스스로 시작한 백그라운드 동작}}
   ThermAct: {desc: 호스트 제어 열 관리 때문에 하고 있는 동작, values: {None: "없음. 낮은 활성 전력 상태에 있었다면 그 이전의 활성 전력 상태로 돌아와 있음", Light: 성능 영향을 줄이면서 온도를 낮추는 동작, Heavy: 성능 영향과 관계없이 온도를 낮추는 동작}}
 signals:
@@ -7,6 +8,14 @@ signals:
   PSD.NextRRL: {t: 0..31, owner: cfg, distinct_from: [PSD.NextRWL], desc: 대상 전력 상태보다 번호가 하나 큰 전력 상태의 상대 읽기 지연 순위, ref: Figure 252}
   PSD.NextRWT: {t: 0..31, owner: cfg, desc: 대상 전력 상태보다 번호가 하나 큰 전력 상태의 상대 쓰기 처리량 순위, ref: Figure 252}
   PSD.NextRWL: {t: 0..31, owner: cfg, desc: 대상 전력 상태보다 번호가 하나 큰 전력 상태의 상대 쓰기 지연 순위, ref: Figure 252}
+  PSD.OtherRRT: {t: 0..31, owner: cfg, distinct_from: [PSD.NextRRT, PSD.OtherRRL, PSD.OtherRWT, PSD.OtherRWL], desc: 비교하려고 임의로 고른 지원하는 다른 전력 상태의 상대 읽기 처리량 순위, ref: Figure 252}
+  PSD.OtherRRL: {t: 0..31, owner: cfg, distinct_from: [PSD.NextRRL, PSD.OtherRRT, PSD.OtherRWT, PSD.OtherRWL], desc: 비교하려고 임의로 고른 지원하는 다른 전력 상태의 상대 읽기 지연 순위, ref: Figure 252}
+  PSD.OtherRWT: {t: 0..31, owner: cfg, distinct_from: [PSD.NextRWT, PSD.OtherRRT, PSD.OtherRRL, PSD.OtherRWL], desc: 비교하려고 임의로 고른 지원하는 다른 전력 상태의 상대 쓰기 처리량 순위, ref: Figure 252}
+  PSD.OtherRWL: {t: 0..31, owner: cfg, distinct_from: [PSD.NextRWL, PSD.OtherRRT, PSD.OtherRRL, PSD.OtherRWT], desc: 비교하려고 임의로 고른 지원하는 다른 전력 상태의 상대 쓰기 지연 순위, ref: Figure 252}
+  Impl.OtherReadTput: {t: PerfOrder, owner: cfg, distinct_from: [Impl.OtherReadLatency, Impl.OtherWriteTput, Impl.OtherWriteLatency], desc: 비교하려고 임의로 고른 지원하는 다른 전력 상태의 실제 읽기 처리량을 대상 전력 상태와 견준 결과}
+  Impl.OtherReadLatency: {t: PerfOrder, owner: cfg, distinct_from: [Impl.OtherReadTput, Impl.OtherWriteTput, Impl.OtherWriteLatency], desc: 비교하려고 임의로 고른 지원하는 다른 전력 상태의 실제 읽기 지연을 대상 전력 상태와 견준 결과}
+  Impl.OtherWriteTput: {t: PerfOrder, owner: cfg, distinct_from: [Impl.OtherReadTput, Impl.OtherReadLatency, Impl.OtherWriteLatency], desc: 비교하려고 임의로 고른 지원하는 다른 전력 상태의 실제 쓰기 처리량을 대상 전력 상태와 견준 결과}
+  Impl.OtherWriteLatency: {t: PerfOrder, owner: cfg, distinct_from: [Impl.OtherReadTput, Impl.OtherReadLatency, Impl.OtherWriteTput], desc: 비교하려고 임의로 고른 지원하는 다른 전력 상태의 실제 쓰기 지연을 대상 전력 상태와 견준 결과}
   PSD.WindowActp: {t: 0..65535, owner: cfg, desc: 활성 전력을 재는 작업 부하 중 임의로 고른 10초 구간의 평균 전력 (ACTP와 같은 단위와 반올림)}
   PSD.ActpWorkloadTime: {t: 1..100000000, unit: ms, owner: cfg, desc: 활성 전력을 재는 작업 부하가 이 상태에서 끝나기까지 걸리는 시간}
   PSD.ActpWindow: {t: 1..100000000, unit: ms, owner: cfg, desc: 보고한 활성 전력의 평균을 낸 구간의 길이}
