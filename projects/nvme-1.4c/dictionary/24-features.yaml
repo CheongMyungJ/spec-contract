@@ -227,8 +227,6 @@ signals:
   cmd.NDAS: {t: bool, owner: host, desc: Sanitize 명령의 No-Deallocate After Sanitize 비트, ref: Figure 334}
   SF.NODRM: {t: bool, owner: host, desc: Set Features가 지정한 No-Deallocate Response Mode 비트, ref: Figure 318}
   FDEF.SanitizeConfig_NODRM: {t: bool, owner: cfg, desc: NODRM 비트의 기본값}
-  San.ReqNDAS: {t: bool, owner: env, desc: 진행 중인 Sanitize 작업을 시작한 명령의 No-Deallocate After Sanitize 비트}
-  San.NoOtherFault: {t: bool, owner: env, desc: No-Deallocate 요청을 빼면 컨트롤러가 이 Sanitize 명령을 중단할 이유가 없음}
   FEAT.SanitizeConfig_NODRM: {t: bool, owner: ctrl, cover: hold, desc: No-Deallocate 요청에 경고로 응답하는 방식이 선택됨, ref: Figure 318}
   # -- 18h Endurance Group Event Configuration
   EG.Observed: {t: 1..65535, owner: cfg, desc: 살펴보는 임의의 Endurance Group 하나의 번호}
@@ -285,10 +283,10 @@ signals:
   Flex.VqLeft: {t: 0..0xFFFFFFFF, owner: env, desc: 명령을 받을 때 대상 컨트롤러에 할당할 수 있게 남아 있는 가변 큐 자원의 수}
   Flex.ViLeft: {t: 0..0xFFFFFFFF, owner: env, desc: 명령을 받을 때 대상 컨트롤러에 할당할 수 있게 남아 있는 가변 인터럽트 자원의 수}
   cqe.NRM: {t: 0..65535, owner: ctrl, cover: free, desc: 이 명령으로 할당된 자원의 수 (완료 큐 항목 Dword 0), ref: Figure 330, why: 요청한 수보다 작거나 클 수 있다고 규격이 허용한다}
-  PC.VqNext: {t: 0..65535, owner: ctrl, cover: hold, desc: "다음 Controller Level Reset 뒤에 주 컨트롤러가 쓰도록 보관하는 가변 큐 자원의 수. 요청받은 적이 없으면 현재 할당 수와 같음"}
-  PC.ViNext: {t: 0..65535, owner: ctrl, cover: hold, desc: "다음 Controller Level Reset 뒤에 주 컨트롤러가 쓰도록 보관하는 가변 인터럽트 자원의 수. 요청받은 적이 없으면 현재 할당 수와 같음"}
-  PCC.VQRFAP: {t: 0..65535, owner: ctrl, cover: hold, desc: 주 컨트롤러에 현재 할당된 가변 큐 자원의 수, ref: Figure 256}
-  PCC.VIRFAP: {t: 0..65535, owner: ctrl, cover: hold, desc: 주 컨트롤러에 현재 할당된 가변 인터럽트 자원의 수, ref: Figure 256}
+  PC.VqNext: {t: 0..65535, owner: ctrl, cover: hold, init: 0, desc: "다음 Controller Level Reset 뒤에 주 컨트롤러가 쓰도록 보관하는 가변 큐 자원의 수. 요청받은 적이 없으면 현재 할당 수와 같음"}
+  PC.ViNext: {t: 0..65535, owner: ctrl, cover: hold, init: 0, desc: "다음 Controller Level Reset 뒤에 주 컨트롤러가 쓰도록 보관하는 가변 인터럽트 자원의 수. 요청받은 적이 없으면 현재 할당 수와 같음"}
+  PCC.VQRFAP: {t: 0..65535, owner: ctrl, cover: hold, init: 0, desc: 주 컨트롤러에 현재 할당된 가변 큐 자원의 수, ref: Figure 256}
+  PCC.VIRFAP: {t: 0..65535, owner: ctrl, cover: hold, init: 0, desc: 주 컨트롤러에 현재 할당된 가변 인터럽트 자원의 수, ref: Figure 256}
 defs:
   AllocatesFlex: {expr: "cmd.op == 'VirtMgmt' and cmd.ACT in {'PrimaryAlloc','ScAssign'}", desc: 주 컨트롤러나 부 컨트롤러에 가변 자원을 할당하는 Virtualization Management}
   LsiReportable: {expr: (LSI.Tracked > 0 and ((T.LsiReport > ms(100 * pre(FEAT.LbaStatusInfo_LSIRI)) and LSI.GenIncreased) or LSI.OverThreshold)) or LSI.ComponentFailed, desc: "LBA Status Information Alert를 보낼 수 있는 조건이 채워짐. Tracked LBA가 있으면서 보고 간격이 지나고 마지막 이벤트 이후 세대 카운터가 증가했거나, Tracked LBA가 합계 임계값을 넘었거나, 읽기 오류를 일으킬 수 있는 부품 고장이 있음"}

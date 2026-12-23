@@ -211,19 +211,6 @@ requirements:
   why: 한 번에 시험 하나만 실행된다. 진행 중의 범위가 컨트롤러인지 NVM 서브시스템인지는 DSTO의 비트 0이 정한다
   verify: {method: test, criteria: 긴 시험이 진행 중일 때 STC 1h와 2h로 보낸 명령이 1h/1Dh로 끝나고 진행 중이던 시험은 계속된다}
   contracts: [{when: "cmd.op == 'SelfTest' and cmd.STC in {1, 2} and pre(St.State) != 'Idle'", raises: SelfTestInProgress}]
-- id: NVME-ADM-076
-  title: 시작한 자체 시험의 현재 동작 표시
-  type: interface
-  priority: must
-  src: [X5.8-A]
-  when: 리셋과 겹치지 않은 단계에서 Device Self-test 명령으로 짧은 시험이나 긴 시험을 시작하면
-  actor: 컨트롤러
-  shall: "`LOG.SelfTest_CurOp`를 시작한 시험의 종류로 바꾸어야 한다"
-  why: 호스트가 로그만 읽어 어떤 시험이 진행 중인지 알 수 있다
-  verify: {method: test, criteria: STC 1h의 명령이 완료된 직후 읽은 로그 06h의 현재 동작이 1h이고 STC 2h의 명령 뒤에는 2h이다}
-  contracts:
-  - {when: StartsSt and cmd.STC == 1 and not AnyReset, then: LOG.SelfTest_CurOp == 'Short'}
-  - {when: StartsSt and cmd.STC == 2 and not AnyReset, then: LOG.SelfTest_CurOp == 'Extended'}
 - id: NVME-ADM-046
   title: 자체 시험 중단 요청의 성공
   type: functional
@@ -241,7 +228,7 @@ requirements:
   type: functional
   priority: must
   src: [X5.8-A]
-  derived: Figure 169의 순서는 시험 중단과 결과 기록과 현재 동작의 0h 설정과 성공 완료이다. 시험의 중단은 NVME-DST-012가, 결과를 기록하기 전에 현재 동작을 0h로 바꾸지 않는 순서는 NVME-LOG-039가, 0h로 바꾸는 것은 NVME-ADM-075가 정하므로 여기서는 완료 전의 결과 기록만 정했다
+  derived: Figure 169의 순서는 시험 중단과 결과 기록과 현재 동작의 0h 설정과 성공 완료이다. 시험의 중단은 NVME-DST-012가, 결과를 기록하기 전에 현재 동작을 0h로 바꾸지 않는 순서는 NVME-LOG-039가, 0h로 바꾸는 것은 NVME-DST-012가 정하므로 여기서는 완료 전의 결과 기록만 정했다
   while: 자체 시험이 진행 중인 동안
   when: 중단(STC Fh)을 요청한 Device Self-test 명령을 성공으로 완료하면
   actor: 컨트롤러
@@ -250,17 +237,17 @@ requirements:
   verify: {method: test, criteria: 긴 시험 중에 보낸 STC Fh가 완료된 직후 읽은 로그 06h의 가장 최근 결과가 명령에 의한 중단(1h)이고 현재 동작이 0h이다}
   contracts: [{when: cmd.op == 'SelfTest' and cmd.STC == 15 and pre(St.State) != 'Idle' and Done, then: LOG.SelfTest_ResultMade}]
 - id: NVME-ADM-075
-  title: 시험이 끝난 뒤의 현재 동작 표시
+  title: 시험이 없는 동안의 현재 동작 표시
   type: interface
   priority: must
   src: [X5.8-A]
-  derived: Figure 169는 중단한 시험의 결과를 기록한 다음에 현재 동작을 0h로 바꾸게 한다. 이 순서를 지키도록 결과가 이미 기록된 다음 단계의 값으로 적었다. 시험이 끝나는 다른 경우에도 0h는 진행 중인 시험이 없다는 뜻이므로 원인을 가리지 않았다
-  while: 진행 중인 자체 시험이 없고 가장 최근 시험의 결과가 로그에 기록되어 있으며 새 시험을 요청받지 않은 동안
+  derived: Figure 169에서 0h는 진행 중인 시험이 없다는 뜻이다. 시험이 끝나는 단계에 0h로 바꾸는 것은 NVME-DST-003과 NVME-DST-009부터 NVME-DST-012까지가 정하므로 여기서는 새 요청 없이 다른 값이 되지 않는 것만 정했다
+  while: 진행 중인 자체 시험이 없고 새 시험을 요청받지 않은 동안
   actor: 컨트롤러
-  shall: "`LOG.SelfTest_CurOp`를 시험 없음인 `Idle`로 두어야 한다"
+  shall: "`St.State`를 시험 없음인 `Idle`로 두어야 한다"
   why: 0h로 돌아오지 않으면 호스트가 끝난 시험을 계속 기다린다
   verify: {method: test, criteria: 긴 시험 중에 보낸 STC Fh가 완료된 뒤 읽은 로그 06h의 현재 동작이 0h이다}
-  contracts: [{when: pre(St.State) == 'Idle' and pre(LOG.SelfTest_ResultMade) and not (cmd.op == 'SelfTest' and cmd.STC != 15), then: LOG.SelfTest_CurOp == 'Idle'}]
+  contracts: [{when: pre(St.State) == 'Idle' and not (cmd.op == 'SelfTest' and cmd.STC != 15), then: St.State == 'Idle'}]
 - id: NVME-ADM-048
   title: 진행 중인 시험이 없는 중단 요청
   type: functional
@@ -289,12 +276,14 @@ requirements:
   type: safety
   priority: must
   src: [S5.9.1-02]
+  derived: Sanitize 작업 중의 Firmware Commit은 NVME-SNC-003에 따라 Sanitize In Progress 상태로 중단해야 한다(363쪽). 이 상태로 끝내면 이미지가 다음 리셋을 기다리게 되어 작업 중에 새 펌웨어가 실행될 수 있으므로 그 경우를 뺐다
+  while: Sanitize 작업이 진행 중이 아닌 동안
   if: 활성화하면 호스트가 예상하지 못하는 동작 변화가 생기는 이미지에 대해 `cmd.CA`가 3(011b)인 Firmware Commit을 받으면
   actor: 컨트롤러
   shall: 명령을 `FwNeedsConvReset` 상태로 중단해야 한다
   why: 호스트가 다시 초기화하지 않은 채로 UUID List 같은 정보가 바뀌면 이후의 명령이 다른 뜻으로 처리된다
   verify: {method: test, criteria: UUID List의 순서가 바뀐 이미지를 CA 011b로 커밋하면 1h/0Bh로 끝나고 실행 중인 리비전이 그대로이다}
-  contracts: [{when: cmd.op == 'FwCommit' and cmd.CA == 3 and Fw.ChangesBehavior, raises: FwNeedsConvReset}]
+  contracts: [{when: cmd.op == 'FwCommit' and cmd.CA == 3 and Fw.ChangesBehavior and pre(San.State) != 'InProgress', raises: FwNeedsConvReset}]
 - id: NVME-ADM-021
   title: 커밋이 다루는 부트 파티션
   type: functional

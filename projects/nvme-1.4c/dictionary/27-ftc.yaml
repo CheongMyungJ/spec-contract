@@ -12,7 +12,6 @@ signals:
   Host.KnownLsiri: {t: 0..65535, owner: host, desc: 호스트가 기능 15h를 마지막으로 읽거나 설정하여 알고 있는 보고 간격 (100ms 단위)}
   Host.LsiriRead: {t: bool, owner: host, init: false, desc: 마지막 Controller Level Reset 뒤에 기능 15h의 Get Features가 성공한 적이 있음}
   Host.WantsLsiAlert: {t: bool, owner: host, desc: 호스트가 LBA Status Information Alert를 받으려 함}
-  Host.SetLsiNotice: {t: bool, owner: host, desc: 호스트가 마지막으로 성공한 Set Features(0Bh)에 넣은 비트 13}
   Host.LsiAlertOpen: {t: bool, owner: host, init: false, desc: LBA Status Information Alert를 받은 뒤 호스트가 로그 0Eh의 처리를 아직 마치지 않음}
   Host.LsiCovered: {t: 0..0xFFFFFFFF, unit: bytes, owner: host, desc: 마지막 알림을 받은 뒤 호스트가 RAE를 1로 두고 로그 0Eh를 처음부터 이어서 읽은 바이트 수}
   Host.LsiGen: {t: 0..65535, owner: host, desc: 호스트가 RAE를 1로 두고 처음 읽은 LBA Status Generation Counter}
@@ -60,7 +59,7 @@ defs:
   UsesLbaStatus: {expr: ReadsLbaStatusLog or cmd.op == 'GetLbaStatus', desc: Get LBA Status 기능을 사용하는 명령}
   LsiriWasRead: {expr: "pre(Host.LsiriRead) or (pre(cmd.op) == 'GetFeatures' and pre(cmd.FID) == 'LbaStatusInfo' and pre(cqe.status) == 'Success')", desc: 이 단계 전에 기능 15h의 Get Features가 성공함}
   LsiIntervalPast: {expr: T.LsiReport > ms(100 * pre(FEAT.LbaStatusInfo_LSIRI)) and LSI.GenIncreased, desc: 보고 간격이 지났고 마지막 알림 뒤에 LBA Status Generation Counter가 증가함}
-  LsiNewFailure: {expr: LSI.ComponentFailed and not pre(LSI.ComponentFailed), desc: 읽기 오류를 일으킬 수 있는 부품 고장이 이 단계에 생김}
+  LsiNewFailure: {expr: LbaSt.NewFailure or (LSI.ComponentFailed and not pre(LSI.ComponentFailed)), desc: 읽기 오류를 일으킬 수 있는 부품 고장이 이 단계에 처음 생기거나 더 생김}
   UuidIsValid: {expr: FwNew.Uuid != 0 and FwNew.Uuid != NvmeInvalidUuid, desc: 이후 이미지의 살펴보는 항목에 유효한 UUID가 있음}
   UuidSlotReused: {expr: FwDl.Uuid != 0 and FwDl.Uuid != NvmeInvalidUuid and FwRun.Uuid != 0 and FwDl.Uuid != FwRun.Uuid, desc: 내려받은 이미지의 유효한 UUID가 실행 중인 이미지의 NVMe Invalid UUID나 다른 유효한 UUID를 대신함}
   WritesLba: {expr: "cmd.op in {'Write','WriteUncorrectable','WriteZeroes'}", desc: 권장 쓰기 크기와 정렬이 적용되는 명령}

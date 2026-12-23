@@ -427,3 +427,47 @@ requirements:
   why: 0h는 바뀌지 않았다는 뜻이 아니라 번호를 보고하지 않는다는 뜻이다
   verify: {method: test, criteria: 바이트 15:8이 계속 0h인 장치에서 ANA 상태를 바꾸면 드라이버가 변화를 알아차린다}
   contracts: [{when: pre(LOG.ANA_Desc_ChangeCount) == 0 and Host.AnaChecksBy != 'None', then: Host.AnaChecksBy == 'Content'}]
+- id: NVME-LGA-038
+  title: Endurance Group 경고와 Critical Warning 비트의 일치
+  type: data
+  priority: must
+  src: [X5.14.1.9-A]
+  derived: 비트마다 지금의 상태를 나타내므로 경고가 생긴 단계부터 그 비트가 1이고 경고가 생기지 않은 단계에는 0이던 비트가 1로 바뀌지 않는다
+  where: Endurance Group을 지원하는 경우
+  when: Endurance Group에 여분 용량 부족이나 신뢰성 저하나 읽기 전용 전환의 경고가 생기면
+  actor: 컨트롤러
+  shall: 그 경고에 해당하는 `LOG.EG_SpareLow`나 `LOG.EG_Degraded`나 `LOG.EG_ReadOnly`를 1로 설정하고, 경고가 생기지 않은 단계에는 세 비트 가운데 어느 것도 0에서 1로 바꾸지 않아야 한다
+  why: 이벤트를 받은 호스트가 이 로그에서 어떤 경고인지 찾는다
+  verify: {method: test, criteria: 여분 용량을 임계값 아래로 내린 뒤 Endurance Group 이벤트가 오면 로그 09h 바이트 0의 비트 0이 1이다}
+  contracts:
+  - {when: IDC.CTRATT_EndGroups and EG.Event == 'SpareLow', then: LOG.EG_SpareLow}
+  - {when: IDC.CTRATT_EndGroups and EG.Event == 'Degraded', then: LOG.EG_Degraded}
+  - {when: IDC.CTRATT_EndGroups and EG.Event == 'ReadOnly', then: LOG.EG_ReadOnly}
+  - {when: IDC.CTRATT_EndGroups and EG.Event == 'None', then: not rise(LOG.EG_SpareLow) and not rise(LOG.EG_Degraded) and not rise(LOG.EG_ReadOnly)}
+- id: NVME-LGA-039
+  title: Endurance Group의 경고 비트와 그룹 수의 일치
+  type: data
+  priority: must
+  src: [X5.14.1.9-A]
+  derived: 그룹 수는 비트가 1인 Endurance Group을 센 것이므로 살펴보는 그룹의 비트가 1이면 1 이상이고 0이면 전체보다 작다. 그래서 SMART 로그의 비트를 정하는 NVME-LGA-018과 NVME-LOG-024가 같은 상태를 본다
+  where: NVM 서브시스템에 Endurance Group이 하나 이상 있는 경우
+  actor: 컨트롤러
+  shall: 여분 용량 부족과 신뢰성 저하와 읽기 전용의 각 비트가 1인 그룹의 수를 전체 그룹의 수를 넘지 않게 하고, 살펴보는 그룹의 그 비트가 1이면 1 이상으로 0이면 전체 그룹의 수보다 작게 해야 한다
+  why: 그룹별 로그와 SMART 로그가 다른 상태를 알리면 호스트가 어느 쪽을 믿을지 정할 수 없다
+  verify: {method: test, criteria: Endurance Group이 둘인 장치에서 한 그룹만 여분 용량을 임계값 아래로 내리면 그 그룹의 로그 09h와 SMART 로그의 요약 비트는 1이고 SMART 로그의 Critical Warning 비트 0은 0이다}
+  contracts:
+  - {when: Impl.EndGroups >= 1, then: "LOG.EG_NumSpareLow <= Impl.EndGroups and implies(LOG.EG_SpareLow, LOG.EG_NumSpareLow >= 1) and implies(not LOG.EG_SpareLow, LOG.EG_NumSpareLow < Impl.EndGroups)"}
+  - {when: Impl.EndGroups >= 1, then: "LOG.EG_NumDegraded <= Impl.EndGroups and implies(LOG.EG_Degraded, LOG.EG_NumDegraded >= 1) and implies(not LOG.EG_Degraded, LOG.EG_NumDegraded < Impl.EndGroups)"}
+  - {when: Impl.EndGroups >= 1, then: "LOG.EG_NumReadOnly <= Impl.EndGroups and implies(LOG.EG_ReadOnly, LOG.EG_NumReadOnly >= 1) and implies(not LOG.EG_ReadOnly, LOG.EG_NumReadOnly < Impl.EndGroups)"}
+- id: NVME-LGA-040
+  title: 읽기 전용이 아닌 Endurance Group의 비트 3
+  type: data
+  priority: must
+  src: [X5.14.1.9-A]
+  while: 살펴보는 Endurance Group의 모든 네임스페이스가 읽기 전용이 된 상태가 아닌 동안
+  actor: 컨트롤러
+  shall: "`LOG.EG_ReadOnly`를 0으로 두어야 한다"
+  why: 쓸 수 있는 그룹을 읽기 전용으로 알리면 호스트가 남은 용량을 쓰지 않는다
+  verify: {method: test, criteria: 쓰기가 되는 Endurance Group의 로그 09h에서 Critical Warning 비트 3이 0이다}
+  contracts:
+  - {when: EG.RoCause == 'None', then: not LOG.EG_ReadOnly}

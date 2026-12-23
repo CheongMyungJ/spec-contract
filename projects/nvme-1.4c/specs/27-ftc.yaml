@@ -60,12 +60,12 @@ requirements:
   priority: should
   src: [S8.22-02]
   where: 호스트가 LBA Status Information Alert를 받으려는 경우
-  when: 로그 0Eh를 읽거나 `GetLbaStatus` 명령을 제출하면
+  while: "`FEAT.AsyncEventCfg_LbaStatusAlert`가 0인 동안"
   actor: 호스트
-  shall: 그 전에 기능 0Bh의 비트 13을 1로 설정해 두는 것이 권고된다
+  shall: 로그 0Eh를 읽거나 `GetLbaStatus` 명령을 제출하지 않는 것이 권고된다
   why: 알림은 기본값으로 꺼져 있다
   verify: {method: test, criteria: 알림을 쓰는 드라이버에서 첫 로그 0Eh 읽기보다 비트 13이 1인 기능 0Bh 설정이 먼저 관찰된다}
-  contracts: [{when: UsesLbaStatus and Host.WantsLsiAlert, then: Host.SetLsiNotice}]
+  contracts: [{when: Host.WantsLsiAlert and not pre(FEAT.AsyncEventCfg_LbaStatusAlert), then: not UsesLbaStatus}]
 - id: NVME-FTC-006
   title: LBA Status Information Alert 전송
   type: functional
@@ -100,15 +100,16 @@ requirements:
   type: data
   priority: must
   src: [S8.22-05]
+  derived: 읽는 동안 찾아낸 새 블록을 로그에 넣으면 NVME-LGB-058에 따라 세대 번호도 올라가 로그의 내용이 바뀐다. 그래서 새 범위는 다시 읽기가 끝난 뒤에 넣는 것으로 정했다
   while: 호스트가 RAE를 1로 두고 로그 0Eh를 읽기 시작한 뒤 RAE를 0으로 두고 다시 읽기 전까지의 상태에서
   actor: 컨트롤러
-  shall: "`LOG.LbaStatus_Content`를 바꾸지 않아야 한다"
+  shall: "`LOG.LbaStatus_Content`를 바꾸거나 새로 찾아낸 블록의 범위를 로그에 넣지 않아야 한다"
   why: 나누어 읽은 조각들이 같은 시점의 내용이어야 한다
   verify: {method: test, criteria: RAE가 1인 첫 읽기 뒤에 새 복구 불가 블록을 만들어도 RAE가 0인 읽기 전까지는 로그의 모든 바이트가 첫 읽기와 같다}
   contracts:
   - {when: ReadsLbaStatusLog and Done and cmd.RAE, then: LSI.ReadOpen}
   - {when: ReadsLbaStatusLog and Done and not cmd.RAE, then: not LSI.ReadOpen}
-  - {when: pre(LSI.ReadOpen) and not (ReadsLbaStatusLog and not cmd.RAE), then: stable(LOG.LbaStatus_Content)}
+  - {when: pre(LSI.ReadOpen) and not (ReadsLbaStatusLog and not cmd.RAE), then: stable(LOG.LbaStatus_Content) and not LbaSt.NewRanges}
 - id: NVME-FTC-009
   title: 로그가 가리킨 범위의 조사
   type: interface

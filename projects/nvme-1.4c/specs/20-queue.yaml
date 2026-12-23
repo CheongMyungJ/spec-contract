@@ -128,3 +128,15 @@ requirements:
   why: 컨트롤러와 호스트의 포인터가 어긋난 상태여서 같은 큐를 계속 쓰면 명령이 처리되지 않는다
   verify: {method: test, criteria: 큐 크기 이상의 값을 Tail Doorbell에 써서 오류를 일으키면 그 큐의 다음 Doorbell 쓰기 전에 삭제와 생성 명령의 완료가 관찰된다}
   contracts: [{when: Reg.DbFaulted, then: "Reg.Name not in {'SQTDBL','CQHDBL'}"}]
+- id: NVME-QUE-012
+  title: 빈 제출 큐에서 가져오지 않음
+  type: functional
+  priority: must
+  src: [X4.1-A]
+  derived: 원문은 소비자가 큐가 비어 있지 않은 동안 항목을 계속 꺼낼 수 있다고 정한다. 비어 있을 때 꺼내면 Head가 Tail을 지나 호스트가 넣지 않은 항목을 명령으로 읽으므로 금지로 읽었다
+  if: 단계를 시작할 때 제출 큐에 처리하지 않은 명령(`Ctrl.WorkPending`)이 없으면
+  actor: 컨트롤러
+  shall: 그 단계에서 제출 큐의 명령을 가져오지 않아야 한다
+  why: 호스트가 쓰지 않은 슬롯을 명령으로 실행하면 이전 명령이 다시 실행되어 데이터를 훼손한다
+  verify: {method: test, criteria: 큐를 비운 뒤 Doorbell을 쓰지 않고 1초를 기다리는 동안 완료 큐 항목이 게시되지 않고 SQHD가 바뀌지 않는다}
+  contracts: [{when: not Ctrl.WorkPending, then: not Ctrl.Fetches}]

@@ -240,3 +240,18 @@ requirements:
   why: 호스트가 한도에 이르기 전에 구간을 바꾸거나 자율 전환을 알아챌 수 있다
   verify: {method: test, criteria: DTWIN Reads 경고와 임계값 1000을 설정하고 남은 읽기 추정값이 1000 아래로 내려가면 대기 중인 Asynchronous Event Request가 유형 2h 정보 04h로 완료된다}
   contracts: [{when: pre(FEAT.PLMConfig_Enable) and pre(FEAT.AsyncEventCfg_PredLatEvent) and PlmEventOn and not PLM.EntryPending, then: AE.Raised == 'PredLatEvent'}]
+- id: NVME-EGN-021
+  title: 구간이 바뀌는 경우의 한정
+  type: functional
+  priority: must
+  src: [X8.18-A]
+  derived: 리셋 뒤의 구간은 기능 값의 초기화 규칙이 정하므로 여기서 다루지 않았다
+  while: NVM Set의 Predictable Latency Mode가 켜져 있는 동안
+  when: 속성이 한도를 넘거나 Deterministic Excursion이 일어나 스스로 구간을 옮기면
+  actor: 컨트롤러
+  shall: 그 NVM Set을 DTWIN에서 NDWIN으로 옮기고, 그런 사건도 리셋도 성공한 Predictable Latency Mode 설정 명령도 없는 동안에는 `FEAT.PLMWindow_Window`를 바꾸지 않아야 한다
+  why: 이벤트 없이 구간이 바뀌면 호스트가 지연 시간이 보장된다고 잘못 믿는다
+  verify: {method: test, criteria: 읽기 횟수를 DTWIN Reads Typical보다 많게 하여 비트 14 이벤트가 생기면 로그 0Ah의 상태가 NDWIN이고 이벤트가 없으면 DTWIN이다}
+  contracts:
+  - {when: pre(FEAT.PLMConfig_Enable) and PlmAutoLeaves, then: FEAT.PLMWindow_Window == 'NDWIN'}
+  - {when: "pre(FEAT.PLMConfig_Enable) and not PlmAutoLeaves and not AnyReset and not (SetFDone and cmd.FID in {'PLMConfig','PLMWindow'})", then: stable(FEAT.PLMWindow_Window)}

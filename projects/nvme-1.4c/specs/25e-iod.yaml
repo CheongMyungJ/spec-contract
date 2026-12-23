@@ -29,8 +29,10 @@ requirements:
   why: 저장 값만 남는 리셋 뒤에 유지 상태가 되돌아가면 호스트가 약속받은 예약을 잃는다
   verify: {method: test, criteria: CPTPL 11b로 등록하면 Get Features의 현재 값과 저장 값에서 PTPL이 모두 1이고 10b로 등록하면 모두 0이다}
   contracts:
-  - {when: cmd.op == 'ResvRegister' and Done and FCAP.ResvPersist_Saveable and cmd.CPTPL == 'Set', then: FEAT.ResvPersist_PTPL and FSAV.ResvPersist_PTPL}
-  - {when: cmd.op == 'ResvRegister' and Done and FCAP.ResvPersist_Saveable and cmd.CPTPL == 'Clear', then: not FEAT.ResvPersist_PTPL and not FSAV.ResvPersist_PTPL}
+  - {when: cmd.op == 'ResvRegister' and Done and FCAP.ResvPersist_Saveable and cmd.CPTPL == 'Set', then: FEAT.ResvPersist_PTPL}
+  - {when: "cmd.op == 'ResvRegister' and Done and FCAP.ResvPersist_Saveable and cmd.CPTPL == 'Set' and FV.FID == 'ResvPersist' and FvIsTarget", then: FV.Saved % 2 == 1}
+  - {when: cmd.op == 'ResvRegister' and Done and FCAP.ResvPersist_Saveable and cmd.CPTPL == 'Clear', then: not FEAT.ResvPersist_PTPL}
+  - {when: "cmd.op == 'ResvRegister' and Done and FCAP.ResvPersist_Saveable and cmd.CPTPL == 'Clear' and FV.FID == 'ResvPersist' and FvIsTarget", then: FV.Saved % 2 == 0}
 - id: NVME-IOD-003
   title: 현재 키를 무시하는 등록 해제와 교체의 성공
   type: functional

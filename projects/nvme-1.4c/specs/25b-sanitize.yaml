@@ -314,5 +314,18 @@ requirements:
   why: 호스트는 보안 정책이 정한 횟수를 이 필드로 요구한다
   verify: {method: test, criteria: OWPASS가 1h와 3h와 0h인 덮어쓰기 작업에서 로그 81h의 SSTAT 비트 7:3이 보고하는 완료 패스 수가 끝났을 때 각각 1과 3과 16이다}
   contracts:
-  - {when: SanSucceeds and San.IsOverwrite and San.ReqOWPASS > 0, then: San.PassesDone == San.ReqOWPASS}
-  - {when: SanSucceeds and San.IsOverwrite and San.ReqOWPASS == 0, then: San.PassesDone == 16}
+  - {when: SanSucceeds and San.IsOverwrite and San.ReqOWPASS > 0, then: LOG.San_Passes == San.ReqOWPASS}
+  - {when: SanSucceeds and San.IsOverwrite and San.ReqOWPASS == 0, then: LOG.San_Passes == 16}
+- id: NVME-SNC-028
+  title: 작업 중의 활성화 대기 이미지 금지
+  type: safety
+  priority: must
+  src: [S5.24-12]
+  derived: 활성화를 기다리는 이미지는 필요한 리셋이 일어나면 실행된다(NVME-FWU-014, NVME-ADM-027). 작업 중에는 새 이미지를 실행할 수 없으므로 기다리는 이미지가 있으면 작업을 시작하지 않고(NVME-SNC-013) 작업 중에 받은 Firmware Commit은 중단한다(Figure 486)
+  while: Sanitize 작업이 진행 중인 동안
+  actor: 컨트롤러
+  shall: 리셋 때 활성화하기로 한 펌웨어 이미지를 두지 않아야 한다
+  why: 작업 중의 리셋이 새 펌웨어를 실행하면 작업의 진행 상태를 잃을 수 있다
+  verify: {method: test, criteria: Sanitize를 시작한 뒤 CA 001b인 Firmware Commit을 보내면 0h/1Dh로 끝나고 이어서 Controller Reset을 해도 로그 03h의 다음 리셋 활성 슬롯이 0이다}
+  contracts:
+  - {when: San.State == 'InProgress', then: Fw.Pending == 'None'}

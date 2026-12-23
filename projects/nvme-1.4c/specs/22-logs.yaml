@@ -346,6 +346,7 @@ requirements:
   type: data
   priority: must
   src: [X5.14.1.2-A]
+  derived: 성능 영향과 관계없는 동작에서 성능 영향을 줄이는 동작으로 내려온 것은 온도가 TMT1을 넘어 오른 것이 아니므로 전환으로 세지 않았다 (D-K01)
   where: Thermal Management Temperature 전환 횟수와 누적 시간 필드를 구현한 경우
   when: 누적 값이 FFFFFFFFh에 이르지 않으면
   actor: 컨트롤러
@@ -502,12 +503,13 @@ requirements:
   type: functional
   priority: must
   src: [S5.14.1.6-02]
+  derived: 시험이 끝나는 단계에서 결과 구조를 먼저 만들고 현재 동작을 0h로 바꾸므로 같은 단계의 결과로 적었다. 앞 단계에 만든 결과만 인정하면 리셋이나 중단 요청을 받은 단계에 시험을 끝내라는 NVME-DST-009부터 NVME-DST-012까지를 지킬 수 없다
   while: 진행 중인 자체 시험의 결과 구조가 아직 만들어지지 않은 상태에서
   actor: 컨트롤러
-  shall: "`LOG.SelfTest_CurOp`를 `Short`나 `Extended`에서 `Idle`로 바꾸지 않아야 한다"
+  shall: "`St.State`를 `Short`나 `Extended`에서 `Idle`로 바꾸지 않아야 한다"
   why: 시험이 끝났다고 본 호스트가 결과를 찾지 못하는 순간이 없어진다
   verify: {method: test, criteria: 짧은 시험과 긴 시험을 완료시키거나 중단시키며 로그를 계속 읽을 때 바이트 0의 비트 3:0이 0h로 바뀐 순간의 로그에 새 결과 구조가 이미 있다}
-  contracts: [{when: "pre(LOG.SelfTest_CurOp) in {'Short','Extended'} and not pre(LOG.SelfTest_ResultMade)", then: LOG.SelfTest_CurOp != 'Idle'}]
+  contracts: [{when: "pre(St.State) in {'Short','Extended'} and not LOG.SelfTest_ResultMade", then: St.State != 'Idle'}]
 - id: NVME-LOG-040
   title: 의미 없는 Segment Number의 무시
   type: interface
@@ -519,3 +521,17 @@ requirements:
   why: 실패한 구간의 번호는 상태가 7h일 때만 기록된다
   verify: {method: test, criteria: 상태가 0h와 6h인 결과를 해석한 도구의 출력에 구간 번호가 나오지 않고 7h일 때만 나온다}
   contracts: [{when: pre(LOG.SelfTest_Result) != 7, then: not Host.UsesSegNum}]
+- id: NVME-LOG-044
+  title: 끝난 자체 시험의 결과 추가
+  type: data
+  priority: must
+  src: [X5.14.1.6-A]
+  derived: 가장 최근 결과 구조는 항상 마지막으로 완료되거나 중단된 시험의 결과이므로(127쪽) 시험이 끝날 때마다 결과가 하나 는다. 리셋이나 Format NVM이나 Sanitize로 중단된 시험에도 결과의 상태 값이 있으므로 끝난 원인을 가리지 않았다
+  when: 진행 중이던 자체 시험이 완료되거나 중단되어 `St.State`가 `Idle`로 바뀌면
+  actor: 컨트롤러
+  shall: 로그의 결과를 하나 늘리고, 시험이 끝나지 않은 단계에는 결과의 수를 바꾸지 않아야 한다
+  why: 중단된 시험의 결과가 빠지면 호스트가 이전 시험의 결과를 이번 시험의 결과로 읽는다
+  verify: {method: test, criteria: 짧은 시험을 각각 완료와 STC Fh와 Controller Reset과 Sanitize로 끝낼 때마다 로그 06h의 가장 최근 결과가 새 구조로 바뀌고 이전 결과가 한 칸씩 밀린다}
+  contracts:
+  - {when: StActive and St.State == 'Idle', then: "LOG.SelfTest_Results == min(pre(LOG.SelfTest_Results) + 1, 0xFFFFFFFF) and St.LogChanged"}
+  - {when: not StActive or St.State != 'Idle', then: stable(LOG.SelfTest_Results)}
