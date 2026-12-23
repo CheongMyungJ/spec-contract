@@ -25,11 +25,12 @@ signals:
   LOG.LbaStatus_LSGC: {t: 0..65535, owner: ctrl, cover: free, desc: LBA Status Information 로그의 LBA Status Generation Counter, ref: Figure 237, why: 값을 올리는 규칙은 5.14.1.14절이 정한다}
   LSI.ReadOpen: {t: bool, owner: ctrl, cover: hold, init: false, desc: 호스트가 RAE를 1로 두고 로그 0Eh를 읽기 시작했고 아직 RAE를 0으로 두고 다시 읽지 않음}
   LSI.DescCount: {t: 0..0xFFFFFFFF, owner: env, desc: 호스트가 읽은 로그 내용에 들어 있는 LBA Range Descriptor의 수, ref: Figure 239}
-  Host.KnownLsiri: {t: 0..65535, owner: host, desc: 호스트가 기능 15h를 읽거나 설정하여 알고 있는 보고 간격 (100ms 단위)}
+  Host.KnownLsiri: {t: 0..65535, owner: host, desc: 호스트가 기능 15h를 마지막으로 읽거나 설정하여 알고 있는 보고 간격 (100ms 단위)}
+  Host.LsiriRead: {t: bool, owner: host, init: false, desc: 마지막 Controller Level Reset 뒤에 기능 15h의 Get Features가 성공한 적이 있음}
   Host.WantsLsiAlert: {t: bool, owner: host, desc: 호스트가 LBA Status Information Alert를 받으려 함}
   Host.SetLsiNotice: {t: bool, owner: host, desc: 호스트가 마지막으로 성공한 Set Features(0Bh)에 넣은 비트 13}
-  Host.LsiReadDue: {t: bool, owner: host, init: false, desc: 호스트가 로그 0Eh 전체를 RAE가 1인 명령으로 읽는 일을 남겨 두고 있음}
-  Host.LsiCovered: {t: 0..0xFFFFFFFF, unit: bytes, owner: host, desc: 호스트가 RAE를 1로 두고 로그 0Eh를 처음부터 이어서 읽은 바이트 수}
+  Host.LsiAlertOpen: {t: bool, owner: host, init: false, desc: LBA Status Information Alert를 받은 뒤 호스트가 로그 0Eh의 처리를 아직 마치지 않음}
+  Host.LsiCovered: {t: 0..0xFFFFFFFF, unit: bytes, owner: host, desc: 마지막 알림을 받은 뒤 호스트가 RAE를 1로 두고 로그 0Eh를 처음부터 이어서 읽은 바이트 수}
   Host.LsiGen: {t: 0..65535, owner: host, desc: 호스트가 RAE를 1로 두고 처음 읽은 LBA Status Generation Counter}
   Host.LsiFresh: {t: bool, owner: host, desc: 호스트가 읽어 둔 로그 0Eh의 내용을 최신이라고 보고 사용함}
   Host.LsiDone: {t: bool, owner: host, desc: 호스트가 읽어 둔 로그 0Eh의 처리를 이 단계에서 마침}
@@ -79,6 +80,7 @@ signals:
   IDNS.NOIOB: {t: 0..65535, unit: blocks, owner: cfg, desc: 최적 I/O 경계 간격. 0이면 보고하지 않음, ref: Figure 249}
   STR.SWS: {t: 0..0xFFFFFFFF, unit: blocks, owner: cfg, desc: 대상 네임스페이스의 Stream Write Size, ref: Figure 519}
   STR.SgsBlocks: {t: 0..0xFFFFFFFFFFFF, unit: blocks, owner: cfg, desc: 대상 네임스페이스의 Stream Granularity Size를 논리 블록 수로 바꾼 값 (SGS와 SWS의 곱), ref: Figure 519}
+  IDNS.NPWG_RemSWS: {t: 0..65535, unit: blocks, owner: cfg, desc: 권장 쓰기 크기 단위(NPWG+1)를 Stream Write Size로 나눈 나머지}
   STR.SWS_RemNPWG: {t: 0..65535, unit: blocks, owner: cfg, desc: Stream Write Size를 권장 쓰기 크기 단위(NPWG+1)로 나눈 나머지}
   STR.Enabled: {t: bool, owner: env, desc: 대상 네임스페이스에서 Streams Directive가 켜져 있음, ref: 9.3}
   cmd.AD: {t: bool, owner: host, desc: Dataset Management의 Attribute - Deallocate 비트, ref: Figure 369}
@@ -102,6 +104,7 @@ defs:
   NvmeInvalidUuid: {expr: "0xFFFFFFFFFFFFFFFF7FFFFFFFFFFFFFFF", desc: NVMe Invalid UUID의 값 (8.24.2절)}
   ReadsLbaStatusLog: {expr: cmd.op == 'GetLogPage' and cmd.LID == 'LbaStatus', desc: LBA Status Information 로그(0Eh)를 요청하는 Get Log Page}
   UsesLbaStatus: {expr: ReadsLbaStatusLog or cmd.op == 'GetLbaStatus', desc: Get LBA Status 기능을 사용하는 명령}
+  LsiriWasRead: {expr: "pre(Host.LsiriRead) or (pre(cmd.op) == 'GetFeatures' and pre(cmd.FID) == 'LbaStatusInfo' and pre(cqe.status) == 'Success')", desc: 이 단계 전에 기능 15h의 Get Features가 성공함}
   LsiIntervalPast: {expr: T.LsiReport > ms(100 * pre(FEAT.LbaStatusInfo_LSIRI)) and LSI.GenIncreased, desc: 보고 간격이 지났고 마지막 알림 뒤에 LBA Status Generation Counter가 증가함}
   LsiNewFailure: {expr: LSI.ComponentFailed and not pre(LSI.ComponentFailed), desc: 읽기 오류를 일으킬 수 있는 부품 고장이 이 단계에 생김}
   UuidIsValid: {expr: FwNew.Uuid != 0 and FwNew.Uuid != NvmeInvalidUuid, desc: 이후 이미지의 살펴보는 항목에 유효한 UUID가 있음}
@@ -113,9 +116,14 @@ defs:
   Deallocates: {expr: cmd.op == 'DSM' and cmd.AD, desc: 할당 해제를 요청하는 Dataset Management 명령}
   StreamRange: {expr: STR.Enabled and RNG.InStream, desc: 스트림에 연결된 논리 블록을 지정한 범위}
   LbaRangeOp: {expr: "cmd.op in {'Read','Compare','Verify','Write','WriteUncorrectable','WriteZeroes'}", desc: SLBA와 NLB로 범위를 지정하는 I/O 명령}
-  BreaksAdvice: {expr: "(WritesLba and IDNS.NSFEAT_OPTPERF and (cmd.Len_RemNPWG != 0 or cmd.SLBA_RemNPWA != 0)) or (StreamWrite and STR.SWS != 0 and cmd.Len_RemSWS != 0) or (LbaRangeOp and IDNS.NOIOB != 0 and cmd.NLB + 1 > cmd.BlocksToNoiob)", desc: 명령이 권장 크기나 정렬이나 최적 I/O 경계를 어김}
+  StreamConflict: {expr: StreamWrite and STR.SWS != 0 and STR.SWS_RemNPWG != 0 and IDNS.NPWG_RemSWS != 0, desc: 스트림을 지정한 쓰기에서 Stream Write Size와 권장 쓰기 크기 단위가 배수 관계가 아니어서 서로 어긋남}
+  BreaksIoAdvice: {expr: "(WritesLba and IDNS.NSFEAT_OPTPERF and (cmd.Len_RemNPWG != 0 or cmd.SLBA_RemNPWA != 0)) or (StreamWrite and STR.SWS != 0 and cmd.Len_RemSWS != 0) or (LbaRangeOp and IDNS.NOIOB != 0 and cmd.NLB + 1 > cmd.BlocksToNoiob)", desc: 읽기나 쓰기 명령이 권장 크기나 정렬이나 최적 I/O 경계를 어김}
+  BreaksDeallocAdvice: {expr: "(Deallocates and IDNS.NSFEAT_OPTPERF and (RNG.Len_RemNPDG != 0 or RNG.SLBA_RemNPDA != 0)) or (Deallocates and StreamRange and STR.SgsBlocks != 0 and (RNG.Len_RemSGS != 0 or RNG.SLBA_RemSGS != 0))", desc: 할당 해제 명령의 범위가 권장 크기나 정렬을 어김}
+  LsiGenDiffers: {expr: pre(ReadsLbaStatusLog and Done and not cmd.RAE) and Host.LsiGen != pre(LOG.LbaStatus_LSGC), desc: 직전 단계에 RAE를 0으로 두고 다시 읽은 LBA Status Generation Counter가 처음 읽은 값과 다름}
 axioms:
   - {id: AX-UUIDOP, expr: "implies(Op.SelectsUuid, Impl.AnyUuidSel)", desc: UUID 선택을 지원하는 명령이 하나라도 있으면 Impl.AnyUuidSel이 참이다}
   - {id: AX-UUIDCMD, expr: "implies(cmd.AsksVs, cmd.op in {'GetLogPage','Identify','GetFeatures','SetFeatures'})", desc: UUID Index 필드가 있는 명령은 네 가지이다}
   - {id: AX-UUIDLIST, expr: "(FwOld.Uuid != 0) == (UUIDL.Slot <= FwOld.UuidCount) and (FwNew.Uuid != 0) == (UUIDL.Slot <= FwNew.UuidCount)", desc: UUID List는 0h가 아닌 항목들 뒤에 0h 항목이 오는 목록이다 (8.24.2절)}
   - {id: AX-UUIDADD, expr: "implies(FwNew.SlotIsAdded, UuidIsValid and FwNew.Uuid != FwOld.Uuid)", desc: 이전 이미지에서 지원하지 않던 유효한 UUID는 이전 이미지의 같은 항목과 값이 다르다}
+  - {id: AX-LSIRI, expr: Host.LsiriRead == (not AnyReset and LsiriWasRead), desc: "`Host.LsiriRead`의 정의. 기능 15h를 성공으로 읽으면 참이 되고 리셋이 일어나면 거짓이 된다"}
+  - {id: AX-LSIALERT, expr: "Host.LsiAlertOpen == (pre(AE.Reports) == 'LbaStatusAlert' or (pre(Host.LsiAlertOpen) and not pre(Host.LsiDone)))", desc: "`Host.LsiAlertOpen`의 정의. 알림을 받으면 참이 되고 로그의 처리를 마치면 거짓이 된다"}

@@ -93,13 +93,16 @@ requirements:
   type: data
   priority: must
   src: [S8.20.1-03]
+  derived: 원문의 조건은 ANA 보고를 지원하는 컨트롤러에 연결된 네임스페이스이다. 서브시스템이 ANA를 지원하면 모든 컨트롤러가 지원하므로(8.20.1절) 컨트롤러 하나 이상에 연결된 네임스페이스가 모두 해당한다. 그룹 소속은 이 컨트롤러에 연결된 네임스페이스에 대해 ANA 로그로 확인한다. 로그는 명령을 처리하는 컨트롤러에 연결된 네임스페이스만 담는다(5.14.1.12절)
   where: "`IDC.CMIC_ANA`가 1인 경우"
-  while: 네임스페이스가 컨트롤러에 연결되어 있는 동안
+  while: 네임스페이스가 NVM 서브시스템의 컨트롤러 하나 이상에 연결되어 있는 동안
   actor: 컨트롤러
   shall: 그 네임스페이스를 ANA 그룹 하나에 넣고 `NS.ANAGRPID`를 1 이상 `IDC.ANAGRPMAX` 이하로 보고해야 한다
   why: 그룹 번호가 없으면 호스트가 네임스페이스의 ANA 상태를 찾을 수 없다
-  verify: {method: test, criteria: 연결된 모든 네임스페이스의 ANAGRPID가 1과 ANAGRPMAX 사이이고 로그 0Ch의 그룹 설명자 중 정확히 하나가 그 NSID를 담고 있다}
-  contracts: [{when: IDC.CMIC_ANA and NS.AttachedAny, then: LOG.ANA_NsListings == 1 and 1 <= NS.ANAGRPID <= IDC.ANAGRPMAX}]
+  verify: {method: test, criteria: 연결된 모든 네임스페이스의 ANAGRPID가 1과 ANAGRPMAX 사이이고 네임스페이스가 연결된 컨트롤러마다 로그 0Ch의 그룹 설명자 중 정확히 하나가 그 NSID를 담고 있다}
+  contracts:
+  - {when: IDC.CMIC_ANA and NS.AttachedAny, then: 1 <= NS.ANAGRPID <= IDC.ANAGRPMAX}
+  - {when: IDC.CMIC_ANA and NS.AttachedHere, then: LOG.ANA_NsListings == 1}
 - id: NVME-ANA-009
   title: ANA 그룹 번호의 유일성
   type: data
@@ -246,14 +249,14 @@ requirements:
   type: functional
   priority: must
   src: [S8.20.4-02, S8.20.4-04]
-  derived: 원문은 저장을 지원하지 않는다고만 한다. 저장할 수 없는 기능에 Save 비트를 쓰면 1h/0Dh로 중단하라는 Set Features의 규칙(Figure 273)을 적용했다 (D-H04)
+  derived: 원문은 저장을 지원하지 않는다고만 한다. 저장할 수 없는 기능에 Save 비트를 쓰면 1h/0Dh로 중단하라는 Set Features의 규칙(Figure 273)을 적용했다 (D-H04). NSID가 FFFFFFFFh인 명령은 같은 행이 상태 코드를 따로 정하므로 NVME-ANA-022가 다룬다
   while: "`ANA.State`가 ANA Inaccessible이거나 ANA Change인 동안"
   if: 그 네임스페이스를 지정한 `SetFeatures` 명령의 `cmd.SV`가 1이면
   actor: 컨트롤러
   shall: 명령을 `FidNotSaveable` 상태로 중단해야 한다
   why: 이 상태에서는 저장한 값을 네임스페이스에 남길 수 없다
   verify: {method: test, criteria: 03h와 0Fh 상태에서 Save 비트가 1인 Set Features가 1h/0Dh 또는 해당 ANA 상태 코드로 끝나고 전이 뒤에 읽은 저장 값이 그대로이다}
-  contracts: [{when: "(AnaInacc or AnaMoving) and cmd.op == 'SetFeatures' and cmd.NsidKind in {'Active','Broadcast'} and cmd.SV", raises: FidNotSaveable}]
+  contracts: [{when: "(AnaInacc or AnaMoving) and cmd.op == 'SetFeatures' and cmd.NsidKind == 'Active' and cmd.SV", raises: FidNotSaveable}]
 - id: NVME-ANA-022
   title: 모든 네임스페이스를 향한 기능 설정 거부
   type: functional
@@ -273,20 +276,22 @@ requirements:
   type: functional
   priority: must
   src: [S8.20.4-06]
+  derived: Figure 498의 이 행과 주 1은 NSID를 가리지 않으므로 그 네임스페이스를 포함하는 FFFFFFFFh도 넣었다 (D-H07)
   while: "`ANA.State`가 ANA Persistent Loss인 동안"
-  when: 그 네임스페이스를 지정한 `SetFeatures` 명령을 처리하면
+  when: NSID로 그 네임스페이스나 FFFFFFFFh를 지정한 `SetFeatures` 명령을 처리하면
   actor: 컨트롤러
   shall: 기능의 종류와 관계없이 명령을 `AnaPersistentLoss` 상태로 중단해야 한다
   why: 다시 접근할 수 없는 네임스페이스에는 어떤 설정도 의미가 없다
-  verify: {method: test, criteria: 04h 상태의 네임스페이스를 지정한 Set Features(84h)와 Set Features(05h)가 모두 3h/01h로 끝난다}
+  verify: {method: test, criteria: 04h 상태의 네임스페이스를 지정한 Set Features(84h)와 Set Features(05h)와 NSID가 FFFFFFFFh인 Set Features(05h)가 모두 3h/01h로 끝난다}
   contracts: [{when: "AnaLost and cmd.op == 'SetFeatures' and cmd.NsidKind in {'Active','Broadcast'}", raises: AnaPersistentLoss}]
 - id: NVME-ANA-024
   title: ANA Inaccessible 상태에서 쓸 수 없는 기능
   type: functional
   priority: must
   src: [S8.20.4-02, S8.20.4-07]
+  derived: Figure 498의 이 행과 주 1은 NSID를 가리지 않으므로 그 네임스페이스를 포함하는 FFFFFFFFh도 넣었다 (D-H07). 7.8절에 따라 FFFFFFFFh를 지정한 Get Features는 0h/0Bh로 끝날 수도 있다
   while: "`ANA.State`가 ANA Inaccessible인 동안"
-  if: "`SetFeatures`나 `GetFeatures` 명령이 그 네임스페이스에 대해 기능 03h, 05h, 0Ah, 82h, 83h 중 하나를 지정하면"
+  if: "NSID로 그 네임스페이스나 FFFFFFFFh를 지정한 `SetFeatures`나 `GetFeatures` 명령이 기능 03h, 05h, 0Ah, 82h, 83h 중 하나를 지정하면"
   actor: 컨트롤러
   shall: 명령을 `AnaInaccessible` 상태로 중단해야 한다
   why: 다섯 기능의 값은 네임스페이스에 접근해야 읽거나 바꿀 수 있다
@@ -297,9 +302,9 @@ requirements:
   type: functional
   priority: must
   src: [S8.20.4-08]
-  derived: SetFeatures는 NVME-ANA-023이 모든 기능에 대해 중단하도록 정하므로 GetFeatures만 다룬다
+  derived: "`SetFeatures`는 NVME-ANA-023이 모든 기능에 대해 중단하도록 정하므로 `GetFeatures`만 다룬다. Figure 498의 이 행과 주 1은 NSID를 가리지 않으므로 그 네임스페이스를 포함하는 FFFFFFFFh도 넣었다 (D-H07). 7.8절에 따라 FFFFFFFFh를 지정한 Get Features는 0h/0Bh로 끝날 수도 있다"
   while: "`ANA.State`가 ANA Persistent Loss인 동안"
-  if: "`GetFeatures` 명령이 그 네임스페이스에 대해 기능 03h, 05h, 0Ah, 82h, 83h 중 하나를 지정하면"
+  if: "NSID로 그 네임스페이스나 FFFFFFFFh를 지정한 `GetFeatures` 명령이 기능 03h, 05h, 0Ah, 82h, 83h 중 하나를 지정하면"
   actor: 컨트롤러
   shall: 명령을 `AnaPersistentLoss` 상태로 중단해야 한다
   why: 다섯 기능의 값은 네임스페이스에 접근해야 읽을 수 있다
@@ -310,8 +315,9 @@ requirements:
   type: functional
   priority: must
   src: [S8.20.4-04, S8.20.4-09]
+  derived: Figure 498의 이 행과 주 1은 NSID를 가리지 않으므로 그 네임스페이스를 포함하는 FFFFFFFFh도 넣었다 (D-H07). 7.8절에 따라 FFFFFFFFh를 지정한 Get Features는 0h/0Bh로 끝날 수도 있다
   while: "`ANA.State`가 ANA Change인 동안"
-  if: "`SetFeatures`나 `GetFeatures` 명령이 그 네임스페이스에 대해 기능 03h, 05h, 0Ah, 82h, 83h 중 하나를 지정하면"
+  if: "NSID로 그 네임스페이스나 FFFFFFFFh를 지정한 `SetFeatures`나 `GetFeatures` 명령이 기능 03h, 05h, 0Ah, 82h, 83h 중 하나를 지정하면"
   actor: 컨트롤러
   shall: 명령을 `AnaTransition` 상태로 중단해야 한다
   why: 전이가 끝난 뒤 다시 시도하면 성공할 수 있음을 알린다
@@ -325,7 +331,7 @@ requirements:
   when: ANA를 보고하는 NVM 서브시스템에서 네임스페이스의 용량 정보(NUSE와 NVMCAP)를 사용하면
   actor: 호스트
   shall: ANA Optimized나 ANA Non-Optimized 상태를 보고하는 컨트롤러가 돌려준 값을 쓰는 것이 권고된다
-  why: ANA Inaccessible이나 ANA Persistent Loss 상태의 컨트롤러는 두 필드를 0h로 돌려줄 수 있다
+  why: ANA Inaccessible이나 ANA Persistent Loss 상태의 컨트롤러는 두 필드를 0h로 돌려준다
   verify: {method: test, criteria: 한 컨트롤러가 03h이고 다른 컨트롤러가 01h일 때 호스트가 표시하는 사용량이 01h 컨트롤러의 NUSE와 같다}
   contracts: [{when: IDC.CMIC_ANA and Host.UsesCapacity, then: "Host.CapacityFrom in {'Optimized','NonOptimized'}"}]
 - id: NVME-ANA-028
@@ -339,7 +345,7 @@ requirements:
   shall: ANA Optimized 상태를 보고하는 컨트롤러를 고르는 것이 권고된다
   why: 접근 특성이 가장 좋은 경로이다
   verify: {method: test, criteria: 한 컨트롤러가 01h이고 다른 컨트롤러가 02h일 때 모든 I/O 명령이 01h 컨트롤러로 간다}
-  contracts: [{when: IDC.CMIC_ANA and Host.PicksPath and (pre(Host.AnaSeen) == 'Optimized' or Path.OtherOptimized), then: Host.PathState == 'Optimized'}]
+  contracts: [{when: IDC.CMIC_ANA and Host.PicksPath and (Host.AnaSeen == 'Optimized' or Path.OtherOptimized), then: Host.PathState == 'Optimized'}]
 - id: NVME-ANA-029
   title: ANA Non-Optimized 컨트롤러 선택
   type: interface
@@ -351,19 +357,20 @@ requirements:
   shall: ANA Non-Optimized 상태를 보고하는 컨트롤러를 고르는 것이 권고된다
   why: 성능은 낮지만 모든 명령이 처리되는 경로이다
   verify: {method: test, criteria: 컨트롤러 둘이 02h와 03h일 때 모든 I/O 명령이 02h 컨트롤러로 간다}
-  contracts: [{when: IDC.CMIC_ANA and Host.PicksPath and pre(Host.AnaSeen) != 'Optimized' and not Path.OtherOptimized and (pre(Host.AnaSeen) == 'NonOptimized' or Path.OtherNonOptimized), then: Host.PathState == 'NonOptimized'}]
+  contracts: [{when: IDC.CMIC_ANA and Host.PicksPath and Host.AnaSeen != 'Optimized' and not Path.OtherOptimized and (Host.AnaSeen == 'NonOptimized' or Path.OtherNonOptimized), then: Host.PathState == 'NonOptimized'}]
 - id: NVME-ANA-030
-  title: ANA Inaccessible 컨트롤러의 조사
+  title: ANA Inaccessible 컨트롤러의 선택
   type: interface
   priority: should
   src: [S8.21.1-03]
+  derived: 원문은 ANA Inaccessible 상태를 보고하는 컨트롤러를 8.21.2절의 방법으로 살펴보라고 한다. 살펴볼 컨트롤러를 고르는 것까지를 이 요구사항이 정하고 고른 뒤 상태가 바뀌는지 확인하는 방법(8.21.4절)은 NVME-ANA-035와 NVME-ANA-037과 NVME-ANA-039와 NVME-ANA-040이 정한다. ANA Change 상태를 보고하는 컨트롤러는 8.20.3.5절이 다시 시도할 대상으로 정했으므로 그 컨트롤러를 고르는 경우를 허용했다
   while: ANA Optimized나 ANA Non-Optimized 상태를 보고하는 컨트롤러가 없고 ANA Inaccessible 상태를 보고하는 컨트롤러가 있는 동안
   when: 네임스페이스에 명령을 보낼 컨트롤러를 고르면
   actor: 호스트
-  shall: ANA Inaccessible 상태를 보고하는 컨트롤러를 골라 접근 가능한 상태로 바뀌는지 살피는 것이 권고된다
+  shall: ANA Change 상태를 보고하는 컨트롤러를 고르는 경우가 아니면 ANA Inaccessible 상태를 보고하는 컨트롤러를 고르는 것이 권고된다
   why: 상태 전이가 진행 중이어서 곧 접근할 수 있게 될 수 있다
   verify: {method: test, criteria: 컨트롤러 둘이 03h와 04h이면 호스트가 03h 컨트롤러에만 다시 시도하고 01h로 바뀐 뒤 I/O를 재개한다}
-  contracts: [{when: IDC.CMIC_ANA and Host.PicksPath and not OtherUsable and (pre(Host.AnaSeen) == 'Inaccessible' or (pre(Host.AnaSeen) == 'PersistentLoss' and Path.OtherInaccessible)), then: Host.PathState == 'Inaccessible'}]
+  contracts: [{when: "IDC.CMIC_ANA and Host.PicksPath and Host.AnaSeen not in {'Optimized','NonOptimized'} and not OtherUsable and (Host.AnaSeen == 'Inaccessible' or Path.OtherInaccessible)", then: Host.PathState == 'Inaccessible' or (Host.PathState == 'Change' and (Host.AnaSeen == 'Change' or Path.OtherChange))}]
 - id: NVME-ANA-031
   title: 알고 있는 ANA 상태의 갱신
   type: interface
@@ -384,23 +391,25 @@ requirements:
   type: interface
   priority: should
   src: [S8.21.3-01]
+  derived: "`Identify`와 `GetLogPage`는 ANA 상태 때문에 실패하지 않고(8.20.4절) 호스트가 상태를 확인하는 데 쓰므로(8.21.4절, 8.21.5절) 네임스페이스를 지정했더라도 보내지 않을 명령에서 뺐다"
   while: "`Host.AnaSeen`이 ANA Persistent Loss인 동안"
   actor: 호스트
-  shall: 이 컨트롤러로 그 ANA 그룹의 네임스페이스에 명령을 보내지 않는 것이 권고된다
+  shall: 이 컨트롤러로 그 ANA 그룹의 네임스페이스를 지정한 명령을 보내지 않는 것이 권고된다
   why: 이 상태에서는 다른 상태로 바뀌지 않으므로 다시 시도해도 실패한다
   verify: {method: test, criteria: 3h/01h로 끝난 명령이 있거나 로그가 04h를 보고한 뒤에는 그 컨트롤러로 가는 해당 그룹의 I/O 명령이 없다}
-  contracts: [{when: IDC.CMIC_ANA and pre(Host.AnaSeen) == 'PersistentLoss', then: not AnaGated}]
+  contracts: [{when: IDC.CMIC_ANA and pre(Host.AnaSeen) == 'PersistentLoss', then: not AnaAimed}]
 - id: NVME-ANA-033
   title: ANA Inaccessible 컨트롤러 사용 중단
   type: interface
   priority: should
   src: [S8.21.2-01]
+  derived: "`Identify`와 `GetLogPage`는 ANA 상태 때문에 실패하지 않고(8.20.4절) 호스트가 상태를 확인하는 데 쓰므로(8.21.4절, 8.21.5절) 네임스페이스를 지정했더라도 보내지 않을 명령에서 뺐다. 접근할 수 있는 다른 컨트롤러가 없으면 8.21.2절의 둘째 문단이 이 컨트롤러의 상태가 바뀌는지 8.21.4절의 방법(간격을 둔 재시도)으로 확인하라고 하므로 그런 컨트롤러가 있는 동안으로 한정했다. 없을 때는 NVME-ANA-037의 간격 제한이 적용된다"
   while: "`Host.AnaSeen`이 ANA Inaccessible이고 접근할 수 있는 다른 컨트롤러가 있는 동안"
   actor: 호스트
-  shall: 이 컨트롤러로 그 ANA 그룹의 네임스페이스에 명령을 보내지 않는 것이 권고된다
+  shall: 이 컨트롤러로 그 ANA 그룹의 네임스페이스를 지정한 명령을 보내지 않는 것이 권고된다
   why: 그룹의 모든 네임스페이스가 같은 상태이므로 모두 실패한다
   verify: {method: test, criteria: 그룹에 네임스페이스가 3개일 때 하나가 3h/02h로 실패하면 나머지 둘의 I/O 명령도 다른 컨트롤러로 옮겨 간다}
-  contracts: [{when: IDC.CMIC_ANA and pre(Host.AnaSeen) == 'Inaccessible' and OtherUsable, then: not AnaGated}]
+  contracts: [{when: IDC.CMIC_ANA and pre(Host.AnaSeen) == 'Inaccessible' and OtherUsable, then: not AnaAimed}]
 - id: NVME-ANA-034
   title: 다른 컨트롤러에서의 재시도
   type: reliability
@@ -445,13 +454,14 @@ requirements:
   type: performance
   priority: should
   src: [S8.20.3.5-02, S8.21.4-01, S8.21.4-05]
+  derived: "`Identify`와 `GetLogPage`는 ANA 상태 때문에 실패하지 않고(8.20.4절) 호스트가 상태를 확인하는 데 쓰므로(8.21.4절, 8.21.5절) 네임스페이스를 지정했더라도 보내지 않을 명령에서 뺐다"
   while: "`Host.AnaSeen`이 ANA Inaccessible이거나 ANA Change인 동안"
   if: 이 컨트롤러에 마지막으로 보낸 뒤 지난 시간이 `Host.RetryEvery`보다 짧으면
   actor: 호스트
-  shall: 이 컨트롤러로 그 ANA 그룹의 네임스페이스에 명령을 보내지 않는 것이 권고된다
+  shall: 이 컨트롤러로 그 ANA 그룹의 네임스페이스를 지정한 명령을 보내지 않는 것이 권고된다
   why: 전이 중에 곧바로 다시 보내면 같은 실패만 되풀이된다
   verify: {method: test, criteria: ANATT가 30이고 간격이 10초이면 같은 명령의 재시도가 10초 이상 떨어져 관찰되고 그 사이에 그룹의 다른 명령도 가지 않는다}
-  contracts: [{when: "IDC.CMIC_ANA and pre(Host.AnaSeen) in {'Inaccessible','Change'} and T.SinceAnaTry < pre(Host.RetryEvery)", then: not AnaGated}]
+  contracts: [{when: "IDC.CMIC_ANA and pre(Host.AnaSeen) in {'Inaccessible','Change'} and T.SinceAnaTry < pre(Host.RetryEvery)", then: not AnaAimed}]
 - id: NVME-ANA-038
   title: 재시도 간격의 균등
   type: performance
@@ -466,41 +476,44 @@ requirements:
   - {when: "IDC.CMIC_ANA and AnaWindow and Host.AnaSeen in {'Inaccessible','Change'}", then: Host.RetryEvery <= ms(1000 * IDC.ANATT)}
   - {when: "IDC.CMIC_ANA and AnaWindow and pre(Host.AnaSeen) in {'Inaccessible','Change'} and pre(Host.RetryEvery) <= ms(1000 * IDC.ANATT)", then: stable(Host.RetryEvery)}
 - id: NVME-ANA-039
-  title: ANA 변경 알림 뒤의 로그 확인
+  title: ANA 변경 알림 뒤의 로그 읽기
   type: interface
   priority: should
   src: [S8.21.4-03, S8.21.5-01]
+  derived: 로그를 언제까지 읽어야 하는지는 원문에 없다. 읽기가 언젠가 일어난다는 진행성은 한 단계의 값으로 판정할 수 없어 계약에는 로그를 읽기 전에 알고 있던 상태를 새 상태로 보고 쓰지 않는다는 조건을 두었다
   when: ANA 변경 알림을 받으면
   actor: 호스트
-  shall: ANA 로그 읽기가 성공할 때까지 `Host.AnaLogDue`를 참으로 두는 것이 권고된다
+  shall: ANA 로그를 읽어 새 ANA 상태를 확인하는 것이 권고된다
   why: 알림에는 어느 그룹이 어떻게 바뀌었는지가 들어 있지 않다
-  verify: {method: test, criteria: 알림을 받은 뒤 로그 0Ch 읽기가 관찰되고 첫 읽기가 실패하면 다시 읽는다}
-  contracts:
-  - {when: IDC.CMIC_ANA and pre(AE.Reports) == 'AnaChange', then: Host.AnaLogDue}
-  - {when: IDC.CMIC_ANA and pre(Host.AnaLogDue) and not AnaLogRead, then: Host.AnaLogDue}
+  verify: {method: test, criteria: 알림을 받은 뒤 로그 0Ch 읽기가 관찰되고 첫 읽기가 실패하면 다시 읽으며 읽기가 성공하기 전에는 드라이버가 기록한 경로 상태가 확인된 것으로 표시되지 않는다}
+  contracts: [{when: IDC.CMIC_ANA and Host.AnaNoticeOpen, then: not Host.AnaConfirmed}]
 - id: NVME-ANA-040
-  title: 재시도 실패 뒤의 로그 확인
+  title: 재시도 실패 뒤의 로그 읽기
   type: interface
   priority: should
   src: [S8.21.4-07]
+  derived: 원문은 오류의 종류를 가리지 않으므로 ANA와 무관한 오류로 끝난 재시도에도 적용한다. 읽기가 언젠가 일어난다는 진행성은 한 단계의 값으로 판정할 수 없어 계약에는 모든 컨트롤러의 로그를 읽기 전에 알고 있던 상태를 새 상태로 보고 쓰지 않는다는 조건을 두었다
   if: ANA 상태 때문에 다시 보낸 명령이 오류로 끝나면
   actor: 호스트
-  shall: 네임스페이스에 이르는 각 컨트롤러의 ANA 로그를 읽는 일을 남겨 두는 것이 권고된다
+  shall: 네임스페이스에 접근을 제공하는 컨트롤러마다 ANA 로그를 읽어 새 ANA 상태를 확인하는 것이 권고된다
   why: 새 상태를 알아야 어느 컨트롤러로 명령을 다시 보낼지 정할 수 있다
   verify: {method: test, criteria: 재시도가 3h/02h로 끝나면 그 네임스페이스에 연결된 모든 컨트롤러에서 로그 0Ch 읽기가 관찰된다}
-  contracts: [{when: "IDC.CMIC_ANA and pre(Host.IsAnaRetry) and pre(cqe.status) not in {'None','Success'}", then: Host.AnaLogDue and Host.AnaLogsLeft == Path.Count}]
+  contracts:
+  - {when: IDC.CMIC_ANA and AnaRetryFailed, then: not Host.AnaConfirmed}
+  - {when: IDC.CMIC_ANA and Host.AnaRetryOpen and Path.LogsRead < Path.Count, then: not Host.AnaConfirmed}
 - id: NVME-ANA-041
   title: ANATT가 지난 뒤의 컨트롤러 변경
   type: reliability
   priority: should
   src: [S8.21.4-08]
+  derived: "`Identify`와 `GetLogPage`는 ANA 상태 때문에 실패하지 않고(8.20.4절) 호스트가 상태를 확인하는 데 쓰므로(8.21.4절, 8.21.5절) 네임스페이스를 지정했더라도 보내지 않을 명령에서 뺐다"
   while: "`Host.AnaSeen`이 ANA Inaccessible이거나 ANA Change인 동안"
   if: 처음 실패한 뒤 `IDC.ANATT`초가 지났으면
   actor: 호스트
-  shall: 이 컨트롤러로 그 ANA 그룹의 네임스페이스에 명령을 새로 보내거나 다시 보내지 않는 것이 권고된다
+  shall: 이 컨트롤러로 그 ANA 그룹의 네임스페이스를 지정한 명령을 새로 보내거나 다시 보내지 않는 것이 권고된다
   why: 약속한 시간 안에 전이가 끝나지 않은 컨트롤러는 더 기다릴 근거가 없다
   verify: {method: test, criteria: ANATT가 10인 장치를 0Fh 상태로 계속 두면 10초 이후의 명령이 다른 컨트롤러로만 간다}
-  contracts: [{when: "IDC.CMIC_ANA and pre(Host.AnaSeen) in {'Inaccessible','Change'} and not AnaWindow", then: not AnaGated and Host.RetryTo != 'SameCtrl'}]
+  contracts: [{when: "IDC.CMIC_ANA and pre(Host.AnaSeen) in {'Inaccessible','Change'} and not AnaWindow", then: not AnaAimed and Host.RetryTo != 'SameCtrl'}]
 - id: NVME-ANA-042
   title: 상태 전이 시간의 보고
   type: performance
@@ -517,13 +530,14 @@ requirements:
   type: functional
   priority: should
   src: [S8.21.3-02]
+  derived: 분리를 언제까지 해야 하는지는 원문에 없다. 분리가 언젠가 일어난다는 진행성은 한 단계의 값으로 판정할 수 없어 계약에는 연결된 네임스페이스가 남아 있으면 이 상태에 대한 조치를 마치지 않는다는 조건을 두었다. 분리 명령을 보낼 수 있는 컨트롤러는 D-H06이 다룬다
   where: 컨트롤러가 네임스페이스 관리를 지원하는 경우
   if: "`Host.AnaSeen`이 ANA Persistent Loss이면"
   actor: 호스트
-  shall: 그 ANA 그룹의 네임스페이스를 이 컨트롤러에서 분리하는 것이 권고된다
+  shall: 그 ANA 그룹의 모든 네임스페이스를 이 컨트롤러에서 분리하는 것이 권고된다
   why: 다시 쓸 수 없는 경로가 남아 있으면 경로 선택과 장애 판정을 어렵게 한다
   verify: {method: test, criteria: 로그가 04h를 보고한 뒤 그 그룹의 모든 네임스페이스에 대해 동작 1h(분리)인 Namespace Attachment 명령이 관찰된다}
-  contracts: [{when: IDC.CMIC_ANA and IDC.OACS_NsMgmt and pre(Host.AnaSeen) == 'PersistentLoss', then: Host.DetachDue}]
+  contracts: [{when: IDC.CMIC_ANA and IDC.OACS_NsMgmt and pre(Host.AnaSeen) == 'PersistentLoss' and Path.LossAttached > 0, then: not Host.LossHandled}]
 - id: NVME-ANA-044
   title: 모든 경로 단절 판정
   type: reliability
@@ -536,3 +550,30 @@ requirements:
   why: 전이 중인 경로가 하나라도 있으면 곧 접근할 수 있게 될 수 있다
   verify: {method: test, criteria: 컨트롤러 넷 중 하나가 04h이면 나머지 셋의 상태를 모두 읽고 ANATT초가 지나기 전에는 단절로 판정하지 않는다}
   contracts: [{when: IDC.CMIC_ANA and Host.DeclaresAllDown, then: Host.PathsChecked >= Path.NotLost and T.NoPath >= ms(1000 * IDC.ANATT)}]
+- id: NVME-ANA-045
+  title: 접근할 수 없는 ANA 상태의 사용량 보고
+  type: data
+  priority: must
+  src: [X8.20.3.3-A, X8.20.3.4-A, X8.20.4-B]
+  derived: 원문은 shall을 쓰지 않고 이 상태에서 용량 필드가 0h로 지워진다고 서술한다. 구현이 고를 수 있다는 표현이 없고 같은 조건의 NVMCAP에는 Figure 249가 shall을 쓰므로 의무로 정했다 (D-H13). Figure 498의 용량 필드는 8.20.3.3절이 밝힌 NUSE와 NVMCAP이며 NVMCAP은 NVME-IDN-023이 정한다
+  where: "`IDC.CMIC_ANA`가 1인 경우"
+  while: "`ANA.State`가 ANA Inaccessible이거나 ANA Persistent Loss인 동안"
+  actor: 컨트롤러
+  shall: "`Idfy.NUSE`를 0h로 보고해야 한다"
+  why: 접근할 수 없는 네임스페이스의 정확한 사용량을 얻지 못할 수 있어 남은 값을 보고하면 호스트가 틀린 용량을 믿는다
+  verify: {method: test, criteria: 블록이 할당된 네임스페이스를 03h와 04h 상태의 컨트롤러에서 Identify(CNS 00h)로 읽으면 바이트 23:16이 0h이고 01h 상태의 컨트롤러에서 읽으면 0h가 아니다}
+  contracts: [{when: AnaInacc or AnaLost, then: Idfy.NUSE == 0}]
+- id: NVME-ANA-046
+  title: 새 ANA 상태에 따른 명령 재개
+  type: interface
+  priority: should
+  src: [S8.21.4-03, S8.21.4-07]
+  while: ANA 상태 때문에 보내기를 멈춘 명령이 남아 있는 동안
+  when: 새 상태를 확인하는 데 필요한 ANA 로그를 모두 읽어 접근할 수 있는 컨트롤러가 있음을 알게 되면
+  actor: 호스트
+  shall: ANA Optimized나 ANA Non-Optimized 상태를 보고하는 컨트롤러를 골라 명령 보내기를 다시 시작하는 것이 권고된다
+  why: 전이가 끝났는데도 멈추어 있으면 접근할 수 있는 네임스페이스의 I/O가 지연된다
+  verify: {method: test, criteria: 03h에서 멈춘 쓰기 부하가 알림을 받고 읽은 로그에서 01h를 확인한 뒤 그 컨트롤러로 재개되고 로그를 읽기 전에는 재개되지 않는다}
+  contracts:
+  - {when: "IDC.CMIC_ANA and Path.HeldCmds and AnaAllRead and (Host.AnaSeen in {'Optimized','NonOptimized'} or OtherUsable)", then: Host.AnaResumes}
+  - {when: IDC.CMIC_ANA and Host.AnaResumes, then: "Host.AnaConfirmed and Host.PicksPath and Host.PathState in {'Optimized','NonOptimized'}"}

@@ -6,8 +6,9 @@ signals:
   Q.Compromised: {t: bool, owner: env, desc: 이 단계에 Completion Queue Invalid 같은 심각한 오류로 I/O 큐의 동작이 손상됨}
   Admin.Serious: {t: bool, owner: env, desc: 이 단계에 Admin 명령에서 컨트롤러의 동작을 믿을 수 없게 하는 심각한 오류가 생김}
   Host.QRepair: {t: QRepair, owner: host, init: Normal, desc: 손상된 I/O 큐를 되살리는 호스트의 단계}
-  Host.DeletesBadQ: {t: bool, owner: host, desc: 이 단계의 큐 삭제 명령이 손상된 큐를 대상으로 함}
-  Host.CreatesBadQ: {t: bool, owner: host, desc: 이 단계의 큐 생성 명령이 삭제한 손상된 큐를 다시 만드는 것임}
+  Host.DeletesBadQ: {t: bool, owner: host, desc: 호스트가 오류 때문에 동작이 손상되었다고 보고 이 단계에서 I/O 큐를 삭제함}
+  Host.CreatesBadQ: {t: bool, owner: host, desc: 이 단계의 큐 생성 명령이 손상된 큐를 다시 만드는 것임}
+  Host.UsesBadQ: {t: bool, owner: host, desc: 호스트가 이 단계에서 손상된 뒤 다시 생성되지 않은 I/O 큐를 새 명령에 사용함}
   Host.ResetPlan: {t: ResetPlan, owner: host, desc: 호스트가 이 단계에서 하기로 한 리셋}
   Host.QDeleteWaiting: {t: bool, owner: env, desc: 제출한 큐 삭제 명령의 완료를 호스트가 아직 받지 못함}
   Host.QDeleteTimeout: {t: 1..0xFFFFFFFF, unit: ms, owner: host, desc: 호스트가 큐 삭제 명령의 완료를 기다리는 한도}
@@ -19,11 +20,13 @@ signals:
   Ctrl.InternalFault: {t: bool, owner: env, desc: 이 명령을 처리하는 동안 DRAM 고장이나 전원 손실 알림 같은 컨트롤러 수준의 장애가 일어남}
   Host.CfsSeen: {t: bool, owner: host, init: false, desc: 호스트가 마지막으로 읽은 CSTS.CFS가 1이었음}
   Host.CfsResetTried: {t: bool, owner: host, init: false, desc: 현재의 치명적 오류 조건에 대해 Controller Reset을 이미 했으나 조건이 남아 있음}
-  Host.InitDue: {t: bool, owner: host, desc: 호스트가 리셋한 컨트롤러를 다시 초기화하기로 함}
+  Host.ReinitLeft: {t: bool, owner: host, init: false, desc: 치명적 오류 때문에 Controller Level Reset을 한 뒤 아직 CC.EN을 다시 1로 쓰지 않음}
+  Host.CfsHandled: {t: bool, owner: host, desc: 호스트가 치명적 오류에 대한 복구를 이 단계에서 끝냄 (성공으로 끝내거나 포기함)}
   Host.TimeoutSeen: {t: bool, owner: env, desc: 이 단계 전에 호스트가 제출한 명령이 제한 시간 안에 완료되지 않음}
   Host.ErrorRun: {t: 0..65535, owner: env, desc: 이 단계 전까지 잇달아 오류로 완료된 명령의 수}
   Host.ErrorRunLimit: {t: 2..65535, owner: host, desc: 호스트가 오류가 되풀이된다고 판단하는 잇단 오류의 수}
-  Host.CfsCheckDue: {t: bool, owner: host, desc: 호스트가 CSTS.CFS를 읽는 일을 남겨 두고 있음}
+  Host.CfsConsulted: {t: bool, owner: host, init: false, desc: 시간 초과나 되풀이되는 오류를 겪은 뒤 호스트가 CSTS를 읽음}
+  Host.JudgesError: {t: bool, owner: host, desc: 호스트가 시간 초과나 되풀이되는 오류보다 심각한 오류가 있는지를 이 단계에서 판정함}
   Host.LinkDownHarm: {t: bool, owner: cfg, desc: PCI Express 링크가 끊기면 호스트 소프트웨어에 바람직하지 않은 영향이 생김}
   Host.FirmwareFirst: {t: bool, owner: cfg, desc: 호스트 운영체제가 ACPI의 Firmware First Error Handling을 사용함}
 defs:
@@ -32,3 +35,9 @@ defs:
   QDeleteOverdue: {expr: Host.QDeleteWaiting and T.SinceQDelete >= Host.QDeleteTimeout, desc: 큐 삭제 명령의 완료가 호스트의 한도 안에 오지 않음}
   CfsCheckNeeded: {expr: Host.TimeoutSeen or Host.ErrorRun >= Host.ErrorRunLimit, desc: 호스트가 시간 초과나 되풀이되는 오류를 겪음}
   NssrHarmful: {expr: Host.LinkDownHarm or Host.FirmwareFirst, desc: NVM Subsystem Reset으로 PCI Express 링크가 끊기면 호스트 소프트웨어가 피해를 봄}
+  BadQDeleted: {expr: "pre(Host.QRepair) == 'Delete' and pre(Host.DeletesBadQ) and pre(cmd.op) in {'DeleteIOSQ','DeleteIOCQ'} and pre(cqe.status) == 'Success'", desc: 직전 단계에 손상된 큐의 삭제가 성공함}
+  BadQRebuilt: {expr: "pre(Host.QRepair) == 'Create' and pre(Host.CreatesBadQ) and pre(cmd.op) in {'CreateIOSQ','CreateIOCQ'} and pre(cqe.status) == 'Success'", desc: 직전 단계에 삭제한 큐의 다시 생성이 성공함}
+axioms:
+  - {id: AX-QREPAIR, expr: "Host.QRepair == ('Normal' if AnyReset else ('Delete' if pre(Q.Compromised) else ('Create' if BadQDeleted else ('Normal' if BadQRebuilt else pre(Host.QRepair)))))", desc: "`Host.QRepair`의 정의. 손상이 생기면 삭제 단계가 되고 삭제가 성공하면 생성 단계가 되며 생성이 성공하거나 리셋이 일어나면 정상 단계가 된다"}
+  - {id: AX-REINIT, expr: "Host.ReinitLeft == ((pre(Host.CfsSeen) and AnyReset) or (pre(Host.ReinitLeft) and not rise(CC.EN)))", desc: "`Host.ReinitLeft`의 정의. 치명적 오류를 본 뒤 리셋이 일어나면 참이 되고 CC.EN을 다시 1로 쓰면 거짓이 된다"}
+  - {id: AX-CFSREAD, expr: "Host.CfsConsulted == (CfsCheckNeeded and (pre(Host.CfsConsulted) or pre(CfsCheckNeeded and Reg.Access == 'Read' and Reg.Name == 'CSTS')))", desc: "`Host.CfsConsulted`의 정의. 시간 초과나 되풀이되는 오류가 있는 동안 CSTS를 읽으면 참이 된다"}

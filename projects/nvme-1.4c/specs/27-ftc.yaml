@@ -31,8 +31,9 @@ requirements:
   type: interface
   priority: must
   src: [S8.22-01]
+  derived: Get LBA Status는 NVM Command Set에 속하는 Admin 명령이므로(Figure 142) CC.CSS가 다른 명령 집합을 고르면 이 명령을 쓸 수 없다
   where: NVM 서브시스템이 Get LBA Status 기능을 지원하는 경우
-  when: "`GetLbaStatus` 명령을 처리하면"
+  when: "`CC.CSS`가 NVM Command Set을 고른 상태에서 `GetLbaStatus` 명령을 처리하면"
   actor: 컨트롤러
   shall: 지원하지 않는 opcode라는 이유로 명령을 실패시키지 않아야 한다
   why: 이 명령이 없으면 로그가 가리킨 범위의 세부 상태를 알 수 없다
@@ -43,12 +44,16 @@ requirements:
   type: interface
   priority: should
   src: [S8.22-02]
+  derived: Controller Level Reset 뒤에는 이 값이 저장 값이나 기본값으로 돌아가므로(7.8절) 리셋 전에 읽은 것은 읽은 것으로 보지 않았다. 읽은 뒤 Set Features로 바꾸었으면 바꾼 값을 알고 있는 것으로 본다
   when: 로그 0Eh를 읽거나 `GetLbaStatus` 명령을 제출하면
   actor: 호스트
   shall: 그 전에 기능 15h를 읽어 현재 `FEAT.LbaStatusInfo_LSIRI` 값을 알고 있는 것이 권고된다
   why: 보고 간격을 모르면 알림을 얼마나 기다릴지 정할 수 없다
-  verify: {method: test, criteria: 초기화 뒤 첫 로그 0Eh 읽기보다 기능 15h의 Get Features나 Set Features가 먼저 관찰된다}
-  contracts: [{when: UsesLbaStatus, then: Host.KnownLsiri == pre(FEAT.LbaStatusInfo_LSIRI)}]
+  verify: {method: test, criteria: 초기화 뒤 첫 로그 0Eh 읽기와 첫 Get LBA Status 명령보다 기능 15h의 Get Features가 먼저 관찰된다}
+  contracts:
+  - {when: not LsiriWasRead, then: cmd.op != 'GetLbaStatus'}
+  - {when: not LsiriWasRead and cmd.op == 'GetLogPage', then: cmd.LID != 'LbaStatus'}
+  - {when: UsesLbaStatus, then: Host.KnownLsiri == pre(FEAT.LbaStatusInfo_LSIRI)}
 - id: NVME-FTC-005
   title: 사용 전 LBA 상태 정보 알림 켜기
   type: interface
@@ -81,15 +86,15 @@ requirements:
   type: interface
   priority: should
   src: [S8.22-04]
+  derived: 읽기를 언제까지 마쳐야 하는지는 원문에 없다. 전체를 언젠가 읽는다는 진행성은 한 단계의 값으로 판정할 수 없어 계약에는 전체를 읽기 전에는 RAE를 0으로 둔 읽기를 하지 않고 로그의 처리를 마치지 않는다는 조건을 두었다
   when: LBA Status Information Alert를 받으면
   actor: 호스트
-  shall: 로그 0Eh 전체를 읽을 때까지 RAE가 1인 `GetLogPage` 명령을 보내는 것이 권고된다
+  shall: RAE가 1인 `GetLogPage` 명령을 하나 이상 보내 로그 0Eh 전체를 읽는 것이 권고된다
   why: RAE가 1이면 여러 명령으로 나누어 읽는 동안 내용이 바뀌지 않는다
-  verify: {method: test, criteria: 8KiB 크기의 로그를 4KiB씩 읽는 호스트에서 알림 뒤에 RAE가 1인 읽기 두 번이 관찰된다}
+  verify: {method: test, criteria: 8KiB 크기의 로그를 4KiB씩 읽는 호스트에서 알림 뒤에 RAE가 1인 읽기 두 번이 관찰되고 그 전에는 RAE가 0인 읽기가 없다}
   contracts:
-  - {when: pre(AE.Reports) == 'LbaStatusAlert', then: Host.LsiReadDue}
-  - {when: pre(Host.LsiReadDue) and Host.LsiCovered < pre(LOG.LbaStatus_Bytes), then: Host.LsiReadDue}
-  - {when: ReadsLbaStatusLog and Host.LsiReadDue, then: cmd.RAE}
+  - {when: ReadsLbaStatusLog and Host.LsiAlertOpen and Host.LsiCovered < pre(LOG.LbaStatus_Bytes), then: cmd.RAE}
+  - {when: Host.LsiAlertOpen and Host.LsiCovered < pre(LOG.LbaStatus_Bytes), then: not Host.LsiDone}
 - id: NVME-FTC-008
   title: 읽는 동안의 로그 내용 고정
   type: data
@@ -131,12 +136,13 @@ requirements:
   type: performance
   priority: may
   src: [S8.22-08]
-  if: 다시 읽은 LBA Status Generation Counter가 처음 읽은 값과 다르면
+  derived: 이 간격은 RAE를 0으로 둔 읽기 사이의 간격이므로(5.21.1.21절) RAE를 0으로 둔 읽기를 허용한다고 적었다. 카운터가 다름을 안 바로 다음 단계에 허용되면 그 뒤에도 허용된다
+  if: RAE를 0으로 두고 다시 읽은 LBA Status Generation Counter가 처음 읽은 값과 다르면
   actor: 호스트
-  shall: "`LSI.LSIPI`가 정한 간격이 지나기 전에 로그 0Eh를 다시 읽을 수 있다"
+  shall: "`LSI.LSIPI`가 정한 간격이 지나기 전에 RAE를 0으로 두고 로그 0Eh를 다시 읽을 수 있다"
   why: 읽어 둔 내용이 이미 낡았으므로 기다릴 이유가 없다
   verify: {method: test, criteria: LSIPI가 10(1초)이고 카운터가 다르면 1초 안에 다시 읽은 명령을 컨트롤러가 성공으로 끝낸다}
-  contracts: [{when: not Host.LsiFresh, may: ReadsLbaStatusLog and T.SinceLsiRead < ms(100 * LSI.LSIPI)}]
+  contracts: [{when: LsiGenDiffers, may: ReadsLbaStatusLog and not cmd.RAE and T.SinceLsiRead < ms(100 * LSI.LSIPI)}]
 # ---- 8.23
 - id: NVME-FTC-012
   title: DTWIN에서의 예측 가능한 지연
@@ -145,12 +151,12 @@ requirements:
   src: [S8.22.1.2-01]
   derived: 예측 가능하다는 말의 수치 기준은 원문에 없고 공급사가 정한 서비스 품질 속성을 따른다. 구현이 NVM Set마다 정한 상한 하나를 기준으로 삼았고 8.18절에 따라 DTWIN에 머무는 동안으로 한정했다 (D-H10)
   while: Predictable Latency Mode가 켜진 NVM Set이 DTWIN에 머무는 동안
-  when: 그 NVM Set의 네임스페이스를 향한 I/O 명령을 완료하면
+  when: 그 NVM Set의 네임스페이스를 향한 I/O 명령을 성공이나 오류로 완료하면
   actor: 컨트롤러
   shall: 네임스페이스와 관계없이 `Impl.DtwinLatencyMax` 이하의 지연 시간으로 완료해야 한다
   why: 이 모드의 목적은 지연 시간을 미리 알 수 있게 하는 것이다
   verify: {method: test, criteria: 한 NVM Set의 네임스페이스 둘에 DTWIN 한도 안의 부하를 1시간 주면 두 네임스페이스의 최대 지연 시간이 모두 문서에 적힌 상한 이하이다}
-  contracts: [{when: InDtwin and StaysDtwin and IsIO and Done, then: IO.Latency <= Impl.DtwinLatencyMax}]
+  contracts: [{when: InDtwin and StaysDtwin and IsIO and cqe.status != 'None', then: IO.Latency <= Impl.DtwinLatencyMax}]
 - id: NVME-FTC-013
   title: 제출 큐 연결 지원 표시
   type: data
@@ -238,6 +244,7 @@ requirements:
   type: functional
   priority: must
   src: [S8.24.2-04]
+  derived: 8.24.2절은 유효한 UUID를 지정하면 그 정의로 처리하라고 하면서 요청된 정보에 대해 그 UUID를 지원하지 않으면 중단하라고 한다. 따라서 지원하는 경우로 한정했고 지원하지 않는 경우는 NVME-FTC-022가 다룬다. UUID와 무관한 오류는 여전히 생길 수 있으므로 성공한 명령의 결과와 UUID Index를 이유로 중단하지 않는다는 조건으로 나누었다
   if: "`cmd.UIDX`가 가리키는 항목이 유효한 UUID이고 컨트롤러가 요청된 정보에 대해 그 UUID의 정의를 지원하면"
   actor: 컨트롤러
   shall: 명령을 그 UUID가 정한 공급사 고유 정보로 처리해야 한다
@@ -253,7 +260,7 @@ requirements:
   src: [S8.24.2-05]
   if: 공급사 고유 정보를 다루는 명령의 `cmd.UIDX`가 0이면
   actor: 컨트롤러
-  shall: 명령을 중단하지 않고 공급사 고유 정보로 처리해야 한다
+  shall: UUID Index를 이유로 명령을 중단하지 않고 공급사 고유 정보로 처리해야 한다
   why: UUID를 모르는 이전 호스트의 명령도 동작해야 한다
   verify: {method: test, criteria: UUID Index가 0인 공급사 고유 로그 읽기가 성공하고 컨트롤러가 고른 정의의 내용을 돌려준다}
   contracts:
@@ -331,8 +338,8 @@ requirements:
   type: safety
   priority: must
   src: [S8.24.2-09]
-  derived: 살펴보는 컨트롤러는 임의의 하나이므로 이 계약은 목록 변경의 영향을 받는 모든 컨트롤러에 적용된다. 리셋되지 않는 컨트롤러가 있으면 새 이미지가 실행되지 않는다는 같은 뜻의 대우로 적었다
-  while: 내려받은 이미지의 UUID List가 컨트롤러의 기존 목록과 호환되지 않게 바뀐 상태에서
+  derived: 원문의 목록 변경은 바로 앞 문장이 리셋을 요구하는 변경(유효한 UUID가 NVMe Invalid UUID나 다른 유효한 UUID를 대신함)을 가리키는 것으로 읽었다. 끝에 새 UUID를 더하는 변경에는 원문이 리셋을 요구하지 않는다. 살펴보는 컨트롤러는 임의의 하나이므로 이 계약은 목록 변경의 영향을 받는 모든 컨트롤러에 적용된다. 리셋되지 않는 컨트롤러가 있으면 새 이미지가 실행되지 않는다는 같은 뜻의 대우로 적었다
+  while: 내려받은 이미지의 UUID List에서 한 항목이라도 유효한 UUID가 기존 이미지의 NVMe Invalid UUID나 다른 유효한 UUID를 대신한 상태에서
   if: 그 컨트롤러에 Controller Level Reset이 일어나지 않으면
   actor: NVM 서브시스템
   shall: 그 컨트롤러에서 새 이미지의 실행을 시작하지 않아야 한다
@@ -345,33 +352,34 @@ requirements:
   type: functional
   priority: must
   src: [S8.25-01]
-  if: 명령이 권장 크기나 정렬이나 최적 I/O 경계를 어겼으면
+  derived: 요청한 블록을 모두 처리했는지는 LBA 범위를 지정하는 읽기와 쓰기 명령에서만 확인한다. 할당 해제는 컨트롤러가 하지 않아도 되는 요청이므로(6.7절) 중단하지 않는다는 것만 확인한다
+  if: 명령이 쓰기나 할당 해제의 권장 크기와 정렬 또는 최적 I/O 경계를 어겼으면
   actor: 컨트롤러
-  shall: 그 이유로 실패시키지 않고 요청된 모든 논리 블록을 규격대로 처리해야 한다
+  shall: 그 이유로 명령을 중단하지 않고 요청된 동작을 규격대로 수행해야 한다
   why: 권고는 성능에만 영향을 주며 결과의 정확성은 달라지지 않는다
-  verify: {method: test, criteria: NPWG가 7인 장치에서 LBA 3부터 5블록을 쓰는 명령이 성공하고 읽은 값이 쓴 값과 같고 이웃 블록이 그대로이다}
+  verify: {method: test, criteria: NPWG가 7이고 NPDG가 255인 장치에서 LBA 3부터 5블록을 쓰는 명령이 성공하고 읽은 값이 쓴 값과 같고 이웃 블록이 그대로이며 LBA 3부터 5블록을 할당 해제하는 Dataset Management도 성공한다}
   contracts:
-  - {when: BreaksAdvice, then: not IO.AdviceRejected}
-  - {when: BreaksAdvice and Done, then: IO.BlocksDone == cmd.NLB + 1}
+  - {when: BreaksIoAdvice or BreaksDeallocAdvice, then: not IO.AdviceRejected}
+  - {when: BreaksIoAdvice and Done, then: IO.BlocksDone == cmd.NLB + 1}
 - id: NVME-FTC-030
   title: 쓰기 명령의 권장 크기
   type: performance
   priority: should
   src: [S8.25-02, S8.25.1-07]
-  derived: 최적 I/O 경계 간격이 쓰기 단위보다 좁게 보고되면 두 권고를 함께 지킬 수 없어 그 경우를 뺐다 (D-H12)
+  derived: 원문은 모든 쓰기에 NPWG와 SWS의 배수를 함께 권고한다. 스트림을 지정한 쓰기에서 두 값이 배수 관계가 아니면 8.25.1절이 서로 어긋나는 값으로 보고 스트림의 값을 먼저 따르라고 하므로 그 경우를 뺐다 (D-H11). 최적 I/O 경계 간격이 쓰기 단위보다 좁게 보고되면 두 권고를 함께 지킬 수 없어 그 경우도 뺐다 (D-H12)
   where: "`IDNS.NSFEAT_OPTPERF`가 1이고 쓰기 단위 하나가 최적 I/O 경계 간격 안에 들어가는 경우"
-  when: 스트림을 지정하지 않은 `Write`나 `WriteUncorrectable`이나 `WriteZeroes` 명령을 제출하면
+  when: "`STR.SWS`와 NPWG가 배수 관계가 아닌 스트림 쓰기를 뺀 `Write`나 `WriteUncorrectable`이나 `WriteZeroes` 명령을 제출하면"
   actor: 호스트
   shall: 논리 블록 수를 NPWG가 나타내는 블록 수의 배수로 하는 것이 권고된다
   why: 단위에 못 미치는 쓰기는 이전 데이터를 읽어 합치는 내부 동작을 일으킨다
-  verify: {method: test, criteria: NPWG가 7인 네임스페이스에 보내는 쓰기 명령의 블록 수(NLB+1)가 모두 8의 배수이다}
-  contracts: [{when: WriteUnitFits and WritesLba and not StreamWrite, then: cmd.Len_RemNPWG == 0 and cmd.NLB >= blocks(IDNS.NPWG)}]
+  verify: {method: test, criteria: NPWG가 7인 네임스페이스에 보내는 쓰기 명령의 블록 수(NLB+1)가 모두 8의 배수이고 SWS가 4여도 스트림을 지정한 쓰기의 블록 수가 8의 배수이다}
+  contracts: [{when: WriteUnitFits and WritesLba and not StreamConflict, then: cmd.Len_RemNPWG == 0 and cmd.NLB >= blocks(IDNS.NPWG)}]
 - id: NVME-FTC-031
   title: 스트림 쓰기의 권장 크기
   type: performance
   priority: should
   src: [S8.25-02]
-  derived: 원문은 NPWG와 SWS의 배수를 함께 권고한다. 두 값이 배수 관계가 아닐 때는 8.25.1절의 우선순위에 따라 스트림을 쓰는 동안 SWS를 따른다 (D-H11). SWS가 명령 하나의 최대 블록 수나 최적 I/O 경계 간격보다 크면 지킬 수 없어 그 경우를 뺐다 (D-H12)
+  derived: 원문은 NPWG와 SWS의 배수를 함께 권고한다. 스트림을 지정한 쓰기에도 NPWG의 배수를 함께 적용하는 조건은 NVME-FTC-030에 있다. 두 값이 배수 관계가 아니면 8.25.1절의 우선순위에 따라 SWS만 따른다 (D-H11). SWS가 명령 하나의 최대 블록 수나 최적 I/O 경계 간격보다 크면 지킬 수 없어 그 경우를 뺐다 (D-H12)
   while: 네임스페이스에서 Streams Directive가 켜져 있고 `STR.SWS`가 0이 아니면서 명령 하나와 최적 I/O 경계 간격 안에 들어가는 동안
   when: 스트림을 지정한 쓰기 명령을 제출하면
   actor: 호스트

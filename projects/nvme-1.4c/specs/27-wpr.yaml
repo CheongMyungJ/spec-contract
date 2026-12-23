@@ -92,7 +92,7 @@ requirements:
   shall: 전원 주기까지의 보호가 전원 주기로 풀리는 경우가 아닌 한 `NS.WPS`를 그대로 유지해야 한다
   why: 리셋으로 보호가 풀리면 쓰기 보호를 쉽게 우회할 수 있다
   verify: {method: test, criteria: "001b와 011b는 네 가지 리셋과 전원 주기 뒤에도 값이 같고, 010b는 전원 주기가 아닌 네 가지 리셋 뒤에 값이 같다"}
-  contracts: [{when: "AnyReset and not (Power.Cycle and pre(NS.WPS) == 'UntilPowerCycle')", then: stable(NS.WPS)}]
+  contracts: [{when: "(AnyReset or Power.Cycle) and not (Power.Cycle and pre(NS.WPS) == 'UntilPowerCycle')", then: stable(NS.WPS)}]
 - id: NVME-WPR-009
   title: 쓰기 보호에 따른 SMART 읽기 전용 경고 금지
   type: data
@@ -143,7 +143,7 @@ requirements:
   type: security
   priority: must
   src: [S8.19.1.1-04]
-  if: NSID를 지정하지 않은 명령을 실행하면 쓰기 보호된 네임스페이스가 바뀌게 되면
+  if: NSID를 지정하지 않은 명령이 Figure 494의 허용 목록에 없고 실행하면 쓰기 보호된 네임스페이스가 바뀌게 되면
   actor: 컨트롤러
   shall: 명령을 `NsWriteProtected` 상태로 중단해야 한다
   why: "`Sanitize`처럼 NVM 서브시스템 전체에 적용되는 명령이 보호를 우회하지 못하게 한다"
@@ -189,7 +189,8 @@ requirements:
   type: functional
   priority: must
   src: [X8.19.1.1-A]
-  when: 쓰기 보호된 네임스페이스를 지정한 Figure 494의 명령이 매체를 바꾸거나 스트림 자원을 할당하려는 것이 아니면
+  derived: "`Flush`에 대한 같은 의무는 NVME-WPR-015가 매체에 기록하지 않는다는 의무와 함께 정하므로 뺐다"
+  when: 쓰기 보호된 네임스페이스를 지정한 Figure 494의 명령 중 `Flush`를 뺀 명령이 매체를 바꾸거나 스트림 자원을 할당하려는 것이 아니면
   actor: 컨트롤러
   shall: 쓰기 보호를 이유로 명령을 중단하지 않아야 한다
   why: 보호된 네임스페이스도 읽기와 예약과 관리는 계속할 수 있어야 한다

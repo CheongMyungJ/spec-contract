@@ -8,27 +8,25 @@ requirements:
   type: reliability
   priority: should
   src: [S10.1-01]
+  derived: 삭제를 언제까지 해야 하는지는 원문에 없다. 삭제가 언젠가 일어난다는 진행성은 한 단계의 값으로 판정할 수 없어 계약에는 삭제가 성공하기 전에 그 큐를 새 명령에 쓰거나 다시 생성하지 않는다는 조건을 두었다. 10.1절은 삭제하고 다시 생성한 뒤에 동작을 이어 가라고 한다. Controller Level Reset은 모든 I/O 큐를 삭제하므로(7.3.2절) 리셋이 일어나면 삭제한 것으로 본다
   if: Completion Queue Invalid 같은 심각한 오류로 I/O 큐의 동작이 손상되면
   actor: 호스트
-  shall: 관련된 완료 큐나 제출 큐를 삭제할 때까지 `Host.QRepair`를 삭제 단계로 두는 것이 권고된다
+  shall: 관련된 완료 큐나 제출 큐를 삭제하는 것이 권고된다
   why: 삭제하면 남은 명령이 중단되고 큐에 묶인 자원이 풀린다
-  verify: {method: test, criteria: 완료 큐에 Completion Queue Invalid 오류를 주입하면 관련된 제출 큐와 완료 큐의 Delete 명령이 관찰된다}
-  contracts:
-  - {when: pre(Q.Compromised), then: Host.QRepair == 'Delete'}
-  - {when: "pre(Host.QRepair) == 'Delete' and not (pre(Host.DeletesBadQ) and pre(cmd.op) in {'DeleteIOSQ','DeleteIOCQ'} and pre(cqe.status) == 'Success') and not AnyReset", then: Host.QRepair == 'Delete'}
+  verify: {method: test, criteria: 완료 큐에 Completion Queue Invalid 오류를 주입하면 관련된 제출 큐와 완료 큐의 Delete 명령이 관찰되고 삭제가 성공하기 전에는 그 큐로 새 명령이 제출되지 않는다}
+  contracts: [{when: Host.QRepair == 'Delete', then: not Host.UsesBadQ and not Host.CreatesBadQ}]
 - id: NVME-PLT-002
   title: 손상된 큐의 다시 생성
   type: reliability
   priority: should
   src: [S10.1-02]
+  derived: 다시 생성하는 시점은 원문에 없으므로 생성이 성공하기 전에는 그 큐로 동작을 이어 가지 않는다는 조건으로 적었다. 그사이에 새로운 손상이 생기면 NVME-PLT-001에 따라 다시 삭제부터 하고 Controller Level Reset이 일어나면 초기화 절차가 큐를 새로 만들므로 두 경우에는 이 의무가 끝난다
   when: 손상된 큐의 삭제가 성공하면
   actor: 호스트
-  shall: 그 큐를 다시 생성한 뒤에 정상 단계로 돌아가는 것이 권고된다
+  shall: 그 큐를 다시 생성한 뒤에 그 큐를 사용하는 동작을 이어 가는 것이 권고된다
   why: 큐를 새로 만들어야 이전 오류의 영향 없이 동작을 이어 갈 수 있다
   verify: {method: test, criteria: 손상된 큐의 삭제가 성공한 뒤 같은 용도의 Create 명령이 성공하고 그 큐에서 I/O가 재개된다}
-  contracts:
-  - {when: "pre(Host.QRepair) == 'Delete' and pre(Host.DeletesBadQ) and pre(cmd.op) in {'DeleteIOSQ','DeleteIOCQ'} and pre(cqe.status) == 'Success' and not pre(Q.Compromised) and not AnyReset", then: Host.QRepair == 'Create'}
-  - {when: "pre(Host.QRepair) == 'Create' and not (pre(Host.CreatesBadQ) and pre(cmd.op) in {'CreateIOSQ','CreateIOCQ'} and pre(cqe.status) == 'Success') and not pre(Q.Compromised) and not AnyReset", then: Host.QRepair == 'Create'}
+  contracts: [{when: Host.QRepair == 'Create', then: not Host.UsesBadQ}]
 - id: NVME-PLT-003
   title: 심각한 Admin 명령 오류 뒤의 리셋
   type: reliability
@@ -56,19 +54,19 @@ requirements:
   type: reliability
   priority: should
   src: [S10.1-05]
-  while: 큐 삭제 대기 초과와 치명적 오류가 없는 동안
+  while: 큐 삭제 대기 초과와 치명적 오류가 없고 삭제하거나 다시 생성해야 할 손상된 큐가 남아 있지 않은 동안
   if: 큐나 컨트롤러의 문제가 아닌 오류로 명령이 완료되면
   actor: 호스트
   shall: 큐를 삭제하거나 컨트롤러를 리셋하지 않고 명령 처리를 이어 가는 것이 권고된다
   why: 대부분의 명령 오류는 큐 자체의 문제가 아니다
   verify: {method: test, criteria: 범위를 벗어난 LBA의 읽기가 0h/80h로 끝난 뒤에도 큐 삭제나 리셋 없이 같은 큐에서 다음 명령이 성공한다}
-  contracts: [{when: CmdErrorOnly and not QDeleteOverdue and not Host.CfsSeen and pre(Host.QRepair) == 'Normal', then: Host.ResetPlan == 'None' and Host.QRepair == 'Normal'}]
+  contracts: [{when: CmdErrorOnly and not QDeleteOverdue and not Host.CfsSeen and Host.QRepair == 'Normal', then: Host.ResetPlan == 'None' and not Host.DeletesBadQ}]
 - id: NVME-PLT-006
   title: 명령 오류 뒤 컨트롤러의 계속 처리
   type: reliability
   priority: should
   src: [S10.1-05]
-  while: 컨트롤러가 준비되어 있고 리셋과 셧다운이 없는 동안
+  while: 컨트롤러가 준비되어 있고 치명적 오류와 리셋과 셧다운이 없는 동안
   if: 큐나 컨트롤러의 문제가 아닌 오류로 명령이 완료된 뒤에 처리할 차례가 된 명령이 있으면
   actor: 컨트롤러
   shall: 그 명령을 가져와 처리하는 것이 권고된다
@@ -137,29 +135,32 @@ requirements:
   type: reliability
   priority: should
   src: [S10.5-01]
+  derived: 초기화를 언제까지 시도해야 하는지는 원문에 없다. 초기화를 언젠가 한다는 진행성은 한 단계의 값으로 판정할 수 없어 계약에는 초기화를 시도하기 전에 치명적 오류의 복구를 끝내지 않는다는 조건을 두었다. 원문이 시도하라고만 하므로 CC.EN을 다시 1로 쓰는 것을 시도로 보았다. 리셋 뒤에도 치명적 오류가 남아 있는 경우는 NVME-PLT-014가 다룬다
   when: 치명적 오류 때문에 Controller Level Reset을 하면
   actor: 호스트
   shall: 그 컨트롤러를 다시 초기화하는 것이 권고된다
   why: 리셋으로 큐와 설정이 사라지므로 초기화해야 다시 쓸 수 있다
   verify: {method: test, criteria: 치명적 오류로 인한 리셋 뒤 CSTS.CFS가 0이면 호스트가 3.5.1절의 초기화를 마치고 I/O를 재개한다}
-  contracts: [{when: pre(Host.CfsSeen) and AnyReset, then: Host.InitDue}]
+  contracts: [{when: Host.ReinitLeft and not Host.CfsResetTried, then: not Host.CfsHandled}]
 - id: NVME-PLT-013
   title: 시간 초과나 되풀이되는 오류 뒤의 CFS 확인
   type: reliability
   priority: should
   src: [S10.5-02]
+  derived: 확인을 언제까지 해야 하는지는 원문에 없다. 읽기가 언젠가 일어난다는 진행성은 한 단계의 값으로 판정할 수 없어 계약에는 CSTS를 읽기 전에 더 심각한 오류가 있는지 판정하지 않는다는 조건을 두었다. 되풀이의 기준 횟수는 원문에 없어 호스트가 정하는 `Host.ErrorRunLimit`으로 두었다
   if: 명령이 제한 시간 안에 완료되지 않거나 오류가 `Host.ErrorRunLimit`번 이상 잇달아 생기면
   actor: 호스트
   shall: CSTS.CFS를 읽어 더 심각한 오류가 있는지 확인하는 것이 권고된다
   why: 치명적 오류 상태는 인터럽트로 알려지지 않는다
-  verify: {method: test, criteria: 완료를 멈춘 컨트롤러에서 명령 제한 시간이 지나면 호스트의 CSTS 읽기가 관찰된다}
-  contracts: [{when: CfsCheckNeeded, then: Host.CfsCheckDue}]
+  verify: {method: test, criteria: 완료를 멈춘 컨트롤러에서 명령 제한 시간이 지나면 호스트의 CSTS 읽기가 관찰되고 그 뒤에 재시도나 리셋을 정한 기록이 나온다}
+  contracts: [{when: CfsCheckNeeded and not Host.CfsConsulted, then: not Host.JudgesError}]
 - id: NVME-PLT-014
   title: 해소되지 않는 치명적 오류에 대한 NVM Subsystem Reset
   type: reliability
   priority: should
   src: [S10.5-04]
-  where: "`CAP.NSSRS`가 1이고 PCI Express 링크 단절이 호스트 소프트웨어에 바람직하지 않은 영향을 주지 않는 경우"
+  derived: 10.5절의 마지막 문단은 링크 단절이 해로운 호스트 소프트웨어에서 이 리셋을 쓰지 말라고 하고 Firmware First Error Handling을 사용하는 운영체제를 그런 소프트웨어의 예로 들며 치명적 오류의 복구에도 쓰지 말라고 한다. 두 경우는 NVME-PLT-015가 다루므로 여기서 뺐다
+  where: "`CAP.NSSRS`가 1이고 PCI Express 링크 단절이 호스트 소프트웨어에 바람직하지 않은 영향을 주지 않으며 호스트 운영체제가 Firmware First Error Handling을 사용하지 않는 경우"
   if: Controller Reset 뒤에도 CSTS.CFS가 1이면
   actor: 호스트
   shall: NVM Subsystem Reset을 하는 것이 권고된다
