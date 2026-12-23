@@ -23,20 +23,27 @@ def similar(p: Project) -> list[tuple[str, str, float]]:
         """`Cap.Log_Error` and `Cap.Log_Health`: members of one family, named apart on purpose."""
         x, y = re.split(r"[._]", a), re.split(r"[._]", b)
         return len(x) == len(y) > 2 and x[0] == y[0] and sum(i != j for i, j in zip(x, y)) == 1 and p.signals[a].desc != p.signals[b].desc
+    def ratio(m, floor):
+        """The similarity, or 0 when it cannot exceed `floor`; the two quick bounds spare most comparisons."""
+        return m.ratio() if m.real_quick_ratio() > floor and m.quick_ratio() > floor else 0
+
     names, out = sorted(p.signals), []
-    for i, a in enumerate(names):
-        for b in names[i + 1:]:
-            sa, sb = p.signals[a], p.signals[b]
+    short = {n: norm(n) for n in names}
+    for j, b in enumerate(names):
+        sb = p.signals[b]
+        name, desc = SequenceMatcher(None, "", short[b]), SequenceMatcher(None, "", sb.desc)
+        for a in names[:j]:
+            sa = p.signals[a]
             if b in sa.distinct_from or a in sb.distinct_from or siblings(a, b):
                 continue
             if sa.ty.kind != sb.ty.kind or (sa.owner in p.constants) != (sb.owner in p.constants):
                 continue
-            na, nb = norm(a), norm(b)
-            r = SequenceMatcher(None, na, nb).ratio()
-            same_desc = SequenceMatcher(None, sa.desc, sb.desc).ratio()
-            if na == nb or (r > .9 and same_desc > .75) or same_desc > .95:
+            name.set_seq1(short[a])
+            desc.set_seq1(sa.desc)
+            r, same_desc = ratio(name, .9), ratio(desc, .75)
+            if short[a] == short[b] or (r > .9 and same_desc > .75) or same_desc > .95:
                 out.append((a, b, round(max(r, same_desc), 2)))
-    return out
+    return sorted(out)
 
 
 def gate(p: Project, a) -> tuple[dict, list, dict, dict]:
