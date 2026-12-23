@@ -1,6 +1,6 @@
 types:
   QRepair: {desc: 동작이 손상된 I/O 큐를 되살리는 호스트의 단계, values: {Normal: 손상된 큐가 없음, Delete: 큐를 삭제해야 함, Create: 큐를 다시 생성해야 함}}
-  ResetPlan: {desc: 호스트가 이 단계에서 하기로 한 리셋, values: {None: 리셋하지 않음, CtrlReset: Controller Reset, Subsystem: NVM Subsystem Reset, Other: 그 밖의 Controller Level Reset}}
+  ResetPlan: {desc: 호스트가 NSSR이나 PCI Express의 수단으로 하는 리셋, values: {None: 하지 않음, Subsystem: NVM Subsystem Reset, Other: 그 밖의 Controller Level Reset}}
 signals:
   CAP.NSSRS: {t: bool, owner: cfg, desc: 컨트롤러가 NVM Subsystem Reset을 지원함 (CAP 비트 36), ref: Figure 69}
   Q.Compromised: {t: bool, owner: env, desc: 이 단계에 Completion Queue Invalid 같은 심각한 오류로 I/O 큐의 동작이 손상됨}
@@ -9,7 +9,7 @@ signals:
   Host.DeletesBadQ: {t: bool, owner: host, desc: 호스트가 오류 때문에 동작이 손상되었다고 보고 이 단계에서 I/O 큐를 삭제함}
   Host.CreatesBadQ: {t: bool, owner: host, desc: 이 단계의 큐 생성 명령이 손상된 큐를 다시 만드는 것임}
   Host.UsesBadQ: {t: bool, owner: host, desc: 호스트가 이 단계에서 손상된 뒤 다시 생성되지 않은 I/O 큐를 새 명령에 사용함}
-  Host.ResetPlan: {t: ResetPlan, owner: host, desc: 호스트가 이 단계에서 하기로 한 리셋}
+  Host.ResetPlan: {t: ResetPlan, owner: host, desc: 호스트가 이 단계에서 NSSR이나 PCI Express의 수단으로 하는 리셋. Controller Reset은 `CC.EN`으로 나타난다}
   Host.QDeleteWaiting: {t: bool, owner: env, desc: 제출한 큐 삭제 명령의 완료를 호스트가 아직 받지 못함}
   Host.QDeleteTimeout: {t: 1..0xFFFFFFFF, unit: ms, owner: host, desc: 호스트가 큐 삭제 명령의 완료를 기다리는 한도}
   T.SinceQDelete: {t: 0..0xFFFFFFFF, unit: ms, owner: env, desc: 완료를 기다리는 큐 삭제 명령을 제출한 뒤 지난 시간}
@@ -31,7 +31,7 @@ signals:
 defs:
   ReadError: {expr: "pre(cmd.op) in {'Read','Compare','Verify'} and pre(cqe.status) in {'UnrecoveredRead','GuardCheck','AppTagCheck','RefTagCheck'}", desc: 직전 단계에 읽기를 하는 명령이 읽기 오류로 완료됨}
   CmdErrorOnly: {expr: "pre(cqe.status) not in {'None','Success'} and not pre(Q.Compromised) and not pre(Admin.Serious) and not Ctrl.InternalFault", desc: 직전 단계의 명령이 큐나 컨트롤러의 문제가 아닌 오류로 완료됨}
-  QDeleteOverdue: {expr: Host.QDeleteWaiting and T.SinceQDelete >= Host.QDeleteTimeout, desc: 큐 삭제 명령의 완료가 호스트의 한도 안에 오지 않음}
+  QDeleteOverdue: {expr: Host.QDeleteWaiting and T.SinceQDelete >= pre(Host.QDeleteTimeout), desc: 큐 삭제 명령의 완료가 호스트의 한도 안에 오지 않음}
   CfsCheckNeeded: {expr: Host.TimeoutSeen or Host.ErrorRun >= Host.ErrorRunLimit, desc: 호스트가 시간 초과나 되풀이되는 오류를 겪음}
   NssrHarmful: {expr: Host.LinkDownHarm or Host.FirmwareFirst, desc: NVM Subsystem Reset으로 PCI Express 링크가 끊기면 호스트 소프트웨어가 피해를 봄}
   BadQDeleted: {expr: "pre(Host.QRepair) == 'Delete' and pre(Host.DeletesBadQ) and pre(cmd.op) in {'DeleteIOSQ','DeleteIOCQ'} and pre(cqe.status) == 'Success'", desc: 직전 단계에 손상된 큐의 삭제가 성공함}

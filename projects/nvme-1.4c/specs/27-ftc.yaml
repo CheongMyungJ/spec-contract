@@ -150,13 +150,13 @@ requirements:
   priority: must
   src: [S8.22.1.2-01]
   derived: 예측 가능하다는 말의 수치 기준은 원문에 없고 공급사가 정한 서비스 품질 속성을 따른다. 구현이 NVM Set마다 정한 상한 하나를 기준으로 삼았고 8.18절에 따라 DTWIN에 머무는 동안으로 한정했다 (D-H10)
-  while: Predictable Latency Mode가 켜진 NVM Set이 DTWIN에 머무는 동안
+  while: Predictable Latency Mode가 켜진 `PLM.SetObserved`번 NVM Set이 DTWIN에 머무는 동안
   when: 그 NVM Set의 네임스페이스를 향한 I/O 명령을 성공이나 오류로 완료하면
   actor: 컨트롤러
   shall: 네임스페이스와 관계없이 `Impl.DtwinLatencyMax` 이하의 지연 시간으로 완료해야 한다
   why: 이 모드의 목적은 지연 시간을 미리 알 수 있게 하는 것이다
   verify: {method: test, criteria: 한 NVM Set의 네임스페이스 둘에 DTWIN 한도 안의 부하를 1시간 주면 두 네임스페이스의 최대 지연 시간이 모두 문서에 적힌 상한 이하이다}
-  contracts: [{when: InDtwin and StaysDtwin and IsIO and cqe.status != 'None', then: IO.Latency <= Impl.DtwinLatencyMax}]
+  contracts: [{when: InDtwin and StaysDtwin and IsIO and IDNS.NVMSETID == PLM.SetObserved and cqe.status != 'None', then: IO.Latency <= Impl.DtwinLatencyMax}]
 - id: NVME-FTC-013
   title: 제출 큐 연결 지원 표시
   type: data

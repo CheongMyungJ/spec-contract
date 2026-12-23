@@ -334,7 +334,7 @@ requirements:
   shall: "`CC.EN`과 `CSTS.RDY`가 이미 1인 상태여야 한다"
   why: 준비되지 않은 컨트롤러에 제출한 결과는 정의되지 않는다
   verify: {method: test, criteria: 활성화 과정에서 CSTS.RDY가 1로 읽힌 뒤에만 첫 Doorbell 쓰기가 관찰된다}
-  contracts: [{when: Submits, then: pre(CC.EN) and pre(CSTS.RDY)}]
+  contracts: [{when: RegSubmits, then: pre(CC.EN) and pre(CSTS.RDY)}]
 - id: NVME-REG-029
   title: NSSR 읽기 값
   type: data
@@ -410,7 +410,7 @@ requirements:
   shall: 이전 값과 관계없이 `SQ.Tail`을 쓴 값의 하위 16비트로 바꾸어야 한다
   why: Doorbell에는 증가량이 아니라 새 포인터 값이 전달된다
   verify: {method: test, criteria: 완료를 기다리지 않고 Tail에 3과 7을 차례로 쓰면 명령 7개가 처리된다}
-  contracts: [{when: Submits, then: SQ.Tail == Reg.Value % 65536}]
+  contracts: [{when: RegSubmits, then: SQ.Tail == Reg.Value % 65536}]
 - id: NVME-REG-036
   title: 완료 큐 Head 갱신
   type: functional
@@ -422,6 +422,30 @@ requirements:
   why: Doorbell에는 증가량이 아니라 새 포인터 값이 전달된다
   verify: {method: test, criteria: Head를 한 번에 5만큼 옮기면 항목 5개가 재사용된다}
   contracts: [{when: Reg.Access == 'Write' and Reg.Name == 'CQHDBL', then: CQ.Head == Reg.Value % 65536}]
+- id: NVME-REG-041
+  title: 제출 큐 Tail Doorbell에 쓰는 값
+  type: interface
+  priority: must
+  src: [X3.1.25-A]
+  derived: 원문은 필드에 새 Tail 포인터 값이 담긴다고 뜻만 정한다. 다른 값을 쓰면 컨트롤러가 새 명령의 수를 잘못 계산하므로 호스트의 의무로 옮겼다
+  when: 제출 큐 Tail Doorbell을 쓰면
+  actor: 호스트
+  shall: 새 명령을 넣은 뒤의 Tail 포인터인 `Host.SqTail`을 하위 16비트에 써야 한다
+  why: 컨트롤러는 직전에 쓴 값과의 차이만큼 새 명령이 있다고 보고 제출 큐를 읽는다
+  verify: {method: test, criteria: 크기가 8인 큐에 명령 3개를 넣은 뒤의 Doorbell 쓰기 값이 3이고 이어서 6개를 넣은 뒤의 값이 1이다}
+  contracts: [{when: RegSubmits, then: Reg.Value % 65536 == Host.SqTail}]
+- id: NVME-REG-042
+  title: 완료 큐 Head Doorbell에 쓰는 값
+  type: interface
+  priority: must
+  src: [X3.1.26-A]
+  derived: 원문은 필드에 새 Head 포인터 값이 담긴다고 뜻만 정한다. 다른 값을 쓰면 처리하지 않은 항목이 덮어써지므로 호스트의 의무로 옮겼다
+  when: 완료 큐 Head Doorbell을 쓰면
+  actor: 호스트
+  shall: 처리를 마친 항목을 반영한 Head 포인터인 `Host.CqHead`를 하위 16비트에 써야 한다
+  why: 컨트롤러는 직전에 쓴 값과의 차이만큼 완료 큐 항목을 다시 쓸 수 있다고 본다
+  verify: {method: test, criteria: 크기가 8인 완료 큐에서 항목 5개를 처리한 뒤의 Doorbell 쓰기 값이 5이고 처리하지 않은 항목은 덮어써지지 않는다}
+  contracts: [{when: Reg.Access == 'Write' and Reg.Name == 'CQHDBL', then: Reg.Value % 65536 == Host.CqHead}]
 - id: NVME-REG-037
   title: 완료 큐 항목의 지속적 처리
   type: reliability

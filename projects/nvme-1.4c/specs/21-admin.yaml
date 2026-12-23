@@ -102,10 +102,10 @@ requirements:
   src: [S5.7-03, S5.7-04]
   when: Doorbell Buffer Config 명령을 제출하면
   actor: 호스트
-  shall: "`Db.PRP1`과 `Db.PRP2`를 모두 메모리 페이지의 시작 주소로 설정해야 한다"
+  shall: "`cmd.PRP1`과 `cmd.PRP2`를 모두 메모리 페이지의 시작 주소로 설정해야 한다"
   why: 컨트롤러는 버퍼가 한 페이지 안에 있다고 보고 오프셋을 계산한다
   verify: {method: test, criteria: CC.MPS가 0과 1일 때 두 주소의 하위 12비트와 13비트가 각각 모두 0이다}
-  contracts: [{when: cmd.op == 'DbBufConfig', then: Db.PRP1 % pow2(12 + pre(CC.MPS)) == 0 and Db.PRP2 % pow2(12 + pre(CC.MPS)) == 0}]
+  contracts: [{when: cmd.op == 'DbBufConfig', then: cmd.PRP1 % pow2(12 + pre(CC.MPS)) == 0 and cmd.PRP2 % pow2(12 + pre(CC.MPS)) == 0}]
 - id: NVME-ADM-010
   title: Doorbell 버퍼에 들어가는 큐의 수
   type: constraint
@@ -130,7 +130,7 @@ requirements:
   shall: Doorbell Buffer Config 명령을 `InvalidField` 상태로 완료해야 한다
   why: 잘못된 주소를 계속 읽고 쓰면 호스트의 다른 메모리가 손상된다
   verify: {method: test, criteria: PRP1이나 PRP2에 800h를 더한 명령이 0h/02h로 끝난다}
-  contracts: [{when: cmd.op == 'DbBufConfig' and (Db.PRP1 % pow2(12 + CC.MPS) != 0 or Db.PRP2 % pow2(12 + CC.MPS) != 0 or Db.AddrUnusable), raises: InvalidField}]
+  contracts: [{when: cmd.op == 'DbBufConfig' and (cmd.PRP1 % pow2(12 + CC.MPS) != 0 or cmd.PRP2 % pow2(12 + CC.MPS) != 0 or Db.AddrUnusable), raises: InvalidField}]
 - id: NVME-ADM-012
   title: Doorbell 버퍼 설정의 유효 기간
   type: functional
@@ -577,7 +577,7 @@ requirements:
   shall: 데이터 포인터를 PRP List를 가리키지 않게 설정해야 한다
   why: 데이터 구조가 4096바이트이므로 페이지 경계를 두 번 이상 넘지 않는다
   verify: {method: test, criteria: 버퍼를 페이지 중간에서 시작하게 해도 두 명령의 PRP2가 데이터 페이지의 주소이다}
-  contracts: [{when: "cmd.op in {'NsAttach','NsMgmt'} and cmd.PSDT == 'PRP'", then: not cmd.PRP2_IsList}]
+  contracts: [{when: "cmd.op in {'NsAttach','NsMgmt'} and cmd.PSDT == 'PRP'", then: not Prp2IsList}]
 - id: NVME-ADM-054
   title: 컨트롤러 연결과 분리의 결과
   type: functional

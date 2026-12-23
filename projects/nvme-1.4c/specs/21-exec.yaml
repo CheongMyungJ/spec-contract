@@ -15,18 +15,6 @@ requirements:
   why: 이 종류의 컨트롤러는 NVM 서브시스템을 관리하는 통로로만 쓰인다
   verify: {method: test, criteria: "CNTRLTYPE이 3h인 컨트롤러의 OACS에서 비트 3, 6, 7 가운데 하나 이상이 1이다"}
   contracts: [{when: IDC.CNTRLTYPE == 'Admin', then: IDC.OACS_MI or IDC.OACS_NsMgmt or IDC.OACS_Virt}]
-- id: NVME-EXE-002
-  title: 같은 컨트롤러에서 순서가 필요한 명령
-  type: functional
-  priority: should
-  src: [S7.1-02]
-  derived: 원문(7.1절)은 결합 명령을 순서 제약의 예외로 둔다. 결합 명령의 짝은 NVME-ARB-011에 따라 한 번에 알려야 하므로 뺐다
-  while: 먼저 처리되어야 하는 앞선 명령이 한 쌍의 결합 명령을 이루는 짝이 아니고 그 완료를 확인하지 못한 동안
-  actor: 호스트
-  shall: 그 명령에 의존하는 다음 명령을 제출하지 않는 것이 권고된다
-  why: 컨트롤러는 결합 명령을 빼면 같은 큐 안에서도 명령을 어떤 순서로든 처리할 수 있다
-  verify: {method: test, criteria: 같은 블록에 대한 쓰기와 이어지는 읽기에서 읽기의 Doorbell 쓰기가 쓰기의 완료 확인보다 늦다}
-  contracts: [{when: Host.OrderDep and not Host.OrderDepDone, then: not Submits}]
 - id: NVME-EXE-003
   title: I/O 컨트롤러의 필수 Admin 명령
   type: functional
@@ -471,6 +459,21 @@ requirements:
   why: 호스트가 항목을 처리하는 동안 인터럽트가 끼어들지 않게 하려고 가려 둔 것이다
   verify: {method: test, criteria: Function Mask만 1로 한 경우와 벡터 마스크만 1로 한 경우에 각각 항목을 게시해도 메시지가 오지 않는다}
   contracts: [{when: MsixOn and MsixMasked, then: Int.Sent != 'MSIX'}]
+- id: NVME-EXE-105
+  title: 설정된 방식으로만 알리는 인터럽트
+  type: interface
+  priority: must
+  src: [X7.5-A, X2.3.2-A]
+  derived: 원문은 컨트롤러가 네 방식 가운데 하나로 인터럽트를 알리도록 설정된다고 적고 MSI 활성화 비트가 0이면 MSI가 꺼진다고 적는다. 설정되지 않은 수단을 쓰면 호스트가 받지 못하므로 의무로 정했다
+  where: PCI Express로 연결된 경우
+  actor: 컨트롤러
+  shall: 호스트가 `Int.Mode`로 설정한 인터럽트 방식의 수단으로만 인터럽트를 알려야 한다
+  why: 호스트는 설정한 방식의 처리 루틴만 준비한다
+  verify: {method: test, criteria: 핀 기반과 MSI와 MSI-X로 차례로 설정하고 완료를 만들면 각 구간의 버스 기록에 그 방식의 알림만 나타난다}
+  contracts:
+  - {when: "Impl.Transport == 'PCIe' and Int.Mode == 'Pin'", then: "Int.Sent in {'None','INTx'}"}
+  - {when: "Impl.Transport == 'PCIe' and Int.Mode in {'MSI1','MSIn'}", then: "Int.Sent in {'None','MSI'}"}
+  - {when: "Impl.Transport == 'PCIe' and Int.Mode == 'MSIX'", then: "Int.Sent in {'None','MSIX'}"}
 - id: NVME-EXE-090
   title: 가려진 MSI-X 벡터의 대기 비트
   type: interface
@@ -1120,10 +1123,10 @@ requirements:
   while: Doorbell Buffer Config가 완료되어 `DbBuf.On`이 1인 동안
   when: 제출 큐에 명령을 넣어 제출하면
   actor: 호스트
-  shall: Shadow Doorbell 버퍼에서 그 큐의 항목을 새 Tail 값으로 갱신해야 한다
+  shall: Shadow Doorbell 버퍼에서 그 큐의 항목을 새 Tail 값인 `Host.SqTail`로 갱신해야 한다
   why: 컨트롤러는 레지스터 대신 이 버퍼를 읽어 새 명령을 발견한다
   verify: {method: test, criteria: 버퍼를 설정한 뒤 명령 3개를 넣으면 제출 큐의 버퍼 항목이 Tail만큼 나아가고 모든 명령이 완료된다}
-  contracts: [{when: pre(DbBuf.On) and Sh.Submits, then: Sh.Value == Sh.NewTail}]
+  contracts: [{when: pre(DbBuf.On) and Sh.Submits, then: Sh.Value == Host.SqTail}]
 - id: NVME-EXE-080
   title: 필요 없는 Doorbell 레지스터 쓰기 금지
   type: interface
@@ -1135,7 +1138,7 @@ requirements:
   shall: 그 제출 큐의 Tail Doorbell 레지스터를 쓰지 않아야 한다
   why: 에뮬레이션되는 컨트롤러에서 레지스터 쓰기는 가상 머신의 실행을 멈추게 하는 비싼 동작이다
   verify: {method: test, criteria: 컨트롤러가 EventIdx를 새 Tail보다 앞선 위치에 둔 동안 넣은 명령에 대해서는 Doorbell 레지스터 쓰기가 없다}
-  contracts: [{when: pre(DbBuf.On) and Sh.Submits and not ShCrosses, then: not (Submits and Reg.DbQid == Sh.Qid)}]
+  contracts: [{when: pre(DbBuf.On) and Sh.Submits and not ShCrosses, then: not (RegSubmits and Reg.DbQid == Sh.Qid)}]
 - id: NVME-EXE-081
   title: EventIdx를 넘을 때의 Doorbell 레지스터 쓰기
   type: interface
@@ -1149,7 +1152,7 @@ requirements:
   why: 컨트롤러가 버퍼를 살피지 않고 쉬는 중이면 레지스터 쓰기만이 새 항목을 알린다
   verify: {method: test, criteria: "깊이 8인 큐에서 EventIdx가 7일 때 항목을 6에서 1로 바꾸면 레지스터에 1을 쓰고, EventIdx가 3일 때 같은 갱신에서는 쓰지 않는다"}
   contracts:
-  - {when: pre(DbBuf.On) and Sh.IsSq and ShCrosses, then: Submits and Reg.DbQid == Sh.Qid and Reg.Value == Sh.Value}
+  - {when: pre(DbBuf.On) and Sh.IsSq and ShCrosses, then: RegSubmits and Reg.DbQid == Sh.Qid and Reg.Value == Sh.Value}
   - {when: pre(DbBuf.On) and not Sh.IsSq and ShCrosses, then: Reg.Access == 'Write' and Reg.Name == 'CQHDBL' and Reg.DbQid == Sh.Qid and Reg.Value == Sh.Value}
 - id: NVME-EXE-103
   title: Shadow Doorbell 항목을 쓰는 위치

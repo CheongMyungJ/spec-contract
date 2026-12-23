@@ -76,7 +76,7 @@ signals:
 defs:
   ResvSupported: {expr: IDC.ONCS_Resv and IDNS.RESCAP_Any, desc: 컨트롤러와 대상 네임스페이스가 모두 예약을 지원함}
   MdtsBytes: {expr: "bytes(pow2(MdtsExp))", desc: 최대 데이터 전송 크기의 바이트 값. IDC.MDTS가 0이 아닐 때만 한계로 쓴다}
-  RequestedBytes: {expr: "cmd.XferBytes + (cmd.BitBucketBytes if cmd.Xfer == 'FromCtrl' else 0)", desc: 명령이 전송을 요청한 전체 크기. 호스트가 받는 버퍼의 Bit Bucket 길이를 더하고 보내는 버퍼의 Bit Bucket 길이는 더하지 않는다}
+  RequestedBytes: {expr: "cmd.XferBytes + (Sgl.BucketLen if cmd.Xfer == 'FromCtrl' else 0)", desc: 명령이 전송을 요청한 전체 크기. 호스트가 받는 버퍼의 Bit Bucket 길이를 더하고 보내는 버퍼의 Bit Bucket 길이는 더하지 않는다}
   CnsUsesCntid: {expr: "cmd.CNS in {'NsCtrlList','CtrlList','PrimaryCaps','SecondaryList'}", desc: CNTID 필드를 사용하는 Identify (Figure 248)}
   CnsSupported: {expr: "(cmd.CNS in {'Namespace','Controller','ActiveNsList','NsDescriptors'} and Impl.CnsBasic) or (cmd.CNS == 'NvmSetList' and Impl.CnsNvmSetList) or (cmd.CNS in {'AllocNsList','AllocNamespace','NsCtrlList','CtrlList'} and Impl.CnsNsMgmtLists) or (cmd.CNS in {'PrimaryCaps','SecondaryList'} and Impl.CnsVirt) or (cmd.CNS == 'GranularityList' and Impl.CnsGranularity) or (cmd.CNS == 'UuidList' and Impl.CnsUuidList)", desc: 요청한 CNS를 컨트롤러가 지원함}
   MdtsExp: {expr: "min(IDC.MDTS, 40) + 12 + CAP.MPSMIN", desc: 최대 데이터 전송 크기의 지수 (바이트의 2의 거듭제곱). 40을 넘는 MDTS는 필드로 나타낼 수 있는 모든 전송보다 커서 40으로 계산한다}

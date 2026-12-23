@@ -108,9 +108,8 @@ signals:
   GF.NSQA: {t: 0..65535, owner: ctrl, cover: free, desc: 완료 큐 항목 DW0에 담은 할당된 I/O 제출 큐의 수 (0부터 세는 값), ref: Figure 287, why: Number of Queues 명령이 성공한 단계에서만 의미가 있다}
   # -- 08h Interrupt Coalescing와 09h Interrupt Vector Configuration. 임의의 벡터 하나를 살펴본다.
   Int.Vector: {t: 0..65535, owner: cfg, desc: 살펴보는 임의의 인터럽트 벡터 하나의 번호 (I/O 완료 큐에 연결된 벡터)}
-  Int.PendingCqes: {t: 0..65535, owner: env, desc: 살펴보는 벡터에서 아직 인터럽트로 알리지 않은 I/O 완료 큐 항목의 수}
+  Int.PendingCqes: {t: 0..65535, owner: env, desc: 살펴보는 벡터를 쓰고 인터럽트를 켠(IEN이 1인) I/O 완료 큐들에서 아직 인터럽트로 알리지 않은 항목의 수}
   T.SinceCqe: {t: 0..1000000000, unit: us, owner: env, desc: 살펴보는 벡터에서 아직 알리지 않은 가장 오래된 완료 큐 항목이 게시된 뒤 지난 시간}
-  Int.Signals: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 단계에서 살펴보는 벡터의 인터럽트를 보냄, why: 병합 조건이 채워지기 전에 언제 인터럽트를 보낼지는 구현이 정한다}
   Int.Coalesced: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 단계에서 병합 설정 때문에 살펴보는 벡터의 인터럽트를 늦춤, why: 병합 설정은 권고값이어서 늦출지 말지는 구현이 정한다}
   SF.TIME: {t: 0..255, owner: host, desc: Set Features가 지정한 병합 시간 (100us 단위), ref: Figure 288}
   SF.THR: {t: 0..255, owner: host, desc: Set Features가 지정한 병합 항목 수 (0부터 세는 값), ref: Figure 288}
@@ -118,13 +117,11 @@ signals:
   FEAT.IntCoalescing_THR: {t: 0..255, owner: ctrl, cover: hold, init: 0, desc: 현재 병합 항목 수 (0부터 세는 값), ref: Figure 288}
   SF.IV: {t: 0..65535, owner: host, desc: 명령이 지정한 인터럽트 벡터 번호, ref: Figure 289}
   SF.CD: {t: bool, owner: host, desc: Set Features가 지정한 병합 끄기 비트, ref: Figure 289}
-  IV.TargetValid: {t: bool, owner: env, desc: 명령이 지정한 인터럽트 벡터가 유효함}
   IV.TargetHasCq: {t: bool, owner: env, desc: 명령이 지정한 인터럽트 벡터에 연결된 I/O 완료 큐가 있음}
   FEAT.IntVectorCfg_CD: {t: bool, owner: ctrl, cover: hold, init: false, desc: 살펴보는 벡터에서 인터럽트 병합이 꺼짐, ref: Figure 289}
   # -- 0Ah Write Atomicity Normal
   SF.DN: {t: bool, owner: host, desc: Set Features가 지정한 Disable Normal 비트, ref: Figure 290}
   FDEF.WriteAtomicity_DN: {t: bool, owner: cfg, desc: DN 비트의 기본값}
-  Write.CrossesBoundary: {t: bool, owner: env, desc: 이 쓰기가 네임스페이스의 원자 경계(NABSN 또는 NABSPF)를 넘음, ref: 6.4.3}
   Write.Mixed: {t: bool, owner: ctrl, cover: free, desc: 이 쓰기의 블록에 다른 명령의 데이터가 섞인 결과가 매체에 남거나 다른 읽기에 보임, ref: 6.4.1, why: 원자성을 보장하지 않는 크기의 쓰기에서 섞일지는 처리 순서에 달려 있다}
   Write.Torn: {t: bool, owner: ctrl, cover: free, desc: 이 쓰기가 전원 차단이나 오류로 중단되어 일부 블록만 새 데이터가 됨, ref: 6.4.2, why: 원자성을 보장하지 않는 크기의 쓰기가 중단되었을 때의 결과는 정해져 있지 않다}
   FEAT.WriteAtomicity_DN: {t: bool, owner: ctrl, cover: hold, desc: 호스트가 AWUN과 NAWUN을 필요로 하지 않음을 알려 둠, ref: Figure 290}
