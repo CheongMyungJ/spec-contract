@@ -244,7 +244,9 @@ def test_second_solver_is_stopped_from_outside():
     q = "(declare-const x Int)(assert {})(check-sat)"
     assert second.check(q.format("(forall ((y Int)) (not (= y x)))")) == "unsat"
     assert second.check(q.format("(> x 1)")) == "sat"
-    assert second._ask(q.format("(= (* x x x) (+ 33 (* 2 x)))"), {}, -0.999) == "unknown"
+    cubes = "(declare-const y Int)(declare-const z Int)(assert (= 42 (+ (* x x x) (* y y y) (* z z z))))"
+    assert second._ask("(declare-const x Int)" + cubes + "(check-sat)", {}, 60, grace=-59.7) == "unknown"
+    assert second._helper is None                              # stopped, although its own limit was a minute
     assert second.check(q.format("(> x 1)")) == "sat"          # a new helper takes over
 
 

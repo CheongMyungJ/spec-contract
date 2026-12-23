@@ -23,7 +23,7 @@ def check(smt2: str) -> str:
     return "unknown"
 
 
-def _ask(smt2: str, options: dict, seconds: float) -> str:
+def _ask(smt2: str, options: dict, seconds: float, grace: float = 1.0) -> str:
     global _helper
     if _helper is None or _helper.poll() is not None or _helper.owner != os.getpid():
         _helper = subprocess.Popen([sys.executable, "-m", "speccontract.second"], stdin=subprocess.PIPE,
@@ -33,7 +33,7 @@ def _ask(smt2: str, options: dict, seconds: float) -> str:
             raise RuntimeError("the cvc5 helper did not start")
     _helper.stdin.write(json.dumps([smt2, options, int(seconds * 1000)]).encode() + b"\n")
     _helper.stdin.flush()
-    line = _read(seconds + 1.0)
+    line = _read(seconds + grace)
     if not line:
         _helper.kill()
         _helper.wait()
