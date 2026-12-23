@@ -1,0 +1,75 @@
+types:
+  DirType: {desc: 지시어 종류 (DTYPE), values: {Identify: 00h, Streams: 01h, Other: 그 밖의 값}}
+  NsOp: {desc: Namespace Management의 동작 (SEL), values: {None: 해당 없음, Create: 0h 생성, Delete: 1h 삭제, Reserved: 2h~Fh}}
+signals:
+  cmd.DTYPE: {t: DirType, owner: host, desc: 명령의 지시어 종류 (Directive Type), ref: "9"}
+  cmd.DOPER: {t: 0..255, owner: host, desc: Directive Send와 Receive의 동작 번호, ref: "9"}
+  cmd.NsOp: {t: NsOp, owner: host, desc: Namespace Management의 동작 (CDW10.SEL), ref: Figure 268}
+  San.OpenStreams: {t: 0..65535, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 살펴보는 네임스페이스에 열려 있는 스트림 식별자의 수, why: 스트림을 여닫는 조건은 9장이 정한다}
+  STR.SWS: {t: 0..0xFFFFFFFF, unit: blocks, owner: cfg, desc: 대상 네임스페이스의 Stream Write Size, ref: Figure 519}
+  STR.SgsBlocks: {t: 0..0xFFFFFFFFFFFF, unit: blocks, owner: cfg, desc: 대상 네임스페이스의 Stream Granularity Size를 논리 블록 수로 바꾼 값 (SGS와 SWS의 곱), ref: Figure 519}
+  STR.Enabled: {t: bool, owner: env, desc: 대상 네임스페이스에서 Streams Directive가 켜져 있음, ref: 9.3}
+  cmd.AD: {t: bool, owner: host, desc: Dataset Management의 Attribute - Deallocate 비트, ref: Figure 369}
+  RNG.InStream: {t: bool, owner: host, desc: 살펴보는 범위의 논리 블록이 스트림에 연결되어 있음}
+  RNG.Len_RemSGS: {t: 0..0xFFFFFFFFFFFF, unit: blocks, owner: host, desc: 살펴보는 범위의 논리 블록 수를 `STR.SgsBlocks`로 나눈 나머지}
+  RNG.SLBA_RemSGS: {t: 0..0xFFFFFFFFFFFF, unit: blocks, owner: host, desc: 살펴보는 범위의 시작 LBA를 `STR.SgsBlocks`로 나눈 나머지}
+  cmd.DSPEC: {t: 0..65535, owner: host, desc: 명령의 Directive Specific 필드. Streams에서는 스트림 식별자, ref: Figure 511}
+  cmd.EnDtype: {t: DirType, owner: host, desc: Enable Directive 동작이 켜거나 끌 대상 지시어 종류 (Command Dword 12의 DTYPE), ref: Figure 514}
+  cmd.ENDIR: {t: bool, owner: host, desc: Enable Directive 동작의 Enable Directive 비트. 1이면 켜고 0이면 끔, ref: Figure 514}
+  cmd.NSR: {t: 0..65535, owner: host, desc: Allocate Resources가 요청한 스트림 자원의 수, ref: Figure 521}
+  cmd.OtherwiseOk: {t: bool, owner: env, desc: 지시어 관련 필드를 빼면 컨트롤러가 이 명령을 중단할 이유가 없음}
+  Impl.Directives: {t: bool, owner: cfg, desc: 컨트롤러가 지시어를 구현함, ref: "9"}
+  Impl.DirSend: {t: bool, owner: cfg, desc: Directive Send 명령을 지원함}
+  Impl.DirReceive: {t: bool, owner: cfg, desc: Directive Receive 명령을 지원함}
+  Impl.DirIdReturn: {t: bool, owner: cfg, desc: Identify 지시어의 Return Parameters 동작을 지원함, ref: Figure 512}
+  Impl.DirIdEnable: {t: bool, owner: cfg, desc: Identify 지시어의 Enable Directive 동작을 지원함, ref: Figure 512}
+  Impl.Streams: {t: bool, owner: cfg, desc: 컨트롤러가 Streams 지시어를 지원함, ref: "9.3"}
+  Impl.StrReturn: {t: bool, owner: cfg, desc: Streams의 Return Parameters 동작(Receive 01h)을 지원함, ref: Figure 516}
+  Impl.StrStatus: {t: bool, owner: cfg, desc: Streams의 Get Status 동작(Receive 02h)을 지원함, ref: Figure 516}
+  Impl.StrAllocate: {t: bool, owner: cfg, desc: Streams의 Allocate Resources 동작(Receive 03h)을 지원함, ref: Figure 516}
+  Impl.StrReleaseId: {t: bool, owner: cfg, desc: Streams의 Release Identifier 동작(Send 01h)을 지원함, ref: Figure 516}
+  Impl.StrReleaseRes: {t: bool, owner: cfg, desc: Streams의 Release Resources 동작(Send 02h)을 지원함, ref: Figure 516}
+  DIR.ObsType: {t: 0..255, owner: cfg, desc: 컨트롤러가 지원하는 지시어 가운데 임의로 고른 하나의 유형 값, ref: Figure 510}
+  DIR.ObsIsIo: {t: bool, owner: cfg, desc: 임의로 고른 그 지시어가 I/O 명령에서 쓸 수 있는 지시어임}
+  DIR.StreamsOn: {t: bool, owner: ctrl, cover: hold, init: false, desc: 이 컨트롤러에서 대상 네임스페이스에 Streams 지시어가 켜져 있음, ref: 9.2.2.1}
+  DIR.RetIdSupported: {t: bool, owner: ctrl, cover: free, desc: Return Parameters 자료 구조의 Directives Supported에서 Identify 비트, ref: Figure 513, why: 이 동작을 처리하지 않는 단계에서는 의미가 없다}
+  DIR.RetIdEnabled: {t: bool, owner: ctrl, cover: free, desc: Return Parameters 자료 구조의 Directives Enabled에서 Identify 비트, ref: Figure 513, why: 이 동작을 처리하지 않는 단계에서는 의미가 없다}
+  DIR.RetStrSupported: {t: bool, owner: ctrl, cover: free, desc: Return Parameters 자료 구조의 Directives Supported에서 Streams 비트, ref: Figure 513, why: 이 동작을 처리하지 않는 단계에서는 의미가 없다}
+  DIR.RetStrEnabled: {t: bool, owner: ctrl, cover: free, desc: Return Parameters 자료 구조의 Directives Enabled에서 Streams 비트, ref: Figure 513, why: 이 동작을 처리하지 않는 단계에서는 의미가 없다}
+  Host.KnowsStreams: {t: bool, owner: env, desc: 호스트가 Identify 지시어로 이 컨트롤러가 Streams를 지원함을 확인함}
+  SameHost.Enabled: {t: bool, owner: env, desc: 같은 0이 아닌 Host Identifier를 쓰고 대상 네임스페이스에 연결된 다른 컨트롤러가 활성화되어 있음}
+  SameHost.DirOn: {t: bool, owner: ctrl, cover: free, desc: 같은 Host Identifier를 쓰는 다른 컨트롤러에서 대상 네임스페이스에 Streams 지시어가 켜져 있음, why: 그런 컨트롤러가 없으면 의미가 없다}
+  SameHost.SetsDir: {t: bool, owner: env, desc: 같은 호스트가 이 단계에서 다른 컨트롤러로 대상 네임스페이스의 Streams 사용 상태를 바꿈}
+  SameHost.NewDirOn: {t: bool, owner: env, desc: 같은 호스트가 다른 컨트롤러로 바꾼 새 사용 상태}
+  STR.NSSC_Shared: {t: bool, owner: cfg, desc: 스트림 식별자를 여러 Host Identifier가 함께 씀 (NSSC 비트 0), ref: Figure 519}
+  Peer.NSSC_Shared: {t: bool, owner: cfg, desc: 같은 NVM 서브시스템의 다른 컨트롤러가 보고한 NSSC 비트 0}
+  STR.NSA: {t: 0..65535, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 이 호스트가 대상 네임스페이스에 전용으로 할당받은 스트림 자원의 수, ref: Figure 519, why: 같은 호스트가 다른 컨트롤러로도 할당하고 해제할 수 있다}
+  STR.NsExclusive: {t: 0..65535, owner: ctrl, cover: free, desc: 대상 네임스페이스에 전용으로 할당된 모든 호스트의 스트림 자원의 수, why: 다른 호스트도 할당하고 해제할 수 있다}
+  STR.HostOpen: {t: 0..65535, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 이 호스트가 대상 네임스페이스에 열어 둔 스트림의 수, why: 같은 호스트가 다른 컨트롤러로도 스트림을 여닫을 수 있다}
+  STR.Grantable: {t: 0..65535, owner: env, desc: 컨트롤러가 이 요청에 대해 전용으로 할당할 수 있는 스트림 자원의 수}
+  STR.SubsysAvail: {t: 0..65535, owner: env, desc: 어떤 네임스페이스에도 전용으로 할당되지 않은 NVM 서브시스템 스트림 자원의 수, ref: Figure 519}
+  STR.CanServe: {t: bool, owner: env, desc: 지정한 스트림이 이미 열려 있거나 새로 여는 데 쓸 자원이 있음. 전용 자원이 없고 NVM 서브시스템의 자원이 모두 다른 네임스페이스에 전용으로 할당되었으면 거짓}
+  cqe.NSA: {t: 0..65535, owner: ctrl, cover: free, desc: Allocate Resources의 완료 큐 항목 Dword 0이 담은 할당한 자원의 수, ref: Figure 522, why: 이 동작을 처리하지 않는 단계에서는 의미가 없다}
+  STR.RetNSA: {t: 0..65535, owner: ctrl, cover: free, desc: Streams의 Return Parameters 자료 구조의 Namespace Streams Allocated 필드, ref: Figure 519, why: 이 동작을 처리하지 않는 단계에서는 의미가 없다}
+  STR.WriteId: {t: 0..65535, owner: ctrl, cover: free, desc: 컨트롤러가 이 Write의 데이터를 연결한 스트림의 식별자. 0이면 일반 쓰기로 처리함, why: Write를 처리하지 않는 단계에서는 의미가 없다}
+  STR.DspecOpen: {t: bool, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 명령이 지정한 스트림 식별자가 열려 있음, why: 쓰기로 여닫는 시점은 자원의 상태에 따라 달라진다}
+  STR.ObsPooledOpen: {t: bool, owner: env, desc: 임의로 고른 관찰 대상 식별자 값으로 전용이 아닌 자원을 쓰는 열린 스트림이 NVM 서브시스템에 하나 이상 있음}
+  STR.ObsListed: {t: 0..65535, owner: ctrl, cover: free, desc: Get Status가 돌려준 목록에 관찰 대상 식별자 값이 나타난 횟수, ref: Figure 520, why: 이 동작을 처리하지 않는 단계에서는 의미가 없다}
+  Host.StreamsWanted: {t: 1..65535, owner: env, desc: 호스트가 대상 네임스페이스에서 동시에 쓰려는 스트림의 전체 수}
+defs:
+  MdtsExp: {expr: "min(IDC.MDTS, 40) + 12 + CAP.MPSMIN", desc: 최대 데이터 전송 크기의 지수 (바이트의 2의 거듭제곱). 40을 넘는 MDTS는 필드로 나타낼 수 있는 모든 전송보다 커서 40으로 계산한다}
+  MdtsBlocks: {expr: "blocks(0 if MdtsExp < IDNS.LBADS else pow2(max(MdtsExp - IDNS.LBADS, 0)))", desc: 최대 데이터 전송 크기를 대상 네임스페이스의 논리 블록 데이터 수로 나타낸 값. IDC.MDTS가 0이 아닐 때만 한계로 쓴다}
+  DirCmd: {expr: "cmd.op in {'DirSend','DirReceive'} and IDC.OACS_Directives", desc: 지시어를 지원하는 컨트롤러에 보낸 Directive Send와 Directive Receive}
+  DirReturnOp: {expr: cmd.op == 'DirReceive' and cmd.DTYPE == 'Identify' and cmd.DOPER == 1, desc: Identify 지시어의 Return Parameters 동작}
+  DirEnableOp: {expr: cmd.op == 'DirSend' and cmd.DTYPE == 'Identify' and cmd.DOPER == 1, desc: Identify 지시어의 Enable Directive 동작}
+  StreamsSwitched: {expr: "DirEnableOp and cmd.EnDtype == 'Streams' and cmd.NsidKind in {'Active','Broadcast'} and Done", desc: 대상 네임스페이스의 Streams 사용 상태를 바꾸는 명령이 성공함}
+  StreamsUsable: {expr: IDC.OACS_Directives and Impl.Streams and pre(DIR.StreamsOn), desc: 대상 네임스페이스에서 Streams 지시어를 쓸 수 있음}
+  StrOp: {expr: "cmd.op in {'DirSend','DirReceive'} and cmd.DTYPE == 'Streams' and cmd.NsidKind == 'Active' and StreamsUsable", desc: 지시어가 켜진 네임스페이스에 보낸 Streams 지시어 동작}
+  StrAllocateOp: {expr: StrOp and cmd.op == 'DirReceive' and cmd.DOPER == 3, desc: 전용 스트림 자원의 할당 요청}
+  StrReleaseResOp: {expr: StrOp and cmd.op == 'DirSend' and cmd.DOPER == 2, desc: 전용 스트림 자원의 해제 요청}
+  NoDirInWrite: {expr: not StreamsUsable or cmd.DTYPE == 'Identify', desc: 켜져 있는 I/O 지시어가 없거나 Write의 DTYPE이 00h임}
+  StreamsLost: {expr: pre(DIR.StreamsOn) and not DIR.StreamsOn and not (SameHost.Enabled and SameHost.DirOn), desc: 이 호스트가 대상 네임스페이스에서 Streams 지시어를 더는 쓸 수 없게 됨}
+axioms:
+  - {id: AX-STRON, expr: STR.Enabled == pre(DIR.StreamsOn), desc: 명령을 보낼 때 호스트가 아는 Streams 사용 상태는 앞 단계가 끝났을 때의 상태이다}
+  - {id: AX-SAMEHOST, expr: "implies(SameHost.Enabled, SameHost.Exists)", desc: 활성화된 다른 컨트롤러도 연결된 다른 컨트롤러이다}
+  - {id: AX-STROBS, expr: "implies(STR.Grantable > 0, STR.SubsysAvail > 0)", desc: 전용으로 할당할 자원은 아직 할당되지 않은 NVM 서브시스템 자원에서 나온다}

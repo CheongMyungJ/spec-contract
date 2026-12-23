@@ -335,7 +335,7 @@ requirements:
   type: data
   priority: must
   src: [S8.10-06]
-  where: 네임스페이스 쓰기 보호를 지원하지 않는 구현이면
+  where: 네임스페이스 쓰기 보호를 지원하지 않는 구현인 경우
   actor: 컨트롤러
   shall: Namespace Write Protection Authentication Control 필드를 0h로 두어야 한다
   why: 제어할 쓰기 보호 상태가 없다
@@ -347,7 +347,7 @@ requirements:
   type: security
   priority: must
   src: [S8.10-07]
-  where: 네임스페이스 쓰기 보호를 지원하는 구현이면
+  where: 네임스페이스 쓰기 보호를 지원하는 구현인 경우
   when: 전원 주기나 Controller Level Reset이 일어나면
   actor: 컨트롤러
   shall: Namespace Write Protection Authentication Control의 비트 1:0을 00b로 바꾸어야 한다
@@ -356,18 +356,31 @@ requirements:
   contracts:
   - {when: Impl.WP and AnyReset, then: not DCB.WpacUntilPc and not DCB.WpacPermanent}
 - id: NVME-FTB-069
-  title: 허용되지 않은 쓰기 보호 상태의 거부
+  title: 허용되지 않은 전원 주기 보호의 거부
   type: security
   priority: must
-  src: [S8.10-08, S8.10-10, X5.21.1.29-A]
-  if: 인증 비트가 0인 쓰기 보호 상태로 바꾸려는 Set Features를 받으면
+  src: [S8.10-10, X5.21.1.29-A]
+  while: "`DCB.WpacUntilPc`가 0인 동안"
+  if: 네임스페이스를 다음 전원 주기까지 보호하는 상태로 바꾸려는 Set Features를 받으면
   actor: 컨트롤러
   shall: 명령을 `FeatNotChangeable` 상태로 중단해야 한다
-  why: 풀기 어려운 쓰기 보호를 인증 없이 걸면 장치를 쓸 수 없게 만드는 공격이 된다
-  verify: {method: test, criteria: 바이트 2가 00h이면 WPS 010b와 011b가 모두 1h/0Eh로 끝나고 바이트 2가 01h이면 011b만 1h/0Eh로 끝난다}
+  why: 전원을 끄기 전에는 풀 수 없는 보호를 인증 없이 걸면 장치를 쓸 수 없게 만드는 공격이 된다
+  verify: {method: test, criteria: 장치 구성 블록의 바이트 2가 00h와 02h일 때 WPS 010b가 1h/0Eh로 끝나고 네임스페이스의 보호 상태가 그대로이다}
   contracts:
-  - {when: cmd.op == 'SetFeatures' and cmd.FID == 'NsWriteProtect' and cmd.WPS == 'Permanent' and pre(NS.WPS) != 'Permanent' and not pre(DCB.WpacPermanent), raises: FeatNotChangeable}
   - {when: cmd.op == 'SetFeatures' and cmd.FID == 'NsWriteProtect' and cmd.WPS == 'UntilPowerCycle' and pre(NS.WPS) != 'UntilPowerCycle' and not pre(DCB.WpacUntilPc), raises: FeatNotChangeable}
+- id: NVME-FTB-071
+  title: 허용되지 않은 영구 보호의 거부
+  type: security
+  priority: must
+  src: [S8.10-08]
+  while: "`DCB.WpacPermanent`가 0인 동안"
+  if: 네임스페이스를 영구 보호 상태로 바꾸려는 Set Features를 받으면
+  actor: 컨트롤러
+  shall: 명령을 `Success` 상태로 완료하지 않아야 한다
+  why: 영구 보호는 되돌릴 수 없으므로 인증된 호스트만 걸 수 있어야 한다. 원문은 이 경우의 상태 코드를 정하지 않았다 (D-G07)
+  verify: {method: test, criteria: 장치 구성 블록의 바이트 2가 00h와 01h일 때 WPS 011b가 0h/00h가 아닌 상태로 끝나고 네임스페이스의 보호 상태가 그대로이다}
+  contracts:
+  - {when: cmd.op == 'SetFeatures' and cmd.FID == 'NsWriteProtect' and cmd.WPS == 'Permanent' and pre(NS.WPS) != 'Permanent' and not pre(DCB.WpacPermanent), then: not Done}
 - id: NVME-FTB-070
   title: 허용된 쓰기 보호 상태의 처리
   type: functional

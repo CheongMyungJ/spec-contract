@@ -192,8 +192,8 @@ requirements:
   why: 호스트는 FLBAS 비트 4가 정한 한 곳에서만 메타데이터를 찾는다
   verify: {method: test, criteria: 이어 붙이는 형식에서는 메타데이터 버퍼에 접근이 없고 별도 버퍼 형식에서는 데이터 버퍼 길이가 블록 수에 데이터 크기를 곱한 값과 같다}
   contracts:
-  - {when: IsIO and IDNS.MetaExtended, then: Meta.SeparateBytes == 0}
-  - {when: IsIO and not IDNS.MetaExtended, then: Meta.InlineBytes == 0}
+  - {when: IsIO and IDNS.MetaExtended, then: Meta.SepBytes == 0}
+  - {when: IsIO and not IDNS.MetaExtended, then: Meta.ExtBytes == 0}
 - id: NVME-IDN-017
   title: 기존 키 무시 방식의 개정판 표시
   type: data
@@ -391,11 +391,14 @@ requirements:
   type: data
   priority: must
   src: [S5.15.2.1-26]
+  if: 쓰기 보호 상태나 매체 오류 가운데 하나라도 대상 네임스페이스의 쓰기를 막고 있으면
   actor: 컨트롤러
-  shall: 쓰기 보호 상태나 매체 오류 가운데 어느 원인으로든 쓰기가 막혀 있는지를 `Idfy.NSATTR_WP`로 보고해야 한다
+  shall: "`Idfy.NSATTR_WP`를 1로 보고하고 막는 원인이 하나도 없으면 0으로 보고해야 한다"
   why: 호스트가 원인을 구별하지 않고도 읽기 전용으로 다룰지를 정할 수 있다
   verify: {method: test, criteria: 쓰기 보호 상태를 설정하면 NSATTR 비트 0이 1이 되고 해제하면 0이 되며 매체 오류로 읽기 전용이 된 장치에서도 1이다}
-  contracts: [{then: "Idfy.NSATTR_WP == (NS.WPS != 'None' or Media.RoCause == 'Fault')"}]
+  contracts:
+  - {when: NS.WPS != 'None' or Media.RoCause == 'Fault', then: Idfy.NSATTR_WP}
+  - {when: NS.WPS == 'None' and Media.RoCause != 'Fault', then: not Idfy.NSATTR_WP}
 - id: NVME-IDN-035
   title: 쓰기가 막힌 네임스페이스의 쓰기 실패
   type: safety

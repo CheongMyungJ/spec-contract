@@ -1,0 +1,54 @@
+types:
+  Rrega: {desc: Reservation Register의 동작 (RREGA), values: {Register: 000b 예약 키 등록, Unregister: 001b 예약 키 등록 해제, Replace: 010b 예약 키 교체, Reserved: 011b~111b}}
+  Racqa: {desc: Reservation Acquire의 동작 (RACQA), values: {Acquire: 000b 예약 획득, Preempt: 001b 선점, PreemptAbort: 010b 선점과 명령 중단, Reserved: 011b~111b}}
+  Rrela: {desc: Reservation Release의 동작 (RRELA), values: {Release: 000b 예약 해제, Clear: 001b 예약과 모든 등록 제거, Reserved: 010b~111b}}
+  Cptpl: {desc: Reservation Register가 요청하는 전원 차단 후 유지 상태의 변경 (CPTPL), values: {NoChange: 00b, Reserved: 01b, Clear: 10b 유지하지 않음, Set: 11b 유지함}}
+  HidForm: {desc: 컨트롤러에 지정된 Host Identifier의 형식, values: {Unset: 지정하지 않음, Bits64: 64비트, Bits128: 128비트}}
+signals:
+  # -- 6.10~6.13 예약 명령
+  cmd.RREGA: {t: Rrega, owner: host, desc: Reservation Register가 요청한 동작, ref: Figure 386}
+  cmd.RACQA: {t: Racqa, owner: host, desc: Reservation Acquire가 요청한 동작, ref: Figure 382}
+  cmd.RRELA: {t: Rrela, owner: host, desc: Reservation Release가 요청한 동작, ref: Figure 389}
+  cmd.RTYPE: {t: ResvType, owner: host, desc: 예약 명령이 지정한 예약의 종류. None은 0h와 7h~FFh의 예약된 값을 뜻함, ref: Figure 384}
+  cmd.IEKEY: {t: bool, owner: host, desc: 예약 명령의 Ignore Existing Key 비트, ref: Figure 386}
+  cmd.CPTPL: {t: Cptpl, owner: host, desc: Reservation Register가 요청한 전원 차단 후 유지 상태의 변경, ref: Figure 386}
+  cmd.EDS: {t: bool, owner: host, desc: Reservation Report의 Extended Data Structure 비트. 1이면 128비트 식별자를 담는 확장 자료 구조를 요청함, ref: Figure 393}
+  HID.Form: {t: HidForm, owner: env, desc: 이 명령을 처리하기 전에 이 컨트롤러에 지정되어 있던 Host Identifier의 형식, ref: 5.21.1.26}
+  FCAP.ResvPersist_Saveable: {t: bool, owner: cfg, desc: Reservation Persistence 기능의 값을 저장할 수 있음}
+  FEAT.ResvPersist_PTPL: {t: bool, owner: ctrl, cover: free, desc: 대상 네임스페이스의 예약과 등록이 전원 차단 뒤에도 유지됨 (PTPL 상태), ref: Figure 324, why: 예약 명령을 처리하지 않는 단계의 변화는 5.21.1.28절과 8.8절이 정한다}
+  FSAV.ResvPersist_PTPL: {t: bool, owner: ctrl, cover: free, desc: 대상 네임스페이스의 Reservation Persistence 기능에 저장된 PTPL 값, why: 예약 명령을 처리하지 않는 단계의 변화는 7.8절이 정한다}
+  Resv.GEN: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 Reservation Report가 GEN 필드로 돌려줄 값, ref: Figure 394, why: 전원 차단 뒤의 값은 규격이 정하지 않는다}
+  Resv.PeerCounts: {t: bool, owner: env, desc: 이 단계에서 같은 네임스페이스에 연결된 다른 컨트롤러가 GEN을 올리는 예약 명령을 성공으로 완료함, ref: Figure 394}
+  Rpt.Entry: {t: bool, owner: env, desc: Reservation Report가 돌려주는 자료 구조에 살펴보는 등록 컨트롤러 항목이 있음 (임의로 고른 하나), ref: Figure 396}
+  Rpt.EntryDynamic: {t: bool, owner: env, desc: 살펴보는 항목이 설명하는 컨트롤러가 동적 컨트롤러임}
+  Rpt.EntryAssoc: {t: bool, owner: env, desc: 살펴보는 항목이 설명하는 컨트롤러가 호스트와 연관되어 있음}
+  Rpt.EntryCtrl: {t: 0..0xFFFF, owner: env, desc: 살펴보는 항목이 설명하는 컨트롤러가 Identify Controller의 CNTLID로 보고하는 번호}
+  Rpt.CNTLID: {t: 0..0xFFFF, owner: ctrl, cover: free, desc: 살펴보는 항목의 Controller ID 필드, ref: Figure 396, why: 항목을 돌려주지 않으면 의미가 없다}
+  # -- 6.14 Verify
+  Vfy.ReadFails: {t: bool, owner: env, desc: 같은 필드 값으로 Read를 보냈다면 매체나 데이터 무결성 오류가 반환될 상태임}
+  Vfy.CheckedBlocks: {t: 0..65536, unit: blocks, owner: ctrl, cover: free, desc: 이 Verify가 매체에서 읽거나 무결성을 검사한 논리 블록의 수, why: 오류로 끝난 명령은 일부 블록만 검사할 수 있다}
+  LOG.Smart_ReadAdded: {t: 0..0xFFFFFFFFFFFF, unit: blocks, owner: ctrl, cover: free, desc: 이 단계에서 SMART 로그의 Data Units Read 집계에 더한 양 (512바이트 단위의 수), ref: Figure 198, why: 오류로 끝난 명령이 이미 전송한 양을 셀지는 규격이 정하지 않는다}
+  Impl.LrLimitRead: {t: 0..0xFFFFFFFF, unit: ms, owner: cfg, desc: LR이 1인 Read가 매체 오류의 복구에 쓰는 시간의 한도}
+  Impl.LrLimitVerify: {t: 0..0xFFFFFFFF, unit: ms, owner: cfg, desc: LR이 1인 Verify가 매체 오류의 복구에 쓰는 시간의 한도}
+  # -- 6.15~6.17 쓰기 계열
+  Fua.PendingAtCqe: {t: 0..65536, unit: blocks, owner: ctrl, cover: free, desc: 완료 큐 항목을 게시하는 순간 명령이 지정한 블록 가운데 이 명령의 데이터나 메타데이터가 비휘발성 매체에 아직 없는 블록의 수, why: FUA가 0이면 캐시에만 두고 완료할 수 있다}
+  cmd.DEAC: {t: bool, owner: host, desc: Write Zeroes의 Deallocate 비트, ref: Figure 415}
+  cmd.LBAT: {t: 0..0xFFFF, owner: host, desc: 쓰기 계열 명령의 Logical Block Application Tag 필드, ref: Figure 417}
+  IDNS.DLFEAT_WzDealloc: {t: bool, owner: cfg, desc: Write Zeroes의 Deallocate 비트 지원 (DLFEAT 비트 3), ref: Figure 249}
+  Wz.Data: {t: ByteFill, owner: ctrl, cover: free, desc: Write Zeroes가 관찰 대상 LBA에 기록한 데이터와 보호 정보를 뺀 메타데이터의 값, why: Write Zeroes가 성공하지 않은 단계에서는 의미가 없다}
+  Wz.Guard: {t: GuardForm, owner: ctrl, cover: free, desc: Write Zeroes가 관찰 대상 LBA에 기록한 Guard 필드의 값, why: 보호 정보가 없는 네임스페이스에서는 의미가 없다}
+  Wz.App: {t: 0..0xFFFF, owner: ctrl, cover: free, desc: Write Zeroes가 관찰 대상 LBA에 기록한 Application Tag 필드의 값, why: 보호 정보가 없는 네임스페이스에서는 의미가 없다}
+  Wz.Ref: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: Write Zeroes가 관찰 대상 LBA에 기록한 Reference Tag 필드의 값, why: 유형 3에서 넣는 값은 규격이 정하지 않는다}
+  Lba.WzPract: {t: bool, owner: env, desc: 관찰 대상 LBA를 마지막으로 기록한 Write Zeroes의 PRACT 비트가 1이었음, ref: Figure 415}
+  Lba.WzLbat: {t: 0..0xFFFF, owner: env, desc: 관찰 대상 LBA를 마지막으로 기록한 Write Zeroes의 LBAT 필드, ref: Figure 417}
+  Lba.WzRefTag: {t: 0..0xFFFFFFFF, owner: env, desc: 관찰 대상 LBA를 마지막으로 기록한 Write Zeroes의 ILBRT 필드로 8.3.2절에 따라 계산한 그 블록의 참조 태그, ref: Figure 416}
+defs:
+  CountsGen: {expr: "Resv.PeerCounts or (Done and (cmd.op == 'ResvRegister' or (cmd.op == 'ResvRelease' and cmd.RRELA == 'Clear') or (cmd.op == 'ResvAcquire' and cmd.RACQA in {'Preempt','PreemptAbort'})))", desc: 대상 네임스페이스의 GEN을 올리는 예약 명령이 이 컨트롤러나 다른 컨트롤러에서 성공함 (Figure 394)}
+  RptEntryOut: {expr: cmd.op == 'ResvReport' and cmd.NsidKind == 'Active' and Done and Rpt.Entry, desc: 성공한 Reservation Report가 살펴보는 항목을 돌려줌}
+  VerifyRan: {expr: "cmd.op == 'Verify' and cqe.status in {'Success','UnrecoveredRead','GuardCheck','AppTagCheck','RefTagCheck'}", desc: Verify가 매체의 블록을 검사하고 끝남}
+  WritesLba: {expr: "cmd.op in {'Write','WriteUncorrectable','WriteZeroes'}", desc: 지정한 블록의 내용을 바꾸는 I/O 명령}
+  WzOnLba: {expr: cmd.op == 'WriteZeroes' and Done and IoHasLba, desc: 성공한 Write Zeroes의 범위에 관찰 대상 LBA가 있음}
+  WzDeallocForm: {expr: cmd.DEAC and Impl.DeallocZeroes, desc: Write Zeroes가 할당 해제를 요청했고 네임스페이스가 할당 해제된 블록을 0h로 읽게 할 수 있음}
+  ReadsWz: {expr: cmd.op == 'Read' and Done and IoHasLba and Lba.WzLast, desc: 성공한 Read의 범위에 마지막으로 Write Zeroes가 기록한 관찰 대상 LBA가 있음}
+axioms:
+  - {id: AX-PEERGEN, expr: "implies(Resv.PeerCounts, cmd.op == 'None')", desc: 다른 컨트롤러의 예약 명령 완료는 이 컨트롤러의 명령 처리와 구분되는 단계이다}

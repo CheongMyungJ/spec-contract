@@ -73,14 +73,14 @@ requirements:
   src: [S6-06]
   when: 공급사 고유 명령을 포함한 명령을 처리하면
   actor: 컨트롤러
-  shall: "`cmd.OpcLow`가 00b이면 데이터를 전송하지 않고 01b이면 호스트에서 컨트롤러로 10b이면 컨트롤러에서 호스트로 11b이면 양방향으로 전송하는 규약을 따라야 한다"
+  shall: "`cmd.OPC`의 비트 1:0이 00b이면 데이터를 전송하지 않고 01b이면 호스트에서 컨트롤러로 10b이면 컨트롤러에서 호스트로 11b이면 양방향으로 전송하는 규약을 따라야 한다"
   why: 명령의 뜻을 모르는 드라이버도 비트 두 개로 버퍼를 준비할 수 있어야 한다
   verify: {method: test, criteria: 지원하는 모든 표준 명령과 공급사 고유 명령의 실제 전송 방향이 명령 코드의 비트 1:0과 어긋나지 않는다}
   contracts:
-  - {when: cmd.op != 'None' and cmd.OpcLow == 0, then: Xfer.Dir == 'None'}
-  - {when: cmd.op != 'None' and cmd.OpcLow == 1, then: "Xfer.Dir in {'None','ToCtrl'}"}
-  - {when: cmd.op != 'None' and cmd.OpcLow == 2, then: "Xfer.Dir in {'None','FromCtrl'}"}
-  - {when: cmd.op != 'None' and cmd.OpcLow == 3, may: Xfer.Dir == 'Both'}
+  - {when: cmd.op != 'None' and cmd.OPC % 4 == 0, then: Xfer.Dir == 'None'}
+  - {when: cmd.op != 'None' and cmd.OPC % 4 == 1, then: "Xfer.Dir in {'None','ToCtrl'}"}
+  - {when: cmd.op != 'None' and cmd.OPC % 4 == 2, then: "Xfer.Dir in {'None','FromCtrl'}"}
+  - {when: cmd.op != 'None' and cmd.OPC % 4 == 3, may: Xfer.Dir == 'Both'}
 # -- 6.1 네임스페이스
 - id: NVME-IOC-007
   title: I/O 명령에 쓰인 비활성 NSID
@@ -468,6 +468,19 @@ requirements:
   verify: {method: test, criteria: 캐시를 켜고 FUA 0으로 쓴 블록을 FUA 1로 읽은 직후 전원을 끊어도 다시 켠 뒤에 같은 데이터가 읽힌다. Compare도 같은 방법으로 확인한다}
   contracts:
   - {when: ReadsForHost and cmd.FUA, then: Fua.Unsaved == 0 and Fua.ReadFrom == 'Media'}
+- id: NVME-IOC-055
+  title: 비교 결과가 다른 Compare의 실패
+  type: functional
+  priority: must
+  src: []
+  derived: 6.6절과 6.6.1절은 매체의 데이터와 비교 버퍼가 다르면 명령이 Compare Failure로 끝나고 메타데이터를 주면 보호 정보를 뺀 메타데이터도 비교한다고 적었다
+  if: Compare 명령에서 매체에서 읽은 데이터나 보호 정보를 뺀 메타데이터가 호스트가 준 값과 한 바이트라도 다르면
+  actor: 컨트롤러
+  shall: 명령을 `CompareFailure` 상태로 완료해야 한다
+  why: Compare and Write로 잠금을 구현하는 호스트는 이 상태로 잠금을 얻지 못했음을 안다
+  verify: {method: test, criteria: 8블록 가운데 마지막 바이트 하나만 다른 버퍼로 비교하면 2h/85h로 끝나고 같은 버퍼로 비교하면 0h/00h로 끝난다. 메타데이터도 같은 방법으로 확인한다}
+  contracts:
+  - {when: cmd.op == 'Compare' and Cmp.Differs, raises: CompareFailure}
 - id: NVME-IOC-037
   title: Compare의 PRACT 비트
   type: interface
@@ -613,9 +626,9 @@ requirements:
   why: 태그가 모두 1이면 보호 정보를 검사하지 않으므로 쓴 적 없는 블록의 읽기가 검사 오류로 끝나지 않는다
   verify: {method: test, criteria: 할당 해제한 블록을 PRACT 0으로 읽으면 Application Tag가 FFFFh이고 Reference Tag가 FFFFFFFFh이다. Guard는 DLFEAT 비트 4가 0이면 FFFFh이고 1이면 돌려준 값의 CRC-16이다}
   contracts:
-  - {when: ReadsDealloc and PiReturned and not Lba.WzKeptPi and IDNS.DLFEAT_GuardCrc, then: Lba.ReadGuard == 'Crc'}
-  - {when: ReadsDealloc and PiReturned and not Lba.WzKeptPi and not IDNS.DLFEAT_GuardCrc, then: Lba.ReadGuard == 'AllOnes'}
-  - {when: ReadsDealloc and PiReturned and not Lba.WzKeptPi, then: Lba.ReadApp == 0xFFFF and Lba.ReadRef == 0xFFFFFFFF}
+  - {when: ReadsDealloc and PiReturned and not (Lba.WzLast and not Lba.WzDeac) and IDNS.DLFEAT_GuardCrc, then: Lba.ReadGuard == 'Crc'}
+  - {when: ReadsDealloc and PiReturned and not (Lba.WzLast and not Lba.WzDeac) and not IDNS.DLFEAT_GuardCrc, then: Lba.ReadGuard == 'AllOnes'}
+  - {when: ReadsDealloc and PiReturned and not (Lba.WzLast and not Lba.WzDeac), then: Lba.ReadApp == 0xFFFF and Lba.ReadRef == 0xFFFFFFFF}
 - id: NVME-IOC-048
   title: 쓰기 보호된 네임스페이스의 할당 해제
   type: security

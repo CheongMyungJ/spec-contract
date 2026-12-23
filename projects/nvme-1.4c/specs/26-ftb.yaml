@@ -20,13 +20,14 @@ requirements:
   type: interface
   priority: should
   src: [S8.9-03]
-  while: 컨트롤러가 호스트가 제공한 Host Memory Buffer를 쓰고 있는 동안
+  derived: 전원 차단이 임박했을 때는 셧다운 알림이 먼저라는 3.1.5절의 권고를 따르도록 예외를 두었다
+  while: 전원 차단이 임박하지 않았고 컨트롤러가 호스트가 제공한 Host Memory Buffer를 쓰고 있는 동안
   actor: 호스트
   shall: 셧다운 알림과 전원 차단과 메모리 회수를 하지 않고 컨트롤러에 반환을 먼저 요청하는 것이 권고된다
   why: 컨트롤러가 버퍼에만 있는 데이터를 옮길 시간을 가진다
   verify: {method: test, criteria: 셧다운과 Runtime D3 진입마다 CC.SHN 쓰기나 전원 차단보다 앞서 EHM이 0인 Set Features의 성공 완료가 관찰된다}
   contracts:
-  - {when: pre(FEAT.HMB_EHM), then: not ShnRequested and not Host.CutsPower and not Host.ReclaimsHmb}
+  - {when: pre(FEAT.HMB_EHM) and not Host.PowerDownNext, then: not ShnRequested and not Host.CutsPower and not Host.ReclaimsHmb}
 - id: NVME-FTB-003
   title: 호스트 메모리 반환의 확인
   type: functional
@@ -75,19 +76,33 @@ requirements:
   verify: {method: test, criteria: 버퍼를 켠 채 쓰기 부하 중에 장치를 1000번 제거한 뒤 FUA나 Flush로 완료된 데이터의 비교 오류가 0건이다}
   contracts:
   - {when: FEAT.HMB_EHM or pre(FEAT.HMB_EHM), then: HMB.LostIfRemoved == 0}
+- id: NVME-FTB-007
+  title: 반환 확인 전의 호스트 메모리 쓰기 회피
+  type: interface
+  priority: should
+  src: [S8.9-02]
+  while: 컨트롤러가 호스트가 제공한 Host Memory Buffer의 반환을 확인하지 않은 동안
+  actor: 호스트
+  shall: 버퍼로 제공한 메모리 영역의 내용을 바꾸지 않는 것이 권고된다
+  why: 영역은 반환 명령이 완료될 때까지 컨트롤러만 쓰도록 빌려준 것이다
+  verify: {method: test, criteria: EHM이 0인 Set Features의 완료 전에 호스트 소프트웨어가 버퍼 영역에 쓴 횟수가 0이다}
+  contracts:
+  - {when: pre(FEAT.HMB_EHM), then: Host.WritesHmb != 'Region'}
 # -- 8.13
 - id: NVME-FTB-010
   title: 부트 파티션 읽기 중의 리셋과 셧다운 금지
   type: interface
   priority: must
   src: [S8.13.1-01]
+  derived: 호스트가 막을 수 없는 전원 차단이 임박했을 때는 셧다운 알림을 허용하는 예외를 두었다 (3.1.5절의 권고)
   while: 부트 파티션 읽기가 진행 중인 동안
   actor: 호스트
-  shall: PCI Express 레지스터를 바꾸거나 컨트롤러를 리셋하거나 셧다운을 요청하지 않아야 한다
+  shall: PCI Express 레지스터를 바꾸거나 컨트롤러를 리셋하지 않고 전원 차단이 임박하지 않았으면 셧다운도 요청하지 않아야 한다
   why: 읽기는 큐 없이 컨트롤러가 직접 수행하는 전송이므로 도중에 끊기면 부트 이미지가 불완전해진다
   verify: {method: test, criteria: BPINFO.BRS가 01b인 동안 호스트의 PCI 설정 쓰기와 CC.EN 변경과 CC.SHN 쓰기와 NSSR 쓰기가 0건이다}
   contracts:
-  - {when: pre(BPINFO.BRS) == 'InProgress', then: not Host.WritesPciReg and not Host.ResetsCtrl and not (pre(CC.EN) and not CC.EN) and not ShnRequested}
+  - {when: pre(BPINFO.BRS) == 'InProgress', then: not Host.WritesPciReg and not Host.ResetsCtrl and not HostClearsEn}
+  - {when: pre(BPINFO.BRS) == 'InProgress' and not Host.PowerDownNext, then: not ShnRequested}
 - id: NVME-FTB-011
   title: 부트 파티션 읽기 전의 버퍼 주소 설정
   type: interface
@@ -141,7 +156,7 @@ requirements:
   type: security
   priority: must
   src: [S8.13.3-01]
-  where: 부트 파티션과 RPMB를 모두 지원하는 구현이면
+  where: 부트 파티션과 RPMB를 모두 지원하는 구현인 경우
   actor: 컨트롤러
   shall: 부트 파티션 보호를 지원해야 한다
   why: 보호가 없으면 누구나 Firmware Commit으로 부트 코드를 바꿀 수 있다
@@ -238,7 +253,7 @@ requirements:
   type: functional
   priority: must
   src: [S8.16-01, S8.16-03]
-  where: Read Recovery Level을 지원하는 구현이면
+  where: Read Recovery Level을 지원하는 구현인 경우
   actor: 컨트롤러
   shall: 수준 4를 지원하고 기본값으로 두어야 한다
   why: 호스트가 설정하지 않아도 모든 장치가 같은 수준의 보통 복구로 시작한다
@@ -250,19 +265,19 @@ requirements:
   type: functional
   priority: must
   src: [S8.16-02, S8.16-03]
-  where: Read Recovery Level을 지원하는 구현이면
+  where: Read Recovery Level을 지원하는 구현인 경우
   actor: 컨트롤러
   shall: 수준 15를 지원하고 이 수준의 오류 복구량을 지원하는 모든 수준 가운데 가장 적게 두어야 한다
   why: 다른 사본에서 읽을 수 있는 호스트는 오래 기다리는 것보다 바로 실패하는 것을 원한다
   verify: {method: test, criteria: 복구할 수 없는 오류를 주입한 블록의 읽기 완료 시간이 지원하는 모든 수준 가운데 수준 15에서 가장 짧다}
   contracts:
-  - {when: Impl.RRL, then: (IDC.RRLS // 32768) % 2 == 1 and RRL.FastFailEffort <= RRL.ObsEffort}
+  - {when: Impl.RRL, then: "(IDC.RRLS // 32768) % 2 == 1 and implies((IDC.RRLS // pow2(RRL.Obs)) % 2 == 1, RRL.FastFailEffort <= RRL.ObsEffort)"}
 - id: NVME-FTB-032
   title: 읽기 복구 수준의 지원 표시와 설정 기능
   type: interface
   priority: must
   src: [S8.16-03]
-  where: Read Recovery Level을 지원하는 구현이면
+  where: Read Recovery Level을 지원하는 구현인 경우
   actor: 컨트롤러
   shall: "`IDC.CTRATT_RRL`을 1로 표시하고 Read Recovery Level Config 기능을 지원해야 한다"
   why: 호스트는 표시를 보고 지원을 확인하고 기능으로 NVM Set마다 수준을 고른다

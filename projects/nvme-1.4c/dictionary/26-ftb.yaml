@@ -1,4 +1,5 @@
 types:
+  HmbTarget: {desc: Host Memory Buffer와 관련된 메모리 영역, values: {None: 접근 없음, List: Host Memory Descriptor List, Region: 목록이 가리키는 호스트 메모리 영역}}
   Secp: {desc: 보안 프로토콜 번호의 분류 (SECP), values: {Discovery: 00h 지원하는 보안 프로토콜의 정보, NvmeRpmb: EAh NVMe 인터페이스용, Reserved: SPC-4가 예약한 값, Other: SPC-4가 정한 그 밖의 값}}
   RpmbReq: {desc: RPMB 데이터 프레임의 요청 종류, values: {KeyProgram: 0001h 인증 키 프로그래밍, ReadCounter: 0002h 쓰기 카운터 읽기, DataWrite: 0003h 인증된 데이터 쓰기, DataRead: 0004h 인증된 데이터 읽기, ResultRead: 0005h 결과 읽기, DcbWrite: 0006h 인증된 장치 구성 블록 쓰기, DcbRead: 0007h 인증된 장치 구성 블록 읽기, OtherReq: 그 밖의 값}}
   RpmbResult: {desc: RPMB 동작의 결과 값 (Figure 469의 비트 6:0), values: {Successful: 00h, GeneralFailure: 01h, AuthFailure: 02h 인증 실패, CounterFailure: 03h 카운터 불일치, AddrFailure: 04h 주소 오류, WriteFailure: 05h 쓰기 실패 또는 카운터 만료, ReadFailure: 06h, KeyNotSet: 07h 인증 키가 아직 프로그램되지 않음, InvalidDcb: 08h 잘못된 장치 구성 블록}}
@@ -10,6 +11,7 @@ signals:
   SF.MR: {t: bool, owner: host, desc: Set Features가 지정한 Memory Return 비트 (이전에 주었던 메모리를 돌려줌), ref: Figure 295}
   FEAT.HMB_EHM: {t: bool, owner: ctrl, cover: hold, init: false, desc: Host Memory Buffer가 켜짐, ref: Figure 302}
   HMB.OnlyCopy: {t: 0..0xFFFFFFFF, unit: bytes, owner: ctrl, cover: free, desc: 컨트롤러에 필요한 데이터 가운데 Host Memory Buffer에만 있고 아직 회수하지 않은 양, why: 버퍼에 무엇을 둘지는 공급사 고유이다}
+  Host.WritesHmb: {t: HmbTarget, owner: host, desc: 호스트가 이 단계에서 내용을 바꾸는 Host Memory Buffer 관련 메모리}
   HMB.LostIfRemoved: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: ctrl, cover: free, desc: "이 단계가 끝난 순간 장치가 예고 없이 제거되면 Host Memory Buffer의 내용을 잃어서 사라지거나 손상될 사용자 데이터의 양. 버퍼를 쓰지 않아도 잃었을 휘발성 쓰기 캐시의 데이터는 세지 않는다", why: 버퍼를 쓰지 않는 동안에는 의미가 없다}
   Host.ReclaimsHmb: {t: bool, owner: host, desc: 호스트가 이 단계에서 컨트롤러에 빌려준 Host Memory Buffer 영역을 다른 용도로 돌림}
   Host.HmbUnchanged: {t: bool, owner: env, desc: "호스트가 다시 제공하는 영역이 리셋이나 Runtime D3 전에 컨트롤러가 쓰던 것과 같고 내용이 바뀌지 않음"}
@@ -74,7 +76,7 @@ signals:
   Impl.RRL: {t: bool, owner: cfg, desc: 구현이 Read Recovery Level을 지원함}
   FCAP.RRL_Supported: {t: bool, owner: cfg, desc: Read Recovery Level Config 기능을 지원함}
   FDEF.RRL_Level: {t: 0..15, owner: cfg, desc: Read Recovery Level Config 기능의 기본값}
-  RRL.Obs: {t: 0..15, owner: cfg, desc: 구현이 지원하는 임의의 Read Recovery Level}
+  RRL.Obs: {t: 0..15, owner: cfg, desc: 임의로 고른 Read Recovery Level의 번호}
   RRL.ObsEffort: {t: 0..0xFFFFFFFF, unit: us, owner: cfg, desc: 임의의 수준에서 읽기 하나의 오류 복구에 쓰는 최대 시간}
   RRL.FastFailEffort: {t: 0..0xFFFFFFFF, unit: us, owner: cfg, desc: 수준 15에서 읽기 하나의 오류 복구에 쓰는 최대 시간}
   IDC.RRLS: {t: 0..65535, owner: cfg, desc: 지원하는 Read Recovery Level의 비트 모음. 비트 n이 1이면 수준 n을 지원함, ref: Figure 251}
@@ -91,7 +93,7 @@ defs:
   DcbWriteDone: {expr: DcbWriteReq and Done and pre(RPMB.KeySet), desc: 인증 키가 있는 대상 0에서 인증된 장치 구성 블록 쓰기의 처리가 끝남}
   DropsBpProtect: {expr: pre(DCB.BpProtect) and not Frame.BpProtect, desc: 장치 구성 블록 쓰기가 켜져 있는 부트 파티션 보호를 끄려고 함}
   DcbWriteOk: {expr: DcbWriteDone and pre(DCB.Counter) < 0xFFFFFFFF and RPMB.MacOk and not DropsBpProtect and Frame.Counter == pre(DCB.Counter) and RPMB.Media == 'Ok', desc: 장치 구성 블록 쓰기가 검사를 모두 통과하고 매체에 기록됨}
+  HostClearsEn: {expr: Rst.Ext == 'None' and pre(CC.EN) and not CC.EN, desc: 외부 리셋이 아닌데 호스트가 CC.EN을 0으로 바꿈}
   WritesBpRead: {expr: Reg.Access == 'Write' and Reg.Name == 'BPRSEL', desc: 호스트가 BPRSEL을 써서 부트 파티션 읽기를 시작함}
 axioms:
   - {id: AX-RPMBFIN, expr: "implies(RPMB.Media != 'Ok', RPMB.OpFinished)", desc: 매체 기록의 실패도 요청의 처리가 끝난 것이다}
-  - {id: AX-RRLOBS, expr: "implies(Impl.RRL, (IDC.RRLS // pow2(RRL.Obs)) % 2 == 1) and implies(RRL.Obs == 15, RRL.ObsEffort == RRL.FastFailEffort)", desc: 임의의 수준은 지원하는 수준 가운데 고른다}
