@@ -65,6 +65,16 @@ def test_many_independent_outputs_and_packed_fields(tmp_path):
     assert status_word(4, (D, {"when": "g3 and go", "then": "word % 16 < 8"})) == {"conflict"}
 
 
+def test_success_code_never_excuses_an_error(tmp_path, monkeypatch):
+    """An error that applies must be reported even if another requirement says the command succeeds."""
+    cs = [(D, {"when": "go and n > 80", "raises": "Big"}), (D, {"when": "go", "raises": "Ok"}), (D, {"when": "not go", "then": "st == 'Ok'"}),
+          (D, {"when": "go and n > 90", "then": "st == 'Ok'"})]
+    assert not build(tmp_path, cs)[0]                             # without the setting `Ok` is a code like any other
+    monkeypatch.setitem(BASE, "arbiter_success", "Ok")
+    assert build(tmp_path, cs)[0] == {"conflict"}
+    assert not build(tmp_path, cs[:3])[0]
+
+
 def test_three_way_conflict_without_pairwise_conflict(tmp_path):
     three = [(D, {"when": "go", "then": "lvl >= 5 or out"}), (D, {"when": "n > 50", "then": "lvl < 5"}), (D, {"when": "n > 60", "then": "not out"})]
     codes, iss, r = build(tmp_path, three)
