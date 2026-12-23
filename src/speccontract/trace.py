@@ -58,7 +58,7 @@ def analyse(p: Project) -> tuple[dict, list[Issue]]:
 
 
 def reviews(p: Project) -> tuple[dict, list[Issue]]:
-    """Review records are bound to a digest of the wording and contracts, so edits invalidate them."""
+    """Review records are bound to a digest of the wording, the contracts and the meaning of their names: edits invalidate them."""
     rec = {}
     d = p.root / "reviews"
     for f in sorted(d.glob("*.yaml")) if d.exists() else []:
@@ -69,7 +69,7 @@ def reviews(p: Project) -> tuple[dict, list[Issue]]:
         v = rec.get(rid)
         if not v:
             out.append(Issue("error", "review-missing", rid, "no back-translation review recorded"))
-        elif v.get("digest") != r.digest:
+        elif v.get("digest") != p.digest(r.id):
             stale += 1
             out.append(Issue("error", "review-stale", rid, "changed after it was reviewed"))
         elif v.get("verdict") != "match":
@@ -81,7 +81,7 @@ def reviews(p: Project) -> tuple[dict, list[Issue]]:
 
 def audit_digest(p: Project, s: dict, exc: dict, fwd: dict) -> str:
     """Identity of what a source auditor signs off: the statement, its exclusion and every requirement citing it."""
-    keep = [s.get("sha256") or s.get("lead"), exc.get(s["id"]), sorted((r, p.reqs[r].digest) for r in fwd.get(s["id"], []))]
+    keep = [s.get("sha256") or s.get("lead"), exc.get(s["id"]), sorted((r, p.digest(r)) for r in fwd.get(s["id"], []))]
     return hashlib.sha256(json.dumps(keep, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:16]
 
 

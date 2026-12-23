@@ -120,7 +120,7 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "digest":
         for i in a.ids or p.reqs:
-            print(i, p.reqs[i].digest)
+            print(i, p.digest(i))
         return 0
     if a.cmd == "pack":
         print(pack(p, a.ids))
@@ -193,7 +193,7 @@ def explain(p: Project, rid: str) -> int:
 
 def pack(p: Project, ids) -> str:
     """What a blind reviewer sees: formulas and the dictionary, never the requirement sentence."""
-    out, names = [], set()
+    out, used, names = [], set(), set()
     unknown = [i for i in ids if i not in p.reqs]
     if unknown:
         raise SystemExit("unknown requirements: " + ", ".join(unknown))
@@ -204,15 +204,9 @@ def pack(p: Project, ids) -> str:
             body = f"then {c['then']}" if "then" in c else f"may {c['may']}" if "may" in c else \
                 f"report {c.get('on', p.arbiter)} = {c['raises']}"
             out.append(f"  when {c.get('when', True)}\n    {body}")
-        for c in r.clauses:
-            names |= {n for n, _ in c.guard.vars() | getattr(c, "code", c.then).vars()}
+        defs, sigs = p.uses(rid)
+        used, names = used | set(defs), names | set(sigs)
     text = "\n".join(out)
-    used, todo = set(), [text]
-    while todo:                                             # definitions may use other definitions
-        words = set(re.findall(r"[A-Za-z_][\w.]*", todo.pop()))
-        for n in (words & set(p.defs)) - used:
-            used.add(n)
-            todo.append(str(p.defs[n]["expr"]))
     defs = [f"  {n} := {d['expr']}  -- {d.get('desc', '')}" for n, d in p.defs.items() if n in used]
     sigs = [f"  {n}: {p.signals[n].ty.show()} (set by {p.signals[n].owner}) -- {p.signals[n].desc}" for n in sorted(names)]
     rule = {"hold": "keeps its previous value", "default": "takes its default", "free": "is up to the implementation"}
@@ -232,7 +226,7 @@ def record(p: Project, file: Path, by: str) -> int:
     by_spec: dict[str, dict] = {}
     for rid, v in new.items():
         by_spec.setdefault(p.reqs[rid].spec, {})[rid] = {
-            "digest": p.reqs[rid].digest, "verdict": v.get("verdict", "mismatch"), "by": by,
+            "digest": p.digest(rid), "verdict": v.get("verdict", "mismatch"), "by": by,
             **{k: v[k] for k in ("back", "note") if v.get(k)}}
     (p.root / "reviews").mkdir(exist_ok=True)
     for sid, rows in by_spec.items():

@@ -214,7 +214,7 @@ class Witness:
     When no input defeats all collected witnesses, the claim is proved, whatever the way they were found.
     When an input admits no output at all, it is a counterexample.
     """
-    ROUNDS, SECONDS = 400, 12.0
+    ROUNDS, SECONDS = 400, 40.0
 
     def __init__(self, env: Z3Env, k: Component, signals: dict, dom_out: list, zc: dict):
         self.env, self.outs = env, [(n, False) for n in k.outs]
@@ -328,7 +328,7 @@ class Witness:
                         yield *(z3.substitute(self.env(x), *sub) if sub else self.env(x) for x in (g, b)), *unit
             parts = list(ready(fields[o]))
             if parts:
-                value = z3.If(z3.Or(*[g for g, *_ in parts]), z3.Sum(*[z3.If(g, b * unit, 0) for g, b, unit in parts]), value)
+                value = z3.If(z3.Or(*[g for g, *_ in parts]), sum((z3.If(g, b * unit, 0) for g, b, unit in parts[1:]), z3.If(parts[0][0], parts[0][1] * parts[0][2], 0)), value)
             for g, b in reversed(list(ready(exact[o] + bound[o]))):
                 if b.sort() == value.sort():
                     value = z3.If(g, b, value)
@@ -403,7 +403,7 @@ def prove_component(m: Model, k: Component) -> dict:
         """Is there an input, allowed by `asserts`, for which no output satisfies the clauses?"""
         r, s = witness.decide(asserts, [x for x in env.consts if x not in outs], marks)
         if r == "unknown":
-            s = _solver(asserts + pure.defs + [nobody], 10_000)
+            s = _solver(asserts + pure.defs + [nobody], 30_000)
             r = str(s.check(*marks))
         return r, s
 
