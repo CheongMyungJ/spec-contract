@@ -76,7 +76,7 @@ axioms:
   - {id: AX-REG, expr: (Reg.Access == 'None') == (Reg.Name == 'None'), desc: 레지스터 접근이 있을 때만 접근 대상이 있다}
   - {id: AX-VIA, expr: (Reg.Access == 'None') == (Reg.Via == 'None'), desc: 레지스터 접근이 있을 때만 접근 경로가 있다}
   - {id: AX-EN, expr: "implies(changed(CC.EN), WritesCC or (Rst.Ext != 'None' and not CC.EN)) and implies(Rst.Ext != 'None', not CC.EN)", desc: CC.EN은 호스트가 CC를 쓰거나 외부 리셋이 지울 때만 바뀐다}
-  - {id: AX-CMD, expr: "implies(cmd.op != 'None', CC.EN)", desc: 처리되는 명령은 정의상 활성화된 컨트롤러의 명령이다}
+  - {id: AX-CMD, expr: "implies(cmd.op != 'None', CC.EN and pre(CSTS.RDY))", desc: 처리되는 명령은 정의상 활성화되어 이미 준비된 컨트롤러의 명령이다. 준비되기 전의 제출은 NVME-REG-028이 금지한다}
 glossary:
   레지스터 공간: BAR0과 BAR1이 가리키는 컨트롤러 레지스터의 메모리 영역 (3절)
   INTMS: 인터럽트 마스크 설정 레지스터

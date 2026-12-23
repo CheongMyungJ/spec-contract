@@ -112,15 +112,15 @@ requirements:
   type: constraint
   priority: must
   src: [S5.7-02]
-  derived: 원문은 부등식이 성립하게 하라고만 하고 방법은 정하지 않는다. 버퍼가 설정되어 있는 동안 항상 성립해야 한다고 보고 성립하지 않는 상태에서는 버퍼 설정이 성공할 수 없다는 조건을 함께 적었다
-  while: Shadow Doorbell과 EventIdx 버퍼가 설정되어 있는 동안
+  derived: 원문은 부등식이 성립하게 하라고만 하고 방법은 정하지 않는다. 부등식의 값은 버퍼를 설정할 때와 큐를 할당할 때만 바뀌므로 두 시점의 조건으로 나누었다. 양변을 항목 크기로 나누어 큐의 수로 비교하며 뜻은 같다
+  when: Doorbell Buffer Config 명령이 성공하거나 버퍼가 설정된 상태에서 I/O 큐의 수를 할당하면
   actor: 컨트롤러
-  shall: 4바이트를 `CAP.DSTRD`만큼 왼쪽으로 옮긴 값에 할당된 제출 큐 수와 완료 큐 수 가운데 큰 값을 곱한 크기가 메모리 페이지 하나를 넘지 않게 해야 한다
+  shall: 할당된 제출 큐 수와 완료 큐 수 가운데 큰 값에 항목 크기인 2^(2+DSTRD)바이트를 곱한 크기가 메모리 페이지 하나를 넘지 않게 해야 한다
   why: 버퍼는 한 페이지뿐이므로 큐가 많으면 뒤쪽 큐의 항목이 버퍼 밖에 놓인다
-  verify: {method: test, criteria: CC.MPS가 0이고 CAP.DSTRD가 4인 장치에서 큐를 65개 할당한 뒤의 Doorbell Buffer Config는 성공하지 않고 64개에서는 성공한다}
+  verify: {method: test, criteria: CC.MPS가 0이고 CAP.DSTRD가 4인 장치에서 큐를 65개 할당한 뒤의 Doorbell Buffer Config는 성공하지 않고 64개에서는 성공하며 버퍼를 먼저 설정하면 65개 이상 할당되지 않는다}
   contracts:
-  - {when: DbBuf.On, then: DbBufFits, invariant: true}
-  - {when: cmd.op == 'DbBufConfig' and Done, then: "pow2(2 + CAP.DSTRD) * max(max(pre(NQ.SqAllocated), pre(NQ.CqAllocated)), 1) <= pow2(12 + CC.MPS)"}
+  - {when: cmd.op == 'DbBufConfig' and (CAP.DSTRD > 10 + pre(CC.MPS) or pre(NQ.SqAllocated) > DbQueueLimit or pre(NQ.CqAllocated) > DbQueueLimit), then: not Done}
+  - {when: pre(DbBuf.On) and cmd.op == 'SetFeatures' and cmd.FID == 'NumQueues' and Done and pre(NQ.SqAllocated) == 0 and pre(NQ.CqAllocated) == 0, then: NQ.SqAllocated <= DbQueueLimit and NQ.CqAllocated <= DbQueueLimit}
 - id: NVME-ADM-011
   title: 잘못된 Doorbell 버퍼 주소의 처리
   type: functional

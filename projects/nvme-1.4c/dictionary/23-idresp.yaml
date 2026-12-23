@@ -1,9 +1,12 @@
 types:
+  DirType: {desc: 지시어 종류 (DTYPE), values: {Identify: 00h, Streams: 01h, Other: 그 밖의 값}}
   RoCause: {desc: 매체가 읽기 전용이 된 원인, values: {None: 읽기 전용이 아님, WriteProtection: 네임스페이스 쓰기 보호 상태만이 원인임, Fault: 매체 오류처럼 쓰기 보호가 아닌 원인이 있음}}
   Nidt: {desc: 네임스페이스 식별 서술자의 유형 (NIDT), values: {None: 서술자 없음, EUI64: 01h, NGUID: 02h, UUID: 03h, Reserved: 00h 또는 04h~FFh}}
   Transport: {desc: 구현이 따르는 NVMe 전송 방식, values: {PCIe: NVMe over PCIe, Fabrics: NVMe over Fabrics}}
   ReadOrigin: {desc: Read가 돌려준 데이터가 어느 쓰기에서 왔는지, values: {None: Read 데이터를 돌려주지 않음, Previous: 실패한 쓰기보다 앞서 성공한 쓰기의 데이터, Failed: 실패한 쓰기의 데이터, Mixed: 둘이 섞이거나 어느 쪽도 아닌 데이터}}
 signals:
+  cmd.DTYPE: {t: DirType, owner: host, desc: 명령의 지시어 종류 (Directive Type), ref: "9"}
+  cmd.DOPER: {t: 0..255, owner: host, desc: Directive Send와 Receive의 동작 번호, ref: "9"}
   Impl.Transport: {t: Transport, owner: cfg, desc: 구현이 따르는 전송 방식}
   Impl.Sanitize: {t: bool, owner: cfg, desc: 컨트롤러가 Sanitize 명령을 지원함}
   Impl.FID_HCTM: {t: bool, owner: cfg, desc: Set Features와 Get Features가 기능 10h를 지원함, ref: 5.21.1.16}
@@ -23,8 +26,11 @@ signals:
   Subsys.TotalNvm: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, unit: bytes, owner: cfg, desc: NVM 서브시스템에 실제로 있는 전체 NVM 용량}
   Subsys.FreeNvm: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, unit: bytes, owner: cfg, desc: NVM 서브시스템에서 네임스페이스에 실제로 할당되지 않은 NVM 용량}
   RPMB.TargetBytes: {t: 0..0xFFFFFFFF, unit: bytes, owner: cfg, desc: 지원하는 RPMB 대상 가운데 임의로 고른 하나의 크기}
+  RPMB.TargetAuth: {t: 0..7, owner: cfg, desc: 임의로 고른 RPMB 대상이 실제로 쓰는 인증 방식. 값의 뜻은 `IDC.RPMBS_Auth`와 같음}
   RPMB.TargetAccessBytes: {t: 0..0xFFFFFFFF, unit: bytes, owner: cfg, desc: 임의로 고른 RPMB 대상이 접근 한 번에 받는 최대 크기}
   # -- 구현 능력과 실제 자원
+  Impl.CtrlType: {t: CtrlType, owner: cfg, desc: 구현의 실제 컨트롤러 종류}
+  Impl.CnsBasic: {t: bool, owner: cfg, desc: Identify의 CNS 00h와 01h와 02h와 03h를 모두 지원함, ref: Figure 248}
   Impl.CnsNvmSetList: {t: bool, owner: cfg, desc: Identify의 CNS 04h (NVM Set List) 지원, ref: Figure 248}
   Impl.CnsNsMgmtLists: {t: bool, owner: cfg, desc: Identify의 CNS 10h와 11h와 12h와 13h (할당된 네임스페이스와 컨트롤러 목록) 지원, ref: Figure 248}
   Impl.CnsVirt: {t: bool, owner: cfg, desc: Identify의 CNS 14h와 15h (주 컨트롤러 능력과 부 컨트롤러 목록) 지원, ref: Figure 248}
@@ -35,10 +41,13 @@ signals:
   Subsys.WzDealloc: {t: bool, owner: cfg, desc: NVM 서브시스템이 Write Zeroes의 Deallocate 비트를 지원함}
   NS.AllocBytes: {t: 1..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, unit: bytes, owner: cfg, desc: 대상 네임스페이스에 실제로 할당된 NVM의 크기}
   NVMSET.OptWriteSize: {t: 0..0xFFFFFFFF, unit: bytes, owner: cfg, desc: 대상 네임스페이스가 속한 NVM Set의 최적 쓰기 크기. 0이면 지정하지 않음, ref: Figure 255}
+  NVMSET.AnyId: {t: 1..65535, owner: cfg, desc: NVM 서브시스템에 있는 NVM Set 가운데 임의로 고른 하나의 번호. 이 값으로 쓴 계약은 모든 NVM Set에서 성립한다}
+  Impl.NvmSetCount: {t: 0..65535, owner: cfg, desc: NVM 서브시스템에 있는 NVM Set의 수}
   NVMSET.MixedFormats: {t: bool, owner: cfg, desc: NVM Set 안의 네임스페이스들이 서로 다른 LBA 형식을 써서 하나의 최적 쓰기 크기를 정할 수 없음}
   # -- LBA 형식 표
   LBAF.Count: {t: 1..16, owner: cfg, desc: 네임스페이스가 지원하는 LBA 형식의 수, ref: Figure 249}
   LBAF.LastIndex: {t: 0..15, owner: cfg, desc: 지원하는 LBA 형식이 들어 있는 가장 큰 표 번호 (LBAF0~LBAF15), ref: Figure 249}
+  LBAF.AnyMS: {t: 0..65535, unit: bytes, owner: cfg, desc: 네임스페이스가 지원하는 LBA 형식 가운데 임의로 고른 하나의 MS. 이 값으로 쓴 계약은 지원하는 모든 형식에서 성립한다, ref: Figure 250}
   # -- 권장 크기 사이의 배수 관계
   IDNS.NPWG_RemNPWA: {t: 0..65535, owner: cfg, desc: 권장 쓰기 크기 단위(NPWG+1)를 권장 쓰기 정렬(NPWA+1)로 나눈 나머지}
   IDNS.NPDG_RemNPDA: {t: 0..65535, owner: cfg, desc: 권장 할당 해제 크기 단위(NPDG+1)를 권장 할당 해제 정렬(NPDA+1)로 나눈 나머지}
@@ -59,8 +68,11 @@ signals:
   Temp.Composite: {t: 0..65535, unit: kelvin, owner: env, desc: 현재 Composite Temperature}
   Read.AfterFailedWrite: {t: bool, owner: env, desc: 이 Read가 지정한 블록들에 마지막으로 보낸 쓰기 명령이 실패했고 그 쓰기의 범위가 이 블록들을 모두 덮음}
   Read.FailedNlb: {t: 0..65535, unit: blocks, owner: env, desc: 마지막으로 실패한 쓰기 명령의 블록 수 (0부터 세는 값)}
+  cmd.WritesMedia: {t: bool, owner: host, desc: 이 명령이 요청한 동작이 명령에 지정된 네임스페이스의 매체를 바꾸려 함}
+  Host.TempTarget: {t: 0..65535, unit: kelvin, owner: host, desc: 호스트 플랫폼이 냉각과 작업 부하를 조절하여 넘지 않게 유지하려는 Composite Temperature}
   # -- 컨트롤러가 이 단계에서 보고하거나 적용하는 값
-  Idfy.CNTID_Applied: {t: 0..65535, owner: ctrl, cover: free, desc: 컨트롤러가 Identify 응답을 고를 때 적용한 CNTID 값. 적용하지 않으면 0, why: Identify가 아닌 단계에서는 의미가 없다}
+  Idfy.UsesCntid: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 Identify 응답을 고를 때 CNTID 필드의 값을 사용함, why: Identify가 아닌 단계에서는 의미가 없다}
+  Idfy.CNTID_Applied: {t: 0..65535, owner: ctrl, cover: free, desc: 컨트롤러가 Identify 응답을 고를 때 적용한 CNTID 값. `Idfy.UsesCntid`가 1일 때만 의미가 있음, why: Identify가 아닌 단계에서는 의미가 없다}
   Idfy.NVMCAP: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, unit: bytes, owner: ctrl, cover: free, desc: Identify Namespace 자료 구조의 NVMCAP로 보고하는 값, ref: Figure 249, why: Namespace Management를 지원하지 않으면 필드의 지원 여부를 구현이 정한다}
   Idfy.FPI_Percent: {t: 0..127, unit: percent, owner: ctrl, cover: free, desc: Identify Namespace 자료 구조의 FPI 비트 6:0으로 보고하는 남은 포맷 비율, ref: Figure 249, why: 포맷이 진행되는 속도는 구현이 정한다}
   Idfy.NSATTR_WP: {t: bool, owner: ctrl, cover: total, init: false, desc: Identify Namespace 자료 구조의 NSATTR 비트 0으로 보고하는 현재 쓰기 보호 여부, ref: Figure 249}
@@ -82,9 +94,10 @@ defs:
   RequestedBytes: {expr: "cmd.XferBytes + (cmd.BitBucketBytes if cmd.Xfer == 'FromCtrl' else 0)", desc: 명령이 전송을 요청한 전체 크기. 호스트가 받는 버퍼의 Bit Bucket 길이를 더하고 보내는 버퍼의 Bit Bucket 길이는 더하지 않는다}
   AnySanitizeType: {expr: IDC.SANICAP_Crypto or IDC.SANICAP_Block or IDC.SANICAP_Overwrite, desc: SANICAP 비트 2:0이 0이 아님}
   CnsUsesCntid: {expr: "cmd.CNS in {'NsCtrlList','CtrlList','PrimaryCaps','SecondaryList'}", desc: CNTID 필드를 사용하는 Identify (Figure 248)}
-  CnsSupported: {expr: "cmd.CNS in {'Namespace','Controller','ActiveNsList','NsDescriptors'} or (cmd.CNS == 'NvmSetList' and Impl.CnsNvmSetList) or (cmd.CNS in {'AllocNsList','AllocNamespace','NsCtrlList','CtrlList'} and Impl.CnsNsMgmtLists) or (cmd.CNS in {'PrimaryCaps','SecondaryList'} and Impl.CnsVirt) or (cmd.CNS == 'GranularityList' and Impl.CnsGranularity) or (cmd.CNS == 'UuidList' and Impl.CnsUuidList)", desc: 요청한 CNS를 컨트롤러가 지원함}
+  CnsSupported: {expr: "(cmd.CNS in {'Namespace','Controller','ActiveNsList','NsDescriptors'} and Impl.CnsBasic) or (cmd.CNS == 'NvmSetList' and Impl.CnsNvmSetList) or (cmd.CNS in {'AllocNsList','AllocNamespace','NsCtrlList','CtrlList'} and Impl.CnsNsMgmtLists) or (cmd.CNS in {'PrimaryCaps','SecondaryList'} and Impl.CnsVirt) or (cmd.CNS == 'GranularityList' and Impl.CnsGranularity) or (cmd.CNS == 'UuidList' and Impl.CnsUuidList)", desc: 요청한 CNS를 컨트롤러가 지원함}
   MdtsExp: {expr: "min(IDC.MDTS, 40) + 12 + CAP.MPSMIN", desc: 최대 데이터 전송 크기의 지수 (바이트의 2의 거듭제곱). 40을 넘는 MDTS는 필드로 나타낼 수 있는 모든 전송보다 커서 40으로 계산한다}
   MdtsBlocks: {expr: "blocks(0 if MdtsExp < IDNS.LBADS else pow2(max(MdtsExp - IDNS.LBADS, 0)))", desc: 최대 데이터 전송 크기를 대상 네임스페이스의 논리 블록 데이터 수로 나타낸 값. IDC.MDTS가 0이 아닐 때만 한계로 쓴다}
+  WritesNs: {expr: "cmd.NsidKind == 'Active' and (cmd.op in {'Write','WriteUncorrectable','WriteZeroes','FormatNVM'} or (cmd.op in {'DSM','DirSend','SecReceive','SecSend','SetFeatures','VendorAdmin','VendorIO'} and cmd.WritesMedia and not (cmd.op == 'SetFeatures' and cmd.FID == 'HMB') and not (cmd.op == 'DirSend' and cmd.DTYPE == 'Streams' and cmd.DOPER == 2)))", desc: 대상 네임스페이스의 매체에 쓰는 명령. Write와 Write Uncorrectable과 Write Zeroes와 Format NVM은 언제나 해당하고 Dataset Management와 Directive Send와 Security Receive와 Security Send와 Set Features와 공급사 고유 명령은 요청한 동작이 매체를 바꾸려 할 때만 해당함 (Figure 494의 주 1). 호스트 메모리 버퍼의 설정과 스트림 자원의 해제는 네임스페이스의 매체와 관계없으므로 제외함}
   AnaHidden: {expr: "IDC.CMIC_ANA and ANA.State in {'Inaccessible','PersistentLoss'}", desc: ANA 보고를 지원하는 컨트롤러에서 대상 네임스페이스가 ANA Inaccessible 또는 Persistent Loss 상태임}
 axioms:
   - {id: AX-XFER, expr: "implies(cmd.op in {'DeleteIOSQ','DeleteIOCQ','Abort','AER','FwCommit','SelfTest','KeepAlive','VirtMgmt','FormatNVM','Sanitize','DbBufConfig','Flush','WriteUncorrectable','WriteZeroes','Verify'}, cmd.Xfer == 'None')", desc: opcode의 비트 1:0이 00b인 명령은 데이터를 전송하지 않는다 (Figure 141과 Figure 142와 Figure 350)}

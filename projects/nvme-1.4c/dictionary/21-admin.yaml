@@ -85,7 +85,6 @@ defs:
   IsGetF: {expr: cmd.op == 'GetFeatures' and cmd.FID == FV.FID, desc: 살펴보는 기능에 대한 Get Features 명령}
   StartsSt: {expr: "cmd.op == 'SelfTest' and cmd.STC in {1, 2} and Done", desc: Device Self-test 명령으로 짧은 시험이나 긴 시험이 시작됨}
   DbPageBytes: {expr: bytes(pow2(12 + pre(CC.MPS))), desc: CC.MPS가 정해 둔 메모리 페이지의 크기}
-  DbQueues: {expr: "max(max(NQ.SqAllocated, NQ.CqAllocated), 1)", desc: 0부터 세는 NSQA와 NCQA의 최댓값에 1을 더한 값. 할당된 I/O 제출 큐 수와 완료 큐 수 가운데 큰 값이며 할당 전에는 1}
-  DbBufFits: {expr: pow2(2 + CAP.DSTRD) * DbQueues <= pow2(12 + CC.MPS), desc: 5.7절의 부등식이 성립함 (할당된 큐의 항목이 메모리 페이지 하나에 들어감)}
+  DbQueueLimit: {expr: "pow2(max(10 + pre(CC.MPS) - CAP.DSTRD, 0))", desc: 5.7절의 부등식을 지키며 할당할 수 있는 큐의 최대 수. 페이지 크기 2^(12+MPS)바이트를 항목 크기 2^(2+DSTRD)바이트로 나눈 값}
 axioms:
   - {id: AX-NSFREE, expr: "implies(WNS.Allocated and WNS.ID == 1 and IDC.NN == 1, not Ns.AnyFree)", desc: 유효한 NSID가 하나뿐이고 그 번호가 이미 할당되어 있으면 남은 번호가 없다}

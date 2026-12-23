@@ -8,7 +8,7 @@ requirements:
   type: functional
   priority: must
   src: [X8.11-A]
-  while: 진행 중인 자체 시험도 같은 단계에 시작되는 Sanitize 작업도 없는 동안
+  while: 진행 중인 자체 시험이 없고 Sanitize 작업의 시작도 Controller Level Reset도 겹치지 않는 동안
   when: 짧은 시험이나 긴 시험을 요청한 `SelfTest` 명령이 성공하면
   actor: 컨트롤러
   shall: "`St.State`를 요청한 시험으로 바꾸고 명령의 NSID를 `St.NSID`에 기록해야 한다"
@@ -23,6 +23,7 @@ requirements:
   priority: must
   src: [X8.11-A]
   derived: Figure 169는 Eh의 동작을 공급사에 맡긴다. 상태 표시가 규격이 정한 시험으로 바뀌지 않는다는 한계만 적었다
+  while: Controller Level Reset이 겹치지 않는 동안
   when: 공급사 고유 동작(STC Eh)을 요청한 `SelfTest` 명령이 성공하면
   actor: 컨트롤러
   shall: "`St.State`를 이전 값이나 시험 없음이나 공급사 고유 시험 가운데 하나로 두어야 한다"
@@ -34,6 +35,8 @@ requirements:
   type: functional
   priority: must
   src: [X8.11-B]
+  derived: 끝나는 시점에 Controller Level Reset이 겹치면 짧은 시험은 NVME-DST-009에 따라 시험 없음이 되고 긴 시험은 NVME-DST-015에 따라 유지되므로 리셋이 없는 경우만 정한다
+  while: Controller Level Reset이 겹치지 않는 동안
   when: 진행 중인 자체 시험이 마지막 segment를 마치거나 실패로 끝나면
   actor: 컨트롤러
   shall: "`St.State`를 시험 없음으로 바꿔야 한다"
@@ -57,9 +60,9 @@ requirements:
   type: functional
   priority: must
   src: [S8.11-01]
-  derived: Asynchronous Event Request는 이벤트가 생길 때까지 완료하지 않는 명령이므로 제외했다
-  while: 자체 시험이 진행 중인 동안
-  when: 처리하려면 시험을 멈춰야 하는 명령을 받으면
+  derived: Asynchronous Event Request는 이벤트가 생길 때까지 완료하지 않는 명령이고 Controller Level Reset은 처리 중인 명령을 완료하지 않고 끝내므로 두 경우를 제외했다
+  while: 자체 시험이 진행 중이고 Controller Level Reset이 겹치지 않는 동안
+  when: "`AER`가 아니면서 처리하려면 시험을 멈춰야 하는 명령을 받으면"
   actor: 컨트롤러
   shall: 시험이 끝나기를 기다리지 않고 그 명령을 처리하여 완료해야 한다
   why: 긴 시험은 몇 시간이 걸릴 수 있어 명령을 미루면 호스트의 제한 시간을 넘긴다
@@ -83,6 +86,7 @@ requirements:
   type: performance
   priority: should
   src: [S8.11.1-01]
+  derived: 원문은 다른 명령을 처리하려고 시험을 멈춘 시간을 빼라고 하지 않으므로 멈춘 시간도 2분에 포함한다
   while: 짧은 자체 시험이 진행 중인 동안
   when: "`St.Elapsed`가 2분에 이르면"
   actor: 컨트롤러
@@ -95,8 +99,9 @@ requirements:
   type: performance
   priority: should
   src: [S8.11.2-01]
+  derived: 원문은 다른 명령을 처리하려고 시험을 멈춘 시간을 빼라고 하지 않으므로 멈춘 시간도 경과 시간에 포함한다
   where: "`IDC.EDSTT`가 0이 아닌 경우"
-  while: 긴 자체 시험이 진행 중이고 리셋이 없는 동안
+  while: 긴 자체 시험이 진행 중이고 Controller Level Reset이 겹치지 않는 동안
   when: "`St.Elapsed`가 EDSTT가 나타내는 분에 이르면"
   actor: 컨트롤러
   shall: 긴 자체 시험을 끝낸 상태로 두는 것이 권고된다
@@ -121,7 +126,7 @@ requirements:
   priority: must
   src: [S8.11.1-03, S8.11.2-04]
   derived: 두 시험의 규칙이 같은 표(Figure 479)를 가리키므로 묶었다. 표는 컨트롤러만 시험하는 경우(NSID 0h)에 FNA 비트가 0인 행을 두지 않았다 (D-D06)
-  while: 짧은 시험이나 긴 시험이 진행 중인 동안
+  while: 짧은 시험이나 긴 시험이 진행 중이고 Controller Level Reset이 겹치지 않는 동안
   when: "`StFormatAborts`에 해당하는 `FormatNVM` 명령이 성공하면"
   actor: 컨트롤러
   shall: 시험을 중단하여 `St.State`를 시험 없음으로 바꿔야 한다
@@ -147,7 +152,7 @@ requirements:
   priority: must
   src: [S8.11.1-04, S8.11.2-06, X8.11-A]
   derived: Figure 169는 시험의 종류를 가리지 않으므로 공급사 고유 시험에도 적용했다
-  while: 자체 시험이 진행 중인 동안
+  while: 자체 시험이 진행 중이고 Controller Level Reset이 겹치지 않는 동안
   when: 중단(STC Fh)을 요청한 `SelfTest` 명령이 성공하면
   actor: 컨트롤러
   shall: 시험을 중단하여 `St.State`를 시험 없음으로 바꿔야 한다
@@ -159,6 +164,7 @@ requirements:
   type: functional
   priority: may
   src: [S8.11.1-05, X8.11-C, X8.11-D]
+  while: Controller Level Reset이 겹치지 않는 동안
   if: 모든 네임스페이스를 시험하는 중에 네임스페이스 하나만 포맷하거나 시험이 지정한 네임스페이스가 목록에서 없어지면
   actor: 컨트롤러
   shall: 진행 중인 짧은 시험이나 긴 시험을 중단할 수 있다
@@ -172,8 +178,8 @@ requirements:
   type: functional
   priority: must
   src: [S8.11.1-05, X8.11-C, X8.11-D]
-  derived: 공급사 고유 시험이 리셋이나 포맷을 만났을 때의 결과는 규격에 없어 구현의 선택으로 두었다 (D-D05)
-  if: 중단이 선택인 상황에서 컨트롤러가 `St.OptAborts`로 중단을 고르면
+  derived: 공급사 고유 시험이 리셋이나 포맷을 만났을 때의 결과는 규격에 없어 구현의 선택으로 두었다 (D-D05). 짧은 시험이나 긴 시험이 진행 중일 때 리셋이 겹치면 NVME-DST-009와 NVME-DST-015가 결과를 정하므로 중단이 선택이 아니다
+  if: 리셋이 겹치지 않은 NVME-DST-013의 상황이나 공급사 고유 시험이 리셋이나 포맷을 만난 상황에서 컨트롤러가 `St.OptAborts`로 중단을 고르면
   actor: 컨트롤러
   shall: "`St.State`를 시험 없음으로 바꿔야 한다"
   why: 중단한 시험이 진행 중으로 보이면 호스트가 새 시험을 시작하지 못한다
@@ -198,10 +204,11 @@ requirements:
   type: performance
   priority: should
   src: [S8.11.2-03]
-  while: 긴 자체 시험이 진행 중인 동안
+  derived: 재개하는 segment는 공급사가 정하므로 뒤의 segment로 건너뛰는 것은 막지 않고 앞으로 되돌아가지 않는 것만 권고한다. Sanitize 작업이 시작되면 시험이 중단되어 재개할 위치가 없다
+  while: 긴 자체 시험이 진행 중이고 Sanitize 작업의 시작이 겹치지 않는 동안
   when: Controller Level Reset이 일어나면
   actor: 컨트롤러
   shall: 리셋 직전에 수행하던 segment 이후에서 재개하도록 `St.Segment`를 이전 값 이상으로 두는 것이 권고된다
   why: 이미 끝낸 segment를 되풀이하면 시험 시간이 늘어난다
   verify: {method: test, criteria: 진행률 50%에서 리셋한 뒤 처음 읽은 진행률이 그때의 segment가 시작된 진행률보다 작지 않다}
-  contracts: [{when: pre(St.State) == 'Extended' and AnyReset, then: St.Segment >= pre(St.Segment)}]
+  contracts: [{when: pre(St.State) == 'Extended' and AnyReset and not SanBegins, then: St.Segment >= pre(St.Segment)}]

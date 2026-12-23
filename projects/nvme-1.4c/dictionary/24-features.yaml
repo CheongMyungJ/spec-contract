@@ -344,7 +344,7 @@ defs:
   PlmEventOn: {expr: "(PLM.Event == 'ReadsWarn' and pre(FEAT.PLMConfig_EnableEvent) % 2 == 1) or (PLM.Event == 'WritesWarn' and (pre(FEAT.PLMConfig_EnableEvent) // 2) % 2 == 1) or (PLM.Event == 'TimeWarn' and (pre(FEAT.PLMConfig_EnableEvent) // 4) % 2 == 1) or (PLM.Event == 'AutoLimit' and (pre(FEAT.PLMConfig_EnableEvent) // 16384) % 2 == 1) or (PLM.Event == 'AutoExcursion' and (pre(FEAT.PLMConfig_EnableEvent) // 32768) % 2 == 1)", desc: 일어난 사건에 해당하는 Enable Event 비트가 1임}
   EgcwReserved: {expr: (SF.EGCW // 2) % 2 == 1 or SF.EGCW >= 16, desc: Endurance Group Critical Warnings 필드의 예약된 비트(비트 1 또는 비트 4~7)가 1임}
 axioms:
-  - {id: AX-SWPHASE, expr: "implies(Host.Phase != 'Other', pre(CC.EN) and Rst.Ext == 'None' and Host.OthersOutstanding == 0)", desc: "초기화를 마친 단계의 정의. 컨트롤러가 이미 켜져 있고 외부 리셋과 다른 미완료 명령이 없어 호스트가 명령을 보낼 수 있다"}
+  - {id: AX-SWPHASE, expr: "implies(Host.Phase != 'Other', pre(CC.EN) and pre(CSTS.RDY) and Rst.Ext == 'None' and Host.OthersOutstanding == 0)", desc: "초기화를 마친 단계의 정의. 컨트롤러가 이미 켜져 있고 외부 리셋과 다른 미완료 명령이 없어 호스트가 명령을 보낼 수 있다"}
   - {id: AX-QMADE, expr: "implies(pre(IOSQ.Count) > 0 or pre(IOCQ.Count) > 0, NQ.EverCreated)", desc: 생성되어 있는 I/O 큐가 있으면 큐를 만든 적이 있다}
   - {id: AX-HOSTIDSIZE, expr: "implies(Impl.HostId64, Subsys.HostId64) and implies(IDC.CTRATT_HostId128, Subsys.HostId128)", desc: 이 컨트롤러가 지원하는 식별자 크기는 NVM 서브시스템이 지원하는 크기이다}
   - {id: AX-FLEXLEFT, expr: "Flex.VqLeft <= PCC.VQFRT and Flex.ViLeft <= PCC.VIFRT", desc: 남은 가변 자원은 가변 자원 전체의 일부이다}
