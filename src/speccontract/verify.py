@@ -26,7 +26,7 @@ from . import __version__
 from .expr import BOOL, TRUE, E, ExprError, Z3Env, evaluate, shift_pre, show
 from .model import Clause, Issue, Project
 
-ENGINE = f"specc-{__version__}/3"
+ENGINE = f"specc-{__version__}/4"
 TIMEOUT_MS = 60_000
 MAX_CONFLICTS = 25
 
@@ -85,6 +85,7 @@ class Model:
             if c.kind != "may":
                 self.by_party[c.party].append(c)
         self.config = [c for o in p.order if o in self.first for c in self.by_party[o]]
+        self.axioms = [c for c in p.clauses if c.kind == "axiom" and c.party not in self.first]
         self.components = [k for o in p.order for k in self._components(o)]
 
     def own(self, e: E, party: str):
@@ -128,7 +129,10 @@ class Model:
 
     def constants_for(self, k: Component) -> list[Clause]:
         """Clauses about constants that the component depends on. Always assumed; proved satisfiable on their own."""
-        return [] if k.party in self.first else self.cone(self._seed(k), self.config)
+        if k.party in self.first:
+            return []
+        rank = self.p.order.index(k.party)
+        return self.cone(self._seed(k), self.config + [c for c in self.axioms if self.p.order.index(c.party) < rank])
 
     @staticmethod
     def _seed(k):
@@ -145,7 +149,7 @@ class Model:
             earlier = p.order.index(o) < p.order.index(k.party)
             for c in self.cone(seed, self.by_party[o], rounds=2):
                 e = _imp(c)
-                if c.strength != "must":
+                if c.strength != "must" or (c.kind == "axiom" and earlier):
                     continue
                 if earlier and c.kind != "frame":
                     extra.append((c.id, e))
@@ -209,7 +213,7 @@ def prove_component(m: Model, k: Component) -> dict:
 
     verdict = "proved"
     r, s = decide(base + [nobody])
-    zextra = []
+    zextra, everything, first_smt = [], [], None
     if r == "sat":
         zextra = [(i, env(e)) for i, e in m.assumptions(k)]
         ins = [x for x in env.consts if x not in outs]
@@ -226,14 +230,29 @@ def prove_component(m: Model, k: Component) -> dict:
             marks[str(b)] = cid
             s2.add(z3.Implies(b, z))
         r2 = str(s2.check(*[z3.Bool(n) for n in marks]))
+        everything = [z for _, z in zextra]
         if r2 == "unsat":
             verdict = "conditional"
             res["full_key"] = m.key(k, True)
             used_extra = sorted(marks[str(b)] for b in s2.unsat_core())
             pick = [z for cid, z in zextra if cid in set(used_extra)]
             r, s = decide(base + pick + [nobody])
+            # Assuming that rules held one step earlier is an induction, so the first step must hold on its own,
+            # and an assumption that nothing can satisfy would prove anything.
+            if any(c.endswith("@pre") for c in used_extra):
+                first = [env(E("eq", (E("var", (n, True), p.signals[n].ty), E("const", (p.signals[n].init,), p.signals[n].ty)), BOOL))
+                         for n, pre in list(env.consts) if pre and p.signals[n].init is not None]
+                now = [z for cid, z in zextra if cid in set(used_extra) and not cid.endswith("@pre")]
+                r0, s0 = decide(base + now + first + [nobody])
+                if r0 == "unsat":
+                    first_smt = s0.to_smt2()
+                else:
+                    r, s, everything = r0, s0, now + first
+            elif _solver(base + pick).check() != z3.sat:
+                r = "unknown"
+                res["error"] = "the assumptions of this proof contradict each other"
         elif r2 == "sat":
-            r, s = decide(base + [z for _, z in zextra] + [nobody])
+            r, s = decide(base + everything + [nobody])
     if r == "unsat":
         res["solvers"]["z3"] = "unsat"
         smt = s.to_smt2()
@@ -243,6 +262,8 @@ def prove_component(m: Model, k: Component) -> dict:
             (d / f"{res['key']}.smt2").write_text(smt, encoding="utf-8")
         try:
             res["solvers"]["cvc5"] = cvc5_check(smt)
+            if first_smt and res["solvers"]["cvc5"] == "unsat":
+                res["solvers"]["cvc5"] = cvc5_check(first_smt)
         except Exception as x:                      # reported, never treated as agreement
             res["solvers"]["cvc5"] = f"error: {str(x)[:120]}"
         if res["solvers"]["cvc5"] == "sat":
@@ -252,7 +273,7 @@ def prove_component(m: Model, k: Component) -> dict:
     elif r == "sat":
         verdict = "conflict"
         block = []
-        ctx = base + [z for _, z in zextra]
+        ctx = base + everything
         while r == "sat" and len(res["conflicts"]) < MAX_CONFLICTS:
             core, wit = _explain(k, env, zc, dom_out, s.model(), ins)
             res["conflicts"].append({"clauses": core, "witness": wit})
@@ -310,7 +331,7 @@ def _clause_checks(m, k, env, zc, base, dom_out, res):
         res["findings"].append({"level": level, "code": code, "clause": clause, "msg": msg})
     ctx = base + dom_out
     s = _solver(ctx, 20_000)
-    real = [c for c in k.clauses if c.kind != "frame"]
+    real = [c for c in k.clauses if c.kind not in ("frame", "axiom")]
     for c in real:
         g, t = zc[c.id]
         r = s.check(g)
@@ -466,7 +487,7 @@ def structural(p: Project) -> list[Issue]:
     out = []
     used = set()
     for c in p.clauses:
-        if c.kind != "frame":
+        if c.kind not in ("frame", "axiom"):
             used |= _names(c.guard) | _names(c.then)
     for q in p.properties:
         used |= _names(q["e"])

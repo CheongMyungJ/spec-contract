@@ -100,6 +100,36 @@ def test_conditional_proof_names_the_host_obligation(tmp_path):
     assert "conflict" in build(tmp_path, base + [(H, {"when": "n > 80", "then": "not go"})], extra={3: "should"})[0]
 
 
+def test_axioms_are_assumed_and_cannot_touch_outputs(tmp_path):
+    root = tmp_path / "p"
+    base = [(D, {"when": "n > 80", "then": "out"}), (D, {"when": "go", "then": "not out"})]
+    assert "conflict" in build(tmp_path, base)[0]
+    f = root / "dictionary/d.yaml"
+    d = yaml.safe_load(f.read_text())
+    for expr, expect in (("implies(n > 80, not go)", set()), ("not go and n > 80", {"vacuous"}), ("not out", {"axiom-owner", "conflict"}),
+                         ("n > 80 and n < 10", {"conflict", "vacuous"})):
+        d["axioms"] = [{"id": "AX1", "expr": expr, "desc": "x"}]
+        f.write_text(yaml.safe_dump(d))
+        p = Project(root)
+        got = {i.code for i in p.issues + verify.issues(verify.verify(p, jobs=1)) if i.level == "error"}
+        assert got == expect, expr
+
+
+def test_history_assumption_cannot_hide_a_contradiction(tmp_path):
+    # "It held one step earlier" must not make a contradiction that is always present look proved.
+    assert "conflict" in build(tmp_path, [(D, {"then": "out"}), (D, {"then": "not out"})])[0]
+    assert "conflict" in build(tmp_path, [(D, {"when": "cap == 5", "then": "out"}), (D, {"when": "cap >= 5", "then": "not out"})])[0]
+
+
+def test_history_assumption_is_an_induction(tmp_path):
+    # lvl may only grow and is capped at 5: fine if it starts at 0, impossible if it starts at 9.
+    a = [(D, {"then": "lvl >= pre(lvl)"}), (D, {"then": "lvl <= 5"})]
+    codes, _, r = build(tmp_path, a)
+    assert not codes and r["components"][0]["verdict"] == "conditional" and r["components"][0]["assumes"] == ["T-2/C1@pre"]
+    bad = {"lvl": {**SIGNALS["lvl"], "init": 9}}
+    assert "conflict" in build(tmp_path, a, signals=bad)[0]
+
+
 def test_error_arbitration(tmp_path):
     a = [(D, {"when": "n > 50", "raises": "Big"}), (D, {"when": "n % 2 == 1", "raises": "Odd"}), (D, {"when": "n <= 50 and n % 2 == 0", "then": "st == 'Ok'"})]
     assert not build(tmp_path, a)[0]
@@ -135,7 +165,7 @@ def test_second_solver_agrees_and_replay_is_clean(tmp_path):
 
 @pytest.mark.parametrize("name", ["fan", "account"])
 def test_examples_pass(name):
-    assert cli.main(["-C", str(ROOT / "examples" / name), "--jobs", "1", "gate", "--fresh", "--no-review", "--verify-docs"]) == 0
+    assert cli.main(["-C", str(ROOT / "examples" / name), "--jobs", "1", "gate", "--fresh", "--verify-docs"]) == 0
 
 
 def test_conflict_fixture_fails():

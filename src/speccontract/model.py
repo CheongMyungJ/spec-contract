@@ -54,7 +54,7 @@ class Clause:
     party: str
     guard: E
     then: E
-    kind: str                       # contract | raise | frame | may
+    kind: str                       # contract | raise | frame | may | axiom
     strength: str = "must"
     counts: bool = True             # counts towards completeness of the outputs it constrains
 
@@ -110,6 +110,7 @@ class Project:
         self.signals: dict[str, Signal] = {}
         self.defs: dict[str, dict] = {}
         self.glossary: dict[str, str] = {}
+        self.axioms: list[dict] = []
         self.specs: list[Spec] = []
         self.reqs: dict[str, Requirement] = {}
         self.clauses: list[Clause] = []
@@ -118,6 +119,7 @@ class Project:
         self.parser = Parser(self._lookup, self.is_constant, self.units)
         self._check_dictionary()
         self._load_specs()
+        self._axioms()
         self._raise_groups()
         self._frames()
 
@@ -176,6 +178,11 @@ class Project:
                 if n in self.defs:
                     self.err("def-dup", n, f"declared again in {f.name}")
                 self.defs[n] = x if isinstance(x, dict) else {"expr": x, "desc": ""}
+            for x in d.get("axioms") or []:
+                if any(y["id"] == x.get("id") for y in self.axioms):
+                    self.err("axiom-dup", x["id"], f"declared again in {f.name}")
+                else:
+                    self.axioms.append(x)
             for n, x in (d.get("glossary") or {}).items():
                 if n in self.glossary and self.glossary[n] != x:
                     self.err("glossary-dup", n, f"two different definitions ({f.name})")
@@ -295,6 +302,22 @@ class Project:
                                         not c.get("invariant", False)))
         self.clauses += r.clauses
 
+    def _axioms(self):
+        """Definitions of the step structure. They may not speak about the developed party's current outputs."""
+        for x in self.axioms:
+            try:
+                e = self.parser.parse_bool(x["expr"])
+            except (ExprError, KeyError) as err:
+                self.err("axiom-expr", x.get("id", "?"), str(err))
+                continue
+            party = self.party_of(e, TRUE)
+            if party is None or party == self.order[-1]:
+                self.err("axiom-owner", x["id"], "an axiom may constrain only what the environment and earlier parties do")
+            elif not x.get("desc"):
+                self.err("axiom-desc", x["id"], "no description")
+            else:
+                self.clauses.append(Clause(x["id"], "", party, TRUE, e, "axiom", "must", False))
+
     def _raise_groups(self):
         """`raises` means: when several error conditions hold, any one of their codes may be reported."""
         groups: dict = {}
@@ -340,6 +363,12 @@ class Project:
             for i, x in (self._yaml(q) or {}).items():
                 inv["statements"].append({"id": i, "section": "request", "page": x.get("date", ""), "kw": "request",
                                           "lead": x.get("text", "")})
+        q = self.root / "sources" / "extra.yaml"
+        if q.exists():
+            # Sentences that fix behaviour without using a normative keyword.
+            for i, x in (self._yaml(q) or {}).items():
+                inv["statements"].append({"id": i, "section": x.get("section"), "page": x.get("page"), "kw": "description",
+                                          "lead": x.get("note", "")})
         return inv
 
     def exclusions(self) -> dict:

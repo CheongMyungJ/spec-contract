@@ -2,7 +2,7 @@
 
 # 검증 보고서
 
-**판정: 합격** · 오류 0 · 경고 0 · 엔진 specc-0.1.0/3 · Z3 5.5.0 · cvc5 1.5.0
+**판정: 합격** · 오류 0 · 경고 0 · 엔진 specc-0.1.0/4 · Z3 5.5.0 · cvc5 1.5.0
 
 ## 요약
 
@@ -14,7 +14,7 @@
 | 독립 증명 단위 | 3 (무조건 증명 3, 조건부 증명 0, 두 솔버가 일치 3) |
 | 허용 사항 | 0/0 가로막는 의무 없음 |
 | 여러 단계에 걸친 성질 | 1/1 증명 |
-| 역번역 검토 | 0/7 |
+| 역번역 검토 | 7/7 |
 
 ## 이 보고서가 보장하는 것
 
@@ -42,6 +42,6 @@
 
 | 이름 | 계약 수 | 판정 | Z3 | cvc5 | 증명 키 |
 |---|---:|---|---|---|---|
-| ecu:Fan | 5 | 증명됨 | unsat | unsat | ea2a890e4b44620feb6b6bb8 |
-| ecu:Fault | 3 | 증명됨 | unsat | unsat | 5ef74dfacb6baaadd0a4c8c8 |
-| config:DebounceTime+1 | 1 | 증명됨 | unsat | unsat | e7fa77e4dd23613707d0ffea |
+| ecu:Fan | 5 | 증명됨 | unsat | unsat | adb4a0dfa30b272c4f813b03 |
+| ecu:Fault | 3 | 증명됨 | unsat | unsat | 94aa6fcfae57a3652c60af88 |
+| config:DebounceTime+1 | 1 | 증명됨 | unsat | unsat | f6500b44b668d71a6086f27c |

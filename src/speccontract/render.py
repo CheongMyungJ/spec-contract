@@ -126,6 +126,10 @@ def _dictionary(p) -> str:
                    "default": f"`{show(s.default)}`" if s.default is not None else ""}.get(s.cover, "")
             o.append(f"| `{s.name}` | {_cell(s.ty.show())} | {_cell(s.desc)} | {_cell(s.ref)} |" + (f" {_cell(cov)} |" if last else ""))
         o.append("")
+    if p.axioms:
+        o.append("## 정의 규칙\n\n모든 증명이 항상 전제하는 모델의 구조입니다. 개발 대상의 현재 출력은 제한할 수 없습니다.\n\n| ID | 식 | 설명 |\n|---|---|---|")
+        o += [f"| {x['id']} | `{_cell(x['expr'])}` | {_cell(x.get('desc'))} |" for x in p.axioms]
+        o.append("")
     if p.defs:
         o.append("## 정의식\n\n| 이름 | 식 | 설명 |\n|---|---|---|")
         o += [f"| `{n}` | `{_cell(d['expr'])}` | {_cell(d.get('desc'))} |" for n, d in sorted(p.defs.items())]
@@ -147,7 +151,7 @@ def metrics(p, res, tr, rv, issues) -> dict:
     with_c = [r for r in p.reqs.values() if r.raw.get("contracts")]
     comps = res["components"]
     size = {cid: len(c.get("clauses", [])) for c in comps for cid in c.get("clauses", [])}
-    real = [c for c in p.clauses if c.kind not in ("frame", "may")]
+    real = [c for c in p.clauses if c.kind not in ("frame", "may", "axiom")]
     return {
         "requirements": len(p.reqs), "with_contracts": len(with_c), "without_contracts": len(p.reqs) - len(with_c),
         "clauses": len(real), "interacting": sum(size.get(c.id, 0) > 1 for c in real),

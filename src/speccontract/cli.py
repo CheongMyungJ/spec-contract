@@ -82,6 +82,13 @@ def main(argv=None) -> int:
     s = sub.add_parser("record", help="store review results and bind them to the current content")
     s.add_argument("file", help="YAML: {REQ-ID: {verdict: match|mismatch, back: text, note: text}}")
     s.add_argument("--by", required=True, help="who reviewed")
+    s = sub.add_parser("extract", help="list every normative sentence of a specification PDF")
+    s.add_argument("pdf")
+    s.add_argument("--first", type=int, default=1)
+    s.add_argument("--last", type=int, required=True)
+    s.add_argument("--header", default="$^", help="regular expression matching the running page header")
+    s = sub.add_parser("statement", help="print source statements (needs private/)")
+    s.add_argument("ids", nargs="+", help="ids or section prefixes such as S3.1.5")
     s = sub.add_parser("init", help="create an empty project")
     a = ap.parse_args(argv)
     root = Path(a.project)
@@ -89,6 +96,15 @@ def main(argv=None) -> int:
         os.environ["SPECC_DUMP"] = a.dump_smt
     if a.cmd == "init":
         return init(root)
+    if a.cmd == "extract":
+        from . import extract
+        print(extract.run(root, Path(a.pdf), a.first, a.last, a.header))
+        return 0
+    if a.cmd == "statement":
+        for s in json.loads((root / "private" / "statements.json").read_text(encoding="utf-8")):
+            if any(s["id"] == i or s["section"] == i.lstrip("S") or s["section"].startswith(i.lstrip("S") + ".") for i in a.ids):
+                print(f"{s['id']} p.{s['page']} [{s['kw']}] {s['text']}")
+        return 0
     p = Project(root)
     if a.cmd == "similar":
         for x in similar(p):
@@ -180,6 +196,10 @@ def pack(p: Project, ids) -> str:
     text = "\n".join(out)
     defs = [f"  {n} := {d['expr']}  -- {d.get('desc', '')}" for n, d in p.defs.items() if n in text]
     sigs = [f"  {n}: {p.signals[n].ty.show()} (set by {p.signals[n].owner}) -- {p.signals[n].desc}" for n in sorted(names)]
+    rule = {"hold": "keeps its previous value", "default": "takes its default", "free": "is up to the implementation"}
+    idle = [f"  {n} {rule[p.signals[n].cover]}" + (f": {show(p.signals[n].default)}" if p.signals[n].default else "")
+            for n in sorted(names) if p.signals[n].cover in rule]
+    sigs += ["", "WHEN NO CONTRACT APPLIES (declared separately, not a defect)"] + idle
     return "CONTRACTS\n" + text + "\n\nDEFINITIONS\n" + "\n".join(defs) + "\n\nSIGNALS\n" + "\n".join(sigs)
 
 
