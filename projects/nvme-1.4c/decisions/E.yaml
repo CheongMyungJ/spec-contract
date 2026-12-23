@@ -32,6 +32,24 @@ decisions:
 - id: D-E06
   status: 확인 필요
   topic: 열 관리를 멈추는 온도
-  question: 8.4.5절은 종합 온도가 TMT1보다 낮아지면 온도를 낮추는 동작을 멈추라고 권고하면서, 바로 뒤에서 멈추는 온도는 공급사가 정한다고 합니다. 강한 단계에서 TMT2 아래로 내려왔지만 아직 TMT1 이상인 구간의 동작도 설명이 없습니다. 어떻게 볼까요?
-  choice: TMT1보다 낮아졌을 때 멈추는 것을 권고로 두었습니다. 강한 단계에서 시작한 동작이 TMT1과 TMT2 사이에서 가벼운 단계로 바뀌는지는 정하지 않았습니다.
+  question: 8.4.5절은 종합 온도가 TMT1보다 낮아지면 온도를 낮추는 동작을 멈추라고 권고하면서, 바로 뒤에서 멈추는 온도는 공급사가 정한다고 합니다. 강한 단계에서 TMT2 아래로 내려온 구간에서 강한 동작을 계속해도 되는지와, TMT1을 끄고 TMT2만 켠 경우에 멈추는 온도도 설명이 없습니다. 어떻게 볼까요?
+  choice: TMT1보다 낮아졌을 때 멈추는 것을 권고로 두었습니다. TMT1 이상이고 TMT2 미만인 구간에서는 앞선 단계와 관계없이 원문대로 가벼운 동작을 권고합니다. TMT1이 0h일 때 멈추는 온도는 공급사가 정하는 것으로 보고 요구사항을 두지 않았습니다.
   affects: [NVME-PWR-024, NVME-PWR-026]
+- id: D-E07
+  status: 확인 필요
+  topic: AWUPF가 다른 명령에 대한 원자성도 보장하는지
+  question: Identify Controller의 AWUPF 설명(189쪽)은 이 크기 이하의 쓰기가 다른 읽기와 쓰기 명령에 대해 원자적이라고 보장합니다. 6.4.2절(253쪽)은 AWUPF를 전원 차단이나 오류로 중단된 쓰기의 동작으로만 설명합니다. Disable Normal 비트가 1이어서 AWUPF와 NAWUPF만 지키는 컨트롤러도 AWUPF 이하의 쓰기에 다른 명령의 데이터가 섞이지 않게 해야 합니까?
+  choice: 189쪽의 보장을 따라 AWUPF와 NAWUPF 이하의 쓰기에는 비트와 관계없이 섞임을 금지했습니다.
+  affects: [NVME-FEA-056, NVME-FEA-057]
+- id: D-E08
+  status: 확인 필요
+  topic: 유효하지 않은 NSID로 예약 통지 가리기 기능을 쓴 명령의 상태 코드
+  question: 5.21.1.27절(231쪽)은 유효하지 않은 네임스페이스를 지정한 명령을 Invalid Field in Command로 끝낸다고 합니다. 6.1.5절(248쪽)은 유효하지 않은 NSID를 쓴 모든 명령을 Invalid Namespace or Format으로 중단하라고 합니다. 어느 상태로 끝냅니까?
+  choice: 두 상태 가운데 하나로 중단하면 되는 것으로 정했습니다.
+  affects: [NVME-FEB-091]
+- id: D-E09
+  status: 확인 필요
+  topic: 가변 자원 총수를 넘는 할당 요청의 상태 코드
+  question: 5.22절(233쪽)은 없는 자원을 지정하거나 남은 양보다 많이 요청하면 Invalid Resource Identifier로 끝내라고 합니다. Figure 329(234쪽)는 요청한 수가 VQFRT보다 많은 경우를 Invalid Number of Controller Resources의 예로 듭니다. 총수를 넘는 요청은 두 설명에 모두 해당합니다. 어느 상태로 끝냅니까?
+  choice: 총수를 넘는 요청은 두 상태 가운데 하나로 중단하면 되는 것으로 정했습니다. 총수 이하이면서 남은 양보다 많은 요청은 Invalid Resource Identifier입니다. 다만 부 컨트롤러의 최댓값도 넘으면 역시 두 상태를 모두 받아들입니다.
+  affects: [NVME-FEB-092, NVME-FEB-093, NVME-FEB-094]

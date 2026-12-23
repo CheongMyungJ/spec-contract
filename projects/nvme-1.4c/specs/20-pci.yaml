@@ -122,7 +122,7 @@ requirements:
   shall: "`MC.C64`를 1로 보고하여 64비트 메시지 주소를 지원해야 한다"
   why: 호스트가 메시지 주소를 4GiB 위에 둘 수 있어야 한다
   verify: {method: test, criteria: MC의 비트 7이 1이고 4GiB 위의 메시지 주소로 인터럽트가 도착한다}
-  contracts: [{when: Impl.MSI, then: MC.C64}]
+  contracts: [{when: Impl.MSI, then: MC.C64 and Impl.Msi64}]
 - id: NVME-PCI-012
   title: 사용하는 MSI 메시지의 수
   type: functional
@@ -247,7 +247,7 @@ requirements:
   shall: Function Level Reset을 지원하고 `PXDCAP.FLRC`를 1로 보고해야 한다
   why: 같은 장치의 다른 Function을 건드리지 않고 컨트롤러 하나를 초기화하는 수단이다
   verify: {method: test, criteria: FLRC가 1이고 PXDC의 비트 15에 1을 쓰면 컨트롤러가 Controller Level Reset을 마친 상태가 된다}
-  contracts: [{then: PXDCAP.FLRC}]
+  contracts: [{then: PXDCAP.FLRC and Impl.Flr}]
 - id: NVME-PCI-023
   title: 역할 기반 오류 보고 지원
   type: interface
@@ -257,7 +257,7 @@ requirements:
   shall: 역할 기반 오류 보고를 구현하고 `PXDCAP.RER`를 1로 보고해야 한다
   why: 이 방식이 없으면 정상적인 탐색 동작이 치명적이지 않은 오류로 보고된다
   verify: {method: test, criteria: PXCAP + 4h의 비트 15가 1로 읽힌다}
-  contracts: [{then: PXDCAP.RER}]
+  contracts: [{then: PXDCAP.RER and Impl.RoleErrReport}]
 - id: NVME-PCI-024
   title: Function Level Reset 시작 비트의 읽기 값
   type: data
@@ -390,4 +390,4 @@ requirements:
   shall: Completion Timeout을 끄는 기능을 지원하고 `PXDCAP2.CTDS`를 1로 보고해야 한다
   why: 스스로 요청을 보내는 Endpoint에 필요한 기능이며 NVMe 컨트롤러는 명령과 데이터를 가져오려고 항상 요청을 보낸다
   verify: {method: test, criteria: PXCAP + 24h의 비트 4가 1이고 CTD를 1로 두면 시간 초과가 보고되지 않는다}
-  contracts: [{then: PXDCAP2.CTDS}]
+  contracts: [{then: PXDCAP2.CTDS and Impl.CtoDisable}]

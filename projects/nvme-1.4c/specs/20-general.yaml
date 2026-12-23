@@ -30,12 +30,16 @@ requirements:
   type: data
   priority: may
   src: [S1.4.1-03]
+  derived: 쓰기 원자성 수준은 6.4절 Figure 354가 컨트롤러 값으로 정한 세 필드이다. 네임스페이스별 값은 네임스페이스를 공유하는 컨트롤러가 같은 자료 구조를 돌려주므로 뺐다
   where: 네임스페이스에 둘 이상의 컨트롤러가 접근할 수 있는 경우
   actor: NVM 서브시스템
-  shall: 컨트롤러마다 서로 다른 쓰기 원자성 수준을 보고할 수 있다
+  shall: "컨트롤러마다 쓰기 원자성 수준인 `IDC.AWUN`과 `IDC.AWUPF`와 `IDC.ACWU`를 서로 다르게 보고할 수 있다"
   why: 각 명령의 원자성은 그 명령을 받은 컨트롤러의 수준으로만 정해진다
-  verify: {method: test, criteria: 두 컨트롤러의 AWUN이 달라도 시험 도구가 부적합으로 판정하지 않는다}
-  contracts: [{when: NS.PeerShares, may: IDC.AWUN != Peer.AWUN}]
+  verify: {method: test, criteria: 두 컨트롤러의 AWUN이나 AWUPF나 ACWU가 달라도 시험 도구가 부적합으로 판정하지 않는다}
+  contracts:
+  - {when: NS.PeerShares, may: IDC.AWUN != Peer.AWUN}
+  - {when: NS.PeerShares, may: IDC.AWUPF != Peer.AWUPF}
+  - {when: NS.PeerShares, may: IDC.ACWU != Peer.ACWU}
 - id: NVME-GEN-004
   title: 컨트롤러 사이의 명령 순서 보장
   type: interface
@@ -47,12 +51,13 @@ requirements:
   shall: 그 명령을 제출하지 않아야 한다
   why: 서로 다른 컨트롤러는 상대가 받은 명령의 순서를 알지 못한다
   verify: {method: test, criteria: 컨트롤러 A의 쓰기에 의존하는 읽기를 컨트롤러 B로 보낼 때 쓰기 완료가 Doorbell 쓰기보다 항상 앞선다}
-  contracts: [{when: Order.NeedsPrior and not Order.PriorDone, then: not Submits}]
+  contracts: [{when: NS.PeerShares and Order.NeedsPrior and not Order.PriorDone, then: not Submits}]
 - id: NVME-GEN-005
   title: 예약된 레지스터의 읽기 값
   type: data
   priority: must
   src: [S1.5-01, S1.7.4-01]
+  derived: 원문은 이후 확장이 정한 값도 허용한다. 이 요구사항은 1.4c만 따르는 구현을 다루므로 그런 값은 없으며, 확장이 뜻을 정한 비트는 예약된 비트가 아니게 된다
   actor: 컨트롤러
   shall: 예약된 레지스터와 비트를 읽으면 0을 돌려주어야 한다
   why: 이후 개정판이 그 비트에 뜻을 정했을 때 이전 장치와 구분할 수 있어야 한다
@@ -63,6 +68,7 @@ requirements:
   type: interface
   priority: must
   src: [S1.5-01, S1.7.4-01]
+  derived: 원문은 이후 확장이 정한 값도 허용한다. 이 요구사항은 1.4c만 따르는 구현을 다루므로 그런 값은 없으며, 확장이 뜻을 정한 비트는 예약된 비트가 아니게 된다
   when: 레지스터를 쓰면
   actor: 호스트
   shall: 예약된 비트에 0을 써야 한다
@@ -74,10 +80,11 @@ requirements:
   type: interface
   priority: must
   src: [S1.7.4-01]
+  derived: 원문은 이후 확장이 정한 값도 허용한다. 이 요구사항은 1.4c만 따르는 구현을 다루므로 그런 값은 없으며, 확장이 뜻을 정한 비트는 예약된 비트가 아니게 된다
   when: 명령을 제출하면
   actor: 호스트
-  shall: 명령의 예약된 비트와 필드를 0으로 채워야 한다
-  why: 이후 확장이 뜻을 정한 비트는 그 확장을 따르지만, 1.4c만 따르는 호스트가 다른 값을 넣으면 뜻하지 않은 기능이 켜질 수 있다
+  shall: 제출 큐 항목의 예약된 비트와 필드를 0으로 채워야 한다
+  why: 0이 아닌 값을 넣으면 이후 개정판을 따르는 컨트롤러에서 뜻하지 않은 기능이 켜질 수 있다
   verify: {method: test, criteria: 제출 큐에서 수집한 모든 명령의 예약된 비트가 0이다}
   contracts: [{when: cmd.op != 'None', then: cmd.Rsvd == 0}]
 - id: NVME-GEN-008
@@ -85,6 +92,7 @@ requirements:
   type: data
   priority: must
   src: [S1.7.4-01]
+  derived: 원문은 이후 확장이 정한 값도 허용한다. 이 요구사항은 1.4c만 따르는 구현을 다루므로 그런 값은 없으며, 확장이 뜻을 정한 비트는 예약된 비트가 아니게 된다
   actor: 컨트롤러
   shall: 완료 큐 항목과 호스트에 돌려주는 자료 구조의 예약된 비트와 필드를 0으로 채워야 한다
   why: 호스트가 예약된 필드의 값을 이후 개정판의 기능 표시로 잘못 읽지 않게 한다
@@ -99,10 +107,10 @@ requirements:
   actor: 컨트롤러
   shall: 그 비트를 검사하지 않고 처리할 수 있다
   why: 수신 쪽의 검사 비용을 없애고 0으로 채울 책임을 보내는 쪽에 둔다
-  verify: {method: test, criteria: 예약된 비트 하나를 1로 둔 Read가 성공으로 끝나도 적합으로 판정한다}
+  verify: {method: test, criteria: 예약된 비트 하나를 1로 둔 Read가 성공으로 끝나거나 CC의 예약된 비트를 1로 둔 쓰기에서 나머지 필드의 값이 반영되어도 적합으로 판정한다}
   contracts:
   - {when: cmd.op != 'None' and cmd.Rsvd != 0, may: Done}
-  - {when: Submits and Reg.RsvdWrite != 0, may: changed(SQ.Tail)}
+  - {when: Reg.Access == 'Write' and Reg.RsvdWrite != 0, may: Reg.WriteApplied}
 - id: NVME-GEN-010
   title: 정의된 필드의 예약된 값 거부
   type: functional
@@ -113,7 +121,7 @@ requirements:
   shall: 명령을 `Success`가 아닌 오류 상태로 완료해야 한다
   why: 예약된 값의 뜻을 추측해 실행하면 호스트의 의도와 다른 동작을 한다
   verify: {method: test, criteria: FUSE가 11b인 Read와 PSDT가 11b인 Read가 모두 0h/00h가 아닌 상태로 끝난다}
-  contracts: [{when: HasReservedCode, then: cqe.status != 'Success'}]
+  contracts: [{when: HasReservedCode, then: Failed}]
 - id: NVME-GEN-011
   title: ASCII 문자열의 글자 범위
   type: data
@@ -155,3 +163,15 @@ requirements:
   why: 같은 이름의 기능이 제품마다 다르게 동작하면 호스트가 지원 표시를 믿을 수 없다
   verify: {method: analysis, criteria: 지원한다고 보고한 선택 기능마다 그 기능의 요구사항이 모두 구현되고 시험되었다}
   noncontract: 모든 선택 기능을 한꺼번에 가리키는 상위 의무이며 기능별 요구사항이 지원 표시를 조건으로 계약을 둔다
+- id: NVME-GEN-015
+  title: 호스트가 넘기는 자료 구조의 예약된 필드 값
+  type: interface
+  priority: must
+  src: [S1.7.4-01]
+  derived: 원문은 이후 확장이 정한 값도 허용한다. 이 요구사항은 1.4c만 따르는 구현을 다루므로 그런 값은 없으며, 확장이 뜻을 정한 비트는 예약된 비트가 아니게 된다
+  when: 명령을 제출하면
+  actor: 호스트
+  shall: 그 명령이 가리키는 메모리에 둔 자료 구조의 예약된 비트와 필드를 0으로 채워야 한다
+  why: 컨트롤러는 예약된 필드를 검사하지 않아도 되므로 잘못된 값이 오류 없이 받아들여질 수 있다
+  verify: {method: test, criteria: Set Features의 데이터와 Dataset Management의 범위 목록과 SGL 서술자를 수집하면 예약된 비트가 모두 0이다}
+  contracts: [{when: cmd.op != 'None', then: cmd.DataRsvd == 0}]

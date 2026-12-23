@@ -213,13 +213,13 @@ requirements:
   type: data
   priority: must
   src: [X5.21.1.14-B]
-  where: 시각이 초기화된 뒤 컨트롤러가 시간을 계속 센 경우
-  if: 시작 값과 경과 시간의 합이 2의 48제곱보다 작으면
+  derived: Figure 305는 시각을 시작 값에 경과 시간을 더한 값으로 정하고 Synch가 1이면 컨트롤러가 세지 않은 구간만큼 작을 수 있다고 한다. 두 경우를 컨트롤러가 센 시간 `TS.Counted` 하나로 나타냈다
+  if: 시작 값과 컨트롤러가 센 시간의 합이 2의 48제곱보다 작으면
   actor: 컨트롤러
   shall: Timestamp 기능의 현재 값을 요청한 Get Features에 그 합을 돌려주어야 한다
   why: 호스트는 이 값으로 컨트롤러 로그의 시각을 해석한다
   verify: {method: test, criteria: 시각을 설정하고 60초 뒤에 읽은 값에서 설정한 값을 뺀 차이가 60000에서 측정 오차 100 이내이고 Synch가 0이다}
-  contracts: [{when: GetFDone and cmd.FID == 'Timestamp' and cmd.SEL == 'Current' and not TS.CountStopped and pre(FEAT.Timestamp_Base) + T.SinceTimestamp < ms(281474976710656), then: GF.Timestamp == pre(FEAT.Timestamp_Base) + T.SinceTimestamp}]
+  contracts: [{when: GetFDone and cmd.FID == 'Timestamp' and cmd.SEL == 'Current' and pre(FEAT.Timestamp_Base) + TS.Counted < ms(281474976710656), then: GF.Timestamp == pre(FEAT.Timestamp_Base) + TS.Counted}]
 - id: NVME-FEB-020
   title: 시간을 세지 않은 구간의 표시
   type: data
@@ -269,13 +269,13 @@ requirements:
   type: data
   priority: should
   src: [S5.21.1.14-04]
-  where: 시각이 초기화된 뒤 컨트롤러가 시간을 계속 센 경우
-  if: 시작 값과 경과 시간의 합이 2의 48제곱 이상이면
+  derived: 원문은 합이 2의 48제곱을 넘는 경우를 말한다. 필드가 6바이트(48비트)여서 합이 정확히 2의 48제곱일 때도 그대로 담을 수 없으므로 경계값을 포함했다. 경과 시간은 컨트롤러가 센 시간 `TS.Counted`로 나타냈다
+  if: 시작 값과 컨트롤러가 센 시간의 합이 2의 48제곱 이상이면
   actor: 컨트롤러
   shall: Timestamp 기능의 현재 값을 요청한 Get Features에 그 합을 2의 48제곱으로 나눈 나머지를 돌려주는 것이 권고된다
   why: 필드가 48비트이므로 넘친 값의 표현을 한 가지로 정한다
   verify: {method: test, criteria: FFFFFFFFFF00h를 설정하고 1초 뒤에 읽은 값이 744에서 측정 오차 100 이내이다}
-  contracts: [{when: GetFDone and cmd.FID == 'Timestamp' and cmd.SEL == 'Current' and not TS.CountStopped and pre(FEAT.Timestamp_Base) + T.SinceTimestamp >= ms(281474976710656), then: GF.Timestamp == pre(FEAT.Timestamp_Base) + T.SinceTimestamp - ms(281474976710656)}]
+  contracts: [{when: GetFDone and cmd.FID == 'Timestamp' and cmd.SEL == 'Current' and pre(FEAT.Timestamp_Base) + TS.Counted >= ms(281474976710656), then: GF.Timestamp == pre(FEAT.Timestamp_Base) + TS.Counted - ms(281474976710656)}]
 - id: NVME-FEB-052
   title: 보관하는 목록 주소의 정렬
   type: data
@@ -294,8 +294,8 @@ requirements:
   src: [S5.21.1.16-01]
   while: "`FEAT.HCTM_TMT1`이 0인 동안"
   actor: 컨트롤러
-  shall: 성능 영향을 줄이면서 온도를 낮추는 동작을 이 기능 때문에 시작하지 않아야 한다
-  why: 0은 이 단계의 열 관리를 끄는 값이다
+  shall: 성능 영향을 줄이면서 온도를 낮추는 동작을 이 기능 때문에 하지 않아야 한다
+  why: 0은 이 단계의 열 관리를 끄는 값이다. 하고 있던 동작도 값이 0이 되면 멈춘다
   verify: {method: test, criteria: TMT1 0과 TMT2 360을 설정하고 종합 온도를 340~359K로 유지한 10분 동안 SMART 로그의 TMT1 전환 횟수가 늘지 않는다}
   contracts: [{when: pre(FEAT.HCTM_TMT1) == 0, then: HCTM.Action != 'Light'}]
 - id: NVME-FEB-026
@@ -305,8 +305,8 @@ requirements:
   src: [S5.21.1.16-04]
   while: "`FEAT.HCTM_TMT2`가 0인 동안"
   actor: 컨트롤러
-  shall: 성능 영향과 관계없이 온도를 낮추는 동작을 이 기능 때문에 시작하지 않아야 한다
-  why: 0은 이 단계의 열 관리를 끄는 값이다
+  shall: 성능 영향과 관계없이 온도를 낮추는 동작을 이 기능 때문에 하지 않아야 한다
+  why: 0은 이 단계의 열 관리를 끄는 값이다. 하고 있던 동작도 값이 0이 되면 멈춘다
   verify: {method: test, criteria: TMT1 330과 TMT2 0을 설정하고 종합 온도를 MXTMT까지 올려도 SMART 로그의 TMT2 전환 횟수가 늘지 않는다}
   contracts: [{when: pre(FEAT.HCTM_TMT2) == 0, then: HCTM.Action != 'Heavy'}]
 - id: NVME-FEB-027
@@ -314,6 +314,7 @@ requirements:
   type: functional
   priority: must
   src: [S5.21.1.16-02]
+  derived: 원문은 0h와 보고되지 않은 한계를 예외로 적지 않았다. 같은 필드 설명이 TMT1의 0h를 이 단계를 끄는 값으로 정하고(222~223쪽) Figure 251이 MNTMT와 MXTMT의 0h를 보고하지 않음으로 정하므로(182쪽) 두 경우를 뺐다. 해석은 D-E01에 기록했다
   if: 0이 아닌 `SF.TMT1`이 `IDC.MNTMT`보다 작거나 보고된 `IDC.MXTMT`보다 큰 열 관리 설정 명령을 받으면
   actor: 컨트롤러
   shall: 명령을 `InvalidField` 상태로 중단해야 한다
@@ -325,6 +326,7 @@ requirements:
   type: functional
   priority: must
   src: [S5.21.1.16-05]
+  derived: 원문은 0h와 보고되지 않은 한계를 예외로 적지 않았다. 같은 필드 설명이 TMT2의 0h를 이 단계를 끄는 값으로 정하고(222~223쪽) Figure 251이 MNTMT와 MXTMT의 0h를 보고하지 않음으로 정하므로(182쪽) 두 경우를 뺐다. 해석은 D-E01에 기록했다
   if: 0이 아닌 `SF.TMT2`가 `IDC.MNTMT`보다 작거나 보고된 `IDC.MXTMT`보다 큰 열 관리 설정 명령을 받으면
   actor: 컨트롤러
   shall: 명령을 `InvalidField` 상태로 중단해야 한다
@@ -360,7 +362,8 @@ requirements:
   type: performance
   priority: may
   src: [X5.21.1.17-A]
-  while: 비동작 전력 상태에 있고 `FEAT.NOPSC_NOPPME`가 1인 동안
+  derived: Figure 308은 가장 최근의 동작 전력 상태의 한도까지만 넘을 수 있다고 한다. 두 상태의 최대 전력이 같으면 넘을 여지가 없으므로 비동작 상태의 최대 전력이 더 작은 경우로 적었다
+  while: 최대 전력이 가장 최근의 동작 전력 상태보다 작은 비동작 전력 상태에 있고 `FEAT.NOPSC_NOPPME`가 1인 동안
   when: 컨트롤러가 스스로 시작한 백그라운드 동작을 수행하면
   actor: 컨트롤러
   shall: 현재 비동작 전력 상태의 최대 전력을 일시적으로 넘을 수 있다
@@ -420,9 +423,10 @@ requirements:
   type: functional
   priority: must
   src: [X5.21.1.19-A]
+  derived: 구간은 예측 가능 지연 모드로 구성한 NVM Set에만 있다. 5.21.1.20절(225쪽)은 모드가 꺼진 NVM Set의 구간을 설정하거나 읽는 명령을 오류로 끝내게 하므로 모드를 끄면 구간이 없는 상태로 해석했다
   when: Predictable Latency Enable이 0인 Predictable Latency Mode Config 설정 명령을 성공으로 완료하면
   actor: 컨트롤러
-  shall: 명령이 지정한 NVM Set의 예측 가능 지연 모드를 꺼야 한다
+  shall: 명령이 지정한 NVM Set의 예측 가능 지연 모드를 끄고 그 NVM Set을 어느 구간에도 두지 않아야 한다
   why: 모드를 끄면 그 NVM Set에 구간의 구분이 없어진다
   verify: {method: test, criteria: 모드를 끈 직후 기능 13h의 Get Features가 돌려준 비트 0이 0이고 기능 14h의 Get Features가 0h/02h로 끝난다}
   contracts: [{when: SetFDone and cmd.FID == 'PLMConfig' and cmd.NVMSETID == PLM.SetObserved and not SF.PLM_Enable, then: not FEAT.PLMConfig_Enable and FEAT.PLMWindow_Window == 'None'}]
@@ -502,6 +506,7 @@ requirements:
   type: performance
   priority: must
   src: [S5.21.1.21-02, S5.21.1.21-07]
+  derived: 원문(S5.21.1.21-02)은 예외를 적지 않았다. 같은 절의 발생 조건(226쪽)은 합계 임계값을 넘었거나 부품이 고장 났을 때 보고 간격과 관계없이 이벤트를 보낼 수 있게 하므로 두 경우를 뺐다. 해석은 D-E02에 기록했다
   where: Tracked LBA가 합계 임계값을 넘지 않고 부품 고장도 없는 경우
   while: LBA Status Information 통지가 켜져 있고 보고 간격이 시작된 뒤 `FEAT.LbaStatusInfo_LSIRI`가 정한 시간(100ms 단위)이 지나지 않은 동안
   actor: 컨트롤러
@@ -565,6 +570,17 @@ requirements:
   why: 호스트가 다음 이벤트까지의 최소 시간을 알 수 있다
   verify: {method: test, criteria: 설정 명령의 DW0과 바로 뒤의 Get Features의 DW0이 같다}
   contracts: [{when: GetFDone and cmd.FID == 'LbaStatusInfo' and cmd.SEL == 'Current', then: GF.LSIRI == pre(FEAT.LbaStatusInfo_LSIRI)}]
+- id: NVME-FEB-090
+  title: LBA 상태 정보 로그 읽기 간격의 보고
+  type: data
+  priority: must
+  src: [X5.21.1.21-B]
+  when: LBA Status Information 기능의 Set Features나 현재 값을 요청한 Get Features를 성공으로 완료하면
+  actor: 컨트롤러
+  shall: DW0의 LSIPI 필드에 `LSI.LSIPI`를 돌려주어야 한다
+  why: 호스트가 바꿀 수 없는 값이며 이 필드가 호스트가 읽기 간격의 하한을 알 수 있는 곳이다
+  verify: {method: test, criteria: LSIPI가 50인 장치에서 LSIRI를 100으로 설정한 명령과 이어서 읽은 명령의 DW0 비트 31:16이 모두 50이다}
+  contracts: [{when: (SetFDone or (GetFDone and cmd.SEL == 'Current')) and cmd.FID == 'LbaStatusInfo', then: GF.LSIPI == LSI.LSIPI}]
 # -- 5.21.1.22 Host Behavior Support
 - id: NVME-FEB-049
   title: 재시도를 지원하지 않는 호스트의 중단 상태 코드
@@ -597,7 +613,7 @@ requirements:
   shall: Host Behavior Support 기능의 기본값을 모든 바이트가 0h인 값으로 두어야 한다
   why: 아무 동작도 지원한다고 알리지 않은 호스트를 기본으로 가정한다
   verify: {method: test, criteria: Select 001b인 Get Features가 돌려준 512바이트가 모두 00h이다}
-  contracts: [{then: not FDEF.HostBehavior_ACRE}]
+  contracts: [{then: not FDEF.HostBehavior_ACRE and FDEF.HostBehavior_OtherByte == 0}]
 - id: NVME-FEB-053
   title: 호스트 동작 지원 기능의 리셋 값
   type: functional
@@ -688,7 +704,8 @@ requirements:
   type: functional
   priority: must
   src: [S5.21.1.24-02]
-  if: 존재하지 않는 Endurance Group을 지정한 Endurance Group Event Configuration의 Set Features나 Get Features를 받으면
+  derived: 원문은 예외를 적지 않았다. Figure 319는 ENDGID가 0h이면 경고 필드를 쓰지 않는다고 정하여 0h를 특정 그룹을 가리키지 않는 값으로 다루므로 존재 검사에서 뺐다. 해석은 D-E04에 기록했다
+  if: "`SF.ENDGID`가 0h가 아니면서 존재하지 않는 Endurance Group을 가리키는 Endurance Group Event Configuration의 Set Features나 Get Features를 받으면"
   actor: 컨트롤러
   shall: 명령을 `InvalidField` 상태로 중단해야 한다
   why: 호스트가 잘못된 번호로 설정했음을 알아야 한다
@@ -802,7 +819,7 @@ requirements:
   shall: 명령을 `HostIdInconsistent` 상태로 중단해야 한다
   why: 크기가 다른 식별자는 서로 비교할 수 없어 같은 호스트인지 판단할 수 없다
   verify: {method: test, criteria: 컨트롤러 A에 64비트 식별자를 설정한 뒤 컨트롤러 B에 128비트 식별자를 설정하면 상태가 Host Identifier Inconsistent Format이다}
-  contracts: [{when: Impl.HostId64 and IDC.CTRATT_HostId128 and HID.OtherSizeInUse and SetF and cmd.FID == 'HostId', raises: HostIdInconsistent}]
+  contracts: [{when: Subsys.HostId64 and Subsys.HostId128 and HID.OtherSizeInUse and SetF and cmd.FID == 'HostId', raises: HostIdInconsistent}]
 - id: NVME-FEB-070
   title: Fabrics 연결의 0이 아닌 식별자
   type: interface
@@ -901,6 +918,18 @@ requirements:
   why: 예약이 없는 네임스페이스에는 가리거나 유지할 대상이 없다
   verify: {method: test, criteria: RESCAP이 00h인 네임스페이스에 기능 82h와 83h를 설정하고 읽는 네 명령이 모두 0h/02h로 끝난다}
   contracts: [{when: "not IDNS.RESCAP_Any and (SetF or GetF) and cmd.FID in {'ResvNotMask','ResvPersist'} and cmd.NsidKind == 'Active'", raises: InvalidField}]
+- id: NVME-FEB-091
+  title: 유효하지 않은 네임스페이스의 예약 통지 설정 거부
+  type: functional
+  priority: must
+  src: [X5.21.1.27-A]
+  derived: 6.1.5절(248쪽)은 유효하지 않은 NSID를 쓴 모든 명령을 Invalid Namespace or Format으로 끝내라고 한다. 두 규칙이 겹치므로 두 상태를 모두 받아들인다. 해석은 D-E08에 기록했다
+  if: 유효하지 않은 NSID를 지정하고 `ResvNotMask`를 지정한 Set Features나 Get Features를 받으면
+  actor: 컨트롤러
+  shall: 명령을 `InvalidField` 상태로 중단해야 한다
+  why: 존재할 수 없는 네임스페이스에는 가릴 통지가 없다
+  verify: {method: test, criteria: NSID 0h와 NN보다 1 큰 NSID로 기능 82h를 설정하고 읽는 네 명령이 모두 0h/02h 또는 0h/0Bh로 끝난다}
+  contracts: [{when: "(SetF or GetF) and cmd.FID == 'ResvNotMask' and cmd.NsidKind in {'Zero','Invalid'}", raises: InvalidField}]
 - id: NVME-FEB-078
   title: 예약 유지 기능의 저장 불가
   type: data
@@ -966,9 +995,9 @@ requirements:
   type: functional
   priority: must
   src: [S5.21.1-03, S5.21.2-01]
-  when: "열 관리, 비동작 전력, 예측 가능 지연 사건, 호스트 동작 지원, Sanitize, 적재 횟수, 예약 기능의 Set Features를 성공으로 완료하면"
+  when: "열 관리(TMT1, TMT2), 비동작 전력 상태 구성(NOPPME), 예측 가능 지연 모드 구성(지정한 NVM Set의 Enable Event), 호스트 동작 지원(ACRE), Sanitize 구성(NODRM), 적재 횟수(PBSLC), 예약 통지 가리기(REGPRE, RESREL, RESPRE), 예약 유지(PTPL) 기능의 Set Features를 성공으로 완료하면"
   actor: 컨트롤러
-  shall: 각 속성의 현재 값(FEAT 신호)을 명령의 같은 속성 필드(SF 신호) 값으로 바꾸어야 한다
+  shall: 괄호에 적은 각 속성의 현재 값(FEAT 신호)을 명령의 같은 속성 필드(SF 신호) 값으로 바꾸어야 한다
   why: 이 문서의 다른 요구사항이 속성별 현재 값에 따라 동작을 정한다
   verify: {method: test, criteria: 각 기능의 모든 필드에 허용되는 최솟값과 최댓값을 설정하고 완료 직후 Get Features로 읽은 필드가 설정한 값과 같다}
   contracts:
@@ -981,30 +1010,41 @@ requirements:
   - {when: SetFDone and cmd.FID == 'ResvNotMask', then: FEAT.ResvNotMask_REGPRE == SF.REGPRE and FEAT.ResvNotMask_RESREL == SF.RESREL and FEAT.ResvNotMask_RESPRE == SF.RESPRE}
   - {when: SetFDone and cmd.FID == 'ResvPersist', then: FEAT.ResvPersist_PTPL == SF.PTPL}
 - id: NVME-FEB-084
-  title: 기능 10h 이후의 속성별 리셋 값
+  title: 비동작 전력과 이벤트와 예약 통지 기능의 속성별 리셋 값
   type: functional
   priority: must
   src: [S5.21.1-02]
-  where: "비동작 전력, 예측 가능 지연 모드, Endurance Group 이벤트, 예약 통지 가리기 기능의 값을 저장할 수 없는 경우"
+  where: "비동작 전력 상태 구성(NOPPME), Endurance Group 이벤트 구성(경고 비트), 예약 통지 가리기(REGPRE, RESREL, RESPRE) 기능의 값을 저장할 수 없는 경우"
   when: Controller Level Reset이 일어나면
   actor: 컨트롤러
-  shall: 각 속성의 현재 값(FEAT 신호)을 그 속성의 기본값으로 되돌려야 한다
-  why: Figure 275와 Figure 276이 이 기능들의 현재 설정이 리셋을 넘어 유지되지 않는다고 표시한다. 예측 가능 지연 모드와 그 사건은 꺼진 상태가 기본이다
+  shall: 괄호에 적은 각 속성의 현재 값(FEAT 신호)을 그 속성의 기본값으로 되돌려야 한다
+  why: Figure 275와 Figure 276이 이 기능들의 현재 설정이 리셋을 넘어 유지되지 않는다고 표시한다.
   verify: {method: test, criteria: 각 속성에 기본값과 다른 값을 설정하고 Controller Reset을 일으킨 뒤 읽으면 모두 기본값이다}
   contracts:
   - {when: AnyReset, then: FCAP.NOPSC_Saveable or FEAT.NOPSC_NOPPME == FDEF.NOPSC_NOPPME}
-  - {when: AnyReset, then: FCAP.PLMConfig_Saveable or (not FEAT.PLMConfig_Enable and FEAT.PLMConfig_EnableEvent == 0)}
   - {when: AnyReset, then: FCAP.EnduranceEvent_Saveable or FEAT.EnduranceEvent_EGCW == FDEF.EnduranceEvent_EGCW}
   - {when: AnyReset, then: FCAP.ResvNotMask_Saveable or (FEAT.ResvNotMask_REGPRE == FDEF.ResvNotMask_REGPRE and FEAT.ResvNotMask_RESREL == FDEF.ResvNotMask_RESREL and FEAT.ResvNotMask_RESPRE == FDEF.ResvNotMask_RESPRE)}
+- id: NVME-FEB-089
+  title: 예측 가능 지연 모드 구성의 리셋 값
+  type: functional
+  priority: must
+  src: [S5.21.1-02, X5.21.1.19-B]
+  where: Predictable Latency Mode Config 기능의 값을 저장할 수 없는 경우
+  when: Controller Level Reset이 일어나면
+  actor: 컨트롤러
+  shall: 예측 가능 지연 모드를 끄고 Enable Event 필드의 모든 비트를 0으로 되돌려야 한다
+  why: 모드와 이벤트가 모두 꺼진 상태가 이 기능의 기본값이다
+  verify: {method: test, criteria: 모드를 켜고 Enable Event의 비트 0~2와 14와 15를 1로 설정한 뒤 리셋하고 읽으면 Predictable Latency Enable이 0이고 Enable Event가 0000h이다}
+  contracts: [{when: AnyReset, then: FCAP.PLMConfig_Saveable or (not FEAT.PLMConfig_Enable and FEAT.PLMConfig_EnableEvent == 0)}]
 - id: NVME-FEB-085
   title: 리셋을 넘어 유지되는 속성의 값
   type: functional
   priority: must
   src: [X5.21.1-A]
-  where: "LBA 범위, 열 관리, Sanitize, 적재 횟수, 예약 유지 기능의 값을 저장할 수 없는 경우"
+  where: "LBA 범위 종류(NUM), 열 관리(TMT1, TMT2), Sanitize 구성(NODRM), 적재 횟수(PBSLC), 예약 유지(PTPL) 기능의 값을 저장할 수 없는 경우"
   when: Controller Level Reset이 일어나면
   actor: 컨트롤러
-  shall: 각 속성의 현재 값(FEAT 신호)을 리셋 직전과 같게 유지해야 한다
+  shall: 괄호에 적은 각 속성의 현재 값(FEAT 신호)을 리셋 직전과 같게 유지해야 한다
   why: Figure 275와 Figure 276이 이 기능들의 현재 설정이 전원 주기와 리셋을 넘어 유지된다고 표시한다
   verify: {method: test, criteria: 각 속성에 기본값과 다른 값을 설정하고 Controller Reset과 전원 주기를 각각 거친 뒤 읽으면 설정한 값이다}
   contracts:
@@ -1019,7 +1059,7 @@ requirements:
   type: functional
   priority: must
   src: [X5.22-E]
-  if: 요청한 동작의 대상이 될 수 없는 컨트롤러 번호를 지정한 Virtualization Management 명령을 받으면
+  if: "`PrimaryAlloc` 동작에 명령을 받은 주 컨트롤러 자신이 아닌 번호를 지정하거나 `ScOffline`, `ScAssign`, `ScOnline` 동작에 그 주 컨트롤러에 속하지 않은 컨트롤러의 번호를 지정한 Virtualization Management 명령을 받으면"
   actor: 컨트롤러
   shall: 명령을 `InvalidCtrlId` 상태로 중단해야 한다
   why: 주 컨트롤러 할당은 명령을 받은 주 컨트롤러 자신에게만 할 수 있고 부 컨트롤러 동작은 그 주 컨트롤러에 속한 부 컨트롤러에만 할 수 있다
@@ -1027,6 +1067,51 @@ requirements:
   contracts:
   - {when: cmd.op == 'VirtMgmt' and cmd.ACT == 'PrimaryAlloc' and not cmd.CntlidIsSelf, raises: InvalidCtrlId}
   - {when: "cmd.op == 'VirtMgmt' and cmd.ACT in {'ScOffline','ScAssign','ScOnline'} and not cmd.CntlidIsOwnSc", raises: InvalidCtrlId}
+- id: NVME-FEB-092
+  title: 남은 양을 넘는 가변 자원 요청의 거부
+  type: functional
+  priority: must
+  src: [X5.22-G]
+  derived: 5.22절은 없는 자원과 고정 자원과 이미 쓰고 있는 자원의 범위를 지정한 요청을 거부하라고 한다. 명령에는 자원 번호가 없고 개수만 있으므로 없는 자원과 쓰고 있는 자원의 경우를 남은 양을 넘는 요청으로 적었다. 고정 자원의 경우는 NVME-VRT-005가 다룬다
+  where: 요청한 종류의 자원을 할당할 수 있도록 지원하는 경우
+  if: 자원 수가 할당할 수 있게 남은 가변 자원보다 많은 `PrimaryAlloc`이나 `ScAssign` 동작의 Virtualization Management 명령을 받으면
+  actor: 컨트롤러
+  shall: 명령을 `InvalidResourceId` 상태로 중단해야 한다
+  why: 다른 컨트롤러가 쓰고 있는 자원을 다시 할당하면 두 컨트롤러가 같은 큐나 벡터를 쓰게 된다
+  verify: {method: test, criteria: VQFRT가 32이고 다른 부 컨트롤러가 28개를 쓰는 장치에서 큐 자원 5개를 요청하면 1h/22h로 끝나고 4개를 요청하면 성공한다. 인터럽트 자원의 결과도 같다}
+  contracts:
+  - {when: AllocatesFlex and cmd.RT == 'VQ' and PCC.CRT_VQ and cmd.NR > Flex.VqLeft, raises: InvalidResourceId}
+  - {when: AllocatesFlex and cmd.RT == 'VI' and PCC.CRT_VI and cmd.NR > Flex.ViLeft, raises: InvalidResourceId}
+- id: NVME-FEB-093
+  title: 가변 자원 총수를 넘는 요청의 거부
+  type: functional
+  priority: must
+  src: [X5.22-H]
+  derived: Figure 329는 큐 자원의 총수를 예로 든다. Figure 256은 인터럽트 자원에도 같은 뜻의 VIFRT를 두므로 두 종류에 같게 적용했다. 총수를 넘는 요청은 남은 양도 넘으므로 NVME-FEB-092의 상태도 받아들인다(D-E09)
+  where: 요청한 종류의 자원을 할당할 수 있도록 지원하는 경우
+  if: 자원 수가 그 종류의 가변 자원 총수(`PCC.VQFRT` 또는 `PCC.VIFRT`)보다 많은 `PrimaryAlloc`이나 `ScAssign` 동작의 Virtualization Management 명령을 받으면
+  actor: 컨트롤러
+  shall: 명령을 `InvalidResourceCount` 상태로 중단해야 한다
+  why: 장치에 있는 자원보다 많은 수는 다른 컨트롤러의 자원을 회수해도 할당할 수 없다
+  verify: {method: test, criteria: VQFRT보다 1 많은 큐 자원과 VIFRT보다 1 많은 인터럽트 자원을 두 동작으로 각각 요청하면 네 명령이 모두 1h/21h 또는 1h/22h로 끝난다}
+  contracts:
+  - {when: AllocatesFlex and cmd.RT == 'VQ' and PCC.CRT_VQ and cmd.NR > PCC.VQFRT, raises: InvalidResourceCount}
+  - {when: AllocatesFlex and cmd.RT == 'VI' and PCC.CRT_VI and cmd.NR > PCC.VIFRT, raises: InvalidResourceCount}
+- id: NVME-FEB-094
+  title: 부 컨트롤러의 최대 자원 수를 넘는 요청의 거부
+  type: functional
+  priority: must
+  src: [X5.22-H]
+  derived: Figure 329는 VQFRSM을 넘는 큐 자원 수를 예로 든다. Figure 256은 VQFRSM과 VIFRSM을 부 컨트롤러 하나에 할당할 수 있는 최댓값으로 정하므로 부 컨트롤러 할당 동작의 두 자원 종류에 적용했다
+  where: 요청한 종류의 자원을 할당할 수 있도록 지원하는 경우
+  if: 자원 수가 부 컨트롤러 하나의 최댓값(`PCC.VQFRSM` 또는 `PCC.VIFRSM`)보다 많은 `ScAssign` 동작의 Virtualization Management 명령을 받으면
+  actor: 컨트롤러
+  shall: 명령을 `InvalidResourceCount` 상태로 중단해야 한다
+  why: 부 컨트롤러가 다룰 수 있는 큐와 벡터의 수에는 한도가 있다
+  verify: {method: test, criteria: 남은 큐 자원이 VQFRSM보다 많을 때 VQFRSM보다 1 많은 수를 요청하면 1h/21h로 끝나고 VQFRSM과 같은 수는 성공한다. VIFRSM의 결과도 같다}
+  contracts:
+  - {when: cmd.op == 'VirtMgmt' and cmd.ACT == 'ScAssign' and cmd.RT == 'VQ' and PCC.CRT_VQ and cmd.NR > PCC.VQFRSM, raises: InvalidResourceCount}
+  - {when: cmd.op == 'VirtMgmt' and cmd.ACT == 'ScAssign' and cmd.RT == 'VI' and PCC.CRT_VI and cmd.NR > PCC.VIFRSM, raises: InvalidResourceCount}
 - id: NVME-FEB-087
   title: 주 컨트롤러 가변 자원 요청의 보관
   type: functional

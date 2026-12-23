@@ -71,6 +71,8 @@ signals:
   SF.RangeB_Index: {t: 0..63, owner: host, desc: 자료 구조에서 임의로 고른 항목 B의 번호}
   SF.RangeB_SLBA: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: host, desc: 항목 B의 시작 LBA, ref: Figure 282}
   SF.RangeB_NLB: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: host, desc: 항목 B의 논리 블록 수 (0부터 세는 값), ref: Figure 282}
+  Impl.ChecksLbaFields: {t: bool, owner: cfg, desc: 컨트롤러가 LBA Range Type 자료 구조의 필드 값을 검사함}
+  SF.LBAR_BadField: {t: bool, owner: host, desc: "자료 구조의 유효한 항목 가운데 필드 값이 잘못된 항목이 있음 (예약된 Type이나 Attributes, 네임스페이스를 벗어난 범위)", ref: Figure 282}
   Impl.ChecksLbaRange: {t: bool, owner: cfg, desc: 컨트롤러가 LBA Range Type 자료 구조의 범위 겹침을 검사함}
   FCAP.LbaRange_Saveable: {t: bool, owner: cfg, desc: LBA Range Type 기능의 값을 저장할 수 있음}
   FEAT.LbaRange_NUM: {t: 0..63, owner: ctrl, cover: hold, desc: 보관 중인 LBA 범위의 수 (0부터 세는 값), ref: Figure 281}
@@ -118,6 +120,7 @@ signals:
   SF.NSQR: {t: 0..65535, owner: host, desc: 요청하는 I/O 제출 큐 수 필드 (0부터 세는 값), ref: Figure 286}
   Host.WantsCqs: {t: 0..65536, owner: host, desc: 호스트가 이 명령으로 요청하려는 I/O 완료 큐의 수 (1부터 세는 수)}
   Host.WantsSqs: {t: 0..65536, owner: host, desc: 호스트가 이 명령으로 요청하려는 I/O 제출 큐의 수 (1부터 세는 수)}
+  NQ.EverCreated: {t: bool, owner: env, desc: 마지막 Controller Level Reset 뒤에 I/O 제출 큐나 I/O 완료 큐가 하나라도 생성된 적이 있음. 만든 큐를 모두 지워도 참이다}
   GF.NCQA: {t: 0..65535, owner: ctrl, cover: free, desc: 완료 큐 항목 DW0에 담은 할당된 I/O 완료 큐의 수 (0부터 세는 값), ref: Figure 287, why: Number of Queues 명령이 성공한 단계에서만 의미가 있다}
   GF.NSQA: {t: 0..65535, owner: ctrl, cover: free, desc: 완료 큐 항목 DW0에 담은 할당된 I/O 제출 큐의 수 (0부터 세는 값), ref: Figure 287, why: Number of Queues 명령이 성공한 단계에서만 의미가 있다}
   # -- 08h Interrupt Coalescing와 09h Interrupt Vector Configuration. 임의의 벡터 하나를 살펴본다.
@@ -171,6 +174,10 @@ signals:
   SF.ITPS_NonOp: {t: bool, owner: host, desc: 고른 항목의 ITPS가 가리키는 전력 상태가 비동작 상태임 (NOPS 비트), ref: Figure 252}
   SF.ITPS_IdlePower: {t: 0..6553500, owner: host, desc: 고른 항목의 ITPS가 가리키는 전력 상태의 보고된 유휴 전력 (0.0001W 단위. 0은 보고하지 않음), ref: Figure 252}
   SF.Entry_IdlePower: {t: 0..6553500, owner: host, desc: 고른 항목이 설명하는 전력 상태의 보고된 유휴 전력 (0.0001W 단위. 0은 보고하지 않음), ref: Figure 252}
+  GF.APST_Entry: {t: 0..31, owner: cfg, desc: Get Features가 돌려준 자료 구조에서 임의로 고른 항목의 전력 상태 번호, ref: Figure 293}
+  GF.APST_ITPT: {t: 0..0xFFFFFF, unit: ms, owner: ctrl, cover: free, desc: 돌려준 자료 구조에서 고른 항목의 전환 전 유휴 시간, ref: Figure 293, why: 자율 전력 상태 전환 기능을 읽는 단계에서만 의미가 있다}
+  GF.APST_ITPS: {t: 0..31, owner: ctrl, cover: free, desc: 돌려준 자료 구조에서 고른 항목의 전환할 전력 상태 번호, ref: Figure 293, why: 자율 전력 상태 전환 기능을 읽는 단계에서만 의미가 있다}
+  GF.APST_Reserved: {t: 0..0x7FFFFFFFF, owner: ctrl, cover: free, desc: 돌려준 자료 구조에서 고른 항목의 예약된 비트(63~32와 2~0)의 값, ref: Figure 293, why: 자율 전력 상태 전환 기능을 읽는 단계에서만 의미가 있다}
   FEAT.APST_APSTE: {t: bool, owner: ctrl, cover: hold, init: false, desc: 자율 전력 상태 전환이 켜짐, ref: Figure 292}
   # -- 0Dh Host Memory Buffer
   SF.EHM: {t: bool, owner: host, desc: Set Features가 지정한 Enable Host Memory 비트, ref: Figure 295}
@@ -193,7 +200,7 @@ signals:
   # -- 0Eh Timestamp
   FCAP.Timestamp_Saveable: {t: bool, owner: cfg, desc: Timestamp 기능의 값을 저장할 수 있음}
   SF.Timestamp: {t: 0..0xFFFFFFFFFFFF, unit: ms, owner: host, desc: Set Features가 지정한 시각 (1970-01-01 UTC 이후의 시간), ref: Figure 304}
-  T.SinceTimestamp: {t: 0..0xFFFFFFFFFFFF, unit: ms, owner: env, desc: 시각이 마지막으로 초기화되거나 설정된 뒤 지난 시간}
+  TS.Counted: {t: 0..0xFFFFFFFFFFFF, unit: ms, owner: env, desc: 시각이 마지막으로 초기화되거나 설정된 뒤 컨트롤러가 실제로 센 시간. 세지 않은 구간이 없으면 지난 시간과 같다}
   TS.CountStopped: {t: bool, owner: env, desc: 시각이 초기화되거나 설정된 뒤 컨트롤러가 시간을 세지 않은 구간이 있음}
   TS.KeptOverReset: {t: bool, owner: env, desc: 이번 Controller Level Reset 동안 컨트롤러가 시각을 계속 유지함}
   FEAT.Timestamp_Base: {t: 0..0xFFFFFFFFFFFF, unit: ms, owner: ctrl, cover: hold, init: 0, desc: 시각의 시작 값 (호스트가 마지막으로 설정한 값 또는 리셋이 만든 0), ref: Figure 305}
@@ -229,6 +236,7 @@ signals:
   LSI.AnySupported: {t: 0..65535, owner: cfg, desc: 컨트롤러가 지원하는 보고 간격 가운데 임의의 하나 (100ms 단위)}
   SF.LSIRI: {t: 0..65535, owner: host, desc: Set Features가 지정한 보고 간격 (100ms 단위), ref: Figure 316}
   FEAT.LbaStatusInfo_LSIRI: {t: 0..65535, owner: ctrl, cover: hold, desc: 현재 LBA Status Information Report Interval (100ms 단위), ref: Figure 316}
+  GF.LSIPI: {t: 0..65535, owner: ctrl, cover: free, desc: 완료 큐 항목 DW0에 담은 로그 읽기 간격 (100ms 단위), ref: Figure 316, why: LBA Status Information 기능의 명령이 성공한 단계에서만 의미가 있다}
   GF.LSIRI: {t: 0..65535, owner: ctrl, cover: free, desc: 완료 큐 항목 DW0에 담은 보고 간격 (100ms 단위), ref: Figure 316, why: LBA Status Information 기능의 명령이 성공한 단계에서만 의미가 있다}
   cmd.RAE: {t: bool, owner: host, desc: Get Log Page의 Retain Asynchronous Event 비트, ref: Figure 190}
   T.SinceLsiRead: {t: 0..10000000, unit: ms, owner: env, desc: 호스트가 RAE를 0으로 두고 LBA Status Information 로그를 마지막으로 읽은 뒤 지난 시간}
@@ -239,6 +247,7 @@ signals:
   LSI.ComponentFailed: {t: bool, owner: env, desc: 다이나 채널 같은 부품의 고장으로 Unrecovered Read Error가 생길 수 있는 상태임}
   # -- 16h Host Behavior Support
   SF.ACRE: {t: bool, owner: host, desc: Set Features가 지정한 Advanced Command Retry Enable, ref: Figure 317}
+  FDEF.HostBehavior_OtherByte: {t: 0..255, owner: cfg, desc: Host Behavior Support 자료 구조의 바이트 1~511 가운데 임의로 고른 한 바이트의 기본값, ref: Figure 317}
   FDEF.HostBehavior_ACRE: {t: bool, owner: cfg, desc: ACRE의 기본값}
   FEAT.HostBehavior_ACRE: {t: bool, owner: ctrl, cover: hold, init: false, desc: 호스트가 명령 재시도 동작을 지원한다고 알려 둠, ref: Figure 317}
   cqe.CRD: {t: 0..3, owner: ctrl, cover: free, desc: 완료 큐 항목의 Command Retry Delay 필드, ref: Figure 126, why: 재시도 지연을 알릴지와 그 값은 구현이 정한다}
@@ -269,6 +278,8 @@ signals:
   Impl.HostId64: {t: bool, owner: cfg, desc: 컨트롤러가 64비트 Host Identifier를 지원함}
   SF.EXHID: {t: bool, owner: host, desc: Set Features가 지정한 128비트 Host Identifier 사용 비트, ref: Figure 321}
   SF.HOSTID: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: host, desc: Set Features가 지정한 Host Identifier, ref: Figure 322}
+  Subsys.HostId64: {t: bool, owner: cfg, desc: NVM 서브시스템에 64비트 Host Identifier를 지원하는 컨트롤러가 있음}
+  Subsys.HostId128: {t: bool, owner: cfg, desc: NVM 서브시스템에 128비트 Host Identifier를 지원하는 컨트롤러가 있음}
   HID.OtherSizeInUse: {t: bool, owner: env, desc: NVM 서브시스템의 다른 컨트롤러가 이 명령이 요청한 것과 크기가 다른 0이 아닌 Host Identifier를 이미 사용함}
   Fab.Connects: {t: bool, owner: host, desc: 호스트가 이 단계에서 Fabrics Connect 명령으로 연결함}
   Fab.HOSTID: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: host, desc: Fabrics Connect 명령이 지정한 Host Identifier}
@@ -301,12 +312,22 @@ signals:
   cmd.RT: {t: VirtRt, owner: host, desc: Virtualization Management가 바꾸려는 자원의 종류, ref: Figure 327}
   cmd.CntlidIsSelf: {t: bool, owner: host, desc: Virtualization Management의 CNTLID가 명령을 받은 주 컨트롤러 자신의 번호임, ref: Figure 327}
   cmd.CntlidIsOwnSc: {t: bool, owner: host, desc: Virtualization Management의 CNTLID가 명령을 받은 주 컨트롤러에 속한 부 컨트롤러의 번호임, ref: Figure 327}
+  cmd.NR: {t: 0..65535, owner: host, desc: Virtualization Management가 요청하는 자원의 수, ref: Figure 328}
+  PCC.CRT_VQ: {t: bool, owner: cfg, desc: 큐 자원(VQ)의 할당 지원 (CRT 비트 0), ref: Figure 256}
+  PCC.CRT_VI: {t: bool, owner: cfg, desc: 인터럽트 자원(VI)의 할당 지원 (CRT 비트 1), ref: Figure 256}
+  PCC.VQFRT: {t: 0..0xFFFFFFFF, owner: cfg, desc: 주 컨트롤러와 부 컨트롤러가 나누어 쓰는 가변 큐 자원의 총수, ref: Figure 256}
+  PCC.VIFRT: {t: 0..0xFFFFFFFF, owner: cfg, desc: 주 컨트롤러와 부 컨트롤러가 나누어 쓰는 가변 인터럽트 자원의 총수, ref: Figure 256}
+  PCC.VQFRSM: {t: 0..65535, owner: cfg, desc: 부 컨트롤러 하나에 할당할 수 있는 가변 큐 자원의 최댓값, ref: Figure 256}
+  PCC.VIFRSM: {t: 0..65535, owner: cfg, desc: 부 컨트롤러 하나에 할당할 수 있는 가변 인터럽트 자원의 최댓값, ref: Figure 256}
+  Flex.VqLeft: {t: 0..0xFFFFFFFF, owner: env, desc: 명령을 받을 때 대상 컨트롤러에 할당할 수 있게 남아 있는 가변 큐 자원의 수}
+  Flex.ViLeft: {t: 0..0xFFFFFFFF, owner: env, desc: 명령을 받을 때 대상 컨트롤러에 할당할 수 있게 남아 있는 가변 인터럽트 자원의 수}
   cqe.NRM: {t: 0..65535, owner: ctrl, cover: free, desc: 이 명령으로 할당된 자원의 수 (완료 큐 항목 Dword 0), ref: Figure 330, why: 요청한 수보다 작거나 클 수 있다고 규격이 허용한다}
   PC.VqNext: {t: 0..65535, owner: ctrl, cover: hold, desc: "다음 Controller Level Reset 뒤에 주 컨트롤러가 쓰도록 보관하는 가변 큐 자원의 수. 요청받은 적이 없으면 현재 할당 수와 같음"}
   PC.ViNext: {t: 0..65535, owner: ctrl, cover: hold, desc: "다음 Controller Level Reset 뒤에 주 컨트롤러가 쓰도록 보관하는 가변 인터럽트 자원의 수. 요청받은 적이 없으면 현재 할당 수와 같음"}
   PCC.VQRFAP: {t: 0..65535, owner: ctrl, cover: hold, desc: 주 컨트롤러에 현재 할당된 가변 큐 자원의 수, ref: Figure 256}
   PCC.VIRFAP: {t: 0..65535, owner: ctrl, cover: hold, desc: 주 컨트롤러에 현재 할당된 가변 인터럽트 자원의 수, ref: Figure 256}
 defs:
+  AllocatesFlex: {expr: "cmd.op == 'VirtMgmt' and cmd.ACT in {'PrimaryAlloc','ScAssign'}", desc: 주 컨트롤러나 부 컨트롤러에 가변 자원을 할당하는 Virtualization Management}
   LsiReportable: {expr: (LSI.Tracked > 0 and ((T.LsiReport > ms(100 * pre(FEAT.LbaStatusInfo_LSIRI)) and LSI.GenIncreased) or LSI.OverThreshold)) or LSI.ComponentFailed, desc: "LBA Status Information Alert를 보낼 수 있는 조건이 채워짐. Tracked LBA가 있으면서 보고 간격이 지나고 마지막 이벤트 이후 세대 카운터가 증가했거나, Tracked LBA가 합계 임계값을 넘었거나, 읽기 오류를 일으킬 수 있는 부품 고장이 있음"}
   SanSucceeds: {expr: pre(San.State) == 'InProgress' and San.State == 'Idle', desc: 이 단계에서 Sanitize 작업이 성공으로 끝남}
   NormalUnit: {expr: IDNS.NAWUN if IDNS.NSFEAT_NSABP and IDNS.NAWUN != 0 else IDC.AWUN, desc: 대상 네임스페이스에 적용되는 정상 동작의 원자 쓰기 크기 (0부터 세는 값)}
@@ -324,6 +345,9 @@ defs:
   EgcwReserved: {expr: (SF.EGCW // 2) % 2 == 1 or SF.EGCW >= 16, desc: Endurance Group Critical Warnings 필드의 예약된 비트(비트 1 또는 비트 4~7)가 1임}
 axioms:
   - {id: AX-SWPHASE, expr: "implies(Host.Phase != 'Other', pre(CC.EN) and Rst.Ext == 'None' and Host.OthersOutstanding == 0)", desc: "초기화를 마친 단계의 정의. 컨트롤러가 이미 켜져 있고 외부 리셋과 다른 미완료 명령이 없어 호스트가 명령을 보낼 수 있다"}
+  - {id: AX-QMADE, expr: "implies(pre(IOSQ.Count) > 0 or pre(IOCQ.Count) > 0, NQ.EverCreated)", desc: 생성되어 있는 I/O 큐가 있으면 큐를 만든 적이 있다}
+  - {id: AX-HOSTIDSIZE, expr: "implies(Impl.HostId64, Subsys.HostId64) and implies(IDC.CTRATT_HostId128, Subsys.HostId128)", desc: 이 컨트롤러가 지원하는 식별자 크기는 NVM 서브시스템이 지원하는 크기이다}
+  - {id: AX-FLEXLEFT, expr: "Flex.VqLeft <= PCC.VQFRT and Flex.ViLeft <= PCC.VIFRT", desc: 남은 가변 자원은 가변 자원 전체의 일부이다}
 glossary:
   Feature: Set Features와 Get Features가 다루는 컨트롤러 동작 설정 하나 (7.8절)
   Composite Temperature: 컨트롤러와 연결된 네임스페이스의 현재 종합 온도 (Figure 198)

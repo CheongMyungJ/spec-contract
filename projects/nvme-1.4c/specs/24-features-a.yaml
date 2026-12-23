@@ -54,7 +54,8 @@ requirements:
   type: functional
   priority: must
   src: [S5.21.1-02]
-  where: 저장할 수 없고 리셋을 넘어 유지되지도 않는 기능의 경우
+  derived: 원문은 유지되지 않는 모든 기능을 말한다. Timestamp는 221쪽이 리셋 뒤의 값을 따로 정하고 Namespace Write Protection Config는 232쪽이 기본값이 없다고 정하므로 뺐다. 공급사 기능은 Figure 275가 유지 여부를 공급사에 맡긴다
+  where: 저장할 수 없고 리셋을 넘어 유지되지도 않으며 리셋 뒤의 값을 따로 정한 기능(`FvResetByRule`)도 아닌 경우
   when: Controller Level Reset이 일어나면
   actor: 컨트롤러
   shall: 기능의 현재 값 `FV.Current`를 기본값 `FV.Default`로 되돌려야 한다
@@ -78,10 +79,11 @@ requirements:
   type: functional
   priority: must
   src: [S5.21.2-01]
-  when: Set Features를 성공으로 완료하면
+  derived: 원문은 모든 기능을 말한다. Number of Queues는 213쪽이 요청과 다른 수의 할당을 허용하고 Keep Alive Timer는 222쪽이 값을 올림하며 LBA Status Information은 226쪽이 가장 가까운 지원 값을 쓰므로 뺐다. 세 기능의 값은 각 기능의 요구사항이 정한다
+  when: 컨트롤러가 요청 값을 조정하는 기능(`FvAdjusted`)이 아닌 기능의 Set Features를 성공으로 완료하면
   actor: 컨트롤러
   shall: 완료 큐 항목을 게시하는 시점까지 기능의 현재 값 `FV.Current`를 명령이 지정한 값으로 바꾸어 두어야 한다
-  why: 호스트는 완료를 확인하자마자 새 설정에 의존하는 명령을 제출한다. 큐 수처럼 컨트롤러가 요청 값을 조정하는 기능은 그 기능의 요구사항이 다룬다
+  why: 호스트는 완료를 확인하자마자 새 설정에 의존하는 명령을 제출한다.
   verify: {method: test, criteria: 바꿀 수 있는 기능마다 설정 완료 직후에 읽은 현재 값이 설정한 값과 같다}
   contracts: [{when: SetFDone and cmd.FID == FV.FID and not FvAdjusted, then: FV.Current == SF.Value}]
 - id: NVME-FEA-008
@@ -136,9 +138,9 @@ requirements:
   type: functional
   priority: must
   src: [S5.21.1-03, S5.21.2-01]
-  when: "중재, 오류 복구, 휘발성 쓰기 캐시, 인터럽트 병합, 쓰기 원자성, 비동기 이벤트, 자율 전력 상태 전환 기능의 Set Features를 성공으로 완료하면"
+  when: "중재(AB, LPW, MPW, HPW), LBA 범위 종류(NUM), 오류 복구(DULBE, TLER), 휘발성 쓰기 캐시(WCE), 인터럽트 병합(TIME, THR), 인터럽트 벡터 구성(IV가 고른 벡터의 CD), 쓰기 원자성(DN), 비동기 이벤트 구성(비트 8~14), 자율 전력 상태 전환(APSTE) 기능의 Set Features를 성공으로 완료하면"
   actor: 컨트롤러
-  shall: 각 속성의 현재 값(FEAT 신호)을 명령의 같은 속성 필드(SF 신호) 값으로 바꾸어야 한다
+  shall: 괄호에 적은 각 속성의 현재 값(FEAT 신호)을 명령의 같은 속성 필드(SF 신호) 값으로 바꾸어야 한다
   why: 이 문서의 다른 요구사항이 속성별 현재 값에 따라 동작을 정한다
   verify: {method: test, criteria: 각 기능의 모든 필드에 최솟값과 최댓값을 설정하고 완료 직후 Get Features로 읽은 DW0의 필드가 설정한 값과 같다}
   contracts:
@@ -168,15 +170,15 @@ requirements:
   - {when: SetFDone and cmd.FID == 'TempThreshold' and SF.THSEL == 'Over' and SelectsSensor and Temp.SensorPresent, then: FEAT.TempThreshold_OverSensor == SF.TMPTH}
   - {when: SetFDone and cmd.FID == 'TempThreshold' and SF.THSEL == 'Under' and SelectsSensor and Temp.SensorPresent, then: FEAT.TempThreshold_UnderSensor == SF.TMPTH}
 - id: NVME-FEA-014
-  title: 기능 01h~0Ch의 속성별 리셋 값
+  title: 중재와 온도와 오류 복구와 쓰기 기능의 속성별 리셋 값
   type: functional
   priority: must
   src: [S5.21.1-02]
-  where: "중재, 온도 임계값, 오류 복구, 휘발성 쓰기 캐시, 인터럽트 병합, 쓰기 원자성, 비동기 이벤트, 자율 전력 상태 전환 기능의 값을 저장할 수 없는 경우"
+  where: "중재(AB, LPW, MPW, HPW), 온도 임계값(종합 온도의 과열과 저온), 오류 복구(DULBE, TLER), 휘발성 쓰기 캐시(WCE), 쓰기 원자성(DN) 기능의 값을 저장할 수 없는 경우"
   when: Controller Level Reset이 일어나면
   actor: 컨트롤러
-  shall: 각 속성의 현재 값(FEAT 신호)을 그 속성의 기본값으로 되돌려야 한다
-  why: Figure 275가 이 기능들의 현재 설정이 리셋을 넘어 유지되지 않는다고 표시한다. 저장할 수 있는 기능은 저장 값으로 돌아가며 NVME-FEA-003이 다룬다
+  shall: 괄호에 적은 각 속성의 현재 값(FEAT 신호)을 그 속성의 기본값으로 되돌려야 한다
+  why: Figure 275가 이 기능들의 현재 설정이 리셋을 넘어 유지되지 않는다고 표시한다. 저장할 수 있는 기능은 저장 값으로 돌아가며 NVME-FEA-003이 다룬다. 기본값을 규격이 정한 센서 임계값과 인터럽트와 비동기 이벤트와 자율 전환의 속성은 NVME-FEA-015~018이 다룬다
   verify: {method: test, criteria: 각 속성에 기본값과 다른 값을 설정하고 네 종류의 Controller Level Reset을 각각 일으킨 뒤 읽으면 모두 기본값이다}
   contracts:
   - {when: AnyReset, then: FCAP.Arbitration_Saveable or (FEAT.Arbitration_AB == FDEF.Arbitration_AB and FEAT.Arbitration_LPW == FDEF.Arbitration_LPW and FEAT.Arbitration_MPW == FDEF.Arbitration_MPW and FEAT.Arbitration_HPW == FDEF.Arbitration_HPW)}
@@ -192,10 +194,10 @@ requirements:
   where: 온도 임계값 기능의 값을 저장할 수 없는 경우
   when: Controller Level Reset이 일어나면
   actor: 컨트롤러
-  shall: 구현된 각 온도 센서의 과열 임계값을 FFFFh로 되돌리고 저온 임계값을 0h로 되돌려야 한다
+  shall: "구현된 각 온도 센서(`Temp.SensorPresent`가 1)의 과열 임계값을 FFFFh로 되돌리고 저온 임계값을 0h로 되돌려야 한다"
   why: 기본값에서는 센서 온도가 임계값 경고를 일으키지 않는다
   verify: {method: test, criteria: 센서 1의 두 임계값을 300과 280으로 설정하고 리셋한 뒤 읽으면 FFFFh와 0h이다}
-  contracts: [{when: AnyReset, then: FCAP.TempThreshold_Saveable or (FEAT.TempThreshold_OverSensor == 65535 and FEAT.TempThreshold_UnderSensor == 0)}]
+  contracts: [{when: AnyReset and Temp.SensorPresent, then: FCAP.TempThreshold_Saveable or (FEAT.TempThreshold_OverSensor == 65535 and FEAT.TempThreshold_UnderSensor == 0)}]
 - id: NVME-FEA-016
   title: 인터럽트 병합 설정의 리셋 값
   type: data
@@ -308,13 +310,15 @@ requirements:
   type: functional
   priority: may
   src: [S5.21.1.3-03]
-  where: LBA Range Type 자료 구조를 검사하지 않는 구현인 경우
-  when: 범위가 겹치는 LBA Range Type 설정 명령을 받으면
+  where: LBA Range Type 자료 구조의 필드 값과 범위 겹침을 모두 검사하지 않는 구현인 경우
+  when: 필드 값이 잘못되었거나 범위가 겹치는 LBA Range Type 설정 명령을 받으면
   actor: 컨트롤러
   shall: 명령을 성공으로 완료할 수 있다
   why: 규격은 컨트롤러에 이 자료 구조의 필드를 검사할 의무를 지우지 않는다
-  verify: {method: inspection, criteria: 겹침을 검사하지 않는 구현의 시험 계획이 겹친 범위의 성공 완료를 불합격으로 처리하지 않음을 확인한다}
-  contracts: [{when: SetF and cmd.FID == 'LbaRange' and LbaRangesOverlap and not Impl.ChecksLbaRange, may: Done}]
+  verify: {method: inspection, criteria: 검사하지 않는 구현의 시험 계획이 예약된 Type 값과 네임스페이스를 벗어난 범위와 겹친 범위의 성공 완료를 불합격으로 처리하지 않음을 확인한다}
+  contracts:
+  - {when: SetF and cmd.FID == 'LbaRange' and SF.LBAR_BadField and not Impl.ChecksLbaFields and not Impl.ChecksLbaRange, may: Done}
+  - {when: SetF and cmd.FID == 'LbaRange' and LbaRangesOverlap and not Impl.ChecksLbaFields and not Impl.ChecksLbaRange, may: Done}
 - id: NVME-FEA-026
   title: LBA 범위의 겹침 방지
   type: interface
@@ -513,23 +517,25 @@ requirements:
   type: interface
   priority: must
   src: [S5.21.1.7-01]
-  while: I/O 제출 큐나 I/O 완료 큐가 하나라도 생성되어 있는 동안
+  derived: 원문은 초기화 중 첫 I/O 큐를 만들기 전에만 요청하라고 한다. 초기화는 Controller Level Reset으로 다시 시작되므로 그 뒤에 큐를 만든 적이 있는지로 조건을 적었다. 만든 큐를 모두 지워도 만들기 전으로 돌아가지 않는다
+  while: 마지막 Controller Level Reset 뒤에 I/O 제출 큐나 I/O 완료 큐를 하나라도 만든 적이 있는 동안
   actor: 호스트
   shall: Number of Queues 기능의 Set Features를 제출하지 않아야 한다
   why: 큐 수의 할당은 첫 I/O 큐를 만들기 전의 초기화 과정에서만 이루어진다
   verify: {method: test, criteria: 드라이버의 초기화 과정에서 Number of Queues 설정이 첫 I/O 큐 생성 명령보다 앞서고 그 뒤에는 다시 관찰되지 않는다}
-  contracts: [{when: pre(IOSQ.Count) > 0 or pre(IOCQ.Count) > 0, then: not (SetF and cmd.FID == 'NumQueues')}]
+  contracts: [{when: NQ.EverCreated, then: not (SetF and cmd.FID == 'NumQueues')}]
 - id: NVME-FEA-044
   title: 큐 생성 이후의 큐 수 요청 거부
   type: functional
   priority: must
   src: [S5.21.1.7-02]
-  if: I/O 제출 큐나 I/O 완료 큐가 하나라도 생성된 뒤에 Number of Queues 기능의 Set Features를 받으면
+  derived: 원문의 큐 생성 이후는 큐를 모두 지운 뒤도 포함한다. 할당 수는 리셋 사이에 바뀌지 않으므로 Controller Level Reset이 일어나면 다시 요청할 수 있다
+  if: 마지막 Controller Level Reset 뒤에 I/O 제출 큐나 I/O 완료 큐를 하나라도 만든 적이 있는데 Number of Queues 기능의 Set Features를 받으면
   actor: 컨트롤러
   shall: 명령을 `SequenceError` 상태로 중단해야 한다
   why: 이미 사용 중인 큐 자원의 할당을 바꿀 수 없다
-  verify: {method: test, criteria: I/O 완료 큐 하나만 만든 상태와 제출 큐까지 만든 상태 모두에서 설정 명령이 0h/0Ch로 끝난다}
-  contracts: [{when: SetF and cmd.FID == 'NumQueues' and (pre(IOSQ.Count) > 0 or pre(IOCQ.Count) > 0), raises: SequenceError}]
+  verify: {method: test, criteria: I/O 완료 큐 하나만 만든 상태와 제출 큐까지 만든 상태와 만든 큐를 모두 지운 상태에서 각각 설정 명령이 0h/0Ch로 끝난다}
+  contracts: [{when: SetF and cmd.FID == 'NumQueues' and NQ.EverCreated, raises: SequenceError}]
 - id: NVME-FEA-045
   title: 리셋 사이의 큐 할당 수 유지
   type: functional
@@ -662,6 +668,7 @@ requirements:
   type: reliability
   priority: must
   src: [S5.21.1.9-04]
+  derived: 215쪽은 비트가 1이어도 AWUPF와 NAWUPF를 지키라고 하고 Identify Controller의 AWUPF 설명(189쪽)은 이 크기 이하의 쓰기가 다른 읽기와 쓰기 명령에 대해 원자적이라고 보장한다. NAWUPF는 같은 값을 네임스페이스별로 더 크게 보고하는 필드이므로 같은 보장을 적용했다
   while: "`FEAT.WriteAtomicity_DN`이 1인 동안"
   when: "크기가 `PowerFailUnit` 이하이고 원자 경계를 넘지 않는 `Write`를 처리하면"
   actor: 컨트롤러
@@ -674,6 +681,7 @@ requirements:
   type: functional
   priority: may
   src: [S5.21.1.9-04]
+  derived: 원문은 AWUN과 NAWUN이 필요 없다고 정한다. AWUPF와 NAWUPF 이하의 쓰기에는 189쪽의 보장이 남으므로 그보다 큰 쓰기만 허용 대상으로 적었다
   while: "`FEAT.WriteAtomicity_DN`이 1인 동안"
   when: "크기가 `PowerFailUnit`보다 크고 `NormalUnit` 이하인 `Write`를 처리하면"
   actor: 컨트롤러
@@ -783,6 +791,17 @@ requirements:
   why: 자료 구조에는 전력 상태 32개의 자리가 항상 있으므로 쓰지 않는 자리의 값을 정해 둔다
   verify: {method: test, criteria: NPSS가 4인 장치에 드라이버가 보낸 자료 구조의 바이트 40~255가 모두 00h이다}
   contracts: [{when: SetF and cmd.FID == 'APST' and SF.APST_Entry > IDC.NPSS, then: SF.APST_ITPT == 0 and SF.APST_ITPS == 0 and SF.APST_Reserved == 0}]
+- id: NVME-FEA-071
+  title: 읽은 자율 전환 자료 구조의 쓰지 않는 항목
+  type: data
+  priority: must
+  src: [S5.21.1.12-01]
+  when: 자율 전력 상태 전환 기능의 현재 값이나 기본값이나 저장 값을 요청한 Get Features를 성공으로 완료하면
+  actor: 컨트롤러
+  shall: 돌려주는 자료 구조에서 번호가 `IDC.NPSS`보다 큰 항목의 모든 바이트를 0으로 채워야 한다
+  why: Get Features도 같은 형식의 자료 구조를 돌려주므로 호스트가 지원하지 않는 상태의 항목을 유효한 설정으로 읽지 않게 한다
+  verify: {method: test, criteria: NPSS가 4인 장치에서 Select 000b와 001b로 읽은 자료 구조의 바이트 40~255가 모두 00h이다}
+  contracts: [{when: "GetFDone and cmd.FID == 'APST' and cmd.SEL in {'Current','Default','Saved'} and GF.APST_Entry > IDC.NPSS", then: GF.APST_ITPT == 0 and GF.APST_ITPS == 0 and GF.APST_Reserved == 0}]
 - id: NVME-FEA-067
   title: 자율 전력 상태 전환 데이터 버퍼
   type: interface
@@ -810,6 +829,7 @@ requirements:
   type: performance
   priority: should
   src: [S5.21.1.12-04]
+  derived: 원문은 보고된 유휴 전력끼리 비교하라고 한다. Figure 252(194쪽)는 IPS 00b와 IDLP 0h를 보고하지 않음으로 정하므로 두 값이 모두 보고된 경우로 한정했다. ITPT가 0이면 항목이 쓰이지 않아 제외했다
   where: 두 전력 상태의 유휴 전력이 모두 보고된 경우
   when: ITPT가 0이 아닌 자율 전력 상태 전환 항목을 설정하면
   actor: 호스트

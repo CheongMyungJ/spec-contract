@@ -67,15 +67,16 @@ requirements:
   type: functional
   priority: must
   src: [S4.2-07, S4.2-19]
-  if: 네임스페이스 하나를 가리키는 명령의 NSID가 `IDC.NN`보다 크고 FFFFFFFFh가 아니거나 0h의 뜻이 따로 정해지지 않은 명령의 NSID가 0h이면
+  derived: 6.1.2절은 0h와 `IDC.NN`보다 큰 값을 유효하지 않은 NSID로 정하고 브로드캐스트 값인 FFFFFFFFh를 거기서 뺀다. 0h의 뜻이 명령마다 따로 정해진 경우는 원문의 예외에 해당하여 뺐다
+  if: NSID로 네임스페이스 하나를 가리키는 명령이나 NSID를 사용하는 공급사 고유 명령에서, `cmd.NSID`가 `IDC.NN`보다 크고 FFFFFFFFh가 아니거나 0h의 뜻이 따로 정해지지 않았는데 `cmd.NSID`가 0h이면
   actor: 컨트롤러
   shall: 명령을 `InvalidNsOrFormat` 상태로 중단해야 한다
   why: 존재할 수 없는 번호라는 사실을 연결되지 않은 네임스페이스와 구분해 알린다
   verify: {method: test, criteria: NN이 16인 장치에서 NSID 0h와 17로 보낸 Read가 0h/0Bh로 끝난다}
   contracts:
-  - {when: NsidPicksAny and cmd.NsidKind == 'Invalid', raises: InvalidNsOrFormat}
-  - {when: NsidPicksAny and not ZeroNsidOk and cmd.NsidKind == 'Zero', raises: InvalidNsOrFormat}
-  - {when: "IsVendorCmd and cmd.VsUsesNsid and cmd.NsidKind in {'Invalid','Zero'}", raises: InvalidNsOrFormat}
+  - {when: NsidPicksAny and cmd.NSID > IDC.NN and cmd.NSID != 0xFFFFFFFF, raises: InvalidNsOrFormat}
+  - {when: NsidPicksAny and not ZeroNsidOk and cmd.NSID == 0, raises: InvalidNsOrFormat}
+  - {when: IsVendorCmd and cmd.VsUsesNsid and (cmd.NSID == 0 or (cmd.NSID > IDC.NN and cmd.NSID != 0xFFFFFFFF)), raises: InvalidNsOrFormat}
 - id: NVME-CMD-007
   title: 지원하지 않는 브로드캐스트 NSID의 거부
   type: functional
@@ -92,12 +93,13 @@ requirements:
   type: functional
   priority: should
   src: [S4.2-09]
-  if: NSID를 사용하지 않는 명령의 `cmd.NSID`가 1h 이상이면
+  derived: 이 권고는 Figure 106의 형식을 따르는 명령에만 있다. 공급사 고유 명령의 형식을 정한 Figure 107은 호스트가 0h로 지우는 의무만 두므로 뺐다
+  if: 규격이 정의한 명령 가운데 NSID를 사용하지 않는 명령의 `cmd.NSID`가 1h 이상이면
   actor: 컨트롤러
   shall: 명령을 `InvalidField` 상태로 중단하는 것이 권고된다
   why: 호스트가 한 네임스페이스에만 적용된다고 잘못 알고 전체에 영향을 주는 명령을 보냈을 수 있다
   verify: {method: test, criteria: NSID가 1h인 Sanitize와 Firmware Commit이 0h/02h로 끝난다}
-  contracts: [{when: NsidUnused and cmd.NsidKind != 'Zero', raises: InvalidField}]
+  contracts: [{when: NsidUnused and cmd.NSID != 0, raises: InvalidField}]
 - id: NVME-CMD-009
   title: 별도 메타데이터 버퍼의 연속성
   type: interface
@@ -265,14 +267,14 @@ requirements:
   type: functional
   priority: should
   src: [S4.3-09]
-  if: 둘째 데이터 페이지를 가리키는 PRP2나 PRP List의 데이터 항목에 0이 아닌 페이지 내 오프셋이 있으면
+  if: 둘째 데이터 페이지를 가리키는 PRP2나 PRP List에서 데이터 페이지나 다음 PRP List 페이지를 가리키는 항목에 0이 아닌 페이지 내 오프셋이 있으면
   actor: 컨트롤러
   shall: 명령을 `PrpOffsetInvalid` 상태로 중단하는 것이 권고된다
   why: 오프셋을 무시하면 데이터가 호스트가 의도하지 않은 위치에 기록된다
-  verify: {method: test, criteria: PRP2의 비트 11~0이 200h인 8KiB 읽기와 목록의 둘째 항목이 오프셋을 가진 읽기가 0h/13h로 끝난다}
+  verify: {method: test, criteria: PRP2의 비트 11~0이 200h인 8KiB 읽기와 목록의 둘째 항목이 오프셋을 가진 읽기와 다음 목록을 가리키는 항목이 오프셋을 가진 읽기가 0h/13h로 끝난다}
   contracts:
   - {when: Prp2IsData and cmd.PRP2 % pow2(12 + CC.MPS) != 0, raises: PrpOffsetInvalid}
-  - {when: Prp2IsList and Prp.Kind == 'Data' and Prp.PBAO % pow2(12 + CC.MPS) != 0, raises: PrpOffsetInvalid}
+  - {when: Prp2IsList and Prp.Kind != 'None' and Prp.PBAO % pow2(12 + CC.MPS) != 0, raises: PrpOffsetInvalid}
 - id: NVME-CMD-024
   title: SGL의 전체 길이
   type: interface
@@ -393,9 +395,9 @@ requirements:
   type: functional
   priority: must
   src: [S4.3-13]
-  derived: 원문은 중단만 요구한다. 상태 코드는 Figure 116과 Figure 128을 함께 만족하도록 두 가지를 허용했다 (D-A01)
+  derived: 4.4절은 Keyed와 Transport 서술자도 Data Block 서술자로 정의하므로 세 종류를 모두 넣었다. 원문은 중단만 요구한다. 상태 코드는 Figure 116과 Figure 128을 함께 만족하도록 두 가지를 허용했다 (D-A01)
   where: "`IDC.SGLS_Support`가 `Dword`인 경우"
-  if: Data Block 서술자의 주소나 길이가 4바이트의 배수가 아니면
+  if: "`DataBlock`이나 `Keyed` 서술자의 주소나 길이 또는 `Transport` 서술자의 길이가 4바이트의 배수가 아니면"
   actor: 컨트롤러
   shall: 명령을 `SglGranularity`나 `InvalidField` 상태로 중단해야 한다
   why: 이 컨트롤러는 호스트가 지정한 바이트 위치에 정확히 접근할 수 없다
@@ -409,24 +411,25 @@ requirements:
   priority: may
   src: [S4.4-09, S4.4-12]
   where: "`IDC.SGLS_Support`가 `Dword`인 경우"
-  if: Data Block 서술자의 주소나 길이가 4바이트의 배수가 아니면
+  if: "`DataBlock` 서술자의 주소나 길이가 4바이트의 배수가 아니면"
   actor: 컨트롤러
   shall: 전용 상태인 `SglGranularity` 대신 `InvalidField`를 알릴 수 있다
   why: 전용 상태 코드가 없던 이전 개정판의 구현과 맞춘다
   verify: {method: test, criteria: 길이가 1022바이트인 Data Block을 쓴 읽기가 0h/02h로 끝나도 적합으로 판정한다}
-  contracts: [{when: SglMisaligned, may: cqe.status == 'InvalidField'}]
+  contracts: [{when: SglMisaligned and Sgl.Type == 'DataBlock', may: cqe.status == 'InvalidField'}]
 - id: NVME-CMD-036
   title: 정렬되지 않은 Data Block 값의 해석
   type: functional
   priority: must
   src: [S4.4-10, S4.4-13]
+  derived: 이 해석은 Figure 116에만 있고 Figure 120과 121에는 없어 `DataBlock` 서술자로 한정했다. NVME-CMD-034가 중단을 요구하므로 `SglGranularity`로 중단하기 전에 일어난 접근에 적용된다 (D-A01)
   where: "`IDC.SGLS_Support`가 `Dword`인 경우"
-  if: Data Block 서술자가 있는 명령을 `InvalidField` 상태로 중단하지 않으면
+  if: "`DataBlock` 서술자가 있는 명령을 `InvalidField` 상태로 중단하지 않으면"
   actor: 컨트롤러
   shall: 그 서술자의 주소와 길이의 비트 1~0을 0으로 본 값을 사용해야 한다
   why: 오류를 알리지 않은 컨트롤러가 임의의 위치에 접근하는 것을 막는다
   verify: {method: test, criteria: 주소가 1003h인 Data Block을 쓴 읽기가 0h/02h로 끝나지 않으면 메모리 접근이 1000h 이상의 dword 경계에서만 일어난다}
-  contracts: [{when: SglDword and cqe.status != 'InvalidField', then: Ctrl.SglAt == Sgl.Addr - Sgl.Addr % 4 and Ctrl.SglBytes == Sgl.Len - Sgl.Len % 4}]
+  contracts: [{when: SglDword and Sgl.Type == 'DataBlock' and cqe.status != 'InvalidField', then: Ctrl.SglAt == Sgl.Addr - Sgl.Addr % 4 and Ctrl.SglBytes == Sgl.Len - Sgl.Len % 4}]
 - id: NVME-CMD-037
   title: 주소 공간의 끝을 넘는 서술자의 거부
   type: functional
@@ -523,6 +526,7 @@ requirements:
   type: interface
   priority: must
   src: [S4.6-02]
+  derived: 원문은 모든 완료 큐를 말한다. `CC.EN`을 1로 바꾸기 전에 있는 완료 큐는 Admin 완료 큐뿐이므로 나머지는 생성 시점을 기준으로 NVME-CMD-062가 정한다 (D-A03)
   when: "`CC.EN`을 0에서 1로 바꾸면"
   actor: 호스트
   shall: 그 전에 Admin 완료 큐의 모든 항목에서 Phase Tag를 0으로 초기화해 두어야 한다
@@ -578,7 +582,8 @@ requirements:
   type: data
   priority: must
   src: [S4.6.1.1-02]
-  if: 매체 오류나 데이터 무결성 오류를 이유로 명령을 오류 상태로 완료하면
+  derived: 상태 코드의 숫자는 상태 종류마다 따로 정의된다. 그래서 Figure 132와 133의 상태 코드를 알릴 때 종류가 2h여야 한다는 반대 방향도 함께 적었다
+  if: 매체 오류나 데이터 무결성 오류를 이유로 명령을 오류 상태로 완료하거나 Figure 132와 133의 상태 코드로 명령을 완료하면
   actor: 컨트롤러
   shall: "`cqe.SCT`를 매체와 데이터 무결성 오류를 뜻하는 2h로 두고 그 종류에 속하는 상태 코드를 사용해야 한다"
   why: 호스트는 이 종류를 보고 데이터 손실을 다른 오류와 구분하여 처리한다
@@ -592,7 +597,7 @@ requirements:
   priority: should
   src: [S4.6.1.2.1-01]
   derived: 다른 상태 코드가 지정된 상황이라는 예외는 그 상황의 요구사항이 정한 코드도 함께 허용하는 방식으로 반영된다
-  if: 정의된 필드에 예약된 값이나 지원하지 않는 값이 있으면
+  if: opcode를 뺀 정의된 필드나 그 필드가 가리키는 자료 구조에 예약된 값이나 지원하지 않는 값이 있으면
   actor: 컨트롤러
   shall: 명령을 `InvalidField` 상태로 중단하는 것이 권고된다
   why: 호스트가 어느 제품에서나 같은 코드로 잘못된 요청을 알아볼 수 있다
@@ -707,11 +712,35 @@ requirements:
   type: reliability
   priority: should
   src: [S4.6.1.2.4-05]
-  if: 실패한 명령의 상태가 `AnaTransition`이면
+  derived: DNR이 1이면 다시 제출해도 실패할 것으로 알린 것이고 재시도 지연 전에는 재시도하지 않는 것이 권고된다는 Figure 126의 규칙을 함께 적용했다
+  if: 실패한 명령의 상태가 `AnaTransition`이고 DNR이 0이면
   actor: 호스트
-  shall: "`ANA.State`가 `Change`인 동안은 포기하지 않고 전이가 끝난 뒤 그 명령을 다시 제출하는 것이 권고된다"
+  shall: "`ANA.State`가 `Change`인 동안은 포기하지 않고, 전이가 끝나고 재시도 지연도 지난 뒤 그 명령을 다시 제출하는 것이 권고된다"
   why: 전이가 끝나면 새 상태에 따라 명령이 처리될 수 있다
   verify: {method: test, criteria: 전이를 5초 동안 유지하면 3h/03h로 끝난 명령이 상위에 오류로 보고되지 않고 전이가 끝난 뒤 다시 제출된다}
   contracts:
-  - {when: Fail.Status == 'AnaTransition' and ANA.State == 'Change', then: Host.RetryVia != 'GiveUp'}
+  - {when: Fail.Status == 'AnaTransition' and not Fail.DNR and ANA.State == 'Change', then: Host.RetryVia != 'GiveUp'}
   - {when: Retryable and Fail.Status == 'AnaTransition' and ANA.State != 'Change', then: "Host.RetryVia in {'Same','Other'}"}
+- id: NVME-CMD-062
+  title: 생성할 I/O 완료 큐의 Phase Tag 초기화
+  type: interface
+  priority: must
+  src: [S4.6-02]
+  derived: 원문은 모든 완료 큐를 `CC.EN`을 1로 바꾸기 전에 초기화하라고 한다. I/O 완료 큐는 활성화한 뒤에만 생성되어 그 전에는 메모리가 정해지지 않으므로 생성 명령을 제출하는 때를 기준으로 적었다 (D-A03)
+  when: I/O 완료 큐를 생성하는 명령을 제출하면
+  actor: 호스트
+  shall: 그 큐로 쓸 메모리의 모든 항목에서 Phase Tag를 0으로 초기화해 두어야 한다
+  why: 컨트롤러가 첫 바퀴에 게시하는 항목의 Phase Tag는 1이므로 남아 있던 1과 구분할 수 없다
+  verify: {method: test, criteria: I/O 완료 큐 메모리를 FFh로 채운 뒤 큐를 생성하면 생성 명령의 Doorbell 쓰기 시점에 모든 항목의 비트 112가 0이다}
+  contracts: [{when: cmd.op == 'CreateIOCQ', then: Q.PhaseReady}]
+- id: NVME-CMD-063
+  title: 메타데이터 SGL의 전체 길이
+  type: interface
+  priority: must
+  src: [S4.4-01]
+  when: 별도 메타데이터를 SGL로 전송하는 `SGLMeta` 명령을 제출하면
+  actor: 호스트
+  shall: 메타데이터 SGL의 Data Block 길이의 합에 목적지 버퍼의 Bit Bucket 길이를 더한 값을 `cmd.MetaXferLen` 이상으로 두어야 한다
+  why: SGL이 짧으면 컨트롤러가 남은 메타데이터를 둘 곳을 알 수 없다
+  verify: {method: test, criteria: 블록 32개와 블록마다 8바이트의 메타데이터를 읽는 명령에서 메타데이터 SGL 길이의 합이 256바이트 이상이다}
+  contracts: [{when: HasSepMeta and cmd.PSDT == 'SGLMeta', then: MetaSglCounted >= cmd.MetaXferLen}]

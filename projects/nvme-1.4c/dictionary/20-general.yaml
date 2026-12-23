@@ -9,16 +9,22 @@ signals:
   NS.NsidHere: {t: 1..0xFFFFFFFE, owner: cfg, desc: 이 컨트롤러가 대상 네임스페이스에 쓰는 NSID}
   NS.NsidPeer: {t: 1..0xFFFFFFFE, owner: cfg, desc: 대상 네임스페이스를 공유하는 다른 컨트롤러가 그 네임스페이스에 쓰는 NSID}
   IDC.AWUN: {t: 0..65535, unit: blocks, owner: cfg, desc: 정상 동작에서 원자적으로 기록됨을 보장하는 쓰기 크기 (0부터 세는 값), ref: Figure 251}
+  IDC.AWUPF: {t: 0..65535, unit: blocks, owner: cfg, desc: 전원 차단이나 오류 중에도 원자적으로 쓰는 크기 (0부터 세는 값), ref: Figure 251}
+  IDC.ACWU: {t: 0..65535, unit: blocks, owner: cfg, desc: Compare and Write가 원자적으로 쓰는 크기 (0부터 세는 값), ref: Figure 251}
   Peer.AWUN: {t: 0..65535, unit: blocks, owner: cfg, desc: 대상 네임스페이스를 공유하는 다른 컨트롤러가 보고하는 AWUN}
+  Peer.AWUPF: {t: 0..65535, unit: blocks, owner: cfg, desc: 대상 네임스페이스를 공유하는 다른 컨트롤러가 보고하는 AWUPF}
+  Peer.ACWU: {t: 0..65535, unit: blocks, owner: cfg, desc: 대상 네임스페이스를 공유하는 다른 컨트롤러가 보고하는 ACWU}
   Order.NeedsPrior: {t: bool, owner: env, desc: 이번에 제출하려는 명령이 다른 컨트롤러에 제출한 앞선 명령보다 나중에 실행되어야 함}
   Order.PriorDone: {t: bool, owner: env, desc: 호스트가 그 앞선 명령의 완료를 확인함}
   Reg.RsvdRead: {t: 0..0xFFFFFFFF, owner: ctrl, cover: total, desc: 예약된 레지스터나 비트를 읽을 때 돌려주는 값}
   Reg.RsvdWrite: {t: 0..0xFFFFFFFF, owner: host, desc: 호스트가 레지스터에 쓰는 값에서 예약된 비트 부분}
+  Reg.WriteApplied: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 단계의 레지스터 쓰기에서 예약된 비트를 뺀 나머지 값을 받아들임, why: 레지스터마다 쓰기를 받아들이는 조건은 3장이 정한다}
   Str.Char: {t: 0..255, owner: cfg, desc: ASCII 문자열 필드로 보고하는 문자열에서 살펴보는 글자의 코드 값}
   Str.Len: {t: 0..255, unit: bytes, owner: cfg, desc: ASCII 문자열 필드로 보고하는 문자열의 글자 수}
   Str.Pos: {t: 0..255, unit: bytes, owner: env, desc: ASCII 문자열 필드에서 살펴보는 바이트의 위치 (첫 바이트가 0)}
   Str.Byte: {t: 0..255, owner: ctrl, cover: total, desc: ASCII 문자열 필드에서 살펴보는 위치의 바이트 값}
-  cmd.Rsvd: {t: 0..0xFFFFFFFF, owner: host, desc: 명령의 예약된 비트와 필드에 넣은 값}
+  cmd.Rsvd: {t: 0..0xFFFFFFFF, owner: host, desc: 제출 큐 항목의 예약된 비트와 필드에 넣은 값}
+  cmd.DataRsvd: {t: 0..0xFFFFFFFF, owner: host, desc: 명령이 가리키는 메모리에 호스트가 둔 규격의 자료 구조(전송할 자료 구조와 SGL 서술자와 서술자 목록)에서 예약된 비트와 필드에 넣은 값}
   cqe.Rsvd: {t: 0..0xFFFFFFFF, owner: ctrl, cover: total, desc: 완료 큐 항목과 컨트롤러가 돌려주는 자료 구조의 예약된 비트와 필드 값}
   cmd.PSDT: {t: Psdt, owner: host, desc: 명령의 데이터 전송 방식 필드 (CDW0.PSDT), ref: Figure 105}
   cmd.OtherRsvdCode: {t: bool, owner: host, desc: "`cmd.FUSE`와 `cmd.PSDT`가 아닌 정의된 필드에 예약된 값이 들어 있음"}

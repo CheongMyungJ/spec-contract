@@ -11,10 +11,17 @@ signals:
   PSD.APS: {t: PowerScale, owner: cfg, desc: 대상 전력 상태의 활성 전력 단위, ref: Figure 252}
   PSD.ACTP: {t: 0..65535, owner: cfg, desc: 대상 전력 상태의 활성 전력 (APS 단위). 0이면 보고하지 않음, ref: Figure 252}
   PSD.RRT: {t: 0..31, owner: cfg, desc: 대상 전력 상태의 상대 읽기 처리량 순위, ref: Figure 252}
+  PSD.RRL: {t: 0..31, owner: cfg, desc: 대상 전력 상태의 상대 읽기 지연 순위, ref: Figure 252}
+  PSD.RWT: {t: 0..31, owner: cfg, desc: 대상 전력 상태의 상대 쓰기 처리량 순위, ref: Figure 252}
+  PSD.RWL: {t: 0..31, owner: cfg, desc: 대상 전력 상태의 상대 쓰기 지연 순위, ref: Figure 252}
   PSD.NOPS: {t: bool, owner: cfg, desc: 대상 전력 상태가 비동작 상태임, ref: Figure 252}
   PSD.MaxPower: {t: 0..6553500, owner: cfg, desc: 대상 전력 상태의 최대 전력 (MP에 MXPS 단위를 적용해 0.0001W 단위로 바꾼 값), ref: Figure 252}
   PSD.NextMaxPower: {t: 0..6553500, owner: cfg, desc: 대상 전력 상태보다 번호가 하나 큰 전력 상태의 최대 전력 (0.0001W 단위), ref: Figure 252}
   PSD.NextRRT: {t: 0..31, owner: cfg, desc: 대상 전력 상태보다 번호가 하나 큰 전력 상태의 상대 읽기 처리량 순위, ref: Figure 252}
+  PSD.NextRRL: {t: 0..31, owner: cfg, desc: 대상 전력 상태보다 번호가 하나 큰 전력 상태의 상대 읽기 지연 순위, ref: Figure 252}
+  PSD.NextRWT: {t: 0..31, owner: cfg, desc: 대상 전력 상태보다 번호가 하나 큰 전력 상태의 상대 쓰기 처리량 순위, ref: Figure 252}
+  PSD.NextRWL: {t: 0..31, owner: cfg, desc: 대상 전력 상태보다 번호가 하나 큰 전력 상태의 상대 쓰기 지연 순위, ref: Figure 252}
+  PSD.WindowActp: {t: 0..65535, owner: cfg, desc: 활성 전력을 재는 작업 부하 중 임의로 고른 10초 구간의 평균 전력 (ACTP와 같은 단위와 반올림)}
   PSD.ActpWorkloadTime: {t: 1..100000000, unit: ms, owner: cfg, desc: 활성 전력을 재는 작업 부하가 이 상태에서 끝나기까지 걸리는 시간}
   PSD.ActpWindow: {t: 1..100000000, unit: ms, owner: cfg, desc: 보고한 활성 전력의 평균을 낸 구간의 길이}
   PSD.DefaultIndex: {t: 0..31, owner: cfg, desc: 리셋 뒤의 기본 전력 상태 번호, ref: "8.4"}
@@ -34,9 +41,15 @@ signals:
   PWR.Consumed: {t: 0..6553500, owner: ctrl, cover: free, desc: 이 단계에서 NVM 서브시스템이 지속해서 쓰는 전력 (0.0001W 단위), why: 한도 아래에서 실제로 쓰는 전력은 구현과 부하가 정한다}
   PWR.Serving: {t: ServeKind, owner: env, desc: 이 단계에서 컨트롤러가 처리하는 전력을 더 쓰는 일}
   PWR.TransitionPending: {t: bool, owner: env, desc: 앞서 요청한 전력 상태 전환이 아직 끝나지 않음}
+  PWR.OldEXLAT: {t: 0..0xFFFFFFFF, unit: us, owner: env, desc: 가장 최근에 시작한 전환에서 이전 전력 상태의 Exit Latency. 0이면 보고하지 않음, ref: Figure 252}
+  PWR.NewENLAT: {t: 0..0xFFFFFFFF, unit: us, owner: env, desc: 가장 최근에 시작한 전환에서 새 전력 상태의 Entry Latency. 0이면 보고하지 않음, ref: Figure 252}
+  T.PowerMove: {t: 0..100000000000, unit: us, owner: env, desc: 가장 최근의 전력 상태 전환이 시작된 뒤 지난 시간. 앞선 전환이 끝나기 전에 요청한 전환은 앞선 전환이 끝난 때에 시작한 것으로 센다}
+  PWR.MoveDone: {t: bool, owner: ctrl, cover: free, desc: 가장 최근에 시작한 전력 상태 전환이 끝났음, why: 상한보다 일찍 끝나는 시점은 구현이 정한다}
   PWR.WorkDeferred: {t: bool, owner: env, desc: 비동작 상태에서 허용되지 않아 미룬 백그라운드 작업이 아직 끝나지 않음}
   PWR.SlowAfterResume: {t: bool, owner: ctrl, cover: free, desc: 비동작 상태에서 돌아온 뒤 성능이 평소보다 낮음, why: 미룬 작업이 성능에 주는 영향은 구현이 정한다}
   PCI.SlotPowerLimit: {t: 0..100000000, owner: env, desc: PXDCAP의 CSPLV와 CSPLS가 나타내는 슬롯 전력 한도 (0.0001W 단위)}
+  PCI.DpaEnabled: {t: bool, owner: env, desc: 컨트롤러가 PCI Express의 Dynamic Power Allocation 기능을 구현하고 Substate Control Enable 비트가 1임}
+  PCI.DpaMaxPower: {t: 0..100000000, owner: env, desc: 현재 적용 중인 DPA 하위 상태가 정한 최대 전력 (0.0001W 단위)}
   Host.StaticPower: {t: bool, owner: env, desc: 호스트가 전력을 동적으로 관리하지 않음}
   Host.NonOpRequested: {t: bool, owner: env, desc: 비동작 전력 상태로 바꾸는 Set Features를 제출했으나 아직 완료되지 않음}
   Host.WorkloadPending: {t: 0..65535, owner: host, desc: 작업 부하 2의 측정 중에 완료되지 않고 처리를 기다리는 쓰기 명령의 수}

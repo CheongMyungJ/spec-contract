@@ -21,6 +21,9 @@ signals:
   Sgl.InLastSeg: {t: bool, owner: host, desc: 살펴보는 서술자가 Last Segment 서술자가 가리키는 마지막 세그먼트에 있음}
   Sgl.DataLen: {t: 0..0xFFFFFFFFFF, unit: bytes, owner: host, desc: 데이터 SGL에 있는 모든 Data Block 서술자 길이의 합}
   Sgl.BucketLen: {t: 0..0xFFFFFFFFFF, unit: bytes, owner: host, desc: 데이터 SGL에 있는 모든 Bit Bucket 서술자 길이의 합}
+  cmd.MetaXferLen: {t: 0..0xFFFFFFFF, unit: bytes, owner: host, desc: 명령이 MPTR이 가리키는 별도 버퍼로 전송하도록 요구한 메타데이터의 크기}
+  Sgl.MetaDataLen: {t: 0..0xFFFFFFFFFF, unit: bytes, owner: host, desc: 메타데이터 SGL에 있는 모든 Data Block 서술자 길이의 합}
+  Sgl.MetaBucketLen: {t: 0..0xFFFFFFFFFF, unit: bytes, owner: host, desc: 메타데이터 SGL에 있는 모든 Bit Bucket 서술자 길이의 합}
   Ctrl.SglAt: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: ctrl, cover: free, desc: 컨트롤러가 살펴보는 Data Block 서술자의 주소로 사용하는 값, why: Data Block이 아닌 서술자에서는 의미가 없다}
   Ctrl.SglBytes: {t: 0..0xFFFFFFFF, unit: bytes, owner: ctrl, cover: free, desc: 컨트롤러가 살펴보는 Data Block 서술자의 길이로 사용하는 값, why: Data Block이 아닌 서술자에서는 의미가 없다}
   Ctrl.SglSkip: {t: 0..0xFFFFFFFF, unit: bytes, owner: ctrl, cover: free, desc: 컨트롤러가 살펴보는 서술자 때문에 호스트로 보내지 않고 버린 원본 데이터의 크기, why: Bit Bucket이 아닌 서술자에서는 의미가 없다}
@@ -32,3 +35,4 @@ defs:
   SglTypeBad: {expr: "Sgl.Type == 'Reserved' or (Sgl.Type == 'BitBucket' and not IDC.SGLS_BitBucket) or (Sgl.Type == 'Keyed' and not IDC.SGLS_Keyed) or (Sgl.Type == 'Transport' and not IDC.SGLS_Transport) or (Sgl.Type == 'Vendor' and not Impl.SglVendor)", desc: 서술자 종류가 예약된 값이거나 지원하지 않는 값임}
   SglSubBad: {expr: "Sgl.SubType == 'Reserved' or (Sgl.SubType == 'Address' and Sgl.Type == 'Transport') or (Sgl.SubType == 'Offset' and Sgl.Type != 'Vendor' and (Sgl.Type not in {'DataBlock','Segment','LastSegment'} or Impl.Transport == 'PCIe' or not IDC.SGLS_Offset)) or (Sgl.SubType == 'TransportSpecific' and not Impl.SglTransportSub)", desc: 하위 종류가 그 서술자 종류와 전송 방식에서 예약된 값이거나 지원하지 않는 값임 (Figure 115)}
   SglCounted: {expr: Sgl.DataLen + (Sgl.BucketLen if cmd.Xfer == 'FromCtrl' else 0), desc: 전송 요구량과 비교하는 SGL의 길이. Bit Bucket은 목적지 버퍼일 때만 더한다}
+  MetaSglCounted: {expr: Sgl.MetaDataLen + (Sgl.MetaBucketLen if cmd.Xfer == 'FromCtrl' else 0), desc: 메타데이터 전송 요구량과 비교하는 메타데이터 SGL의 길이. Bit Bucket은 목적지 버퍼일 때만 더한다}
