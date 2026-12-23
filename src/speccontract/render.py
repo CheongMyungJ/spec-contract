@@ -124,7 +124,7 @@ def _dictionary(p) -> str:
         for s in sorted(sig, key=lambda s: s.name):
             cov = {"total": "없음 (항상 결정됨을 증명)", "hold": "이전 값 유지", "free": f"구현 재량: {s.why}",
                    "default": f"`{show(s.default)}`" if s.default is not None else ""}.get(s.cover, "")
-            o.append(f"| `{s.name}` | {_cell(s.ty.show())} | {_cell(s.desc)} | {_cell(s.ref)} |" + (f" {_cell(cov)} |" if last else ""))
+            o.append(f"| `{s.name}` | {_cell(s.ty.show())} | {_cell(s.desc)}{' (행동)' if s.action else ''} | {_cell(s.ref)} |" + (f" {_cell(cov)} |" if last else ""))
         o.append("")
     if p.axioms:
         o.append("## 정의 규칙\n\n모든 증명이 항상 전제하는 모델의 구조입니다. 개발 대상의 현재 출력은 제한할 수 없습니다.\n\n| ID | 식 | 설명 |\n|---|---|---|")
@@ -152,9 +152,17 @@ def metrics(p, res, tr, rv, issues) -> dict:
     comps = res["components"]
     size = {cid: len(c.get("clauses", [])) for c in comps for cid in c.get("clauses", [])}
     real = [c for c in p.clauses if c.kind not in ("frame", "may", "axiom")]
+    users = defaultdict(set)
+    for c in p.clauses:
+        for n, _ in c.guard.vars() | c.then.vars():
+            users[n].add(c.req)
+    alone = {c.req for c in real} - {c.req for c in real for n, _ in c.guard.vars() | c.then.vars()
+                                     if not p.signals[n].action and len(users[n] - {"", c.req}) > 0}
+    cover = Counter(s.cover for s in p.signals.values() if s.owner == p.order[-1])
     return {
         "requirements": len(p.reqs), "with_contracts": len(with_c), "without_contracts": len(p.reqs) - len(with_c),
-        "clauses": len(real), "interacting": sum(size.get(c.id, 0) > 1 for c in real),
+        "clauses": len(real), "interacting": sum(size.get(c.id, 0) > 1 for c in real), "isolated": len(alone),
+        **{f"cover_{k}": cover[k] for k in ("total", "hold", "default", "free")},
         "components": len(comps), "proved": sum(c["verdict"] == "proved" for c in comps),
         "conditional": sum(c["verdict"] == "conditional" for c in comps),
         "dual": sum(c.get("solvers", {}).get("cvc5") == "unsat" for c in comps),
@@ -176,6 +184,8 @@ def _verification(p, res, tr, rv, issues, st) -> str:
          f"| 원문 규범 문장 | {m['statements']} (요구사항 연결 {m['covered']}, 사유 있는 제외 {m['excluded']}, 미처리 {m['missing']}) |",
          f"| 요구사항 | {m['requirements']} (계약 있음 {m['with_contracts']}, 다른 방법으로 검증 {m['without_contracts']}) |",
          f"| 계약 절 | {m['clauses']} (다른 계약과 출력을 공유해 실제로 충돌할 수 있는 것 {m['interacting']}) |",
+         f"| 신호를 다른 요구사항과 공유하지 않는 요구사항 | {m['isolated']} (다른 요구사항과 어긋날 여지가 없어 증명의 의미가 작음) |",
+         f"| 개발 대상의 출력 | 모든 상황에서 결정 {m['cover_total']}, 유지 규칙 {m['cover_hold']}, 기본값 규칙 {m['cover_default']}, 구현 재량 {m['cover_free']} |",
          f"| 독립 증명 단위 | {m['components']} (무조건 증명 {m['proved']}, 조건부 증명 {m['conditional']}, 두 솔버가 일치 {m['dual']}) |",
          f"| 허용 사항 | {m['permissions_proved']}/{m['permissions']} 가로막는 의무 없음 |",
          f"| 여러 단계에 걸친 성질 | {m['properties_proved']}/{m['properties']} 증명 |",
@@ -183,7 +193,8 @@ def _verification(p, res, tr, rv, issues, st) -> str:
          "## 이 보고서가 보장하는 것\n",
          "- **충돌 없음:** 정의된 모든 입력에 대해, 동시에 적용되는 의무를 모두 만족하는 출력이 존재합니다.",
          "- **빈틈 없음:** `total`로 선언한 출력은 모든 상황에서 결정됩니다. 나머지 출력은 사전에 적힌 규칙(유지, 기본값, 구현 재량)을 따릅니다.",
-         "- **헛된 계약 없음:** 모든 조건은 실제로 발생할 수 있고, 모든 의무는 위반될 수 있습니다.",
+         "- **행동을 피해서 통과하지 않음:** 다른 주체의 의무는 그 주체가 고를 수 있는 모든 적법한 행동(사전에 `행동`으로 표시)에 대해 증명합니다.",
+         "- **헛된 계약 없음:** 모든 조건은 다른 계약을 모두 지키면서도 발생할 수 있고, 모든 의무는 위반될 수 있습니다.",
          "- **조건부 증명:** 표에 적힌 다른 주체의 의무나 직전 상태가 지켜질 때만 성립합니다.\n",
          "보장하지 않는 것: 계약이 원문의 의도와 같다는 것은 증명이 아니라 역번역 검토와 사람의 승인으로 확인합니다. "
          "사전에 없는 상황과 `계약 없음` 요구사항은 증명 범위 밖입니다.\n",
@@ -202,9 +213,8 @@ def _verification(p, res, tr, rv, issues, st) -> str:
     if dec:
         o.append("## 해석 결정\n\n원문이 모호하거나 서로 부딪쳐 해석을 고른 항목입니다. `확인 필요`는 사람이 승인해야 합니다.\n")
         for d in dec:
-            o.append(f"### {d['id']} {d.get('title', '')} ({d.get('status', '확인 필요')})\n\n- **문제:** {d.get('issue', '')}\n"
-                     f"- **결정:** {d.get('decision', '')}\n- **이유:** {d.get('why', '')}\n"
-                     f"- **관련:** {', '.join(d.get('refs', []))}\n")
+            o.append(f"### {d['id']} {d.get('topic', '')} ({d.get('status', '확인 필요')})\n\n- **질문:** {d.get('question', '')}\n"
+                     f"- **지금의 해석:** {d.get('choice', '')}\n- **관련:** {', '.join(d.get('affects') or [])}\n")
     cond = [c for c in res["components"] if c["verdict"] == "conditional"]
     if cond:
         o.append("## 조건부 증명의 가정\n\n| 증명 단위 | 필요한 가정 |\n|---|---|")

@@ -120,6 +120,7 @@ class Project:
         self.parser = Parser(self._lookup, self.is_constant, self.units)
         self._check_dictionary()
         self._load_specs()
+        self.check_decisions()
         self._axioms()
         self._raise_groups()
         self._frames()
@@ -389,6 +390,20 @@ class Project:
 
     def exclusions(self) -> dict:
         return self._merged("sources/exclusions")
+
+    def check_decisions(self):
+        seen = set()
+        for d in self.decisions():
+            i = d.get("id", "?")
+            if i in seen:
+                self.err("decision-dup", i, "declared twice")
+            seen.add(i)
+            for k in ("topic", "question", "choice", "status"):
+                if not d.get(k):
+                    self.err("decision-field", i, f"missing `{k}`")
+            for r in d.get("affects") or []:
+                if r not in self.reqs:
+                    self.err("decision-ref", i, f"unknown requirement {r}")
 
     def decisions(self) -> list:
         out = []

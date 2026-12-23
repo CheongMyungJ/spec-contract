@@ -8,11 +8,14 @@ dictionary/*.yaml       신호, 열거형, 정의식, 용어 (이름마다 한 �
 specs/*.yaml            요구사항, 계약, 성질
 sources/requests.yaml   사람이 쓴 요청문과 답변
 sources/inventory.json  규격 문서에서 뽑은 문장 목록 (있을 때)
+sources/extra.yaml      규범 키워드가 없지만 동작을 정하는 문장의 위치
 sources/exclusions.yaml 요구사항으로 만들지 않는 문장과 사유
 decisions.yaml          해석이 갈려 선택한 내용
 reviews/*.yaml          역번역 검토 기록 (specc record가 작성)
 proof/, docs/           specc가 생성 (직접 수정 금지)
 ```
+
+`extra`, `exclusions`, `decisions`는 커지면 같은 이름의 폴더로 나눠 `exclusions/ch5.yaml`처럼 둘 수 있다.
 
 ## project.yaml
 
@@ -34,6 +37,15 @@ signals:
 | `hold` | 이전 값을 유지한다 |
 | `default=값` | 정해진 값이 된다 |
 | `free` | 구현 재량이다. `why`가 필요하다 |
+
+다른 주체의 신호에는 `action: true`를 붙일 수 있다. 어떤 명령을 보낼지처럼 그 주체가 자유롭게 고르는 행동이라는 뜻이다. 이 표시가 있으면 "그 행동을 아예 안 하면 의무를 지킬 수 있다"는 식의 통과가 막히고, 적법한 모든 행동에 대해 의무를 지킬 수 있는지 증명한다.
+
+`axioms`는 "한 단계에는 명령 하나만 처리한다"처럼 모델의 구조를 정한다. 모든 증명이 전제하므로 꼭 필요한 것만 두며, 개발 대상의 현재 출력은 제한할 수 없다.
+
+```yaml
+axioms:
+  - {id: AX-1, expr: "cmd == 'None' or reset == 'None'", desc: 한 단계에는 명령과 리셋 중 하나만 일어난다}
+```
 
 `defs`는 반복되는 조건에 이름을 붙인다. `glossary`는 문장에만 나오는 용어를 정의한다.
 
@@ -77,3 +89,12 @@ properties:
 ```
 
 `init`에서 시작하는 모든 실행에서 성립함을 귀납법으로 증명한다.
+
+## 결정 기록
+
+```yaml
+decisions:
+  - {id: D-001, status: 확인 필요, topic: 무엇에 대한 것인지, question: 사람에게 물을 질문, choice: 지금 적용한 해석, affects: [FAN-001]}
+```
+
+사람이 승인하면 `status`를 `승인`으로 바꾼다.

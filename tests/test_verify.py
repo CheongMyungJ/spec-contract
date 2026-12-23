@@ -246,3 +246,48 @@ def test_second_solver_is_stopped_from_outside():
     assert second.check(q.format("(> x 1)")) == "sat"
     assert second._ask(q.format("(= (* x x x) (+ 33 (* 2 x)))"), {}, -0.999) == "unknown"
     assert second.check(q.format("(> x 1)")) == "sat"          # a new helper takes over
+
+
+def test_free_action_cannot_be_used_to_escape_an_obligation(tmp_path):
+    host = {"go": {"t": "bool", "owner": "host", "desc": "start"}, "x": {"t": "bool", "owner": "host", "desc": "a"}}
+    cs = [(H, {"when": "go", "then": "x"}), (H, {"when": "go and cap > 3", "then": "not x"})]
+    assert "conflict" not in build(tmp_path, cs, signals=host)[0]          # the host could simply never start
+    act = {**host, "go": {**host["go"], "action": True}}
+    assert "conflict" in build(tmp_path, cs, signals=act)[0]
+    # Forbidding the action in that situation resolves it, because only legal actions count.
+    assert "conflict" not in build(tmp_path, cs + [(H, {"when": "cap > 3", "then": "not go"})], signals=act)[0]
+    assert "blocked" in build(tmp_path, cs + [(H, {"when": "cap > 3", "then": "not go"})], signals=act)[0] or \
+        "vacuous" in build(tmp_path, cs + [(H, {"when": "cap > 3", "then": "not go"})], signals=act)[0]
+
+
+def test_condition_ruled_out_by_other_contracts_is_reported(tmp_path):
+    cs = [(D, {"when": "go", "then": "lvl < 5"}), (D, {"when": "lvl > 10 and go", "then": "out"})]
+    assert "blocked" in build(tmp_path, cs)[0]
+
+
+def test_output_of_the_developed_party_cannot_be_an_action(tmp_path):
+    assert "signal-action" in build(tmp_path, [(D, {"when": "go", "then": "out"})], signals={"out": {**SIGNALS["out"], "action": True}})[0]
+
+
+def test_alignment_to_a_power_of_two_is_decided_quickly(tmp_path):
+    import time
+    sig = {"e": {"t": "0..15", "owner": "host", "desc": "exponent"}, "a": {"t": "0..0xFFFFFFFFFFFFFFFF", "owner": "host", "desc": "address"},
+           "b": {"t": "0..0xFFFFFFFFFFFFFFFF", "owner": "host", "desc": "address"}}
+    cs = [(H, {"then": "a % pow2(12 + e) == 0 and b % pow2(12 + e) == 0"}), (H, {"then": "e >= cap and a > b"})]
+    t = time.time()
+    codes, _, r = build(tmp_path, cs, signals=sig)
+    assert not codes and r["components"][0]["solvers"] == {"z3": "unsat", "cvc5": "unsat"} and time.time() - t < 20
+
+
+def test_decisions_and_exclusions_may_be_split_into_folders(tmp_path):
+    build(tmp_path, [(D, {"when": "go", "then": "out"})])
+    root = tmp_path / "p"
+    (root / "decisions").mkdir()
+    (root / "sources/exclusions").mkdir(parents=True)
+    (root / "decisions.yaml").write_text(yaml.safe_dump({"decisions": [{"id": "D-1", "topic": "t", "question": "q", "choice": "c", "status": "s", "affects": ["T-1"]}]}))
+    (root / "decisions/a.yaml").write_text(yaml.safe_dump({"decisions": [{"id": "D-1", "topic": "t", "question": "q", "status": "s", "affects": ["T-9"]}]}))
+    (root / "sources/exclusions.yaml").write_text("S1: {reason: definition}\n")
+    (root / "sources/exclusions/a.yaml").write_text("S1: {reason: heading}\nS2: {reason: heading}\n")
+    p = Project(root)
+    assert set(p.exclusions()) == {"S1", "S2"}
+    assert {i.code for i in p.issues} >= {"decision-dup", "decision-field", "decision-ref", "entry-dup"}
