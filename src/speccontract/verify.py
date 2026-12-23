@@ -27,7 +27,7 @@ from . import second
 from .expr import BOOL, FALSE, TRUE, E, ExprError, Z3Env, conj, evaluate, neg, shift_pre, show
 from .model import Clause, Issue, Project
 
-ENGINE = f"specc-{__version__}/13"
+ENGINE = f"specc-{__version__}/14"
 TIMEOUT_MS = 30_000
 MAX_CONFLICTS = 25
 
@@ -339,11 +339,25 @@ class Witness:
     def _fails(self, w):
         return z3.Not(z3.substitute(self.body, *zip(self.cs, w)))
 
+    def _slim(self, asserts, s):
+        """The same proof with only the witnesses it needs, so that the second solver gets a small question."""
+        if len(self.found) < 10:
+            return s
+        q, marks = _solver(asserts), [z3.Bool(f"__witness{i}") for i in range(len(self.found))]
+        q.add(*[z3.Implies(b, self._fails(w)) for b, w in zip(marks, self.found)])
+        if q.check(*marks) != z3.unsat:
+            return s
+        need = {str(b) for b in q.unsat_core()}
+        q = _solver(list(asserts) + [self._fails(w) for b, w in zip(marks, self.found) if str(b) in need])
+        return q if q.check() == z3.unsat else s
+
     def decide(self, asserts, ins, marks=()):
         """unsat: proved. sat: `solver.model()` holds an input without any output. unknown: gave up."""
         s, end = _solver(list(asserts) + [self._fails(w) for w in self.found], 3_000), time.time() + self.SECONDS
         for _ in range(self.ROUNDS):
             r = str(s.check(*marks))
+            if r == "unsat" and not marks:
+                return r, self._slim(asserts, s)
             if r != "sat" or time.time() > end:
                 return ("unknown" if r == "sat" else r), s
             model = s.model()
