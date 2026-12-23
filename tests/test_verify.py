@@ -52,6 +52,19 @@ def test_conflict_needs_realizability_not_satisfiability(tmp_path):
     assert not build(tmp_path, [(D, {"when": "n > 80 and not go", "then": "out"}), (D, {"when": "go", "then": "not out"})])[0]
 
 
+def test_many_independent_outputs_and_packed_fields(tmp_path):
+    """A status word built from 14 independent flags has 2^14 cases; the proof must not walk through them."""
+    def status_word(n, *more):
+        sig = {f"f{i}": {"t": "bool", "owner": "dev", "cover": "total", "desc": "flag"} for i in range(n)}
+        sig |= {f"g{i}": {"t": "bool", "owner": "host", "desc": "cause"} for i in range(n)}
+        sig |= {"word": {"t": "0..0xFFFFFFFF", "owner": "dev", "cover": "total", "desc": "status word"}, "grp": {"t": "0..999", "owner": "config", "desc": "group"}}
+        bits = " + ".join(f"({1 << i} if f{i} else 0)" for i in range(n))
+        cs = [(D, {"then": f"f{i} == g{i}"}) for i in range(n)] + [(D, {"then": f"word % 65536 == {bits}"}), (D, {"then": "word // 65536 == grp"})]
+        return build(tmp_path, [*cs, *more], signals=sig)[0]
+    assert not status_word(14)
+    assert status_word(4, (D, {"when": "g3 and go", "then": "word % 16 < 8"})) == {"conflict"}
+
+
 def test_three_way_conflict_without_pairwise_conflict(tmp_path):
     three = [(D, {"when": "go", "then": "lvl >= 5 or out"}), (D, {"when": "n > 50", "then": "lvl < 5"}), (D, {"when": "n > 60", "then": "not out"})]
     codes, iss, r = build(tmp_path, three)
@@ -232,11 +245,16 @@ def test_review_is_bound_to_content(tmp_path):
     shutil.copytree(ROOT / "examples/fan", root, ignore=shutil.ignore_patterns("proof", "docs", "reviews"))
     p = Project(root)
     (root / "reviews").mkdir()
-    (root / "reviews/r.yaml").write_text(yaml.safe_dump({i: {"digest": r.digest, "verdict": "match"} for i, r in p.reqs.items()}))
+    (root / "reviews/r.yaml").write_text(yaml.safe_dump({i: {"digest": p.digest(i), "verdict": "match"} for i in p.reqs}))
     assert not trace.reviews(p)[1]
     f = root / "specs/fan.yaml"
     f.write_text(f.read_text().replace("Batt < 10", "Batt < 20"))
     assert [i.code for i in trace.reviews(Project(root))[1]] == ["review-stale"]
+    f.write_text(f.read_text().replace("Batt < 20", "Batt < 10"))
+    assert not trace.reviews(Project(root))[1]
+    d = next((root / "dictionary").glob("*.yaml"))               # the meaning of a signal is part of what was reviewed
+    d.write_text(d.read_text().replace("배터리", "보조 배터리"))
+    assert {i.code for i in trace.reviews(Project(root))[1]} == {"review-stale"}
 
 
 def test_second_solver_is_stopped_from_outside():

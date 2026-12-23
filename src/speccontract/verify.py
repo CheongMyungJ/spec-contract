@@ -24,10 +24,10 @@ import z3
 
 from . import __version__
 from . import second
-from .expr import BOOL, TRUE, E, ExprError, Z3Env, evaluate, shift_pre, show
+from .expr import BOOL, FALSE, TRUE, E, ExprError, Z3Env, conj, evaluate, neg, shift_pre, show
 from .model import Clause, Issue, Project
 
-ENGINE = f"specc-{__version__}/12"
+ENGINE = f"specc-{__version__}/13"
 TIMEOUT_MS = 30_000
 MAX_CONFLICTS = 25
 
@@ -214,7 +214,7 @@ class Witness:
     When no input defeats all collected witnesses, the claim is proved, whatever the way they were found.
     When an input admits no output at all, it is a counterexample.
     """
-    ROUNDS, SECONDS = 400, 12.0
+    ROUNDS, SECONDS = 400, 40.0
 
     def __init__(self, env: Z3Env, k: Component, signals: dict, dom_out: list, zc: dict):
         self.env, self.outs = env, [(n, False) for n in k.outs]
@@ -222,7 +222,7 @@ class Witness:
         self.cs = [env.consts[o][0] for o in self.outs]
         self.pool = {o: self._pool(o, k, signals) for o in self.outs}
         self._share(k)
-        self.found: list = []            # shared by all queries about this component
+        self.found: list = self._compose(k)     # shared by all queries about this component
 
     def _pool(self, o, k, signals):
         name, sig = o[0], signals[o[0]]
@@ -274,6 +274,67 @@ class Witness:
                 for a, b in ((x, y), (y, x)):
                     have = {t.get_id() for t in self.pool[a]}
                     self.pool[a] += [t for t in self.pool[b] if t.get_id() not in have and t.sort() == self.pool[a][0].sort()]
+
+    def _compose(self, k) -> list:
+        """A first witness read off the clauses: "when g then o == t" suggests the term `If(g, t, ...)` for o.
+
+        Many independent outputs would otherwise need one witness for each combination of their guards.
+        It is only a suggestion. Like any witness it counts only after the solver has checked it.
+        """
+        exact, bound, fields = ({o: [] for o in self.outs} for _ in range(3))
+
+        def field(e):
+            """`x // 256 % 16` is a bit field of x: its place in x."""
+            if e.op == "var":
+                return tuple(e.args), 1
+            if e.op in ("div", "mod") and e.args[1].op == "const":
+                o, unit = field(e.args[0])
+                return o, unit * (e.args[1].args[0] if e.op == "div" else 1)
+            return None, 1
+
+        def read(g, e, flip=False):
+            if e.op == "var":
+                if tuple(e.args) in exact:
+                    exact[tuple(e.args)].append((g, FALSE if flip else TRUE))
+            elif e.op == "not":
+                read(g, e.args[0], not flip)
+            elif e.op == "and" and not flip or e.op == "or" and flip:
+                for a in e.args:
+                    read(g, a, flip)
+            elif e.op == "or":                             # an implication, or a choice of which the first will do
+                own = [a for a in e.args if any(o in a.vars() for o in self.outs)]
+                if own:
+                    read(conj([g] + [neg(a) for a in e.args if a not in own]), own[0])
+            elif e.op in ("eq", "le", "lt") and not flip:
+                for a, b in (e.args, e.args[::-1]):
+                    if a.op == "var" and tuple(a.args) in exact and tuple(a.args) not in b.vars():
+                        (exact if e.op == "eq" else bound)[tuple(a.args)].append((g, b))
+                    elif e.op == "eq" and a.op in ("div", "mod") and field(a)[0] in exact and field(a)[0] not in b.vars():
+                        fields[field(a)[0]].append((g, b, field(a)[1]))
+        for c in k.clauses:
+            read(c.guard, c.then)
+        term, left = {}, list(self.outs)
+        while left:
+            def waits(o):
+                return sum(1 for g, b, *_ in exact[o] + bound[o] + fields[o] if any(v in left for v in g.vars() | b.vars()))
+            o = min(left, key=waits)
+            left.remove(o)
+            sub = [(self.env.consts[x][0], y) for x, y in term.items()]
+            value = self.pool[o][0]
+
+            def ready(rows):
+                for g, b, *unit in rows:
+                    if not any(v == o or v in left for v in g.vars() | b.vars()):
+                        yield *(z3.substitute(self.env(x), *sub) if sub else self.env(x) for x in (g, b)), *unit
+            parts = list(ready(fields[o]))
+            if parts:
+                value = z3.If(z3.Or(*[g for g, *_ in parts]), sum((z3.If(g, b * unit, 0) for g, b, unit in parts[1:]), z3.If(parts[0][0], parts[0][1] * parts[0][2], 0)), value)
+            for g, b in reversed(list(ready(exact[o] + bound[o]))):
+                if b.sort() == value.sort():
+                    value = z3.If(g, b, value)
+            term[o] = value
+            self.pool[o].insert(0, value)
+        return [[term[o] for o in self.outs]]
 
     def _fails(self, w):
         return z3.Not(z3.substitute(self.body, *zip(self.cs, w)))
@@ -342,7 +403,7 @@ def prove_component(m: Model, k: Component) -> dict:
         """Is there an input, allowed by `asserts`, for which no output satisfies the clauses?"""
         r, s = witness.decide(asserts, [x for x in env.consts if x not in outs], marks)
         if r == "unknown":
-            s = _solver(asserts + pure.defs + [nobody], 10_000)
+            s = _solver(asserts + pure.defs + [nobody], 30_000)
             r = str(s.check(*marks))
         return r, s
 

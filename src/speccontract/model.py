@@ -78,7 +78,7 @@ class Requirement:
 
     @property
     def digest(self) -> str:
-        """Identity of what a reviewer signs off: wording plus contracts."""
+        """Wording plus contracts. `Project.digest` adds the meaning of the names in them."""
         keep = {k: self.raw.get(k) for k in (*CLAUSES, "actor", "shall", "contracts", "noncontract", "priority")}
         return hashlib.sha256(json.dumps(keep, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
 
@@ -128,6 +128,26 @@ class Project:
     # -- helpers ----------------------------------------------------------
     def err(self, code, where, msg, level="error"):
         self.issues.append(Issue(level, code, str(where), msg))
+
+    def uses(self, rid: str) -> tuple[list[str], list[str]]:
+        """Definitions (also the nested ones) and signals that the contracts of a requirement rely on."""
+        r, used, names = self.reqs[rid], set(), set()
+        todo = [str(c.get(k, "")) for c in r.raw.get("contracts") or [] for k in ("when", "then", "raises", "may")]
+        while todo:
+            for n in set(re.findall(r"[A-Za-z_][\w.]*", todo.pop())):
+                if n in self.defs and n not in used:
+                    used.add(n)
+                    todo.append(str(self.defs[n]["expr"]))
+        for c in r.clauses:
+            names |= {n for n, _ in c.guard.vars() | getattr(c, "code", c.then).vars()}
+        return [n for n in self.defs if n in used], sorted(names)
+
+    def digest(self, rid: str) -> str:
+        """Identity of what a reviewer signs off: the requirement and the meaning of every name in its contracts."""
+        defs, names = self.uses(rid)
+        keep = [self.reqs[rid].digest, self.reqs[rid].get("derived"), [(n, str(self.defs[n]["expr"])) for n in defs],
+                [(n, self.signals[n].ty.show(), self.signals[n].owner, self.signals[n].desc) for n in names]]
+        return hashlib.sha256(json.dumps(keep, ensure_ascii=False).encode()).hexdigest()[:16]
 
     def _yaml(self, path: Path):
         try:
