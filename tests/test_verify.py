@@ -1,5 +1,6 @@
 """Each check is exercised with a defect that it must find and a repair that it must accept."""
 import copy
+import random
 import re
 import shutil
 from pathlib import Path
@@ -388,3 +389,66 @@ def test_a_duty_for_those_who_ignore_a_recommendation_is_not_vacuous(tmp_path):
     assert "vacuous" in build(tmp_path, cs[:2], signals=sig)[0]
     codes, iss, _ = build(tmp_path, cs, signals=sig, extra={1: "should"})
     assert "needs-advice" in {i.code for i in iss}
+
+
+def test_a_changed_initial_value_is_proved_again(tmp_path):
+    cs = [(D, {"then": "lvl <= 10"}), (D, {"when": "pre(lvl) > 10", "then": "out"}), (D, {"when": "pre(lvl) > 10", "then": "not out"})]
+    build(tmp_path, cs)
+    root = tmp_path / "p"
+    d = root / "dictionary" / "d.yaml"
+    first = verify.verify(Project(root), jobs=1)
+    verify.save(Project(root), first)
+    assert not [i for i in verify.issues(first) if i.code == "conflict"]
+    sig = yaml.safe_load(d.read_text())
+    sig["signals"]["lvl"]["init"] = 15
+    d.write_text(yaml.safe_dump(sig))
+    assert [i for i in verify.issues(verify.verify(Project(root), jobs=1)) if i.code == "conflict"]
+
+
+def test_an_early_choice_that_blocks_a_later_output_is_reconsidered(tmp_path):
+    sig = {"mode": {"t": ["Off", "Slow", "Fast"], "owner": "dev", "cover": "free", "why": "a choice", "desc": "speed"},
+           "led": {"t": "bool", "owner": "dev", "cover": "free", "why": "a choice", "desc": "lamp"}}
+    cs = [(D, {"when": "go", "then": "mode != 'Off'"}), (D, {"when": "mode == 'Slow'", "then": "led"}), (D, {"when": "n > 50", "then": "not led"})]
+    codes, _, r = build(tmp_path, cs, signals=sig)
+    assert not codes and {c["verdict"] for c in r["components"]} == {"proved"}
+    assert "conflict" in build(tmp_path, cs + [(D, {"when": "n > 90", "then": "mode != 'Fast'"})], signals=sig)[0]
+
+
+def test_outputs_that_wait_for_each_other_are_settled_together(tmp_path):
+    sig = {x: {"t": "0..9", "owner": "dev", "cover": "free", "why": "a choice", "desc": x} for x in ("p", "q")}
+    cs = [(D, {"when": "p > 3", "then": "q == p"}), (D, {"when": "q > 3", "then": "p == q"}), (D, {"when": "go", "then": "p + q > 9"})]
+    assert not build(tmp_path, cs, signals=sig)[0]
+    assert "conflict" in build(tmp_path, cs + [(D, {"when": "go", "then": "p < q"})], signals=sig)[0]
+
+
+def _random_contracts(rng):
+    ins, outs = ("i", "j"), ("x", "y", "z")
+    def atom(names):
+        a = rng.choice(names)
+        b = rng.choice([str(rng.randrange(4)), rng.choice(names), f"({rng.choice(names)} + {rng.randrange(3)}) % 4"])
+        return f"{a} {rng.choice(['==', '!=', '<=', '<'])} {b}"
+    out = []
+    for _ in range(rng.randrange(3, 9)):
+        when = " and ".join(atom(ins + outs if rng.random() < .4 else ins) for _ in range(rng.randrange(1, 3)))
+        out.append((when, rng.choice([" and ", " or "]).join(atom(outs if rng.random() < .7 else ins + outs) for _ in range(rng.randrange(1, 3)))))
+    return out
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_verdicts_agree_with_trying_every_value(tmp_path, seed):
+    """The proof method is clever, so it is compared with one that is not."""
+    rng = random.Random(seed)
+    sig = {n: {"t": "0..3", "owner": "host", "desc": n} for n in ("i", "j")}
+    sig |= {n: {"t": "0..3", "owner": "dev", "cover": "free", "why": "a choice", "desc": n} for n in ("x", "y", "z")}
+    cs = _random_contracts(rng)
+    try:
+        _, iss, r = build(tmp_path, [(D, {"when": g, "then": t}) for g, t in cs], signals=sig)
+    except ValueError:
+        return
+    if any(i.code.startswith(("expr", "contract")) for i in iss):       # not a contract of the device at all
+        return
+    code = [(compile(g, "", "eval"), compile(t, "", "eval")) for g, t in cs]
+    vals = range(4)
+    truth = all(any(all(not eval(g, {}, v) or eval(t, {}, v) for g, t in code)
+                    for x in vals for y in vals for z in vals for v in [{"i": i, "j": j, "x": x, "y": y, "z": z}]) for i in vals for j in vals)
+    assert ({c["verdict"] for c in r["components"]} <= {"proved", "conditional"}) == truth
