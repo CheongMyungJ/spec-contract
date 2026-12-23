@@ -325,6 +325,7 @@ requirements:
   type: functional
   priority: must
   src: [S4.3-13]
+  derived: 원문은 중단만 요구한다. 상태 코드는 Figure 128의 0h/0Eh 정의를 따랐다
   if: "`Segment`나 `LastSegment` 서술자가 그 세그먼트의 마지막 서술자가 아니면"
   actor: 컨트롤러
   shall: 명령을 `InvalidSglCount` 상태로 중단해야 한다
@@ -336,6 +337,7 @@ requirements:
   type: functional
   priority: must
   src: [S4.3-13]
+  derived: 원문은 중단만 요구한다. 상태 코드는 Figure 128의 0h/0Dh 정의를 따랐다
   if: 마지막 SGL 세그먼트에 `Segment`나 `LastSegment` 서술자가 있으면
   actor: 컨트롤러
   shall: 명령을 `InvalidSglSegment` 상태로 중단해야 한다
@@ -391,6 +393,7 @@ requirements:
   type: functional
   priority: must
   src: [S4.3-13]
+  derived: 원문은 중단만 요구한다. 상태 코드는 Figure 116과 Figure 128을 함께 만족하도록 두 가지를 허용했다 (D-A01)
   where: "`IDC.SGLS_Support`가 `Dword`인 경우"
   if: Data Block 서술자의 주소나 길이가 4바이트의 배수가 아니면
   actor: 컨트롤러
@@ -588,12 +591,13 @@ requirements:
   type: functional
   priority: should
   src: [S4.6.1.2.1-01]
-  if: 정의된 필드에 예약된 값이나 지원하지 않는 값이 있고 그 상황에 다른 상태 코드가 지정되지 않았으면
+  derived: 다른 상태 코드가 지정된 상황이라는 예외는 그 상황의 요구사항이 정한 코드도 함께 허용하는 방식으로 반영된다
+  if: 정의된 필드에 예약된 값이나 지원하지 않는 값이 있으면
   actor: 컨트롤러
   shall: 명령을 `InvalidField` 상태로 중단하는 것이 권고된다
   why: 호스트가 어느 제품에서나 같은 코드로 잘못된 요청을 알아볼 수 있다
   verify: {method: test, criteria: 규격이 상태 코드를 따로 정하지 않은 필드마다 예약된 값을 넣은 명령이 0h/02h로 끝난다}
-  contracts: [{when: cmd.op != 'None' and (HasReservedCode or cmd.BadValue) and not cmd.OwnStatus, raises: InvalidField}]
+  contracts: [{when: cmd.op != 'None' and (HasReservedCode or cmd.BadValue), raises: InvalidField}]
 - id: NVME-CMD-052
   title: 내부 오류의 비동기 이벤트 보고
   type: reliability
@@ -601,10 +605,10 @@ requirements:
   src: [S4.6.1.2.1-02]
   when: 명령을 `InternalError` 상태로 완료하면
   actor: 컨트롤러
-  shall: 내부 오류의 내용을 `DiagFailure`, `PersistentInternal`, `TransientInternal` 가운데 하나의 비동기 이벤트로 알리는 것이 권고된다
+  shall: 내부 오류의 내용을 `DiagFailure`, `PersistentInternal`, `TransientInternal`, `FwLoadError` 가운데 하나의 비동기 이벤트로 발생시키는 것이 권고된다
   why: 완료 상태만으로는 오류가 계속될지 일시적인지 알 수 없다
-  verify: {method: test, criteria: 내부 오류를 넣어 명령이 0h/06h로 끝나면 대기 중인 Asynchronous Event Request가 오류 유형 02h~04h 가운데 하나로 완료된다}
-  contracts: [{when: cqe.status == 'InternalError', then: "AE.Raised in {'DiagFailure','PersistentInternal','TransientInternal'}"}]
+  verify: {method: test, criteria: 내부 오류를 넣어 명령이 0h/06h로 끝나면 대기 중인 Asynchronous Event Request가 오류 정보 02h~05h 가운데 하나로 완료된다}
+  contracts: [{when: cqe.status == 'InternalError', then: "AE.Raised in {'DiagFailure','PersistentInternal','TransientInternal','FwLoadError'}"}]
 - id: NVME-CMD-053
   title: 매체 접근 명령의 권한 부족 상태
   type: security

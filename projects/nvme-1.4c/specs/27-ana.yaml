@@ -99,7 +99,7 @@ requirements:
   shall: 그 네임스페이스를 ANA 그룹 하나에 넣고 `NS.ANAGRPID`를 1 이상 `IDC.ANAGRPMAX` 이하로 보고해야 한다
   why: 그룹 번호가 없으면 호스트가 네임스페이스의 ANA 상태를 찾을 수 없다
   verify: {method: test, criteria: 연결된 모든 네임스페이스의 ANAGRPID가 1과 ANAGRPMAX 사이이고 로그 0Ch의 그룹 설명자 중 정확히 하나가 그 NSID를 담고 있다}
-  contracts: [{when: IDC.CMIC_ANA and NS.AttachedAny, then: 1 <= NS.ANAGRPID <= IDC.ANAGRPMAX}]
+  contracts: [{when: IDC.CMIC_ANA and NS.AttachedAny, then: LOG.ANA_NsListings == 1 and 1 <= NS.ANAGRPID <= IDC.ANAGRPMAX}]
 - id: NVME-ANA-009
   title: ANA 그룹 번호의 유일성
   type: data
@@ -488,7 +488,7 @@ requirements:
   shall: 네임스페이스에 이르는 각 컨트롤러의 ANA 로그를 읽는 일을 남겨 두는 것이 권고된다
   why: 새 상태를 알아야 어느 컨트롤러로 명령을 다시 보낼지 정할 수 있다
   verify: {method: test, criteria: 재시도가 3h/02h로 끝나면 그 네임스페이스에 연결된 모든 컨트롤러에서 로그 0Ch 읽기가 관찰된다}
-  contracts: [{when: "IDC.CMIC_ANA and pre(Host.IsAnaRetry) and pre(cqe.status) not in {'None','Success'}", then: Host.AnaLogDue}]
+  contracts: [{when: "IDC.CMIC_ANA and pre(Host.IsAnaRetry) and pre(cqe.status) not in {'None','Success'}", then: Host.AnaLogDue and Host.AnaLogsLeft == Path.Count}]
 - id: NVME-ANA-041
   title: ANATT가 지난 뒤의 컨트롤러 변경
   type: reliability
@@ -497,10 +497,10 @@ requirements:
   while: "`Host.AnaSeen`이 ANA Inaccessible이거나 ANA Change인 동안"
   if: 처음 실패한 뒤 `IDC.ANATT`초가 지났으면
   actor: 호스트
-  shall: 이 컨트롤러로 그 ANA 그룹의 네임스페이스에 명령을 보내지 않는 것이 권고된다
+  shall: 이 컨트롤러로 그 ANA 그룹의 네임스페이스에 명령을 새로 보내거나 다시 보내지 않는 것이 권고된다
   why: 약속한 시간 안에 전이가 끝나지 않은 컨트롤러는 더 기다릴 근거가 없다
   verify: {method: test, criteria: ANATT가 10인 장치를 0Fh 상태로 계속 두면 10초 이후의 명령이 다른 컨트롤러로만 간다}
-  contracts: [{when: "IDC.CMIC_ANA and pre(Host.AnaSeen) in {'Inaccessible','Change'} and not AnaWindow", then: not AnaGated}]
+  contracts: [{when: "IDC.CMIC_ANA and pre(Host.AnaSeen) in {'Inaccessible','Change'} and not AnaWindow", then: not AnaGated and Host.RetryTo != 'SameCtrl'}]
 - id: NVME-ANA-042
   title: 상태 전이 시간의 보고
   type: performance

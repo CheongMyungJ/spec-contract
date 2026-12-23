@@ -31,25 +31,25 @@ requirements:
   priority: must
   src: [X5.15.2.2-A]
   where: "`IDC.MDTS`가 0이 아닌 경우"
-  if: 데이터를 전송하는 명령의 `Xfer.MdtsLength`가 `MdtsBytes`보다 크면
+  if: 데이터를 전송하는 명령의 `cmd.XferBytes`가 `MdtsBytes`보다 크면
   actor: 컨트롤러
   shall: 명령을 `InvalidField` 상태로 중단해야 한다
   why: 내부 버퍼가 받을 수 없는 전송을 시작하지 않는다
   verify: {method: test, criteria: 한계보다 논리 블록 하나만큼 큰 Read와 Write가 0h/02h로 끝나고 한계와 같은 크기의 명령은 성공한다}
-  contracts: [{when: "IDC.MDTS != 0 and cmd.op != 'None' and cmd.Xfer != 'None' and Xfer.MdtsLength > MdtsBytes", raises: InvalidField}]
+  contracts: [{when: "IDC.MDTS != 0 and cmd.op != 'None' and cmd.Xfer != 'None' and cmd.XferBytes > MdtsBytes", raises: InvalidField}]
 - id: NVME-IDC-004
   title: 전송 크기 계산의 Bit Bucket 포함
   type: functional
   priority: must
   src: [S5.15.2.2-03]
-  derived: 보내는 버퍼의 Bit Bucket을 더하지 않는 부분은 같은 필드 설명의 이어지는 문장이다
-  where: SGL Bit Bucket 서술자를 지원하는 경우
-  when: 데이터를 전송하는 명령의 크기를 최대 데이터 전송 크기와 비교하면
+  derived: 보내는 버퍼의 Bit Bucket을 더하지 않는다는 다음 문장은 `RequestedBytes`의 정의에 넣었다
+  where: SGL Bit Bucket 서술자를 지원하고 `IDC.MDTS`가 0이 아닌 경우
+  if: 명령의 전송 크기에 호스트가 데이터를 받는 버퍼의 Bit Bucket 길이를 더한 값인 `RequestedBytes`가 `MdtsBytes`보다 크면
   actor: 컨트롤러
-  shall: "`Xfer.MdtsLength`에 호스트가 데이터를 받는 버퍼의 Bit Bucket 길이만 더해야 한다"
+  shall: 명령을 `InvalidField` 상태로 중단해야 한다
   why: 읽기에서는 버려질 데이터도 매체에서 읽어야 하므로 내부 자원을 차지한다
   verify: {method: test, criteria: 한계 크기의 Read에 Bit Bucket 512바이트를 더하면 0h/02h로 끝나고 같은 서술자를 더한 Write는 성공한다}
-  contracts: [{when: "IDC.SGLS_BitBucket and cmd.op != 'None' and cmd.Xfer != 'None'", then: Xfer.MdtsLength == RequestedBytes}]
+  contracts: [{when: "IDC.SGLS_BitBucket and IDC.MDTS != 0 and cmd.op != 'None' and cmd.Xfer != 'None' and RequestedBytes > MdtsBytes", raises: InvalidField}]
 - id: NVME-IDC-005
   title: 규격 개정판의 보고
   type: data
@@ -394,13 +394,14 @@ requirements:
   type: functional
   priority: must
   src: [S5.15.2.2-43]
-  where: 예약을 지원하는 경우
+  derived: 예약을 지원하지 않는 네임스페이스에 보낸 예약 명령은 8.8절에 따라 0h/01h로 끝나므로 대상 네임스페이스의 조건을 더했다
+  where: 컨트롤러와 대상 네임스페이스가 모두 예약을 지원하는 경우
   when: "`ResvReport`나 `ResvRegister`나 `ResvAcquire`나 `ResvRelease` 명령을 처리하면"
   actor: 컨트롤러
   shall: 명령을 `InvalidOpcode` 상태로 끝내지 않아야 한다
   why: 네 명령 가운데 하나라도 없으면 호스트가 예약을 얻고 넘기고 확인하는 절차를 끝낼 수 없다
-  verify: {method: test, criteria: ONCS 비트 5가 1인 장치에서 네 명령이 모두 0h/01h가 아닌 상태로 끝난다}
-  contracts: [{when: "IDC.ONCS_Resv and CC.CSS != 'AdminOnly' and cmd.op in {'ResvReport','ResvRegister','ResvAcquire','ResvRelease'}", then: cqe.status != 'InvalidOpcode'}]
+  verify: {method: test, criteria: ONCS 비트 5가 1인 장치에서 RESCAP이 0이 아닌 네임스페이스에 보낸 네 명령이 모두 0h/01h가 아닌 상태로 끝난다}
+  contracts: [{when: "ResvSupported and CC.CSS != 'AdminOnly' and cmd.op in {'ResvReport','ResvRegister','ResvAcquire','ResvRelease'}", then: cqe.status != 'InvalidOpcode'}]
 - id: NVME-IDC-036
   title: 결합 명령의 첫 명령
   type: interface
@@ -420,10 +421,10 @@ requirements:
   src: [S5.15.2.2-45]
   where: "`IDC.FNA_FormatAll`이 1인 경우"
   actor: 컨트롤러
-  shall: NVM 서브시스템의 모든 네임스페이스를 같은 속성으로 유지해야 한다
+  shall: NVM 서브시스템의 모든 네임스페이스를 같은 포맷 속성으로 유지해야 한다
   why: 포맷이 언제나 전체에 적용되므로 네임스페이스마다 다른 형식을 가질 수 없다
-  verify: {method: test, criteria: FNA 비트 0이 1인 장치에서 모든 네임스페이스의 FLBAS가 같고 한 네임스페이스를 다른 형식으로 포맷한 뒤에도 같다}
-  contracts: [{when: IDC.FNA_FormatAll, then: NS.OtherFormatIdx == NS.FormatIdx}]
+  verify: {method: test, criteria: FNA 비트 0이 1인 장치에서 모든 네임스페이스의 FLBAS와 DPS가 같고 한 네임스페이스를 다른 형식으로 포맷한 뒤에도 같다}
+  contracts: [{when: IDC.FNA_FormatAll, then: NS.OtherFormatAttr == NS.FormatAttr}]
 - id: NVME-IDC-038
   title: 전체 포맷 장치의 포맷 범위
   type: functional
@@ -480,7 +481,7 @@ requirements:
   actor: 컨트롤러
   shall: 실패한 쓰기보다 앞서 성공한 쓰기의 데이터를 돌려주어야 한다
   why: 호스트가 전원 차단 뒤에도 찢어진 데이터를 만나지 않게 한다
-  verify: {method: test, criteria: AWUPF 크기의 쓰기 도중 전원을 끊는 시험을 1000회 반복하면 다시 읽은 데이터에 이전 데이터와 새 데이터가 섞인 경우가 없다}
+  verify: {method: test, criteria: AWUPF 크기의 쓰기 도중 전원을 끊는 시험을 1000회 반복하면 완료되지 않은 쓰기의 범위를 다시 읽을 때마다 이전 데이터 전체가 돌아온다}
   contracts: [{when: "cmd.op == 'Read' and Done and Read.AfterFailedWrite and Read.FailedNlb <= IDC.AWUPF", then: Read.Origin == 'Previous'}]
 - id: NVME-IDC-043
   title: 강한 쓰기 보호에 필요한 인증 필드
@@ -603,3 +604,66 @@ requirements:
   why: 순위는 전력 상태끼리 비교한 값이어서 상태의 수보다 많은 단계가 있을 수 없다
   verify: {method: test, criteria: 전력 상태가 5개인 장치에서 모든 디스크립터의 네 순위가 4 이하이다}
   contracts: [{then: PSD.RWL <= IDC.NPSS and PSD.RWT <= IDC.NPSS and PSD.RRL <= IDC.NPSS and PSD.RRT <= IDC.NPSS}]
+- id: NVME-IDC-054
+  title: NVM Set 번호의 최댓값
+  type: data
+  priority: must
+  src: [X5.15.2.2-C]
+  derived: 필드는 유효한 NVM Set 번호의 최댓값이고 0h는 유효한 번호가 아니다(4.9절). NVM Set을 지원하면 네임스페이스가 속한 NVM Set이 적어도 하나 있다 (D-D07)
+  where: NVM Set을 지원하는 경우
+  actor: 컨트롤러
+  shall: "`IDC.NSETIDMAX`를 1 이상으로 보고해야 한다"
+  why: 0이면 호스트가 지정할 수 있는 NVM Set 번호가 하나도 없다
+  verify: {method: test, criteria: CTRATT 비트 2가 1인 장치에서 바이트 339:338이 0이 아니고 NVM Set List의 모든 번호가 이 값 이하이다}
+  contracts: [{when: IDC.CTRATT_NvmSets, then: IDC.NSETIDMAX >= 1}]
+- id: NVME-IDC-055
+  title: 동시에 처리하는 관리 명령의 권장 수
+  type: performance
+  priority: should
+  src: [X5.15.2.2-D]
+  actor: 컨트롤러
+  shall: Abort 명령과 Asynchronous Event Request 명령을 각각 4개 이상 동시에 받도록 `IDC.ACL`과 `IDC.AERL`을 3 이상으로 보고하는 것이 권고된다
+  why: 이벤트 유형마다 요청을 하나씩 걸어 두고 시간을 넘긴 여러 명령을 함께 중단할 수 있다. 두 필드는 0부터 세는 값이다
+  verify: {method: test, criteria: 바이트 258과 바이트 259의 값이 모두 3 이상이다}
+  contracts: [{then: IDC.ACL >= 3 and IDC.AERL >= 3}]
+- id: NVME-IDC-056
+  title: 경고 온도 임계값의 권장값
+  type: data
+  priority: should
+  src: [X5.15.2.2-E]
+  actor: 컨트롤러
+  shall: "`IDC.WCTEMP`를 0157h(343K)로 보고하는 것이 권고된다"
+  why: 장치마다 같은 기준이면 플랫폼이 냉각 정책을 한 가지로 정할 수 있다
+  verify: {method: test, criteria: 바이트 267:266의 값이 0157h이거나 다른 값을 고른 근거가 제품 문서에 있다}
+  contracts: [{then: IDC.WCTEMP == 0x157}]
+- id: NVME-IDC-057
+  title: 최대 큐 항목 크기의 권장값
+  type: interface
+  priority: should
+  src: [X5.15.2.2-F]
+  actor: 컨트롤러
+  shall: "`IDC.SQES_Max`를 6으로 보고하고 `IDC.CQES_Max`를 4로 보고하는 것이 권고된다"
+  why: 표준 항목 크기인 64바이트와 16바이트이다. 고유한 확장을 구현한 컨트롤러만 더 큰 값을 사용한다
+  verify: {method: test, criteria: 바이트 512의 비트 7:4가 6이고 바이트 513의 비트 7:4가 4이다}
+  contracts: [{then: IDC.SQES_Max == 6 and IDC.CQES_Max == 4}]
+- id: NVME-IDC-058
+  title: 정상 원자 쓰기 크기의 권장 하한
+  type: performance
+  priority: should
+  src: [X5.15.2.2-G]
+  actor: 컨트롤러
+  shall: "`IDC.AWUN`이 나타내는 크기를 128KiB 이상으로 보고하는 것이 권고된다"
+  why: 호스트가 큰 단위의 갱신을 별도의 기록 없이 한 번에 쓸 수 있다
+  verify: {method: test, criteria: 블록 크기가 4096바이트인 네임스페이스만 있는 장치에서 AWUN이 31 이상이다}
+  contracts: [{then: "IDC.AWUN + 1 >= blocks(pow2(max(17 - IDNS.LBADS, 0)))"}]
+- id: NVME-IDC-059
+  title: 펌웨어 갱신 단위의 최소화
+  type: interface
+  priority: should
+  src: [X5.15.2.2-H]
+  where: "`IDC.FWUG`가 0(정보 없음)도 FFh(제한 없음)도 아닌 경우"
+  actor: 컨트롤러
+  shall: "`IDC.FWUG`를 구현이 받을 수 있는 가장 작은 단위로 보고하는 것이 권고된다"
+  why: 단위가 작을수록 더 많은 호스트 소프트웨어의 이미지 조각을 받을 수 있다
+  verify: {method: test, criteria: 보고한 단위보다 작은 조각으로 보낸 이미지 다운로드가 실패한다}
+  contracts: [{when: IDC.FWUG != 0 and IDC.FWUG != 255, then: IDC.FWUG == Impl.FwUnitMin}]

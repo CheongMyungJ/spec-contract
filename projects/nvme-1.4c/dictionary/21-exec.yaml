@@ -1,0 +1,146 @@
+# 컨트롤러 종류, 인터럽트, 기능 값, 이름과 식별자, Keep Alive, Shadow Doorbell (7.1, 7.2, 7.5, 7.8~7.13)
+types:
+  Transport: {desc: 구현이 따르는 NVMe 전송 방식, values: {PCIe: NVMe over PCIe, Fabrics: NVMe over Fabrics}}
+  IntSent: {desc: 컨트롤러가 호스트에 인터럽트를 알리는 데 쓴 수단, values: {None: 보내지 않음, INTx: INTx# 핀, MSI: MSI 메시지, MSIX: MSI-X 메시지}}
+  IntStep: {desc: 호스트가 살펴보는 벡터의 인터럽트를 처리하는 단계, values: {Idle: 처리 중이 아님, Isr: 인터럽트 서비스 루틴을 실행함, Deferred: 지연 처리 루틴에서 완료 큐 항목을 처리하는 중, Finish: 모든 항목을 처리하고 지연 처리 루틴을 끝냄}}
+  NqnForm: {desc: NVMe Qualified Name의 형식, values: {None: 이름을 제공하지 않음, Domain: 날짜와 역순 도메인 이름을 쓰는 첫째 형식, Uuid: UUID를 쓰는 둘째 형식}}
+  NqnOwner: {desc: NVMe Qualified Name에 들어 있는 역순 도메인 이름, values: {NvmExpress: org.nvmexpress, Other: 그 밖의 도메인 이름}}
+  SubsysIdBy: {desc: 호스트가 NVM 서브시스템을 구별하는 데 쓰는 값, values: {None: 구별하지 않음, SUBNQN: Identify Controller의 SUBNQN 필드, Built: 호스트가 다른 필드를 이어 붙여 만든 이름, Other: 그 밖의 값}}
+signals:
+  # -- 7.1 컨트롤러 종류
+  Impl.Transport: {t: Transport, owner: cfg, desc: 구현이 따르는 전송 방식}
+  Impl.LID_Error: {t: bool, owner: cfg, desc: Get Log Page가 로그 01h를 지원함}
+  Impl.LID_Smart: {t: bool, owner: cfg, desc: Get Log Page가 로그 02h를 지원함}
+  Impl.LID_FwSlot: {t: bool, owner: cfg, desc: Get Log Page가 로그 03h를 지원함}
+  Impl.LID_ANA: {t: bool, owner: cfg, desc: Get Log Page가 로그 0Ch를 지원함}
+  Impl.LID_LbaStatus: {t: bool, owner: cfg, desc: Get Log Page가 로그 0Eh를 지원함}
+  Impl.LID_ResvNotification: {t: bool, owner: cfg, desc: Get Log Page가 로그 80h를 지원함}
+  Impl.SmartCritWarn: {t: bool, owner: cfg, desc: SMART / Health 로그의 Critical Warning을 지원함}
+  IDC.LPA_CmdEffects: {t: bool, owner: cfg, desc: Commands Supported and Effects 로그를 지원함 (LPA 비트 1), ref: Figure 251}
+  IDC.LPA_Telemetry: {t: bool, owner: cfg, desc: 두 Telemetry 로그를 지원함 (LPA 비트 3), ref: Figure 251}
+  IDNS.RESCAP_Any: {t: bool, owner: cfg, desc: 대상 네임스페이스가 예약을 지원함 (RESCAP이 0이 아님), ref: Figure 249}
+  FV.Supported: {t: bool, owner: cfg, desc: 컨트롤러가 살펴보는 기능을 지원함, ref: Figure 426}
+  FV.Logged: {t: bool, owner: cfg, desc: 살펴보는 기능을 바꾼 Set Features를 Persistent Event Log에 기록하도록 지원함, ref: Figure 426}
+  cmd.ListHasAdmin: {t: bool, owner: host, desc: Namespace Attachment 명령의 컨트롤러 목록에 Administrative 컨트롤러가 들어 있음, ref: Figure 265}
+  Host.OrderDep: {t: bool, owner: env, desc: 이번에 제출하려는 명령이 같은 컨트롤러에 제출한 앞선 명령보다 나중에 처리되어야 함 (한 쌍의 결합 명령은 제외)}
+  Host.OrderDepDone: {t: bool, owner: env, desc: 호스트가 그 앞선 명령의 완료를 확인함}
+  # -- 7.2 명령 작성
+  cmd.MPTR: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: host, desc: 명령의 메타데이터 포인터 필드 (MPTR), ref: Figure 106}
+  cmd.MetaExtents: {t: 0..65535, owner: host, desc: 별도 메타데이터 버퍼를 이루는 물리적으로 연속인 구간의 수. 전송할 메타데이터가 없으면 0, ref: Figure 106}
+  Host.MetaAddr: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: host, desc: 호스트가 이 명령의 메타데이터를 두거나 받으려고 준비한 버퍼의 시작 주소}
+  Fuse.PeerSLBA: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: host, desc: 이 결합 명령의 짝이 되는 명령의 시작 논리 블록 주소}
+  Fuse.PeerNLB: {t: 0..65535, unit: blocks, owner: host, desc: 이 결합 명령의 짝이 되는 명령의 논리 블록 수 (0부터 세는 값)}
+  Fuse.PeerNSID: {t: 0..0xFFFFFFFF, owner: host, desc: 이 결합 명령의 짝이 되는 명령의 NSID}
+  Fuse.LastNotified: {t: Fuse, owner: host, desc: 이번 Tail Doorbell 쓰기가 새로 알리는 명령 가운데 마지막 명령의 FUSE 값}
+  # -- 7.5 인터럽트. IS.*와 Int.Unacked와 Int.Masked와 Host.IntAcked는 살펴보는 벡터 하나에 관한 값이다.
+  Int.AdminHeld: {t: 0..0xFFFFFFFF, unit: us, owner: ctrl, cover: free, desc: 컨트롤러가 인터럽트 병합을 이유로 Admin 완료 큐의 인터럽트를 미룬 시간, why: 권고이므로 구현이 미룰 수도 있다}
+  Int.Unacked: {t: 0..0xFFFFFFFF, owner: env, desc: 이 단계를 시작할 때 살펴보는 벡터를 쓰고 인터럽트가 켜진 완료 큐들에 게시되어 있으나 호스트가 확인하지 않은 항목의 수. 인터럽트 병합이 알림을 미루고 있는 항목은 세지 않음, ref: "7.5.1"}
+  Host.IntAcked: {t: 0..0xFFFFFFFF, owner: host, desc: 호스트가 이 단계에서 Head Doorbell을 써서 확인해 준 항목 가운데 `Int.Unacked`에 드는 항목의 수}
+  Int.Masked: {t: bool, owner: host, init: false, desc: 살펴보는 벡터의 INTM 비트. 호스트가 INTMS의 해당 비트에 1을 쓰면 1이 되고 INTMC의 해당 비트에 1을 쓰면 0이 됨}
+  IS.Bit: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러 내부의 인터럽트 상태 레지스터(IS)에서 살펴보는 벡터에 해당하는 비트, ref: "7.5.1", why: MSI-X를 쓰는 동안에는 의미가 없다}
+  Int.LineActive: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 PCI 인터럽트 선을 활성 상태로 구동함, why: 핀 기반 인터럽트를 쓸 때만 의미가 있다}
+  Int.Sent: {t: IntSent, owner: ctrl, cover: free, desc: 컨트롤러가 이 단계에서 대상 벡터의 인터럽트를 알리는 데 쓴 수단, why: 인터럽트를 언제 보낼지는 완료 큐의 상태와 병합 설정에 따라 정해진다}
+  MMASK.MASK: {t: bool, owner: host, desc: 호스트가 써 둔 대상 MSI 메시지의 마스크 비트, ref: Figure 40}
+  Host.WantsIntClear: {t: bool, owner: env, desc: 호스트가 살펴보는 벡터의 인터럽트를 해제하려 함}
+  Host.IntStep: {t: IntStep, owner: host, init: Idle, desc: 호스트가 살펴보는 벡터의 인터럽트를 처리하는 단계, ref: "7.5.1.1"}
+  MC.MMC: {t: 0..5, owner: cfg, desc: 컨트롤러가 요청하는 MSI 메시지 수의 지수 (2^값개), ref: Figure 36}
+  Impl.MSI: {t: bool, owner: cfg, desc: MSI Capability를 지원함}
+  Impl.MsiVectors: {t: 1..32, owner: cfg, desc: 컨트롤러가 요청하려는 MSI 인터럽트 벡터의 수}
+  # -- 7.8 기능 값
+  FV.NsScope: {t: bool, owner: cfg, desc: 살펴보는 기능의 값이 컨트롤러가 아니라 네임스페이스마다 따로 있음 (Figure 188의 NS Specific 비트), ref: Figure 188}
+  FV.NSID: {t: 1..0xFFFFFFFE, owner: cfg, desc: 살펴보는 임의의 네임스페이스 하나의 NSID. 네임스페이스별 기능의 `FV.Current`는 이 네임스페이스의 값임}
+  FV.NsAttached: {t: bool, owner: env, desc: 살펴보는 네임스페이스가 명령을 처리하는 컨트롤러에 연결되어 있음}
+  FV.NsResv: {t: bool, owner: cfg, desc: 살펴보는 네임스페이스가 예약을 지원함}
+  FV.Current: {t: 0..0xFFFFFFFF, owner: ctrl, cover: hold, desc: 살펴보는 기능의 현재 값 (모든 속성을 합친 하나의 값). 명령과 리셋이 정하는 값만 나타내며 전력 상태처럼 스스로 바뀌는 값은 그 기능의 신호가 나타낸다, ref: "7.8"}
+  SF.Value: {t: 0..0xFFFFFFFF, owner: host, desc: Set Features가 지정한 속성 값 (모든 속성을 합친 하나의 값)}
+  # -- 7.9 NVMe Qualified Name. 연월은 연도에 12를 곱하고 월에서 1을 뺀 값을 더한 수로 나타낸다.
+  IDC.SUBNQN_Length: {t: 0..256, unit: bytes, owner: cfg, desc: 끝의 널 문자를 뺀 NVM Subsystem NVMe Qualified Name의 길이. 0이면 제공하지 않음, ref: Figure 251}
+  IDC.SUBNQN_Form: {t: NqnForm, owner: cfg, desc: NVM 서브시스템 이름의 형식, ref: "7.9"}
+  IDC.SUBNQN_Month: {t: 0..119999, owner: cfg, desc: NVM 서브시스템 이름에 든 날짜의 연월}
+  IDC.SUBNQN_YearDigits: {t: 0..8, owner: cfg, desc: NVM 서브시스템 이름에 든 연도의 자릿수}
+  IDC.SUBNQN_MonthDigits: {t: 0..8, owner: cfg, desc: NVM 서브시스템 이름에 든 월의 자릿수}
+  IDC.SUBNQN_Dash: {t: bool, owner: cfg, desc: NVM 서브시스템 이름의 연도와 월 사이에 붙임표가 있음}
+  IDC.SUBNQN_Owner: {t: NqnOwner, owner: cfg, desc: NVM 서브시스템 이름에 든 역순 도메인 이름}
+  Impl.DomainFrom: {t: 0..119999, owner: cfg, desc: NVM 서브시스템의 이름을 정한 기관이 도메인 이름을 소유하기 시작한 연월}
+  Impl.DomainTo: {t: 0..119999, owner: cfg, desc: NVM 서브시스템의 이름을 정한 기관이 도메인 이름을 소유한 마지막 연월}
+  HostNqn.Form: {t: NqnForm, owner: host, desc: 호스트 이름의 형식, ref: "7.9"}
+  HostNqn.Length: {t: 0..256, unit: bytes, owner: host, desc: 끝의 널 문자를 뺀 호스트 이름의 길이}
+  HostNqn.Month: {t: 0..119999, owner: host, desc: 호스트 이름에 든 날짜의 연월}
+  HostNqn.YearDigits: {t: 0..8, owner: host, desc: 호스트 이름에 든 연도의 자릿수}
+  HostNqn.MonthDigits: {t: 0..8, owner: host, desc: 호스트 이름에 든 월의 자릿수}
+  HostNqn.Dash: {t: bool, owner: host, desc: 호스트 이름의 연도와 월 사이에 붙임표가 있음}
+  HostNqn.Owner: {t: NqnOwner, owner: host, desc: 호스트 이름에 든 역순 도메인 이름}
+  HostNqn.OwnFrom: {t: 0..119999, owner: env, desc: 호스트의 이름을 정한 기관이 도메인 이름을 소유하기 시작한 연월}
+  HostNqn.OwnTo: {t: 0..119999, owner: env, desc: 호스트의 이름을 정한 기관이 도메인 이름을 소유한 마지막 연월}
+  Nqn.HostReceives: {t: bool, owner: env, desc: 이 단계에서 호스트가 컨트롤러에서 이름을 받음 (Figure 440의 2번 지점)}
+  Nqn.CtrlReceives: {t: bool, owner: env, desc: 이 단계에서 컨트롤러가 호스트에서 이름을 받음 (Figure 440의 4번 지점)}
+  Nqn.SentByCtrl: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: env, desc: 컨트롤러가 보낸 이름의 바이트열을 대표하는 값 (바이트열이 다르면 값도 다름)}
+  Nqn.SentByHost: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: env, desc: 호스트가 보낸 이름의 바이트열을 대표하는 값 (바이트열이 다르면 값도 다름)}
+  Nqn.HostKept: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: host, desc: 호스트가 받은 이름으로 보관하고 비교하는 바이트열을 대표하는 값}
+  Nqn.CtrlKept: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: ctrl, cover: free, desc: 컨트롤러가 받은 이름으로 보관하고 비교하는 바이트열을 대표하는 값, why: 이름을 받은 단계에서만 의미가 있다}
+  # -- 7.11 고유 식별자. OldNs와 DelNs는 임의의 네임스페이스 하나이므로 모든 네임스페이스에 대해 성립한다.
+  Host.SubsysIdBy: {t: SubsysIdBy, owner: host, desc: 호스트가 NVM 서브시스템을 구별하는 데 쓰는 값}
+  BuiltNqn.VidAt: {t: 0..255, owner: host, desc: 호스트가 만든 이름에서 PCI Vendor ID가 시작하는 바이트 위치, ref: Figure 452}
+  BuiltNqn.SsvidAt: {t: 0..255, owner: host, desc: 호스트가 만든 이름에서 PCI Subsystem Vendor ID가 시작하는 바이트 위치, ref: Figure 452}
+  BuiltNqn.SnAt: {t: 0..255, owner: host, desc: 호스트가 만든 이름에서 일련번호가 시작하는 바이트 위치, ref: Figure 452}
+  BuiltNqn.MnAt: {t: 0..255, owner: host, desc: 호스트가 만든 이름에서 모델 번호가 시작하는 바이트 위치, ref: Figure 452}
+  BuiltNqn.PadAt: {t: 0..255, owner: host, desc: 호스트가 만든 이름에서 끝을 채우는 공백이 시작하는 바이트 위치, ref: Figure 452}
+  BuiltNqn.Length: {t: 0..255, unit: bytes, owner: host, desc: 호스트가 만든 이름의 전체 길이, ref: Figure 452}
+  IDNS.EUI64: {t: 0..0xFFFFFFFFFFFFFFFF, owner: cfg, desc: 네임스페이스의 64비트 확장 고유 식별자. 0이면 없음, ref: Figure 249}
+  IDNS.NGUID: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: cfg, desc: 네임스페이스의 128비트 전역 고유 식별자. 0이면 없음, ref: Figure 249}
+  IDNS.UUID: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: cfg, desc: 네임스페이스의 UUID (식별 서술자 유형 3h의 값). 0이면 없음, ref: Figure 253}
+  IDNS.NSFEAT_UIDREUSE: {t: bool, owner: cfg, desc: 0이 아닌 NGUID와 EUI64를 다시 쓰지 않음 (NSFEAT 비트 3), ref: Figure 249}
+  NewNs.EUI64: {t: 0..0xFFFFFFFFFFFFFFFF, owner: ctrl, cover: free, desc: 이 명령이 생성한 네임스페이스에 준 EUI64. 0이면 없음, why: 생성이 성공한 단계에서만 의미가 있다}
+  NewNs.NGUID: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: ctrl, cover: free, desc: 이 명령이 생성한 네임스페이스에 준 NGUID. 0이면 없음, why: 생성이 성공한 단계에서만 의미가 있다}
+  NewNs.UUID: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: ctrl, cover: free, desc: 이 명령이 생성한 네임스페이스에 준 UUID. 0이면 없음, why: 생성이 성공한 단계에서만 의미가 있다}
+  OldNs.EUI64: {t: 0..0xFFFFFFFFFFFFFFFF, owner: env, desc: 이미 있는 다른 네임스페이스 하나의 EUI64}
+  OldNs.NGUID: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: env, desc: 이미 있는 다른 네임스페이스 하나의 NGUID}
+  OldNs.UUID: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: env, desc: 이미 있는 다른 네임스페이스 하나의 UUID}
+  DelNs.EUI64: {t: 0..0xFFFFFFFFFFFFFFFF, owner: env, desc: 이전에 삭제된 네임스페이스 하나가 쓰던 EUI64}
+  DelNs.NGUID: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: env, desc: 이전에 삭제된 네임스페이스 하나가 쓰던 NGUID}
+  # -- 7.12 Keep Alive
+  IDC.CTRATT_TBKAS: {t: bool, owner: cfg, desc: 트래픽 기반 Keep Alive 지원 (CTRATT 비트 6), ref: Figure 251}
+  Impl.KaRequired: {t: bool, owner: cfg, desc: 전송 방식의 바인딩 규격이 Keep Alive 기능을 필수로 요구함. PCIe는 요구하지 않음, ref: "7.12"}
+  Impl.KaHasMax: {t: bool, owner: cfg, desc: 전송 방식의 바인딩 규격이 Keep Alive Timeout의 최댓값을 정함. PCIe는 정하지 않음, ref: "7.12"}
+  Impl.KaMax: {t: 1..0xFFFFFFFF, unit: ms, owner: cfg, desc: 전송 방식의 바인딩 규격이 정한 Keep Alive Timeout의 최댓값}
+  Impl.KaMin: {t: 0..0xFFFFFFFF, unit: ms, owner: cfg, desc: 전송 방식이나 구현이 지원하는 Keep Alive Timeout의 최솟값}
+  SF.KATO: {t: 0..0xFFFFFFFF, unit: ms, owner: host, desc: Set Features가 지정한 Keep Alive Timeout. 0이면 타이머를 끔, ref: Figure 306}
+  KA.KATO: {t: 0..0xFFFFFFFF, unit: ms, owner: ctrl, cover: hold, init: 0, desc: 컨트롤러가 적용하고 있는 Keep Alive Timeout. 0이면 꺼짐, ref: Figure 306}
+  KA.AfterReset: {t: 0..0xFFFFFFFF, unit: ms, owner: env, desc: 리셋 뒤에 적용되는 Keep Alive Timeout. 저장한 값이 있으면 그 값이고 없으면 기본값이며 Fabrics에서는 Connect 명령이 정한 값임}
+  KA.Left: {t: 0..0xFFFFFFFF, unit: ms, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 컨트롤러의 Keep Alive 타이머가 만료되기까지 남은 시간, why: 구간을 다시 시작하는 단계가 아니면 흐른 시간에 따라 줄어든다}
+  KA.TimedOut: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 단계에서 Keep Alive Timeout이 일어난 것으로 처리함, why: 만료 조건이 갖추어져도 언제 판정할지는 구현이 정한다}
+  KA.CmdsSeen: {t: 0..0xFFFFFFFF, owner: env, desc: 현재 구간이 시작된 뒤 컨트롤러로 전달된 Admin 명령과 I/O 명령의 수}
+  T.SinceKaStart: {t: 0..0xFFFFFFFFFF, unit: ms, owner: env, desc: 컨트롤러의 Keep Alive 구간이 시작된 뒤 지난 시간}
+  T.SinceHostKaStart: {t: 0..0xFFFFFFFFFF, unit: ms, owner: env, desc: 호스트의 Keep Alive 구간이 시작된 뒤 지난 시간}
+  T.SinceKaCmd: {t: 0..0xFFFFFFFFFF, unit: ms, owner: env, desc: 호스트가 Keep Alive 명령을 마지막으로 보낸 뒤 지난 시간}
+  T.SinceHostCmd: {t: 0..0xFFFFFFFFFF, unit: ms, owner: env, desc: 호스트가 Admin 명령이나 I/O 명령을 마지막으로 보낸 뒤 지난 시간}
+  Ctrl.KaWaiting: {t: bool, owner: env, desc: 컨트롤러가 가져온 Keep Alive 명령이 처리를 기다리고 있고 이 단계에서 명령 하나의 처리를 시작할 수 있음}
+  Ctrl.StartsOp: {t: Op, owner: ctrl, cover: free, desc: 컨트롤러가 이 단계에서 처리를 시작하는 명령의 종류, why: 기다리는 명령 가운데 무엇을 먼저 처리할지는 중재와 구현이 정한다}
+  Host.SendsKa: {t: bool, owner: host, desc: 호스트가 이 단계에서 Keep Alive 명령을 제출함}
+  Host.CheckedCqes: {t: bool, owner: host, desc: 호스트가 현재 구간에서 완료 큐에 새 항목이 있는지 확인함}
+  Host.CqesSeen: {t: 0..0xFFFFFFFF, owner: env, desc: 호스트의 현재 구간이 시작된 뒤 호스트가 받은 Admin 명령과 I/O 명령의 완료 수}
+  Host.KaLeft: {t: 0..0xFFFFFFFF, unit: ms, owner: host, desc: 이 단계가 끝났을 때 호스트의 Keep Alive 타이머가 만료되기까지 남은 시간}
+  # -- 7.13 Shadow Doorbell. Sh.*는 살펴보는 큐 하나의 Doorbell에 관한 값이다.
+  Sh.IsSq: {t: bool, owner: cfg, desc: 살펴보는 Doorbell이 제출 큐의 Tail Doorbell임. 0이면 완료 큐의 Head Doorbell임}
+  Sh.Depth: {t: 2..65536, owner: cfg, desc: 살펴보는 큐의 항목 수}
+  Sh.Value: {t: 0..65535, owner: host, init: 0, desc: 살펴보는 큐의 Shadow Doorbell 항목에 든 값. 늘 큐의 항목 수보다 작음, ref: Figure 165}
+  Sh.NewTail: {t: 0..65535, owner: host, desc: 이 단계에서 명령을 넣은 뒤 살펴보는 제출 큐의 Tail 값}
+  Sh.Submits: {t: bool, owner: host, desc: 호스트가 이 단계에서 살펴보는 제출 큐에 명령을 넣어 제출함. 이 단계의 레지스터 접근은 이 제출을 위한 것임}
+  Sh.EventIdx: {t: 0..65535, owner: ctrl, cover: free, init: 0, desc: 살펴보는 큐의 EventIdx 항목에 컨트롤러가 써 둔 값. 늘 큐의 항목 수보다 작음, ref: Figure 166, why: 컨트롤러는 언제든지 이 값을 바꿀 수 있다}
+defs:
+  KaActive: {expr: CC.EN and CSTS.RDY and CC.SHN == 'None' and CSTS.SHST == 'Normal' and KA.KATO > 0, desc: Keep Alive 타이머가 활성임. 컨트롤러가 켜지고 준비되었으며 셧다운 중이 아니고 KATO가 0이 아님 (7.12절)}
+  KaHostOn: {expr: pre(KaActive), desc: 호스트가 보기에 컨트롤러의 Keep Alive 타이머가 활성임}
+  ShToEvent: {expr: (pre(Sh.EventIdx) - pre(Sh.Value) if pre(Sh.EventIdx) >= pre(Sh.Value) else pre(Sh.EventIdx) + Sh.Depth - pre(Sh.Value)), desc: 이전 Shadow Doorbell 값에서 EventIdx 값까지 큐의 순환 방향으로 잰 거리}
+  ShToNew: {expr: (Sh.Value - pre(Sh.Value) if Sh.Value >= pre(Sh.Value) else Sh.Value + Sh.Depth - pre(Sh.Value)), desc: 이전 Shadow Doorbell 값에서 새 값까지 큐의 순환 방향으로 잰 거리}
+  ShCrosses: {expr: ShToEvent < ShToNew, desc: Shadow Doorbell 항목의 갱신이 EventIdx 값을 넘어섬 (이전에는 이하였고 갱신 뒤에는 큼)}
+  AdminNeedsAer: {expr: IDC.LPA_Telemetry or IDC.OACS_Firmware or Impl.SmartCritWarn, desc: Telemetry 로그나 Firmware Commit이나 SMART의 Critical Warning을 지원하여 비동기 이벤트가 필요함}
+  HasSepMeta: {expr: "cmd.op in {'Read','Write','Compare'} and IDNS.MS > 0 and not IDNS.MetaExtended and cmd.MetaExtents > 0", desc: 별도 버퍼로 메타데이터를 전송하는 명령}
+  WireOrMsi: {expr: "Int.Mode in {'Pin','MSI1','MSIn'}", desc: 핀 기반이나 단일 메시지 MSI나 다중 메시지 MSI를 쓰는 중임 (MSI-X가 아님)}
+  IntPending: {expr: Int.Unacked > Host.IntAcked, desc: 호스트의 이번 확인을 반영한 뒤에도 살펴보는 벡터에 확인하지 않은 완료 큐 항목이 남아 있음}
+  SetsWatched: {expr: cmd.op == 'SetFeatures' and cmd.FID == FV.FID, desc: 살펴보는 기능에 대한 Set Features 명령}
+  GetsCurrent: {expr: IsGetF and Done and (cmd.SEL == 'Current' or not IDC.ONCS_Save), desc: 살펴보는 기능의 현재 값을 읽는 Get Features가 성공함. Select 필드를 지원하지 않으면 늘 현재 값을 읽음}
+  FvAdjusted: {expr: "FV.FID in {'NumQueues','KATO','LbaStatusInfo'}", desc: 컨트롤러가 요청 값과 다른 값을 적용할 수 있다고 해당 기능의 절이 정한 기능}
+  FvMoves: {expr: "FV.FID in {'PowerMgmt','Timestamp','PLMWindow'}", desc: 전력 상태나 시각이나 시간 창처럼 명령이 없어도 값이 바뀌는 기능}
+axioms:
+  - {id: AX-NQNFORM, expr: (IDC.SUBNQN_Form == 'None') == (IDC.SUBNQN_Length == 0), desc: 이름의 형식은 이름을 제공할 때만 있다}
+  - {id: AX-FVNONE, expr: "implies(FV.FID == 'None', not FV.Supported)", desc: 기능 식별자가 아닌 값은 지원하는 기능이 될 수 없다}

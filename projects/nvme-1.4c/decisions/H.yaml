@@ -11,3 +11,63 @@ decisions:
   question: Figure 494의 주 1은 매체를 바꾸려는 명령을 실패시키라고만 하고 상태 코드를 정하지 않았습니다. 어떤 상태 코드로 할까요?
   choice: 상태 코드 20h의 정의와 Dataset Management의 상태 코드 표에 따라 NsWriteProtected로 정했습니다.
   affects: [NVME-WPR-014]
+- id: D-H03
+  status: 확인 필요
+  topic: ANA Persistent Loss 절의 재시도 대상
+  question: 8.20.3.4절의 재시도 문단은 8.20.3.3절의 문단과 거의 같고 재시도 대상을 ANA Inaccessible 상태를 보고하는 컨트롤러로 적습니다. 복사하면서 상태 이름을 고치지 않은 것인지, 아니면 다른 컨트롤러에 대한 재시도를 뜻하는지 분명하지 않습니다.
+  choice: 적힌 그대로 읽어 이 컨트롤러가 ANA Persistent Loss이면 ANA Inaccessible 상태인 다른 컨트롤러에 다시 보내는 것으로 정했습니다. ANA Persistent Loss인 컨트롤러 자신에게는 다시 보내지 않습니다.
+  affects: [NVME-ANA-035]
+- id: D-H04
+  status: 확인 필요
+  topic: ANA Inaccessible과 ANA Change 상태에서 Save 비트를 쓴 Set Features
+  question: Figure 498은 이 상태에서 저장을 지원하지 않는다고만 하고 Save 비트가 1인 명령을 어떤 상태 코드로 끝낼지 정하지 않습니다.
+  choice: 저장할 수 없는 기능에 Save 비트를 쓴 경우의 일반 규칙(1h/0Dh)을 적용했습니다. ANA 상태 코드로 끝낼 조건이 함께 성립하면 그 코드도 허용합니다.
+  affects: [NVME-ANA-021]
+- id: D-H05
+  status: 확인 필요
+  topic: 참고용으로 표시된 절의 should 문장
+  question: 8.21절은 제목에 Informative라고 적혀 있고 8.25.1절은 non-normative라고 적혀 있지만 should로 쓴 권고가 들어 있습니다. 요구사항에서 뺄까요?
+  choice: 호스트와 컨트롤러가 따를 수 있는 구체적인 권고이므로 빼지 않고 권고(should) 수준으로 넣었습니다.
+  affects: [NVME-ANA-028, NVME-ANA-029, NVME-ANA-030, NVME-ANA-037, NVME-ANA-038, NVME-ANA-042, NVME-ANA-043, NVME-ANA-044, NVME-FTC-034, NVME-FTC-035, NVME-FTC-036, NVME-FTC-037, NVME-FTC-038, NVME-FTC-039, NVME-FTC-040]
+- id: D-H06
+  status: 확인 필요
+  topic: ANA Persistent Loss 상태의 네임스페이스 분리
+  question: 8.21.3절은 이 상태의 네임스페이스를 분리하라고 권고합니다. 그런데 8.20.3.4절과 Figure 498에 따르면 그 네임스페이스를 지정한 Namespace Attachment 명령도 실패해야 합니다. 분리 명령만 예외로 둘까요?
+  choice: 원문에 예외가 없으므로 그 네임스페이스를 지정한 Namespace Attachment 명령도 실패하게 했습니다. 호스트의 분리는 그 상태가 아닌 다른 컨트롤러에 명령을 보내면 할 수 있습니다.
+  affects: [NVME-ANA-017, NVME-ANA-043]
+- id: D-H07
+  status: 확인 필요
+  topic: 여러 네임스페이스를 지정한 명령의 ANA 상태
+  question: NSID가 FFFFFFFFh인 명령에서 네임스페이스마다 ANA 상태가 다를 때의 처리를 Figure 498은 Set Features에 대해서만 정합니다. Flush나 Format NVM 같은 다른 명령은 어떻게 할까요?
+  choice: Set Features는 연결된 네임스페이스 하나라도 그 상태이면 중단하도록 했습니다. 다른 명령은 정하지 않고 한 네임스페이스를 지정한 경우의 규칙만 두었습니다.
+  affects: [NVME-ANA-016, NVME-ANA-017, NVME-ANA-018, NVME-ANA-022]
+- id: D-H08
+  status: 확인 필요
+  topic: DTWIN 추정값의 급격한 변화
+  question: 8.18.1절은 추정값이 급격히 바뀌지 않아야 한다고만 하고 급격하다는 기준을 정하지 않습니다.
+  choice: 그 구간에 실제로 쓴 양에 구현이 문서로 밝힌 허용량을 더한 값보다 많이 줄면 급격한 변화로 보았습니다.
+  affects: [NVME-EGN-016]
+- id: D-H09
+  status: 확인 필요
+  topic: LBA Status Information Alert를 보내는 조건
+  question: 8.22절은 Tracked LBA가 있고 보고 간격이 지나면 알림을 보내야 한다고 하지만 5.21.1.21절은 그사이에 Generation Counter가 증가하지 않았으면 보내지 않아야 한다고 합니다. 카운터가 그대로이면 두 문장이 서로 어긋납니다.
+  choice: 금지 조건을 정한 5.21.1.21절을 우선하여 카운터가 증가한 경우에만 보내야 하는 것으로 정했습니다.
+  affects: [NVME-FTC-006]
+- id: D-H10
+  status: 확인 필요
+  topic: 예측 가능한 지연의 기준
+  question: 8.23절은 I/O 명령이 예측 가능한 지연을 보여야 한다고 하지만 수치 기준과 적용할 구간을 정하지 않습니다.
+  choice: 구현이 NVM Set마다 상한 하나를 정하고 DTWIN에 머무는 동안 모든 I/O 명령이 그 상한을 지키는 것으로 정했습니다.
+  affects: [NVME-FTC-012]
+- id: D-H11
+  status: 확인 필요
+  topic: 네임스페이스 권장값과 스트림 권장값의 우선순위
+  question: 8.25절은 네임스페이스와 스트림의 권장 크기를 함께 지키라고 하지만 8.25.1절은 스트림을 쓰는 동안 스트림 값을 먼저 따르라고 합니다. 두 값이 배수 관계가 아니면 함께 지킬 수 없습니다.
+  choice: 스트림을 지정한 쓰기와 스트림에 연결된 블록의 할당 해제에는 스트림 값을 적용하고 나머지에는 네임스페이스 값을 적용했습니다. 쓰기의 시작 위치는 두 경우 모두 NPWA에 맞춥니다.
+  affects: [NVME-FTC-030, NVME-FTC-031, NVME-FTC-033, NVME-FTC-034]
+- id: D-H12
+  status: 확인 필요
+  topic: 함께 지킬 수 없는 권장값
+  question: 최적 I/O 경계 간격이 권장 쓰기 단위나 Stream Write Size보다 좁게 보고되면 경계를 넘지 않으면서 쓰기 단위를 지킬 수 없습니다. 원문은 이런 보고값을 금지하지 않습니다.
+  choice: 이 경우에는 최적 I/O 경계의 권고만 남기고 쓰기 크기의 권고는 적용하지 않았습니다.
+  affects: [NVME-FTC-030, NVME-FTC-031, NVME-FTC-035]

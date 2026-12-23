@@ -13,6 +13,7 @@ signals:
   IDC.ANATT: {t: 0..255, owner: cfg, desc: ANA 상태 전이의 최장 시간 (초), ref: Figure 251}
   FEAT.AsyncEventCfg_AnaChange: {t: bool, owner: ctrl, cover: free, desc: 비동기 이벤트 설정 기능의 비트 11. ANA 변경 알림을 켬, ref: Figure 291, why: 값을 정하는 규칙은 5.21.1.11절의 요구사항에 있다}
   LOG.ANA_State: {t: AnaState, owner: ctrl, cover: free, desc: ANA 로그가 대상 네임스페이스의 ANA 그룹에 대해 보고하는 상태, ref: Figure 213, why: 보고할 수 없는 선택 상태에 있을 때 어느 상태로 나타낼지는 규격이 정하지 않는다}
+  LOG.ANA_NsListings: {t: 0..65535, owner: ctrl, cover: free, desc: "대상 네임스페이스가 연결된 컨트롤러의 ANA 로그(RGO 0)에서 그 NSID를 담은 그룹 설명자의 수", ref: Figure 213, why: ANA를 보고하지 않거나 연결되지 않은 네임스페이스에서는 의미가 없다}
   LOG.Error_NsEntry: {t: bool, owner: ctrl, cover: free, desc: 오류 정보 로그에 대상 네임스페이스에 관한 항목이 들어 있음, ref: 5.14.1.1, why: 오류 항목이 언제 생기고 밀려나는지는 구현이 정한다}
   NS.AttachedAny: {t: bool, owner: env, init: false, desc: 대상 네임스페이스가 NVM 서브시스템의 컨트롤러 하나 이상에 연결되어 있음}
   NS.ANAGRPID: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: 대상 네임스페이스의 Identify Namespace가 현재 보고하는 ANA 그룹 번호, ref: Figure 249, why: 네임스페이스를 ANA 그룹에 배정하는 방법은 규격이 범위 밖이라고 밝혔다 (8.20.2절)}
@@ -25,6 +26,7 @@ signals:
   Path.OtherOptimized: {t: bool, owner: env, desc: 대상 네임스페이스에 대해 ANA Optimized 상태를 보고하는 다른 컨트롤러가 있음}
   Path.OtherNonOptimized: {t: bool, owner: env, desc: 대상 네임스페이스에 대해 ANA Non-Optimized 상태를 보고하는 다른 컨트롤러가 있음}
   Path.OtherInaccessible: {t: bool, owner: env, desc: 대상 네임스페이스에 대해 ANA Inaccessible 상태를 보고하는 다른 컨트롤러가 있음}
+  Path.Count: {t: 0..65535, owner: env, desc: 대상 네임스페이스에 접근을 제공하는 컨트롤러의 수}
   Path.NotLost: {t: 0..65535, owner: env, desc: 대상 ANA 그룹에 이르는 컨트롤러 중 ANA Persistent Loss 상태가 아닌 것의 수}
   Host.AnaSeen: {t: AnaState, owner: host, init: Optimized, desc: 호스트가 ANA 로그나 완료 상태로 마지막에 알게 된 이 컨트롤러의 ANA 상태}
   Host.PicksPath: {t: bool, owner: host, desc: 호스트가 이 단계에서 대상 네임스페이스의 명령을 보낼 컨트롤러를 새로 고름}
@@ -36,6 +38,7 @@ signals:
   Host.IsAnaRetry: {t: bool, owner: host, desc: 이 단계의 명령이 ANA 상태 때문에 실패한 명령을 다시 보낸 것임}
   Host.AnaGivesUp: {t: bool, owner: host, desc: 호스트가 ANA 상태 때문에 실패한 명령의 재시도를 그만두고 상위 소프트웨어에 오류로 알림}
   Host.AnaLogDue: {t: bool, owner: host, init: false, desc: 호스트가 ANA 로그를 읽는 일을 남겨 두고 있음}
+  Host.AnaLogsLeft: {t: 0..65535, owner: host, desc: 호스트가 ANA 로그를 읽는 일을 남겨 둔 컨트롤러의 수}
   Host.DetachDue: {t: bool, owner: host, desc: 호스트가 대상 네임스페이스를 이 컨트롤러에서 분리하기로 함}
   Host.DeclaresAllDown: {t: bool, owner: host, desc: 호스트가 대상 ANA 그룹에 이르는 모든 경로가 끊겼다고 판정함}
   Host.PathsChecked: {t: 0..65535, owner: host, desc: 호스트가 판정 전에 ANA 상태를 확인한 컨트롤러의 수}

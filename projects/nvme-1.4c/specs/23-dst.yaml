@@ -1,0 +1,207 @@
+spec: NVME-DST
+title: 자체 시험의 진행과 중단
+status: active
+purpose: 짧은 자체 시험과 긴 자체 시험의 시작, 완료 시간, 일시 정지와 재개, 리셋과 포맷과 Sanitize와 중단 명령이 시험 상태에 주는 영향을 정합니다 (8.11).
+requirements:
+- id: NVME-DST-001
+  title: 요청한 자체 시험의 시작
+  type: functional
+  priority: must
+  src: [X8.11-A]
+  while: 진행 중인 자체 시험도 같은 단계에 시작되는 Sanitize 작업도 없는 동안
+  when: 짧은 시험이나 긴 시험을 요청한 `SelfTest` 명령이 성공하면
+  actor: 컨트롤러
+  shall: "`St.State`를 요청한 시험으로 바꾸고 명령의 NSID를 `St.NSID`에 기록해야 한다"
+  why: 이후의 포맷과 리셋이 시험을 중단하는지는 시험의 종류와 대상으로 정해진다
+  verify: {method: test, criteria: STC 1h와 2h로 시작한 직후 로그 06h의 Current Device Self-Test Operation이 각각 1h와 2h이다}
+  contracts:
+  - {when: cmd.op == 'SelfTest' and cmd.STC == 1 and Done and not StActive and not SanBegins and not AnyReset, then: St.State == 'Short' and St.NSID == cmd.NSID}
+  - {when: cmd.op == 'SelfTest' and cmd.STC == 2 and Done and not StActive and not SanBegins and not AnyReset, then: St.State == 'Extended' and St.NSID == cmd.NSID}
+- id: NVME-DST-002
+  title: 공급사 고유 자체 시험 요청의 결과
+  type: functional
+  priority: must
+  src: [X8.11-A]
+  derived: Figure 169는 Eh의 동작을 공급사에 맡긴다. 상태 표시가 규격이 정한 시험으로 바뀌지 않는다는 한계만 적었다
+  when: 공급사 고유 동작(STC Eh)을 요청한 `SelfTest` 명령이 성공하면
+  actor: 컨트롤러
+  shall: "`St.State`를 이전 값이나 시험 없음이나 공급사 고유 시험 가운데 하나로 두어야 한다"
+  why: 요청하지 않은 짧은 시험이나 긴 시험이 시작된 것으로 보이면 호스트가 결과를 잘못 해석한다
+  verify: {method: test, criteria: 시험이 없는 상태에서 STC Eh를 보낸 뒤 로그 06h의 현재 동작이 0h나 Eh이다}
+  contracts: [{when: cmd.op == 'SelfTest' and cmd.STC == 14 and Done and not AnyReset, then: "St.State in {'Idle','Vendor'} or St.State == pre(St.State)"}]
+- id: NVME-DST-003
+  title: 끝난 자체 시험의 상태
+  type: functional
+  priority: must
+  src: [X8.11-B]
+  when: 진행 중인 자체 시험이 마지막 segment를 마치거나 실패로 끝나면
+  actor: 컨트롤러
+  shall: "`St.State`를 시험 없음으로 바꿔야 한다"
+  why: 호스트가 완료를 확인하고 새 시험을 시작할 수 있다
+  verify: {method: test, criteria: 진행률이 100%에 이른 뒤 로그 06h의 현재 동작이 0h이고 새 시험 요청이 성공한다}
+  contracts: [{when: StActive and St.Finishes and not AnyReset, then: St.State == 'Idle'}]
+- id: NVME-DST-004
+  title: 명령 처리를 위한 시험의 일시 정지
+  type: functional
+  priority: must
+  src: [S8.11-01]
+  while: 자체 시험이 진행 중인 동안
+  when: 처리하려면 시험을 멈춰야 하는 명령을 받으면
+  actor: 컨트롤러
+  shall: 자체 시험을 일시 정지하여 `St.Suspended`를 1로 해야 한다
+  why: 시험과 명령이 같은 자원을 동시에 쓰면 어느 쪽의 결과도 믿을 수 없다
+  verify: {method: test, criteria: 긴 시험 중에 공급사가 정지 대상이라고 밝힌 명령을 보내면 명령이 처리되는 동안 진행률이 늘지 않는다}
+  contracts: [{when: StActive and St.NeedsSuspend, then: St.Suspended}]
+- id: NVME-DST-005
+  title: 시험 중에 받은 명령의 완료
+  type: functional
+  priority: must
+  src: [S8.11-01]
+  derived: Asynchronous Event Request는 이벤트가 생길 때까지 완료하지 않는 명령이므로 제외했다
+  while: 자체 시험이 진행 중인 동안
+  when: 처리하려면 시험을 멈춰야 하는 명령을 받으면
+  actor: 컨트롤러
+  shall: 시험이 끝나기를 기다리지 않고 그 명령을 처리하여 완료해야 한다
+  why: 긴 시험은 몇 시간이 걸릴 수 있어 명령을 미루면 호스트의 제한 시간을 넘긴다
+  verify: {method: test, criteria: 긴 시험 중에 모든 지원 명령을 한 번씩 보내면 시험이 끝나기 전에 각 명령의 완료 큐 항목이 게시된다}
+  contracts: [{when: "StActive and St.NeedsSuspend and cmd.op != 'None' and cmd.op != 'AER' and not AnyReset", then: "cqe.status != 'None'"}]
+- id: NVME-DST-006
+  title: 일시 정지한 시험의 재개
+  type: functional
+  priority: must
+  src: [S8.11-01, S8.11.2-02]
+  derived: 긴 시험을 리셋이나 전원 복구가 끝난 뒤 재개하는 의무도 같은 계약이 다룬다. 리셋이 일어난 단계의 다음 단계부터 리셋이 완료된 것으로 보았고 전원이 끊겼다 돌아온 경우도 Controller Level Reset으로 나타난다 (7.3.1절)
+  while: 자체 시험이 계속 진행 중인 동안
+  if: 시험을 멈춰야 하는 명령이 더 없고 리셋도 일어나지 않으면
+  actor: 컨트롤러
+  shall: 호스트의 새 요청을 기다리지 않고 자체 시험을 재개하여 `St.Suspended`를 0으로 해야 한다
+  why: 재개하지 않으면 시험이 끝나지 않고 다음 시험도 시작할 수 없다
+  verify: {method: test, criteria: 정지를 일으킨 명령이 끝난 뒤와 긴 시험 중의 리셋이 끝난 뒤에 새 Device Self-test 명령 없이 로그 06h의 진행률이 다시 늘어 시험이 완료된다}
+  contracts: [{when: "StActive and St.State != 'Idle' and not St.NeedsSuspend and not AnyReset", then: not St.Suspended}]
+- id: NVME-DST-007
+  title: 짧은 자체 시험의 시간
+  type: performance
+  priority: should
+  src: [S8.11.1-01]
+  while: 짧은 자체 시험이 진행 중인 동안
+  when: "`St.Elapsed`가 2분에 이르면"
+  actor: 컨트롤러
+  shall: 짧은 자체 시험을 끝낸 상태로 두는 것이 권고된다
+  why: 짧은 시험은 부팅이나 점검 중에 기다릴 수 있는 시간 안에 끝나야 쓸모가 있다
+  verify: {method: test, criteria: 유휴 상태에서 짧은 시험을 20회 수행하면 시작부터 로그 06h의 현재 동작이 0h가 될 때까지 매번 120초 이하이다}
+  contracts: [{when: "pre(St.State) == 'Short' and St.Elapsed >= ms(120000)", then: St.State == 'Idle'}]
+- id: NVME-DST-008
+  title: 긴 자체 시험의 시간
+  type: performance
+  priority: should
+  src: [S8.11.2-01]
+  where: "`IDC.EDSTT`가 0이 아닌 경우"
+  while: 긴 자체 시험이 진행 중이고 리셋이 없는 동안
+  when: "`St.Elapsed`가 EDSTT가 나타내는 분에 이르면"
+  actor: 컨트롤러
+  shall: 긴 자체 시험을 끝낸 상태로 두는 것이 권고된다
+  why: 호스트는 이 값으로 점검 시간을 잡고 진행이 멈춘 시험을 가려낸다
+  verify: {method: test, criteria: 전력 상태 0의 유휴 장치에서 긴 시험이 걸린 시간이 EDSTT에 60초를 곱한 값 이하이다}
+  contracts: [{when: "IDC.EDSTT != 0 and pre(St.State) == 'Extended' and not AnyReset and St.Elapsed >= ms(60000 * IDC.EDSTT)", then: St.State == 'Idle'}]
+- id: NVME-DST-009
+  title: 리셋에 따른 짧은 시험의 중단
+  type: functional
+  priority: must
+  src: [S8.11.1-02]
+  while: 짧은 자체 시험이 진행 중인 동안
+  when: 시험을 수행하는 컨트롤러에 영향을 주는 Controller Level Reset이 일어나면
+  actor: 컨트롤러
+  shall: 시험을 중단하여 `St.State`를 시험 없음으로 바꿔야 한다
+  why: 짧은 시험은 처음부터 다시 하는 편이 이어서 하는 것보다 간단하다
+  verify: {method: test, criteria: 짧은 시험 중에 네 종류의 리셋을 각각 일으키면 리셋 뒤 로그 06h의 현재 동작이 0h이고 최신 결과가 리셋에 의한 중단이다}
+  contracts: [{when: pre(St.State) == 'Short' and AnyReset, then: St.State == 'Idle'}]
+- id: NVME-DST-010
+  title: 포맷에 따른 시험의 중단
+  type: functional
+  priority: must
+  src: [S8.11.1-03, S8.11.2-04]
+  derived: 두 시험의 규칙이 같은 표(Figure 479)를 가리키므로 묶었다. 표는 컨트롤러만 시험하는 경우(NSID 0h)에 FNA 비트가 0인 행을 두지 않았다 (D-D06)
+  while: 짧은 시험이나 긴 시험이 진행 중인 동안
+  when: "`StFormatAborts`에 해당하는 `FormatNVM` 명령이 성공하면"
+  actor: 컨트롤러
+  shall: 시험을 중단하여 `St.State`를 시험 없음으로 바꿔야 한다
+  why: 시험하던 매체의 데이터가 포맷으로 바뀌어 비교 결과가 의미를 잃는다
+  verify: {method: test, criteria: FNA 비트가 0인 장치에서 시험 대상과 같은 NSID를 포맷하면 시험이 중단되고 다른 NSID를 포맷하면 계속되며 비트가 1인 장치에서는 항상 중단된다}
+  contracts: [{when: StStandard and StFormatAborts and not AnyReset, then: St.State == 'Idle'}]
+- id: NVME-DST-011
+  title: Sanitize에 따른 시험의 중단
+  type: functional
+  priority: must
+  src: [S8.11.1-03, S8.11.2-05]
+  derived: 5.24절이 시험의 종류를 가리지 않고 진행 중인 자체 시험을 중단하라고 하므로 공급사 고유 시험에도 적용했다
+  while: 자체 시험이 진행 중인 동안
+  when: NVM 서브시스템의 Sanitize 작업이 시작되면
+  actor: 컨트롤러
+  shall: 시험을 중단하여 `St.State`를 시험 없음으로 바꿔야 한다
+  why: 서브시스템의 모든 매체가 지워지는 동안에는 매체를 시험할 수 없다
+  verify: {method: test, criteria: 긴 시험 중에 다른 컨트롤러로 Sanitize를 시작해도 시험을 수행하던 컨트롤러의 로그 06h 현재 동작이 0h가 된다}
+  contracts: [{when: StActive and SanBegins, then: St.State == 'Idle'}]
+- id: NVME-DST-012
+  title: 중단 명령에 따른 시험의 중단
+  type: functional
+  priority: must
+  src: [S8.11.1-04, S8.11.2-06, X8.11-A]
+  derived: Figure 169는 시험의 종류를 가리지 않으므로 공급사 고유 시험에도 적용했다
+  while: 자체 시험이 진행 중인 동안
+  when: 중단(STC Fh)을 요청한 `SelfTest` 명령이 성공하면
+  actor: 컨트롤러
+  shall: 시험을 중단하여 `St.State`를 시험 없음으로 바꿔야 한다
+  why: 호스트가 시험보다 급한 작업을 위해 시험을 멈출 수 있다
+  verify: {method: test, criteria: 긴 시험 중에 STC Fh를 보내면 성공으로 끝나고 로그 06h의 현재 동작이 0h이며 최신 결과가 명령에 의한 중단이다}
+  contracts: [{when: StActive and StAbortCommand and not AnyReset, then: St.State == 'Idle'}]
+- id: NVME-DST-013
+  title: 중단이 선택인 상황
+  type: functional
+  priority: may
+  src: [S8.11.1-05, X8.11-C, X8.11-D]
+  if: 모든 네임스페이스를 시험하는 중에 네임스페이스 하나만 포맷하거나 시험이 지정한 네임스페이스가 목록에서 없어지면
+  actor: 컨트롤러
+  shall: 진행 중인 짧은 시험이나 긴 시험을 중단할 수 있다
+  why: 나머지 네임스페이스의 시험은 계속할 수 있으므로 구현이 고른다
+  verify: {method: inspection, criteria: 호스트 소프트웨어가 두 상황에서 시험이 계속되는 경우와 중단된 경우를 모두 오류 없이 처리한다}
+  contracts:
+  - {when: StStandard and StFormatMayAbort and not AnyReset, may: St.OptAborts}
+  - {when: StStandard and St.NsRemoved and not AnyReset, may: St.OptAborts}
+- id: NVME-DST-014
+  title: 선택에 따른 중단의 결과
+  type: functional
+  priority: must
+  src: [S8.11.1-05, X8.11-C, X8.11-D]
+  derived: 공급사 고유 시험이 리셋이나 포맷을 만났을 때의 결과는 규격에 없어 구현의 선택으로 두었다 (D-D05)
+  if: 중단이 선택인 상황에서 컨트롤러가 `St.OptAborts`로 중단을 고르면
+  actor: 컨트롤러
+  shall: "`St.State`를 시험 없음으로 바꿔야 한다"
+  why: 중단한 시험이 진행 중으로 보이면 호스트가 새 시험을 시작하지 못한다
+  verify: {method: test, criteria: 시험 대상 네임스페이스를 삭제한 뒤 로그 06h의 현재 동작이 0h이면 최신 결과가 네임스페이스 제거에 의한 중단이다}
+  contracts:
+  - {when: StStandard and (StFormatMayAbort or St.NsRemoved) and St.OptAborts and not AnyReset, then: St.State == 'Idle'}
+  - {when: StVendorEvent and St.OptAborts, then: St.State == 'Idle'}
+- id: NVME-DST-015
+  title: 리셋을 넘는 긴 시험의 유지
+  type: functional
+  priority: must
+  src: [S8.11.2-02]
+  while: 긴 자체 시험이 진행 중이고 Sanitize 작업이 같은 단계에 시작되지 않는 동안
+  when: Controller Level Reset이 일어나면
+  actor: 컨트롤러
+  shall: 긴 자체 시험의 `St.State`와 `St.NSID`를 그대로 유지해야 한다
+  why: 몇 시간이 걸리는 시험을 리셋마다 처음부터 다시 하면 끝나지 않을 수 있다
+  verify: {method: test, criteria: 긴 시험 중에 네 종류의 리셋과 전원 차단을 각각 일으킨 뒤에도 로그 06h의 현재 동작이 2h이고 대상 NSID가 그대로이다}
+  contracts: [{when: pre(St.State) == 'Extended' and AnyReset and not SanBegins, then: St.State == 'Extended' and stable(St.NSID)}]
+- id: NVME-DST-016
+  title: 재개하는 긴 시험의 위치
+  type: performance
+  priority: should
+  src: [S8.11.2-03]
+  while: 긴 자체 시험이 진행 중인 동안
+  when: Controller Level Reset이 일어나면
+  actor: 컨트롤러
+  shall: 리셋 직전에 수행하던 segment 이후에서 재개하도록 `St.Segment`를 이전 값 이상으로 두는 것이 권고된다
+  why: 이미 끝낸 segment를 되풀이하면 시험 시간이 늘어난다
+  verify: {method: test, criteria: 진행률 50%에서 리셋한 뒤 처음 읽은 진행률이 그때의 segment가 시작된 진행률보다 작지 않다}
+  contracts: [{when: pre(St.State) == 'Extended' and AnyReset, then: St.Segment >= pre(St.Segment)}]

@@ -1,0 +1,398 @@
+spec: NVME-SOP
+title: Sanitize 작업
+status: active
+purpose: Sanitize 작업의 시작과 완료와 실패와 복구에 따른 상태 전이, 리셋을 넘는 지속, 상태 로그와 이벤트, 작업 중과 실패 뒤의 명령 제한을 정합니다 (8.15절).
+requirements:
+- id: NVME-SOP-001
+  title: Sanitize 작업의 시작
+  type: functional
+  priority: must
+  src: [X8.15-A]
+  when: 이 컨트롤러가 작업 시작 명령을 성공으로 완료하거나 같은 NVM 서브시스템의 다른 컨트롤러가 작업을 시작하면
+  actor: 컨트롤러
+  shall: "`San.State`를 `InProgress`로 바꾸어야 한다"
+  why: 작업의 범위는 NVM 서브시스템 전체이므로 모든 컨트롤러가 같은 상태를 보아야 한다
+  verify: {method: test, criteria: 컨트롤러 1에서 Block Erase를 시작한 직후 컨트롤러 1과 2에서 읽은 로그 81h의 SSTAT 비트 2:0이 모두 010b이다}
+  contracts:
+  - {when: SanBegins, then: San.State == 'InProgress'}
+- id: NVME-SOP-002
+  title: 완료 모드와 시작 컨트롤러의 기록
+  type: functional
+  priority: must
+  src: [X8.15-A, X5.24-A]
+  when: Sanitize 작업이 시작되면
+  actor: 컨트롤러
+  shall: 작업의 완료 모드를 `cmd.AUSE`의 값으로 정하고 작업을 시작한 명령을 자신이 받았는지 기억해야 한다
+  why: 실패했을 때의 복구 방법과 완료 이벤트를 보고할 컨트롤러가 이 두 값으로 정해진다
+  verify: {method: test, criteria: AUSE를 1로 하여 시작하면 로그 81h의 SCDW10 비트 3이 1이고 완료 이벤트가 명령을 보낸 컨트롤러에만 온다}
+  contracts:
+  - {when: cmd.op == 'Sanitize' and StartsKind and Done and pre(San.State) != 'InProgress', then: San.Unrestricted == cmd.AUSE and San.BegunHere}
+  - {when: San.PeerBegins, then: San.Unrestricted == San.PeerAUSE and not San.BegunHere}
+- id: NVME-SOP-003
+  title: 성공하지 않은 명령의 작업 시작 금지
+  type: safety
+  priority: must
+  src: [S8.15-04]
+  if: 컨트롤러가 Sanitize 명령을 `Success`가 아닌 상태로 완료하면
+  actor: 컨트롤러
+  shall: 작업을 시작하지 않고 Sanitize Status 로그의 상태도 바꾸지 않아야 한다
+  why: 거부된 명령이 데이터를 지우면 되돌릴 수 없다
+  verify: {method: test, criteria: 지원하지 않는 SANACT로 보낸 명령이 오류로 끝난 뒤 로그 81h의 512바이트와 기록해 둔 데이터가 명령을 보내기 전과 같다}
+  contracts:
+  - {when: "cmd.op == 'Sanitize' and cqe.status not in {'None','Success'}", then: "(San.State != 'InProgress' or pre(San.State) == 'InProgress') and not LOG.San_ByCmd"}
+- id: NVME-SOP-004
+  title: 시작한 작업의 지속
+  type: reliability
+  priority: must
+  src: [X8.15-B]
+  while: 진행 중인 Sanitize 작업이나 그에 딸린 추가 매체 변경이 끝나지 않은 동안
+  actor: 컨트롤러
+  shall: 중단 명령이나 Controller Level Reset이나 전원 주기가 있어도 `San.State`를 `InProgress`로 유지해야 한다
+  why: 전원을 껐다 켜서 지우기를 피할 수 있으면 이전 데이터가 남은 장치가 유출될 수 있다
+  verify: {method: test, criteria: 작업 중에 Abort와 Controller Reset과 NVM Subsystem Reset과 전원 재투입을 각각 한 뒤 로그 81h의 SSTAT 비트 2:0이 010b이고 작업이 끝까지 수행된다}
+  contracts:
+  - {when: SanWorkLeft, then: San.State == 'InProgress', invariant: true}
+- id: NVME-SOP-005
+  title: 리셋 뒤의 Sanitize 상태 유지
+  type: reliability
+  priority: must
+  src: [X8.15-B]
+  when: Controller Level Reset이 일어나면
+  actor: 컨트롤러
+  shall: "`San.State`와 완료 모드를 바꾸지 않아야 한다"
+  why: 실패한 작업의 제한이 리셋으로 풀리면 일부만 지워진 데이터가 노출된다
+  verify: {method: test, criteria: 실패 상태에서 네 종류의 리셋과 전원 재투입을 각각 한 뒤에도 Read가 0h/1Ch로 끝난다}
+  contracts:
+  - {when: AnyReset, then: stable(San.State) and stable(San.Unrestricted), invariant: true}
+- id: NVME-SOP-006
+  title: 추가 매체 변경 중의 진행 중 보고
+  type: interface
+  priority: must
+  src: [S8.15-06]
+  while: 컨트롤러가 준비된 상태이고 Sanitize 작업이나 그에 딸린 추가 매체 변경이 끝나지 않은 동안
+  actor: 컨트롤러
+  shall: Sanitize Status 로그의 상태를 `InProgress`로 보고해야 한다
+  why: 추가 변경이 끝나기 전에는 일부 블록을 읽을 수 없으므로 끝났다고 알리면 안 된다
+  verify: {method: test, criteria: NODMMAS가 10b인 장치에서 NDAS를 1로 하여 Crypto Erase를 하고 로그 81h를 계속 읽으면 SSTAT가 001b로 바뀐 뒤 읽은 모든 LBA가 오류 없이 읽힌다}
+  contracts:
+  - {when: CSTS.RDY and SanWorkLeft, then: LOG.San_SSTAT == 'InProgress'}
+- id: NVME-SOP-007
+  title: 완료 보고 전의 추가 매체 변경
+  type: functional
+  priority: must
+  src: [S8.15-02, S8.15-03]
+  while: No-Deallocate After Sanitize를 요청했고 `IDC.SANICAP_NODMMAS`가 10b여서 Sanitize 작업에 딸린 추가 매체 변경이 끝나지 않은 동안
+  actor: NVM 서브시스템
+  shall: 완료 비동기 이벤트로도 Sanitize Status 로그로도 작업의 성공을 보고하지 않아야 한다
+  why: 호스트는 완료 보고를 받으면 모든 LBA를 읽을 수 있다고 본다
+  verify: {method: test, criteria: NODMMAS가 10b인 장치에서 완료 이벤트를 받은 직후 전체 LBA를 읽으면 매체 오류가 0건이다}
+  contracts:
+  - {when: "pre(San.State) == 'InProgress' and San.ReqNDAS and IDC.SANICAP_NODMMAS == 'Modified' and San.ExtraLeft > 0", then: "AE.Raised not in {'SanitizeCompleted','SanitizeUnexpectedDealloc'} and LOG.San_SSTAT not in {'Completed','CompletedDealloc'}"}
+- id: NVME-SOP-008
+  title: 작업의 성공 완료
+  type: functional
+  priority: must
+  src: [X8.15-A, S8.15-03]
+  when: 사용자 데이터를 바꾸는 작업이 성공으로 끝났고 남은 추가 매체 변경이 없으면
+  actor: 컨트롤러
+  shall: "`San.State`를 `Idle`로 바꾸어야 한다"
+  why: 이때부터 I/O 명령과 펌웨어 활성화를 다시 허용한다
+  verify: {method: test, criteria: 로그 81h의 SSTAT가 001b나 100b가 된 직후 보낸 Write와 Read가 성공한다}
+  contracts:
+  - {when: PeerStep and pre(San.State) == 'InProgress' and San.Work == 'Succeeded' and San.ExtraLeft == 0, then: San.State == 'Idle'}
+- id: NVME-SOP-009
+  title: 작업의 실패와 완료 모드
+  type: functional
+  priority: must
+  src: [X5.24-A, S8.15-12]
+  when: 진행 중인 Sanitize 작업이 실패하면
+  actor: 컨트롤러
+  shall: "`San.State`를 비제한 완료 모드의 작업이면 `FailedUnrestricted`로 바꾸고 제한 완료 모드의 작업이면 `FailedRestricted`로 바꾸어야 한다"
+  why: 완료 모드에 따라 데이터를 지우지 않고 실패 상태에서 벗어날 수 있는지가 달라진다
+  verify: {method: test, criteria: 실패를 주입한 뒤 AUSE가 1이던 작업에서는 SANACT 001b가 성공하고 0이던 작업에서는 0h/1Ch로 끝난다}
+  contracts:
+  - {when: PeerStep and pre(San.State) == 'InProgress' and San.Work == 'Failed' and pre(San.Unrestricted), then: San.State == 'FailedUnrestricted'}
+  - {when: PeerStep and pre(San.State) == 'InProgress' and San.Work == 'Failed' and not pre(San.Unrestricted), then: San.State == 'FailedRestricted'}
+- id: NVME-SOP-010
+  title: Exit Failure Mode에 의한 복구
+  type: functional
+  priority: must
+  src: [X8.15-C, X5.24-A, S8.15-13]
+  while: 비제한 완료 모드의 작업이 실패한 상태에서
+  when: Exit Failure Mode 동작의 Sanitize 명령이 성공하면
+  actor: 컨트롤러
+  shall: "`San.State`를 `Idle`로 바꾸어야 한다"
+  why: 호스트가 지우기를 포기하고 장치를 계속 쓰기로 정한 경우이다
+  verify: {method: test, criteria: AUSE가 1인 작업을 실패시킨 뒤 SANACT 001b가 성공하면 Read가 0h/1Ch로 끝나지 않는다}
+  contracts:
+  - {when: cmd.op == 'Sanitize' and cmd.SANACT == 'ExitFailure' and pre(San.State) == 'FailedUnrestricted' and Done, then: San.State == 'Idle'}
+- id: NVME-SOP-011
+  title: 실패 상태의 지속
+  type: safety
+  priority: must
+  src: [S8.15-12, X8.15-C]
+  while: 실패한 작업 뒤에 새 작업의 시작도 Exit Failure Mode의 성공도 없는 동안
+  actor: 컨트롤러
+  shall: "`San.State`를 실패 상태로 유지해야 한다"
+  why: 이 두 가지 말고는 실패에서 복구하는 방법이 없다
+  verify: {method: test, criteria: 실패 뒤 24시간 동안 I/O와 리셋과 로그 읽기를 반복해도 Read가 0h/1Ch로 끝난다}
+  contracts:
+  - {when: SanHasFailed and not SanBegins and not (cmd.op == 'Sanitize' and cmd.SANACT == 'ExitFailure' and Done), then: stable(San.State), invariant: true}
+- id: NVME-SOP-012
+  title: 남은 사용자 데이터의 영구 차단
+  type: security
+  priority: must
+  src: [S8.15-01]
+  when: Sanitize 작업이 성공으로 끝나면
+  actor: NVM 서브시스템
+  shall: 바뀌지 않고 남은 이전 사용자 데이터를 어떤 경로로도 읽을 수 없게 해야 한다
+  why: 결함 때문에 회수된 블록처럼 지울 수 없는 자리에 남은 데이터도 유출되면 안 된다
+  verify: {method: test, criteria: 작업 전에 매체와 CMB와 PMR에 기록한 표시 데이터를 NVMe와 NVMe-MI와 공급사 고유 명령으로 찾았을 때 0건이다}
+  contracts:
+  - {when: SanSucceeds, then: San.OldReadable == 0}
+  - {when: not SanSucceeds and pre(San.OldReadable) == 0, then: San.OldReadable == 0}
+- id: NVME-SOP-013
+  title: 준비 전의 Sanitize Status 로그 초기화
+  type: interface
+  priority: must
+  src: [S8.15-07]
+  when: 컨트롤러가 준비 상태로 바뀌면
+  actor: 컨트롤러
+  shall: Sanitize Status 로그의 상태를 `San.State`에 맞는 값으로 채워 놓아야 한다
+  why: 호스트가 준비 직후에 읽은 로그로 작업이 계속되고 있는지 판단한다
+  verify: {method: test, criteria: 작업 중에 전원을 재투입하고 CSTS.RDY가 1이 된 직후 읽은 로그 81h의 SSTAT 비트 2:0이 010b이다}
+  contracts:
+  - {when: rise(CSTS.RDY), then: "(LOG.San_SSTAT == 'InProgress') == (San.State == 'InProgress') and (LOG.San_SSTAT == 'Failed') == (San.State in {'FailedRestricted','FailedUnrestricted'})"}
+- id: NVME-SOP-014
+  title: 시작과 완료 때의 Sanitize Status 로그 갱신
+  type: interface
+  priority: must
+  src: [S8.15-07, S8.15-10]
+  when: Sanitize 작업이 시작되거나 끝나면
+  actor: 컨트롤러
+  shall: Sanitize Status 로그의 상태를 시작이면 `InProgress`로, 성공이면 `Completed`나 `CompletedDealloc`으로, 실패이면 `Failed`로 갱신해야 한다
+  why: 호스트는 명령 완료나 완료 이벤트를 받자마자 이 로그를 읽는다
+  verify: {method: test, criteria: Sanitize 명령의 완료 직후에는 SSTAT가 010b이고 완료 이벤트 직후에는 001b나 011b나 100b이다}
+  contracts:
+  - {when: SanBegins, then: LOG.San_SSTAT == 'InProgress'}
+  - {when: SanSucceeds, then: "LOG.San_SSTAT in {'Completed','CompletedDealloc'}"}
+  - {when: SanFails, then: LOG.San_SSTAT == 'Failed'}
+- id: NVME-SOP-015
+  title: 진행 정보의 주기적 갱신
+  type: interface
+  priority: should
+  src: [S8.15-08]
+  while: Sanitize 작업이 진행 중인 동안
+  actor: 컨트롤러
+  shall: Sanitize Status 로그의 진행률을 주기적으로 갱신하는 것이 권고된다
+  why: 호스트가 남은 시간을 짐작하고 작업이 멈추지 않았음을 확인할 수 있다
+  verify: {method: test, criteria: 예상 시간이 10분을 넘는 작업에서 1분마다 읽은 SPROG가 줄어들지 않고 서로 다른 값이 5개 넘게 나온다}
+  noncontract: 규격이 갱신 주기의 길이를 정하지 않아 참과 거짓을 가를 한도가 없다
+- id: NVME-SOP-016
+  title: 호스트의 진행 확인 간격
+  type: performance
+  priority: should
+  src: [S8.15-09]
+  while: Sanitize 작업이 진행 중인 동안
+  actor: 호스트
+  shall: Sanitize Status 로그를 읽는 간격을 작업에 방해가 되지 않게 제한하는 것이 권고된다
+  why: 잦은 로그 읽기는 작업의 진행을 늦춘다. 원문은 몇 분에 한 번을 예로 든다
+  verify: {method: inspection, criteria: 호스트 소프트웨어의 확인 간격 설정이 1분보다 길다}
+  noncontract: 원문의 몇 분은 예시이며 규격이 간격의 한도를 정하지 않았다
+- id: NVME-SOP-017
+  title: 성공한 작업의 전체 삭제 표시
+  type: data
+  priority: must
+  src: [S8.15-10]
+  when: Sanitize 작업이 성공으로 끝나면
+  actor: 컨트롤러
+  shall: Sanitize Status 로그의 Global Data Erased 비트인 `LOG.San_GDE`를 1로 두어야 한다
+  why: 호스트는 이 비트로 장치에 사용자 데이터가 없음을 확인한다
+  verify: {method: test, criteria: 작업이 성공한 직후 읽은 로그 81h의 SSTAT 비트 8이 1이다}
+  contracts:
+  - {when: SanSucceeds, then: LOG.San_GDE}
+- id: NVME-SOP-018
+  title: 작업 완료의 비동기 이벤트
+  type: interface
+  priority: must
+  src: [S8.15-10]
+  while: 작업을 시작한 Sanitize 명령을 이 컨트롤러가 받은 상태에서
+  when: Sanitize 작업이 성공이나 실패로 끝나면
+  actor: 컨트롤러
+  shall: 완료 이벤트인 `SanitizeCompleted`나 `SanitizeUnexpectedDealloc`을 발생시켜야 한다
+  why: 작업은 몇 시간이 걸릴 수 있으므로 로그를 계속 읽지 않고도 끝을 알 수 있어야 한다
+  verify: {method: test, criteria: 비동기 이벤트 요청을 남겨 둔 컨트롤러 1에서 작업을 시작하면 끝날 때 컨트롤러 1에 유형 110b와 로그 81h의 이벤트가 한 번 온다}
+  contracts:
+  - {when: pre(San.BegunHere) and (SanSucceeds or SanFails), then: "AE.Raised in {'SanitizeCompleted','SanitizeUnexpectedDealloc'}"}
+- id: NVME-SOP-019
+  title: 완료 뒤의 로그 읽기
+  type: interface
+  priority: should
+  src: [S8.15-11]
+  when: Sanitize 작업이 끝났음을 알면
+  actor: 호스트
+  shall: Sanitize Status 로그를 읽는 것이 권고된다
+  why: 이벤트만으로는 성공과 실패를 구분할 수 없고 로그를 읽어야 이벤트가 해제된다
+  verify: {method: test, criteria: 완료 이벤트를 받은 호스트가 새 I/O 명령을 보내기 전에 로그 81h를 읽는 Get Log Page를 보낸다}
+  noncontract: 규격이 로그를 읽어야 하는 때의 한도를 정하지 않아 읽지 않은 상태를 위반으로 판정할 시점이 없다
+- id: NVME-SOP-020
+  title: 작업 중의 I/O 명령 중단
+  type: functional
+  priority: must
+  src: [S8.15.1-01, S8.15-05]
+  while: Sanitize 작업이 진행 중인 동안
+  if: Flush가 아닌 I/O 명령을 받으면
+  actor: 컨트롤러
+  shall: 명령을 `SanitizeInProgress` 상태로 중단해야 한다
+  why: 지우는 중에 새 데이터가 기록되면 작업이 끝난 뒤에도 사용자 데이터가 남는다. Flush의 처리는 6.8절이 정한다
+  verify: {method: test, criteria: 작업 중에 서브시스템의 모든 컨트롤러에서 Read와 Write와 Dataset Management와 예약 명령이 0h/1Dh로 끝난다}
+  contracts:
+  - {when: IsIO and cmd.op != 'Flush' and pre(San.State) == 'InProgress', raises: SanitizeInProgress}
+- id: NVME-SOP-021
+  title: 실패 뒤의 I/O 명령 중단
+  type: functional
+  priority: must
+  src: [S8.15.1-02, S8.15-12]
+  while: Sanitize 작업이 실패했고 복구되지 않은 상태에서
+  if: Flush를 포함한 I/O 명령을 받으면
+  actor: 컨트롤러
+  shall: 명령을 `SanitizeFailed` 상태로 중단해야 한다
+  why: 일부만 지워진 매체를 읽고 쓰게 하면 이전 데이터가 노출된다
+  verify: {method: test, criteria: 작업이 실패한 뒤 서브시스템의 모든 컨트롤러에서 Read와 Write와 Flush가 0h/1Ch로 끝난다}
+  contracts:
+  - {when: IsIO and SanHasFailed, raises: SanitizeFailed}
+- id: NVME-SOP-022
+  title: 작업 중과 실패 뒤에 허용된 관리 명령의 처리
+  type: functional
+  priority: must
+  src: [S8.15.1-01, S8.15.1-02, S8.15-05, S8.15-12]
+  while: Sanitize 작업이 진행 중이거나 실패한 뒤 복구되지 않은 상태에서
+  if: Figure 486이 허용하는 관리 명령을 받으면
+  actor: 컨트롤러
+  shall: 명령을 `SanitizeInProgress`나 `SanitizeFailed` 상태로 중단하지 않고 처리해야 한다
+  why: 호스트가 진행 상황을 확인하고 복구를 준비하려면 이 명령들이 동작해야 한다
+  verify: {method: test, criteria: 작업 중과 실패 뒤에 Identify와 로그 81h 읽기와 큐 생성과 삭제와 Keep Alive가 성공한다}
+  contracts:
+  - {when: SanitizeAllows and pre(San.State) != 'Idle', then: "cqe.status not in {'SanitizeInProgress','SanitizeFailed'}"}
+- id: NVME-SOP-023
+  title: 작업 중과 실패 뒤의 쓰기 보호 설정 금지
+  type: functional
+  priority: must
+  src: [S8.15.1-03]
+  if: Sanitize 작업이 진행 중이거나 실패한 상태에서 Namespace Write Protection Config 기능의 Set Features를 받으면
+  actor: 컨트롤러
+  shall: 명령을 진행 중이면 `SanitizeInProgress` 상태로, 실패한 뒤이면 `SanitizeFailed` 상태로 중단해야 한다
+  why: 작업 도중에 쓰기 보호를 걸면 지워야 할 네임스페이스를 바꿀 수 없게 된다
+  verify: {method: test, criteria: 작업 중에 기능 84h를 설정하면 0h/1Dh로 끝나고 실패 뒤에는 0h/1Ch로 끝나며 다른 기능의 설정은 처리된다}
+  contracts:
+  - {when: cmd.op == 'SetFeatures' and cmd.FID == 'NsWriteProtect' and pre(San.State) == 'InProgress', raises: SanitizeInProgress}
+  - {when: cmd.op == 'SetFeatures' and cmd.FID == 'NsWriteProtect' and SanHasFailed, raises: SanitizeFailed}
+- id: NVME-SOP-024
+  title: 작업 중과 실패 뒤의 오류 로그 LBA 가리기
+  type: security
+  priority: must
+  src: [S8.15.1-01, S8.15.1-02]
+  while: Sanitize 작업이 진행 중이거나 실패한 뒤 복구되지 않은 상태에서
+  when: Error Information 로그를 읽는 명령이 성공하면
+  actor: 컨트롤러
+  shall: 모든 항목의 LBA 필드를 0으로 돌려주어야 한다
+  why: 접근한 LBA도 사용자 데이터의 사용 형태를 드러낸다
+  verify: {method: test, criteria: 매체 오류를 만든 뒤 작업을 시작하고 읽은 로그 01h의 모든 항목에서 LBA 필드가 0이다}
+  contracts:
+  - {when: cmd.op == 'GetLogPage' and cmd.LID == 'Error' and pre(San.State) != 'Idle' and Done, then: LOG.Error_LBA == 0}
+- id: NVME-SOP-025
+  title: 작업 중과 실패 뒤의 PMR 활성화 시도
+  type: functional
+  priority: must
+  src: [S8.15.1-01, S8.15.1-02]
+  while: Sanitize 작업이 진행 중이거나 실패한 뒤 복구되지 않은 상태에서
+  when: 호스트가 준비되지 않은 PMR을 활성화하려고 `PMRCTL.EN`을 1로 쓰면
+  actor: 컨트롤러
+  shall: "`PMRSTS.NRDY`를 0으로 바꾸지 않아야 한다"
+  why: PMR도 지울 대상이므로 작업 도중에 새 데이터를 받으면 안 된다
+  verify: {method: test, criteria: 작업 중에 PMRCTL.EN을 1로 쓰고 PMRTO의 두 배를 기다려도 PMRSTS.NRDY가 1이다}
+  contracts:
+  - {when: Impl.PMR and rise(PMRCTL.EN) and pre(PMRSTS.NRDY) and pre(San.State) != 'Idle', then: PMRSTS.NRDY}
+- id: NVME-SOP-026
+  title: Sanitize에 딸린 로그와 이벤트의 지원
+  type: interface
+  priority: must
+  src: [S8.15-13]
+  where: Sanitize 명령을 지원하는 구현인 경우
+  actor: 컨트롤러
+  shall: Sanitize Status 로그와 Sanitize 완료 이벤트를 지원하고 Sanitize Config 기능도 지원하면 뜻하지 않은 할당 해제를 동반한 완료 이벤트까지 지원해야 한다
+  why: 배경에서 수행하는 작업의 결과를 알릴 수단이 명령 완료 말고도 있어야 한다
+  verify: {method: test, criteria: 로그 81h를 읽는 명령이 성공하고 작업이 끝나면 비동기 이벤트가 온다}
+  contracts:
+  - {when: Impl.Sanitize, then: "Impl.LID_SanitizeStatus and Impl.AE_Sanitize and implies(FCAP.SanitizeConfig_Supported, Impl.AE_SanUnexpDealloc)"}
+- id: NVME-SOP-027
+  title: Sanitize 방식의 지원
+  type: functional
+  priority: must
+  src: [S8.15-13]
+  where: Sanitize 명령을 지원하는 구현인 경우
+  actor: 컨트롤러
+  shall: Block Erase와 Overwrite와 Crypto Erase 가운데 하나 이상을 수행할 수 있어야 한다
+  why: 방식이 하나도 없으면 명령을 지원한다는 표시가 의미를 잃는다
+  verify: {method: test, criteria: SANICAP의 비트 2:0이 0이 아니고 표시한 방식마다 작업이 성공한다}
+  contracts:
+  - {when: Impl.Sanitize, then: Impl.SanBlockErase or Impl.SanOverwrite or Impl.SanCryptoErase}
+- id: NVME-SOP-028
+  title: 지원하는 Sanitize 방식의 표시
+  type: interface
+  priority: must
+  src: [S8.15-13]
+  actor: 컨트롤러
+  shall: 수행할 수 있는 Sanitize 방식을 SANICAP의 해당 비트에 그대로 표시해야 한다
+  why: 호스트는 이 비트로 요청할 방식을 고른다
+  verify: {method: test, criteria: SANICAP의 비트 0과 1과 2가 1인 방식만 작업을 시작하고 0인 방식은 0h/02h로 끝난다}
+  contracts:
+  - {then: IDC.SANICAP_Block == Impl.SanBlockErase and IDC.SANICAP_Overwrite == Impl.SanOverwrite and IDC.SANICAP_Crypto == Impl.SanCryptoErase}
+- id: NVME-SOP-029
+  title: 컨트롤러 사이의 Sanitize 방식 일치
+  type: constraint
+  priority: must
+  src: [S8.15-13]
+  actor: NVM 서브시스템
+  shall: 모든 컨트롤러가 같은 Sanitize 방식의 집합을 지원하게 해야 한다
+  why: 작업의 범위가 서브시스템 전체이므로 어느 컨트롤러로 요청해도 같은 결과가 나와야 한다
+  verify: {method: test, criteria: 모든 컨트롤러의 SANICAP 비트 2:0이 같다}
+  contracts:
+  - {then: IDC.SANICAP_Block == Peer.SANICAP_Block and IDC.SANICAP_Crypto == Peer.SANICAP_Crypto and IDC.SANICAP_Overwrite == Peer.SANICAP_Overwrite}
+- id: NVME-SOP-030
+  title: Exit Failure Mode 동작의 지원
+  type: functional
+  priority: must
+  src: [S8.15-13]
+  while: 비제한 완료 모드의 작업이 실패한 상태에서
+  if: Exit Failure Mode 동작의 Sanitize 명령을 받으면
+  actor: 컨트롤러
+  shall: 명령을 `InvalidField`나 `SanitizeFailed` 상태로 중단하지 않아야 한다
+  why: 이 동작이 없으면 비제한 완료 모드를 골라도 실패 상태에서 벗어날 수 없다
+  verify: {method: test, criteria: AUSE가 1인 작업을 실패시킨 뒤 SANACT 001b가 0h/00h로 끝난다}
+  contracts:
+  - {when: cmd.op == 'Sanitize' and cmd.SANACT == 'ExitFailure' and pre(San.State) == 'FailedUnrestricted', then: "cqe.status not in {'InvalidField','SanitizeFailed'}"}
+- id: NVME-SOP-031
+  title: 덮어쓰기 첫 패스의 패턴
+  type: data
+  priority: must
+  src: [X8.15-D]
+  when: 덮어쓰기 작업의 첫 패스를 수행하면
+  actor: 컨트롤러
+  shall: 패턴 반전을 요청했고 전체 패스 수가 짝수이면 지정한 패턴의 반전을 쓰고 그 밖에는 지정한 패턴을 그대로 써야 한다
+  why: 패스마다 반전해도 마지막 패스가 호스트가 지정한 패턴으로 끝나게 한다
+  verify: {method: test, criteria: OIPBP가 1이고 패스 수가 2와 3일 때 모두 작업 뒤 읽은 데이터가 OVRPAT의 반복이다}
+  contracts:
+  - {when: San.PassNo == 1, then: San.PassPattern == (0xFFFFFFFF - San.OVRPAT if FlipsPass else San.OVRPAT)}
+- id: NVME-SOP-032
+  title: 덮어쓰기에서 보호 정보의 값
+  type: data
+  priority: must
+  src: [X8.15-D]
+  when: 덮어쓰기 작업의 패스를 수행하면
+  actor: 컨트롤러
+  shall: 보호 정보 자리에 패턴을 그대로 쓰는 패스에서는 FFFFFFFF_FFFFFFFFh를 쓰고 패턴을 반전하는 패스에서는 0h를 써야 한다
+  why: 모든 비트가 1인 보호 정보는 검사를 끄는 값이므로 마지막 패스 뒤에 모든 블록을 오류 없이 읽을 수 있다
+  verify: {method: test, criteria: 보호 정보 유형 1로 포맷한 네임스페이스에서 작업 뒤 PRACT 0으로 읽은 8바이트 보호 정보가 모두 FFh이다}
+  contracts:
+  - {when: San.PassNo >= 1, then: San.PassPi == (0 if FlipsPass else 0xFFFFFFFFFFFFFFFF)}

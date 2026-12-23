@@ -1,10 +1,11 @@
 types:
   PrpKind: {desc: PRP List 항목의 쓰임, values: {None: 사용하지 않음, Data: 데이터가 있는 메모리 페이지, NextList: 다음 PRP List 페이지}}
+  NsOp: {desc: Namespace Management의 동작 (SEL), values: {None: 해당 없음, Create: 0h 생성, Delete: 1h 삭제, Reserved: 2h~Fh}}
 signals:
   # -- 4.2 공통 필드
   cmd.CID: {t: 0..0xFFFF, owner: host, desc: 명령 식별자 (CDW0.CID), ref: Figure 105}
   cmd.VsUsesNsid: {t: bool, owner: env, desc: 이번 공급사 고유 명령이 NSID를 사용하도록 공급사가 정의함, ref: Figure 107}
-  cmd.SEL: {t: 0..15, owner: host, desc: "Namespace Management의 동작 선택 필드. 0h는 생성, 1h는 삭제", ref: Figure 258}
+  cmd.NsOp: {t: NsOp, owner: host, desc: Namespace Management의 동작 (CDW10.SEL), ref: Figure 268}
   cmd.MPTR: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: host, desc: 명령의 메타데이터 포인터 필드 (MPTR), ref: Figure 106}
   cmd.MetaExtents: {t: 0..65535, owner: host, desc: 별도 메타데이터 버퍼를 이루는 물리적으로 연속인 구간의 수. 전송할 메타데이터가 없으면 0, ref: Figure 106}
   cmd.MetaSegDescs: {t: 0..65535, owner: host, desc: MPTR이 가리키는 SGL 세그먼트에 들어 있는 서술자의 수, ref: Figure 106}
@@ -24,7 +25,7 @@ defs:
   NsidUnused: {expr: "cmd.op in {'DeleteIOSQ','CreateIOSQ','DeleteIOCQ','CreateIOCQ','Abort','AER','FwCommit','FwDownload','KeepAlive','VirtMgmt','MiSend','MiReceive','DbBufConfig','Sanitize'} or (cmd.op == 'Identify' and cmd.CNS in {'Controller','NvmSetList','CtrlList','PrimaryCaps','SecondaryList','GranularityList','UuidList'})", desc: NSID를 사용하지 않는 명령 (Figure 141과 142와 248)}
   FeatPerNs: {expr: "cmd.op in {'SetFeatures','GetFeatures'} and cmd.FID in {'LbaRange','ErrorRecovery','ResvNotMask','ResvPersist','NsWriteProtect'}", desc: 네임스페이스에 적용되는 기능을 대상으로 하는 기능 명령}
   NsidPicksActive: {expr: "StdIO or cmd.op in {'SelfTest','FormatNVM','GetLbaStatus','DirSend','DirReceive'} or FeatPerNs or (cmd.op == 'GetLogPage' and cmd.LID == 'Smart')", desc: NSID가 이 컨트롤러에 연결된 네임스페이스를 가리켜야 하는 명령}
-  NsidPicksAny: {expr: "NsidPicksActive or cmd.op in {'NsAttach','SetFeatures','GetFeatures'} or (cmd.op == 'NsMgmt' and cmd.SEL == 1) or (cmd.op == 'Identify' and cmd.CNS in {'Namespace','NsDescriptors','AllocNamespace','NsCtrlList'})", desc: NSID가 네임스페이스 하나를 가리키는 명령. NSID를 목록의 시작 번호로 쓰는 Identify는 제외한다}
+  NsidPicksAny: {expr: "NsidPicksActive or cmd.op in {'NsAttach','SetFeatures','GetFeatures'} or (cmd.op == 'NsMgmt' and cmd.NsOp == 'Delete') or (cmd.op == 'Identify' and cmd.CNS in {'Namespace','NsDescriptors','AllocNamespace','NsCtrlList'})", desc: NSID가 네임스페이스 하나를 가리키는 명령. NSID를 목록의 시작 번호로 쓰는 Identify는 제외한다}
   ZeroNsidOk: {expr: "cmd.op == 'SelfTest' or cmd.op == 'GetLogPage' or (cmd.op in {'SetFeatures','GetFeatures'} and not FeatPerNs)", desc: NSID 0h가 컨트롤러 전체를 뜻하도록 따로 정해진 명령}
   BroadcastUnsupported: {expr: "cmd.op in {'NsAttach','GetLbaStatus'} or (StdIO and cmd.op != 'Flush')", desc: NSID FFFFFFFFh를 지원하지 않는 명령 (Figure 141과 142와 350)}
   HasSepMeta: {expr: "cmd.op in {'Read','Write','Compare'} and IDNS.MS > 0 and not IDNS.MetaExtended and cmd.MetaExtents > 0", desc: 별도 버퍼로 메타데이터를 전송하는 명령}

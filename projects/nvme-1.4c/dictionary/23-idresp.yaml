@@ -10,6 +10,8 @@ signals:
   Impl.UsesMaxcmd: {t: bool, owner: cfg, desc: 컨트롤러가 큐 하나에서 동시에 처리하는 명령의 최대 수를 MAXCMD로 보고함}
   Impl.RrlMask: {t: 0..65535, owner: cfg, desc: 구현이 실제로 제공하는 Read Recovery Level의 비트 모음, ref: "8.16"}
   Impl.AcwuBlocks: {t: 0..65535, unit: blocks, owner: cfg, desc: 구현이 모든 네임스페이스에서 Compare and Write에 보장하는 실제 원자 크기 (0부터 세는 값)}
+  IDC.FWUG: {t: 0..255, owner: cfg, desc: 펌웨어 이미지 조각의 크기와 정렬 단위 (4KiB 단위). 0이면 정보 없음 FFh이면 제한 없음, ref: Figure 251}
+  Impl.FwUnitMin: {t: 1..255, owner: cfg, desc: 구현이 실제로 받을 수 있는 가장 작은 이미지 조각의 크기와 정렬 단위 (4KiB 단위)}
   Impl.FwPauseMax: {t: 0..10000000, unit: ms, owner: cfg, desc: 리셋 없이 펌웨어를 활성화할 때 구현이 명령 처리를 멈추는 가장 긴 시간}
   Impl.WP: {t: bool, owner: cfg, desc: 구현이 보호 안 함과 쓰기 보호 상태를 지원함, ref: "8.19"}
   Impl.WpUntilPC: {t: bool, owner: cfg, desc: 구현이 전원 주기까지의 쓰기 보호 상태를 지원함, ref: "8.19"}
@@ -67,10 +69,9 @@ signals:
   NS.ANAGRPID: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: 대상 네임스페이스의 Identify Namespace가 현재 보고하는 ANA 그룹 번호, ref: Figure 249, why: 네임스페이스를 ANA 그룹에 배정하는 방법은 규격이 범위 밖이라고 밝혔다 (8.20.2절)}
   AE.Raise_AnaChange: {t: bool, owner: ctrl, cover: default=False, desc: 이 단계에서 컨트롤러가 ANA 변경 알림(AnaChange)을 보낼 이벤트로 올림. 실제 완료는 5.2절의 규칙을 따름, ref: Figure 149}
   NS.AttachedAny: {t: bool, owner: env, init: false, desc: 대상 네임스페이스가 NVM 서브시스템의 컨트롤러 하나 이상에 연결되어 있음}
-  Xfer.MdtsLength: {t: 0..0xFFFFFFFFFFFF, unit: bytes, owner: ctrl, cover: free, desc: 컨트롤러가 최대 데이터 전송 크기와 비교하는 명령의 전송 길이, why: 데이터를 전송하지 않는 명령에서는 비교하지 않는다}
   Read.Origin: {t: ReadOrigin, owner: ctrl, cover: free, desc: 이 Read로 돌려준 데이터의 출처, why: 실패한 쓰기와 관계없는 읽기의 데이터는 6.9절과 6.4절이 정한다}
-  NS.FormatIdx: {t: 0..15, owner: ctrl, cover: free, desc: 대상 네임스페이스에 현재 적용된 LBA 형식 번호 (FLBAS 비트 3:0), ref: Figure 249, why: 형식은 Format NVM과 네임스페이스 생성이 바꾼다}
-  NS.OtherFormatIdx: {t: 0..15, owner: ctrl, cover: free, desc: 같은 NVM 서브시스템에서 임의로 고른 다른 네임스페이스에 현재 적용된 LBA 형식 번호, why: 형식은 Format NVM과 네임스페이스 생성이 바꾼다}
+  NS.FormatAttr: {t: 0..511, owner: ctrl, cover: free, desc: 대상 네임스페이스에 현재 적용된 포맷 속성을 합친 값 (FLBAS의 LBA 형식 번호와 메타데이터 위치 및 DPS의 보호 정보 유형과 위치), ref: Figure 249, why: 속성은 Format NVM과 네임스페이스 생성이 바꾼다}
+  NS.OtherFormatAttr: {t: 0..511, owner: ctrl, cover: free, desc: 같은 NVM 서브시스템에서 임의로 고른 다른 네임스페이스에 현재 적용된 포맷 속성을 합친 값, why: 속성은 Format NVM과 네임스페이스 생성이 바꾼다}
   Obs.Allocated: {t: bool, owner: env, desc: 임의로 고른 관찰 대상 네임스페이스가 NVM 서브시스템에 할당되어 있음}
   Fmt.Affects: {t: bool, owner: ctrl, cover: free, desc: 이 단계에서 성공한 Format NVM이 관찰 대상 네임스페이스를 포맷함, why: 포맷이 성공하지 않은 단계에서는 의미가 없다}
   FEAT.AEC_NsAttr: {t: bool, owner: ctrl, cover: free, desc: 비동기 이벤트 설정 기능의 비트 8. 네임스페이스 속성 변경 알림을 켬, ref: Figure 291, why: 값을 정하는 규칙은 5.21.1.11절의 요구사항에 있다}
@@ -80,8 +81,8 @@ signals:
   FEAT.AEC_EnduranceGroup: {t: bool, owner: ctrl, cover: free, desc: 비동기 이벤트 설정 기능의 비트 14. Endurance Group 이벤트 집계 로그 변경 알림을 켬, ref: Figure 291, why: 값을 정하는 규칙은 5.21.1.11절의 요구사항에 있다}
   FEAT.AEC_AnaChange: {t: bool, owner: ctrl, cover: free, desc: 호스트가 Asymmetric Namespace Access Change Notices를 켜 둠 (Asynchronous Event Configuration 비트 11), ref: Figure 291, why: 값의 변화는 5.21.1.11절이 정한다}
   Media.RoCause: {t: RoCause, owner: env, desc: 매체가 읽기 전용이 된 원인}
-  cmd.WritesMedia: {t: bool, owner: host, desc: 이 명령이 요청한 동작이 명령에 지정된 네임스페이스의 매체를 바꾸려 함}
 defs:
+  ResvSupported: {expr: IDC.ONCS_Resv and IDNS.RESCAP_Any, desc: 컨트롤러와 대상 네임스페이스가 모두 예약을 지원함}
   MdtsBytes: {expr: "bytes(pow2(MdtsExp))", desc: 최대 데이터 전송 크기의 바이트 값. IDC.MDTS가 0이 아닐 때만 한계로 쓴다}
   RequestedBytes: {expr: "cmd.XferBytes + (cmd.BitBucketBytes if cmd.Xfer == 'FromCtrl' else 0)", desc: 명령이 전송을 요청한 전체 크기. 호스트가 받는 버퍼의 Bit Bucket 길이를 더하고 보내는 버퍼의 Bit Bucket 길이는 더하지 않는다}
   AnySanitizeType: {expr: IDC.SANICAP_Crypto or IDC.SANICAP_Block or IDC.SANICAP_Overwrite, desc: SANICAP 비트 2:0이 0이 아님}
@@ -91,6 +92,7 @@ defs:
   MdtsBlocks: {expr: "blocks(0 if MdtsExp < IDNS.LBADS else pow2(max(MdtsExp - IDNS.LBADS, 0)))", desc: 최대 데이터 전송 크기를 대상 네임스페이스의 논리 블록 데이터 수로 나타낸 값. IDC.MDTS가 0이 아닐 때만 한계로 쓴다}
   AnaHidden: {expr: "IDC.CMIC_ANA and ANA.State in {'Inaccessible','PersistentLoss'}", desc: ANA 보고를 지원하는 컨트롤러에서 대상 네임스페이스가 ANA Inaccessible 또는 Persistent Loss 상태임}
 axioms:
+  - {id: AX-XFER, expr: "implies(cmd.op in {'DeleteIOSQ','DeleteIOCQ','Abort','AER','FwCommit','SelfTest','KeepAlive','VirtMgmt','FormatNVM','Sanitize','DbBufConfig','Flush','WriteUncorrectable','WriteZeroes','Verify'}, cmd.Xfer == 'None')", desc: opcode의 비트 1:0이 00b인 명령은 데이터를 전송하지 않는다 (Figure 141과 Figure 142와 Figure 350)}
   - {id: AX-CNS, expr: "(cmd.op == 'Identify') == (cmd.CNS != 'None')", desc: CNS는 Identify 명령에만 있는 필드이다}
   - {id: AX-REM, expr: "IDNS.NPWG_RemNPWA <= IDNS.NPWA and implies(IDNS.NPWG < IDNS.NPWA, IDNS.NPWG_RemNPWA == IDNS.NPWG + 1) and IDNS.NPDG_RemNPDA <= IDNS.NPDA and implies(IDNS.NPDG < IDNS.NPDA, IDNS.NPDG_RemNPDA == IDNS.NPDG + 1) and IDNS.NOWS_RemNPWG <= IDNS.NPWG and implies(IDNS.NOWS < IDNS.NPWG, IDNS.NOWS_RemNPWG == IDNS.NOWS + 1)", desc: 나머지는 나누는 값보다 작고 나뉘는 값이 더 작으면 그 값 자체이다}
   - {id: AX-NOIOB, expr: "implies(IDNS.NOIOB != 0, 1 <= cmd.BlocksToNoiob and cmd.BlocksToNoiob <= IDNS.NOIOB)", desc: 다음 경계까지 남은 블록 수는 1 이상이고 경계 간격 이하이다}

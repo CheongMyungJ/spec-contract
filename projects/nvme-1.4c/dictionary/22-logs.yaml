@@ -5,7 +5,7 @@ types:
   Cse: {desc: 명령 제출과 실행의 제한 (CSE), values: {None: 000b 제한 없음, SameNs: 001b 같은 네임스페이스에 다른 명령이 없어야 함, AnyNs: 010b 어떤 네임스페이스에도 다른 명령이 없어야 함}}
 signals:
   # -- Get Log Page 명령 필드 (Figure 190~194)
-  cmd.NUMD: {t: 0..0xFFFFFFFF, unit: dwords, owner: host, desc: Get Log Page가 요청한 dword 수 (NUMDU와 NUMDL을 이은 0부터 세는 값), ref: Figure 190}
+  cmd.NUMD: {t: 0..0xFFFFFFFF, unit: dwords, owner: host, desc: 명령이 전송하는 dword 수 (0부터 세는 값), ref: Figure 181}
   cmd.LPO: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: host, desc: 로그 페이지에서 읽기 시작할 바이트 위치 (LPOU와 LPOL을 이은 값), ref: Figure 192}
   cmd.RAE: {t: bool, owner: host, desc: Get Log Page의 Retain Asynchronous Event 비트. 0이면 이벤트를 지움, ref: Figure 191}
   cmd.LSI: {t: 0..65535, owner: host, desc: 로그가 요구하는 식별자 (Log Specific Identifier), ref: Figure 191}
@@ -91,11 +91,13 @@ signals:
   LOG.CmdEffects_NIC: {t: bool, owner: ctrl, cover: free, desc: 살펴보는 opcode의 Namespace Inventory Change 비트, ref: Figure 202, why: 지원하는 명령의 영향은 구현이 정한다}
   LOG.CmdEffects_CCC: {t: bool, owner: ctrl, cover: free, desc: 살펴보는 opcode의 Controller Capability Change 비트, ref: Figure 202, why: 지원하는 명령의 영향은 구현이 정한다}
   LOG.CmdEffects_CSE: {t: Cse, owner: ctrl, cover: free, desc: 살펴보는 opcode의 Command Submission and Execution 필드, ref: Figure 202, why: 지원하는 명령의 제한은 구현이 정한다}
-  LOG.CmdEffects_UUID: {t: bool, owner: ctrl, cover: free, desc: 살펴보는 opcode의 UUID Selection Supported 비트, ref: Figure 202, why: 지원하는 명령의 UUID 선택 여부는 구현이 정한다}
-  cmd.CSE: {t: Cse, owner: env, desc: Commands Supported and Effects 로그가 이 명령의 opcode에 대해 알려 주는 제한, ref: Figure 202}
-  Host.OutSameNs: {t: 0..65535, owner: env, desc: 이 명령이 향하는 네임스페이스를 대상으로 하는 완료되지 않은 다른 명령의 수}
-  Host.OutAnyNs: {t: 0..65535, owner: env, desc: 네임스페이스를 대상으로 하는 완료되지 않은 다른 명령의 수}
-  Host.ExclSameNs: {t: bool, owner: env, desc: 이 명령이 향하는 네임스페이스에 CSE가 001b인 명령이 아직 완료되지 않음}
+  LOG.CmdEffects_UUID: {t: bool, owner: ctrl, cover: free, desc: 살펴보는 opcode의 UUID Selection Supported 비트, ref: Figure 202, why: 로그를 지원하지 않는 컨트롤러에서는 의미가 없다}
+  Host.Submits: {t: bool, owner: host, desc: 호스트가 이 단계에서 다음 명령을 제출 큐에 넣음}
+  Host.NextCSE: {t: Cse, owner: env, desc: Commands Supported and Effects 로그가 호스트가 다음에 제출하려는 명령의 opcode에 대해 알려 주는 제한, ref: Figure 202}
+  Host.NextTargetsNs: {t: bool, owner: env, desc: 호스트가 다음에 제출하려는 명령이 네임스페이스를 대상으로 함}
+  Host.OutSameNs: {t: 0..65535, owner: env, desc: 다음에 제출하려는 명령과 같은 네임스페이스를 대상으로 하는 완료되지 않은 명령의 수}
+  Host.OutAnyNs: {t: 0..65535, owner: env, desc: 네임스페이스를 대상으로 하는 완료되지 않은 명령의 수}
+  Host.ExclSameNs: {t: bool, owner: env, desc: 다음에 제출하려는 명령이 향하는 네임스페이스에 CSE가 001b인 명령이 아직 완료되지 않음}
   Host.ExclAnyNs: {t: bool, owner: env, desc: CSE가 010b인 명령이 아직 완료되지 않음}
   # -- 06h Device Self-test
   LOG.SelfTest_Idx: {t: 1..20, owner: env, desc: 살펴보는 Self-test Result Data Structure의 순번. 1이 가장 최근 (임의로 고른 하나)}

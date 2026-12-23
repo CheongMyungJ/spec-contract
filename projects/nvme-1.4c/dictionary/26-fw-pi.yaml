@@ -32,8 +32,8 @@ signals:
 defs:
   FwActivatesNow: {expr: cmd.op == 'FwCommit' and cmd.CA == 3, desc: 리셋 없이 바로 활성화하도록 요청한 Firmware Commit}
   FwApplies: {expr: (pre(Fw.Pending) == 'CtrlReset' and AnyReset) or (pre(Fw.Pending) == 'Subsystem' and Rst.Ext == 'Subsystem') or (pre(Fw.Pending) == 'Conventional' and (Rst.Ext == 'Conventional' or Power.Cycle)), desc: 활성화를 기다리던 이미지에 필요한 리셋이 일어남. 전원 재투입은 Conventional Reset에 해당한다}
+  FwLoadFailed: {expr: Fw.LoadFails and (FwApplies or FwActivatesNow), desc: 리셋이나 리셋 없는 활성화 명령에서 새 이미지를 실행하는 데 실패함}
   SepMeta: {expr: "cmd.op in {'Read','Write','Compare'} and IDNS.MS > 0 and not IDNS.MetaExtended", desc: 별도 버퍼로 메타데이터를 전송하는 명령}
   ChecksRef: {expr: "cmd.op in {'Read','Write','Compare','Verify'} and cmd.PRCHK_Ref", desc: 참조 태그 검사를 요청한 명령}
 axioms:
   - {id: AX-PWR, expr: "implies(Power.Cycle, Rst.Ext == 'Subsystem')", desc: NVM 서브시스템에 주 전원이 들어오면 NVM Subsystem Reset이 일어난다 (7.3.1절)}
-  - {id: AX-FWLOAD, expr: "implies(Fw.LoadFails, AnyReset or FwActivatesNow)", desc: 새 펌웨어 이미지는 리셋이나 리셋 없는 활성화 명령에서만 읽어 들인다}

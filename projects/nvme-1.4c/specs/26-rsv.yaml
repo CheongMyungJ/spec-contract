@@ -1,0 +1,240 @@
+spec: NVME-RSV
+title: 예약의 지원과 명령별 충돌
+status: active
+purpose: 예약 기능의 지원 조건, 예약 종류별 접근 권한, 예약이 걸린 네임스페이스에서 명령이 충돌하는 조건을 정합니다 (8.8절, 8.8.3절).
+requirements:
+- id: NVME-RSV-001
+  title: 컨트롤러 사이의 예약 지원 일치
+  type: constraint
+  priority: must
+  src: [S8.8-01]
+  actor: NVM 서브시스템
+  shall: 모든 컨트롤러가 예약 기능의 지원 여부를 똑같이 표시하게 해야 한다
+  why: 예약을 모르는 컨트롤러가 섞이면 그 경로로 들어온 쓰기가 예약을 어긴다
+  verify: {method: test, criteria: 모든 컨트롤러의 ONCS 비트 5가 같은 값이다}
+  contracts:
+  - {then: IDC.ONCS_Resv == Peer.ONCS_Resv}
+- id: NVME-RSV-002
+  title: 네임스페이스별 예약 지원 차이의 허용
+  type: constraint
+  priority: may
+  src: [S8.8-02]
+  actor: NVM 서브시스템
+  shall: 예약 지원 여부를 네임스페이스마다 다르게 정할 수 있다
+  why: 공유하지 않는 네임스페이스에는 예약이 필요 없다
+  verify: {method: test, criteria: RESCAP이 0인 네임스페이스와 0이 아닌 네임스페이스가 함께 있는 서브시스템이 적합성 시험을 통과한다}
+  contracts:
+  - {may: IDNS.RESCAP_Any != OtherNs.RESCAP_Any}
+- id: NVME-RSV-003
+  title: 컨트롤러의 예약 지원 표시
+  type: interface
+  priority: must
+  src: [S8.8-03]
+  actor: 컨트롤러
+  shall: 예약 기능을 구현했을 때만 `IDC.ONCS_Resv`를 1로 표시해야 한다
+  why: 호스트는 이 비트를 보고 예약 명령을 쓸지 정한다
+  verify: {method: test, criteria: 예약 명령이 동작하는 컨트롤러의 ONCS 비트 5가 1이고 동작하지 않는 컨트롤러에서는 0이다}
+  contracts:
+  - {then: IDC.ONCS_Resv == Impl.Resv}
+- id: NVME-RSV-004
+  title: 예약에 딸린 로그와 이벤트와 기능의 지원
+  type: interface
+  priority: must
+  src: [S8.8-03]
+  where: 컨트롤러가 예약 기능을 지원하면
+  actor: 컨트롤러
+  shall: Reservation Notification 로그, 예약 로그 비동기 이벤트, 그리고 Reservation Notification Mask, Host Identifier, Reservation Persistence 기능을 모두 지원해야 한다
+  why: 하나라도 없으면 호스트가 자기 신원을 알리거나 예약을 빼앗긴 사실을 알 수 없다
+  verify: {method: test, criteria: 로그 80h를 읽는 명령과 기능 81h와 82h와 83h를 읽는 명령이 모두 성공하고 예약이 해제되면 비동기 이벤트가 온다}
+  contracts:
+  - {when: IDC.ONCS_Resv, then: Impl.LID_ResvNotification and Impl.AE_ResvLog and FCAP.ResvNotMask_Supported and FCAP.HostId_Supported and FCAP.ResvPersist_Supported}
+- id: NVME-RSV-005
+  title: 예약 명령 네 가지의 지원
+  type: functional
+  priority: must
+  src: [S8.8-03]
+  where: 컨트롤러와 대상 네임스페이스가 모두 예약을 지원하면
+  while: "`CC.CSS`가 I/O 명령 집합을 사용하도록 선택된 동안"
+  when: 활성 네임스페이스에 보낸 Reservation Report, Register, Acquire, Release를 받으면
+  actor: 컨트롤러
+  shall: 명령을 `InvalidOpcode` 상태로 끝내지 않아야 한다
+  why: 네 명령 가운데 하나라도 없으면 예약을 얻고 풀고 확인하는 과정이 끊긴다
+  verify: {method: test, criteria: opcode 0Dh와 0Eh와 11h와 15h가 모두 0h/01h가 아닌 상태로 끝난다}
+  contracts:
+  - {when: IsResvOp and cmd.NsidKind == 'Active' and ResvSupported and CC.CSS != 'AdminOnly', then: cqe.status != 'InvalidOpcode'}
+- id: NVME-RSV-006
+  title: 지원하지 않는 대상의 예약 명령 거부
+  type: functional
+  priority: must
+  src: [X8.8-A]
+  if: 컨트롤러나 대상 네임스페이스가 예약을 지원하지 않는데 예약 명령을 받으면
+  actor: 컨트롤러
+  shall: 명령을 `InvalidOpcode` 상태로 중단해야 한다
+  why: 호스트가 예약으로 보호받는다고 잘못 믿지 않게 한다
+  verify: {method: test, criteria: ONCS 비트 5가 1인 컨트롤러에서 RESCAP이 0인 네임스페이스에 보낸 네 예약 명령이 모두 0h/01h로 끝난다}
+  contracts:
+  - {when: IsResvOp and cmd.NsidKind == 'Active' and not ResvSupported, raises: InvalidOpcode}
+- id: NVME-RSV-007
+  title: 네임스페이스의 예약 능력 표시
+  type: interface
+  priority: must
+  src: [S8.8-04, S8.8-05]
+  where: 네임스페이스가 예약 기능을 구현한 경우
+  actor: NVM 서브시스템
+  shall: 그 네임스페이스의 Reservation Capabilities 필드를 0이 아닌 값으로 표시해야 한다
+  why: 0은 예약을 지원하지 않는다는 뜻이다
+  verify: {method: test, criteria: 예약 명령이 성공하는 네임스페이스의 RESCAP이 0이 아니다}
+  contracts:
+  - {when: Impl.NsResv, then: IDNS.RESCAP_Any}
+- id: NVME-RSV-008
+  title: 등록을 저장할 자원
+  type: constraint
+  priority: must
+  src: [S8.8-04, S8.8-05]
+  where: 네임스페이스가 예약 기능을 구현한 경우
+  actor: NVM 서브시스템
+  shall: 그 네임스페이스에 접근할 수 있는 컨트롤러마다 등록 하나씩을 동시에 저장할 자원을 두어야 한다
+  why: 자원 부족으로 등록이 실패하면 그 호스트는 공유 데이터에 접근할 권한을 얻을 수 없다
+  verify: {method: test, criteria: 모든 컨트롤러에 서로 다른 Host Identifier를 두고 차례로 등록하면 전부 성공한다}
+  contracts:
+  - {when: Impl.NsResv, then: Resv.Capacity >= NS.Controllers}
+- id: NVME-RSV-009
+  title: 예약 종류별 보유자의 범위
+  type: constraint
+  priority: must
+  src: [X8.8.3-A]
+  while: 모든 등록자를 보유자로 하는 종류의 예약이 걸려 있는 동안
+  actor: 컨트롤러
+  shall: 등록자이면 보유자로 다루고 등록자가 아니면 보유자로 다루지 않아야 한다
+  why: 이 두 종류에서는 어느 등록자나 예약을 해제할 수 있다
+  verify: {method: test, criteria: 종류 5h의 예약에서 Reservation Report의 RCSTS 비트 0이 모든 등록자에서 1이다}
+  contracts:
+  - {when: "Resv.Type in {'WEAR','EAAR'}", then: Resv.HostHolds == Resv.HostRegistered, invariant: true}
+- id: NVME-RSV-010
+  title: 보유자의 등록 유지
+  type: constraint
+  priority: must
+  src: [S8.8.5-01]
+  while: 호스트가 예약 보유자인 동안
+  actor: 컨트롤러
+  shall: 그 호스트의 등록과 네임스페이스의 예약을 유지해야 한다
+  why: 등록자만 예약을 얻을 수 있으므로 등록이나 예약 없이 보유자만 남은 상태는 해제할 방법이 없다
+  verify: {method: test, criteria: 임의의 예약 명령 순서 뒤에 Reservation Report에서 RCSTS 비트 0이 1인 항목이 있으면 RTYPE이 0h가 아니다}
+  contracts:
+  - {when: Resv.HostHolds, then: Resv.HostRegistered and Resv.Type != 'None', invariant: true}
+- id: NVME-RSV-011
+  title: 예약 때문에 막히는 읽기
+  type: security
+  priority: must
+  src: [X8.8.3-B]
+  while: 예약 보유자가 아닌 호스트에게 읽기를 허용하지 않는 예약이 걸려 있는 동안
+  if: 그 호스트가 Compare, Read, Security Receive, Verify 가운데 하나를 그 네임스페이스에 보내면
+  actor: 컨트롤러
+  shall: 명령을 `ResvConflict` 상태로 중단해야 한다
+  why: Exclusive Access 예약은 다른 호스트가 갱신 중인 데이터를 읽는 것까지 막는다
+  verify: {method: test, criteria: Exclusive Access에서는 등록자와 비등록자의 Read가 모두 0h/83h로 끝나고 종류 4h와 6h에서는 비등록자의 Read만 0h/83h로 끝난다}
+  contracts:
+  - {when: ResvReads and ResvNamesNs and ReadBlocked, raises: ResvConflict}
+- id: NVME-RSV-012
+  title: 예약 때문에 막히는 쓰기
+  type: security
+  priority: must
+  src: [X8.8.3-B]
+  while: 예약 보유자가 아닌 호스트에게 쓰기를 허용하지 않는 예약이 걸려 있는 동안
+  if: 그 호스트가 Figure 466의 쓰기 명령 가운데 하나를 그 네임스페이스에 보내면
+  actor: 컨트롤러
+  shall: 명령을 `ResvConflict` 상태로 중단해야 한다
+  why: 권한 없는 호스트의 쓰기는 보유자의 데이터를 손상시킨다
+  verify: {method: test, criteria: 종류 1h와 2h에서는 보유자가 아닌 모든 호스트의 Write와 Flush와 Format NVM이 0h/83h로 끝나고 종류 3h~6h에서는 비등록자의 명령만 0h/83h로 끝난다}
+  contracts:
+  - {when: ResvWrites and ResvNamesNs and WriteBlocked, raises: ResvConflict}
+- id: NVME-RSV-013
+  title: 권한이 있는 명령의 처리
+  type: functional
+  priority: must
+  src: [X8.8.3-B]
+  if: 예약 명령도 공급사 고유 명령도 아닌 명령이 네임스페이스 하나를 지정하고 예약이 그 명령을 막지 않으면
+  actor: 컨트롤러
+  shall: 명령을 `ResvConflict` 상태로 끝내지 않아야 한다
+  why: 허용된 접근까지 막으면 예약을 지킨 호스트가 데이터를 쓸 수 없다
+  verify: {method: test, criteria: 종류 1h에서 비등록자의 Read가 성공하고 종류 3h~6h에서 등록자의 Read와 Write가 성공하며 모든 종류에서 Identify가 성공한다}
+  contracts:
+  - {when: "cmd.op not in {'None','VendorAdmin','VendorIO'} and not IsResvOp and ResvNamesNs and not (ResvReads and ReadBlocked) and not (ResvWrites and WriteBlocked)", then: cqe.status != 'ResvConflict'}
+- id: NVME-RSV-014
+  title: 여러 네임스페이스에 영향을 주는 명령의 충돌
+  type: security
+  priority: must
+  src: [X8.8-B]
+  if: 여러 네임스페이스에 영향을 주는 읽기나 쓰기 명령을 받았고 그 가운데 예약이 걸려 있으며 호스트에 필요한 권한이 없는 네임스페이스가 있으면
+  actor: 컨트롤러
+  shall: 명령을 `ResvConflict` 상태로 중단해야 한다
+  why: 전체를 대상으로 한 Format NVM이나 Sanitize가 다른 호스트가 예약한 데이터를 지우면 안 된다
+  verify: {method: test, criteria: 다른 호스트가 네임스페이스 하나에 Write Exclusive 예약을 건 상태에서 NSID가 FFFFFFFFh인 Format NVM과 Sanitize가 0h/83h로 끝난다}
+  contracts:
+  - {when: ResvWide and Peer.LacksWide, raises: ResvConflict}
+- id: NVME-RSV-015
+  title: 리셋 뒤의 예약과 등록 유지
+  type: reliability
+  priority: must
+  src: [X8.8.3-C]
+  if: 0이 아닌 Host Identifier를 쓰는 컨트롤러에 전원 차단이 아닌 원인으로 Controller Level Reset이 일어나면
+  actor: 컨트롤러
+  shall: 대상 네임스페이스의 예약을 유지하고 같은 Host Identifier를 쓰는 호스트의 등록과 보유자 지위를 바꾸지 않아야 한다
+  why: 한 경로의 리셋으로 예약이 풀리면 다른 호스트가 갱신 중인 데이터에 쓸 수 있다
+  verify: {method: test, criteria: 예약을 얻은 뒤 Controller Reset과 Function Level Reset과 NVM Subsystem Reset을 각각 두 번씩 하고 Host Identifier를 다시 설정하면 Reservation Report의 RTYPE과 등록 목록이 그대로이다}
+  contracts:
+  - {when: AnyReset and not Power.Cycle and pre(FEAT.HostId_HOSTID) != 0, then: stable(Resv.Type), invariant: true}
+  - {when: AnyReset and not Power.Cycle and pre(FEAT.HostId_HOSTID) != 0 and not HostRemapped, then: stable(Resv.HostRegistered) and stable(Resv.HostHolds) and stable(Resv.HostKey), invariant: true}
+- id: NVME-RSV-016
+  title: 전원 차단에 따른 예약과 등록 제거
+  type: reliability
+  priority: must
+  src: [X8.8.3-C, X6.11-A]
+  while: 전원 차단 후 유지 상태인 `FEAT.ResvPersist_PTPL`이 0인 동안
+  when: NVM 서브시스템의 전원이 꺼졌다가 들어오면
+  actor: 컨트롤러
+  shall: 대상 네임스페이스의 예약을 풀고 모든 등록을 지워야 한다
+  why: 호스트가 유지하지 않겠다고 정한 예약이 남으면 다른 호스트가 까닭 없이 막힌다
+  verify: {method: test, criteria: PTPL이 0이면 전원 재투입 뒤 Reservation Report의 RTYPE과 REGCTL이 0이고 PTPL이 1이면 전원 차단 전과 같다}
+  contracts:
+  - {when: PtplLost, then: Resv.Type == 'None' and not Resv.HostHolds and not Resv.HostRegistered and Resv.OtherRegs == 0}
+- id: NVME-RSV-017
+  title: Host Identifier가 0인 호스트의 리셋
+  type: functional
+  priority: must
+  src: [X5.21.1.26.1-A]
+  while: 컨트롤러의 Host Identifier가 0인 동안
+  when: Controller Level Reset이 일어나면
+  actor: 컨트롤러
+  shall: 그 호스트의 등록과 보유자 지위를 지우고 남은 보유자가 없으면 예약도 풀어야 한다
+  why: Host Identifier가 0인 호스트는 리셋 뒤에 다른 호스트로 다루므로 남은 예약을 풀 사람이 없다
+  verify: {method: test, criteria: Host Identifier를 0으로 둔 채 종류 1h의 예약을 얻고 Controller Reset을 하면 Reservation Report의 RTYPE이 0h이다}
+  contracts:
+  - {when: AnyReset and pre(FEAT.HostId_HOSTID) == 0 and not HostRemapped, then: not Resv.HostRegistered and not Resv.HostHolds}
+  - {when: AnyReset and pre(FEAT.HostId_HOSTID) == 0 and pre(Resv.HostHolds) and (not ResvAllRegs or pre(Resv.OtherRegs) == 0), then: Resv.Type == 'None'}
+- id: NVME-RSV-018
+  title: 전원 차단 후 유지 상태의 변경
+  type: functional
+  priority: must
+  src: [S8.8-04, S8.8-05, X6.11-A]
+  when: "`cmd.CPTPL`이 `Clear` 또는 `Set`인 Reservation Register가 성공하면"
+  actor: 컨트롤러
+  shall: "`FEAT.ResvPersist_PTPL`을 요청한 값으로 바꾸어야 한다"
+  why: 예약을 전원 차단 뒤에도 유지할지는 네임스페이스마다 두는 상태이며 등록과 함께 정할 수 있어야 한다
+  verify: {method: test, criteria: CPTPL을 11b로 등록하면 Reservation Report의 PTPLS가 1이 되고 10b로 다시 등록하면 0이 된다}
+  contracts:
+  - {when: RegCmd and cmd.CPTPL == 'Set' and Done, then: FEAT.ResvPersist_PTPL}
+  - {when: RegCmd and cmd.CPTPL == 'Clear' and Done, then: not FEAT.ResvPersist_PTPL}
+- id: NVME-RSV-019
+  title: Host Identifier 변경에 따른 등록 판단
+  type: functional
+  priority: must
+  src: [X5.21.1.26.1-B]
+  if: 컨트롤러의 Host Identifier가 다른 값으로 바뀌면
+  actor: 컨트롤러
+  shall: 등록 여부와 예약 키와 보유자 지위를 새 Host Identifier가 가리키는 호스트의 것으로 판단하고 새 값이 0h이면 등록하지 않은 호스트로 다루어야 한다
+  why: Set Features나 리셋으로 식별자가 바뀐 컨트롤러는 다른 호스트와 연관되므로 이전 호스트의 권한을 쓰면 안 된다
+  verify: {method: test, criteria: 식별자 A로 종류 1h의 예약을 얻은 컨트롤러의 식별자를 B로 바꾸면 Write가 0h/83h로 끝나고 다시 A로 바꾸면 성공한다}
+  contracts:
+  - {when: HostRemapped and not PtplLost, then: "Resv.HostRegistered == (FEAT.HostId_HOSTID != 0 and NewHost.Registered) and implies(Resv.HostRegistered, Resv.HostKey == NewHost.Key) and Resv.HostHolds == (Resv.HostRegistered and (Resv.Type in {'WEAR','EAAR'} or (Resv.Type != 'None' and NewHost.Holds)))"}
+  - {when: cmd.op == 'SetFeatures' and cmd.FID == 'HostId' and SF.HOSTID != pre(FEAT.HostId_HOSTID) and Done, then: FEAT.HostId_HOSTID == SF.HOSTID}

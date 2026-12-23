@@ -358,26 +358,27 @@ requirements:
   type: performance
   priority: should
   src: [S8.25-02, S8.25.1-07]
-  where: "`IDNS.NSFEAT_OPTPERF`가 1인 경우"
+  derived: 최적 I/O 경계 간격이 쓰기 단위보다 좁게 보고되면 두 권고를 함께 지킬 수 없어 그 경우를 뺐다 (D-H12)
+  where: "`IDNS.NSFEAT_OPTPERF`가 1이고 쓰기 단위 하나가 최적 I/O 경계 간격 안에 들어가는 경우"
   when: 스트림을 지정하지 않은 `Write`나 `WriteUncorrectable`이나 `WriteZeroes` 명령을 제출하면
   actor: 호스트
   shall: 논리 블록 수를 NPWG가 나타내는 블록 수의 배수로 하는 것이 권고된다
   why: 단위에 못 미치는 쓰기는 이전 데이터를 읽어 합치는 내부 동작을 일으킨다
   verify: {method: test, criteria: NPWG가 7인 네임스페이스에 보내는 쓰기 명령의 블록 수(NLB+1)가 모두 8의 배수이다}
-  contracts: [{when: IDNS.NSFEAT_OPTPERF and WritesLba and not StreamWrite, then: cmd.Len_RemNPWG == 0 and cmd.NLB >= blocks(IDNS.NPWG)}]
+  contracts: [{when: WriteUnitFits and WritesLba and not StreamWrite, then: cmd.Len_RemNPWG == 0 and cmd.NLB >= blocks(IDNS.NPWG)}]
 - id: NVME-FTC-031
   title: 스트림 쓰기의 권장 크기
   type: performance
   priority: should
   src: [S8.25-02]
-  derived: 원문은 NPWG와 SWS의 배수를 함께 권고한다. 두 값이 배수 관계가 아닐 때는 8.25.1절의 우선순위에 따라 스트림을 쓰는 동안 SWS를 따른다 (D-H11)
-  while: 네임스페이스에서 Streams Directive가 켜져 있고 `STR.SWS`가 0이 아닌 동안
+  derived: 원문은 NPWG와 SWS의 배수를 함께 권고한다. 두 값이 배수 관계가 아닐 때는 8.25.1절의 우선순위에 따라 스트림을 쓰는 동안 SWS를 따른다 (D-H11). SWS가 명령 하나의 최대 블록 수나 최적 I/O 경계 간격보다 크면 지킬 수 없어 그 경우를 뺐다 (D-H12)
+  while: 네임스페이스에서 Streams Directive가 켜져 있고 `STR.SWS`가 0이 아니면서 명령 하나와 최적 I/O 경계 간격 안에 들어가는 동안
   when: 스트림을 지정한 쓰기 명령을 제출하면
   actor: 호스트
   shall: 논리 블록 수를 `STR.SWS`의 배수로 하는 것이 권고된다
   why: 스트림은 이 크기로 매체에 기록될 때 성능이 가장 좋다
   verify: {method: test, criteria: SWS가 32인 네임스페이스에 스트림을 지정하여 보내는 쓰기 명령의 블록 수가 모두 32의 배수이다}
-  contracts: [{when: StreamWrite and STR.SWS != 0, then: cmd.Len_RemSWS == 0 and cmd.NLB + 1 >= STR.SWS}]
+  contracts: [{when: StreamWrite and StreamUnitFits, then: cmd.Len_RemSWS == 0 and cmd.NLB + 1 >= STR.SWS}]
 - id: NVME-FTC-032
   title: 쓰기 명령의 시작 위치 정렬
   type: performance

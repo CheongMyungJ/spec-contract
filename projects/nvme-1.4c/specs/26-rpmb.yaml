@@ -1,0 +1,383 @@
+spec: NVME-RPMB
+title: 재전송 방지 메모리 블록
+status: active
+purpose: RPMB의 인증 키와 쓰기 카운터와 인증된 쓰기의 검사 순서, 장치 구성 블록이 정하는 부트 파티션 보호와 쓰기 보호 인증을 정합니다 (8.10절, 8.13.3절).
+requirements:
+- id: NVME-FTB-040
+  title: 인증 키 프로그래밍의 환경
+  type: security
+  priority: should
+  src: [S8.10-01]
+  when: 인증 키를 프로그램하면
+  actor: 호스트
+  shall: 제조 공정처럼 안전한 환경에서 수행하는 것이 권고된다
+  why: 키가 없는 동안에는 상대를 인증할 수 없어 키가 평문으로 전달된다
+  verify: {method: inspection, criteria: 키 프로그래밍 단계가 접근을 통제하는 제조 공정이나 이에 준하는 장소의 절차서에 있다}
+  noncontract: 물리적 환경의 안전성은 명령이나 레지스터로 관찰할 수 없다
+- id: NVME-FTB-041
+  title: RPMB 명령의 NSID
+  type: interface
+  priority: must
+  src: [S8.10-02]
+  when: RPMB에 접근하는 Security Send나 Security Receive를 보내면
+  actor: 호스트
+  shall: "`cmd.NSID`를 0h로 채워야 한다"
+  why: RPMB는 어떤 네임스페이스에도 속하지 않는다
+  verify: {method: test, criteria: SECP가 EAh인 모든 Security Send와 Receive의 NSID가 0h이다}
+  contracts:
+  - {when: RpmbCmd, then: cmd.NSID == 0}
+- id: NVME-FTB-042
+  title: 한 번에 하나의 RPMB 명령
+  type: interface
+  priority: should
+  src: [S8.10-03]
+  while: 어떤 RPMB 대상에 보낸 명령이 완료되지 않은 동안
+  actor: 호스트
+  shall: 같은 대상에 다른 Security Send나 Security Receive를 보내지 않는 것이 권고된다
+  why: 컨트롤러는 명령을 순서대로 처리한다고 보장하지 않으므로 요청과 응답의 짝이 어긋날 수 있다
+  verify: {method: test, criteria: 대상마다 앞 명령의 완료 뒤에만 다음 RPMB 명령의 제출이 관찰된다}
+  contracts:
+  - {when: Host.RpmbOutstanding > 0, then: not RpmbObsCmd}
+- id: NVME-FTB-043
+  title: RPMB 대상 번호의 일치 확인
+  type: interface
+  priority: must
+  src: [S8.10-14]
+  if: RPMB 데이터 프레임의 대상 번호가 명령의 `cmd.NSSF`와 다르면
+  actor: 컨트롤러
+  shall: 명령을 `InvalidField` 상태로 중단해야 한다
+  why: 두 값이 다르면 어느 대상의 키로 인증할지 알 수 없다
+  verify: {method: test, criteria: NSSF가 0이고 프레임의 바이트 223이 1인 Security Send가 0h/02h로 끝난다}
+  contracts:
+  - {when: RpmbCmd and Frame.Target != cmd.NSSF, raises: InvalidField}
+- id: NVME-FTB-044
+  title: 처리가 끝나기 전의 성공 완료 금지
+  type: functional
+  priority: must
+  src: [S8.10-15]
+  while: 명령이 요청한 RPMB 요청이나 응답의 처리가 끝나지 않은 동안
+  actor: 컨트롤러
+  shall: RPMB에 접근하는 Security Send나 Security Receive를 성공으로 완료하지 않아야 한다
+  why: 호스트는 성공 완료를 보고 다음 단계의 명령을 보낸다
+  verify: {method: test, criteria: 쓰기 요청의 완료 직후 전원을 차단해도 카운터와 데이터가 요청 처리 뒤의 값이다}
+  contracts:
+  - {when: RpmbCmd and not RPMB.OpFinished, then: not Done}
+- id: NVME-FTB-045
+  title: 결과와 관계없는 쓰기 요청의 성공 완료
+  type: interface
+  priority: must
+  src: [X8.10.2.3-A]
+  when: 인증된 데이터 쓰기나 장치 구성 블록 쓰기의 처리가 끝나면
+  actor: 컨트롤러
+  shall: 쓰기의 결과와 관계없이 Security Send를 `Success` 상태로 완료해야 한다
+  why: 쓰기의 성공 여부는 인증된 결과 프레임으로만 알린다
+  verify: {method: test, criteria: MAC이 틀린 쓰기 요청의 Security Send가 0h/00h로 끝나고 이어서 읽은 결과가 0002h이다}
+  contracts:
+  - {when: (DataWriteReq or DcbWriteReq) and RPMB.OpFinished, raises: Success}
+- id: NVME-FTB-046
+  title: 인증 키의 프로그래밍
+  type: security
+  priority: must
+  src: [X8.10-A]
+  when: 인증 키가 없는 대상의 키 프로그래밍 요청이 성공 결과로 끝나면
+  actor: 컨트롤러
+  shall: 그 대상에 인증 키가 있는 상태로 바꾸어야 한다
+  why: 이 키가 이후의 모든 읽기와 쓰기를 서명하는 공유 비밀이 된다
+  verify: {method: test, criteria: 키를 프로그램한 뒤 같은 키로 서명한 쓰기의 결과가 0000h이다}
+  contracts:
+  - {when: KeyWrite and Done and not pre(RPMB.KeySet) and RPMB.Media == 'Ok', then: RPMB.KeySet and RPMB.Result == 'Successful'}
+- id: NVME-FTB-047
+  title: 인증 키의 한 번 쓰기
+  type: security
+  priority: must
+  src: [X8.10-A]
+  while: 대상에 인증 키가 프로그램되어 있는 동안
+  actor: 컨트롤러
+  shall: 인증 키를 지우지 않아야 한다
+  why: 키를 지우거나 바꿀 수 있으면 공격자가 자신의 키로 인증할 수 있다
+  verify: {method: test, criteria: 키를 프로그램한 뒤 다른 키의 프로그래밍과 네 종류의 리셋과 Sanitize를 해도 처음 키로 서명한 쓰기만 성공한다}
+  contracts:
+  - {when: pre(RPMB.KeySet), then: RPMB.KeySet, invariant: true}
+- id: NVME-FTB-048
+  title: 인증 키가 없을 때의 결과
+  type: interface
+  priority: must
+  src: [X8.10-B]
+  while: 대상에 인증 키가 프로그램되지 않은 상태에서
+  when: 그 대상에 보낸 키 프로그래밍이 아닌 요청의 처리가 끝나면
+  actor: 컨트롤러
+  shall: 결과를 `KeyNotSet`으로 정해야 한다
+  why: 키가 프로그램될 때까지 유효한 결과는 이 값뿐이다
+  verify: {method: test, criteria: 키가 없는 대상에서 카운터 읽기와 데이터 쓰기의 결과 필드 비트 6:0이 07h이다}
+  contracts:
+  - {when: RpmbSend and Done and not pre(RPMB.KeySet) and Frame.Req != 'KeyProgram', then: RPMB.Result == 'KeyNotSet'}
+- id: NVME-FTB-049
+  title: 키 프로그래밍 뒤의 키 없음 결과 금지
+  type: interface
+  priority: must
+  src: [S8.10-12]
+  while: 대상에 인증 키가 프로그램되어 있는 동안
+  actor: 컨트롤러
+  shall: 결과로 `KeyNotSet`을 쓰지 않아야 한다
+  why: 호스트가 키가 지워졌다고 잘못 판단하지 않게 한다
+  verify: {method: test, criteria: 키를 프로그램한 뒤 모든 요청 종류와 오류 주입에서 결과 필드 비트 6:0이 07h인 응답이 0건이다}
+  contracts:
+  - {when: RPMB.KeySet, then: RPMB.Result != 'KeyNotSet'}
+- id: NVME-FTB-050
+  title: 만료된 쓰기 카운터의 쓰기 거부
+  type: security
+  priority: must
+  src: [X8.10.2.3-B]
+  if: "`RPMB.Counter`가 FFFFFFFFh인 대상에 인증된 데이터 쓰기를 처리하면"
+  actor: 컨트롤러
+  shall: 다른 검사보다 먼저 결과를 `WriteFailure`로 정해야 한다
+  why: 카운터를 더 늘릴 수 없으면 재전송된 요청을 가려낼 수 없다
+  verify: {method: test, criteria: 카운터를 최댓값으로 만든 시험 장치에서 주소와 MAC이 틀린 쓰기의 결과도 비트 6:0이 05h이다}
+  contracts:
+  - {when: DataWriteDone and pre(RPMB.Counter) == 0xFFFFFFFF, then: RPMB.Result == 'WriteFailure'}
+- id: NVME-FTB-051
+  title: 인증된 쓰기의 주소 검사
+  type: interface
+  priority: must
+  src: [X8.10.2.3-B]
+  if: 카운터가 만료되지 않은 대상에 보낸 인증된 데이터 쓰기의 주소가 잘못되면
+  actor: 컨트롤러
+  shall: 결과를 `AddrFailure`로 정해야 한다
+  why: 주소 오류는 인증보다 먼저 검사하므로 호스트가 MAC을 고칠 필요가 없음을 안다
+  verify: {method: test, criteria: 범위를 벗어난 주소와 틀린 MAC을 함께 보낸 쓰기의 결과가 0004h이다}
+  contracts:
+  - {when: DataWriteDone and pre(RPMB.Counter) < 0xFFFFFFFF and not RPMB.AddrOk, then: RPMB.Result == 'AddrFailure'}
+- id: NVME-FTB-052
+  title: 인증된 쓰기의 MAC 검사
+  type: security
+  priority: must
+  src: [X8.10.2.3-B]
+  if: 카운터가 만료되지 않았고 주소가 맞는 인증된 데이터 쓰기의 MAC이 컨트롤러가 계산한 값과 다르면
+  actor: 컨트롤러
+  shall: 결과를 `AuthFailure`로 정해야 한다
+  why: 키를 모르는 상대의 쓰기를 막는다
+  verify: {method: test, criteria: 데이터 한 비트를 바꾼 쓰기의 결과가 0002h이고 카운터가 그대로이다}
+  contracts:
+  - {when: DataWriteDone and pre(RPMB.Counter) < 0xFFFFFFFF and RPMB.AddrOk and not RPMB.MacOk, then: RPMB.Result == 'AuthFailure'}
+- id: NVME-FTB-053
+  title: 인증된 쓰기의 카운터 검사
+  type: security
+  priority: must
+  src: [X8.10.2.3-B]
+  if: MAC이 맞는 인증된 데이터 쓰기의 `Frame.Counter`가 대상의 쓰기 카운터와 다르면
+  actor: 컨트롤러
+  shall: 결과를 `CounterFailure`로 정해야 한다
+  why: 가로챈 요청을 다시 보내는 공격은 이 검사에서만 드러난다
+  verify: {method: test, criteria: 성공한 쓰기 프레임을 그대로 다시 보내면 결과가 0003h이고 데이터가 바뀌지 않는다}
+  contracts:
+  - {when: DataWriteDone and pre(RPMB.Counter) < 0xFFFFFFFF and RPMB.AddrOk and RPMB.MacOk and Frame.Counter != pre(RPMB.Counter), then: RPMB.Result == 'CounterFailure'}
+- id: NVME-FTB-054
+  title: 인증된 쓰기의 반영
+  type: functional
+  priority: must
+  src: [X8.10.2.3-B]
+  when: 모든 검사를 통과한 인증된 데이터 쓰기가 매체에 기록되면
+  actor: 컨트롤러
+  shall: 데이터를 저장하고 쓰기 카운터를 1만큼 늘리고 결과를 `Successful`로 정해야 한다
+  why: 카운터가 늘어야 같은 프레임을 다시 쓸 수 없다
+  verify: {method: test, criteria: 쓰기를 10번 하면 카운터가 정확히 10만큼 늘고 읽은 데이터가 마지막 쓰기와 같다}
+  contracts:
+  - {when: DataWriteDone and DataWriteValid and RPMB.Media == 'Ok', then: RPMB.DataChanged and RPMB.Counter == pre(RPMB.Counter) + 1 and RPMB.Result == 'Successful'}
+- id: NVME-FTB-055
+  title: 매체 기록에 실패한 쓰기의 결과
+  type: interface
+  priority: must
+  src: [X8.10.2.3-B]
+  if: 모든 검사를 통과한 인증된 데이터 쓰기를 매체에 기록하지 못하면
+  actor: 컨트롤러
+  shall: 결과를 기록 실패이면 `WriteFailure`로, 그 밖의 오류이면 `GeneralFailure`로 정해야 한다
+  why: 호스트가 다시 시도할지 판단할 수 있다
+  verify: {method: test, criteria: 기록 실패를 주입한 쓰기의 결과가 0005h이고 그 밖의 오류를 주입한 쓰기의 결과가 0001h이다}
+  contracts:
+  - {when: DataWriteDone and DataWriteValid and RPMB.Media == 'WriteFails', then: RPMB.Result == 'WriteFailure'}
+  - {when: DataWriteDone and DataWriteValid and RPMB.Media == 'OtherError', then: RPMB.Result == 'GeneralFailure'}
+- id: NVME-FTB-056
+  title: 인증되지 않은 쓰기의 무효과
+  type: security
+  priority: must
+  src: [X8.10.2.3-B]
+  if: 인증된 데이터 쓰기가 네 가지 검사 가운데 하나라도 통과하지 못하면
+  actor: 컨트롤러
+  shall: RPMB의 데이터와 쓰기 카운터를 바꾸지 않아야 한다
+  why: 실패한 요청이 카운터를 늘리면 공격자가 카운터를 만료시킬 수 있다
+  verify: {method: test, criteria: 각 검사에서 실패하는 쓰기 뒤에 읽은 데이터와 카운터가 이전과 같다}
+  contracts:
+  - {when: DataWriteReq and not DataWriteValid, then: not RPMB.DataChanged and stable(RPMB.Counter)}
+- id: NVME-FTB-057
+  title: 최댓값에 이른 쓰기 카운터
+  type: security
+  priority: must
+  src: [S8.10-13]
+  while: "`RPMB.Counter`가 FFFFFFFFh인 동안"
+  actor: 컨트롤러
+  shall: 쓰기 카운터를 바꾸지 않아야 한다
+  why: 카운터가 0으로 되돌아가면 예전에 가로챈 요청이 다시 유효해진다
+  verify: {method: test, criteria: 카운터를 최댓값으로 만든 시험 장치에서 쓰기를 100번 보내고 리셋한 뒤 읽은 카운터가 FFFFFFFFh이다}
+  contracts:
+  - {when: pre(RPMB.Counter) == 0xFFFFFFFF, then: RPMB.Counter == 0xFFFFFFFF, invariant: true}
+- id: NVME-FTB-058
+  title: 쓰기 결과의 확인 요청
+  type: interface
+  priority: should
+  src: [S8.10.2.3-01]
+  when: 인증된 쓰기의 Security Send가 성공으로 완료된 뒤 같은 대상에 다음 RPMB 명령을 보내면
+  actor: 호스트
+  shall: 결과 읽기 요청(0005h)을 담은 Security Send를 보내는 것이 권고된다
+  why: 쓰기 명령의 성공 완료는 쓰기가 성공했다는 뜻이 아니다
+  verify: {method: test, criteria: 요청 종류 0003h의 Security Send마다 다음 RPMB 명령이 요청 종류 0005h의 Security Send이다}
+  contracts:
+  - {when: RpmbObsCmd and Host.RpmbNext == 'ResultRequest', then: cmd.op == 'SecSend' and Frame.Req == 'ResultRead'}
+- id: NVME-FTB-059
+  title: 응답 프레임의 수신
+  type: interface
+  priority: should
+  src: [S8.10.2.3-02, S8.10.2.4-01, S8.10.3-01, S8.10.4-01]
+  when: 결과나 데이터나 장치 구성 블록의 읽기 요청이 성공으로 완료된 뒤 같은 대상에 다음 RPMB 명령을 보내면
+  actor: 호스트
+  shall: 응답을 받는 Security Receive를 보내는 것이 권고된다
+  why: 응답을 받기 전에 다른 요청을 보내면 앞선 요청의 결과를 잃는다
+  verify: {method: test, criteria: 요청 종류 0004h와 0005h와 0007h의 Security Send마다 다음 RPMB 명령이 Security Receive이다}
+  contracts:
+  - {when: RpmbObsCmd and Host.RpmbNext == 'Response', then: cmd.op == 'SecReceive'}
+# -- 장치 구성 블록
+- id: NVME-FTB-060
+  title: 장치 구성 블록 쓰기의 검사
+  type: security
+  priority: must
+  src: [X8.10.3-A]
+  if: 카운터가 만료되었거나 MAC이 틀린 장치 구성 블록 쓰기를 처리하면
+  actor: 컨트롤러
+  shall: 결과를 카운터 만료이면 `WriteFailure`로, MAC 불일치이면 `AuthFailure`로 정해야 한다
+  why: 부트 파티션의 잠금을 푸는 쓰기는 인증된 호스트만 할 수 있어야 한다
+  verify: {method: test, criteria: MAC이 틀린 장치 구성 블록 쓰기의 결과가 0002h이고 이어서 읽은 512바이트가 이전과 같다}
+  contracts:
+  - {when: DcbWriteDone and pre(DCB.Counter) == 0xFFFFFFFF, then: RPMB.Result == 'WriteFailure'}
+  - {when: DcbWriteDone and pre(DCB.Counter) < 0xFFFFFFFF and not RPMB.MacOk, then: RPMB.Result == 'AuthFailure'}
+- id: NVME-FTB-061
+  title: 부트 파티션 보호를 끄는 쓰기의 거부
+  type: security
+  priority: must
+  src: [S8.13.3-02, S8.10-04]
+  if: 카운터가 만료되지 않았고 MAC이 맞는 장치 구성 블록 쓰기가 켜져 있는 부트 파티션 보호를 끄려고 하면
+  actor: 컨트롤러
+  shall: 결과를 `InvalidDcb`로 정해야 한다
+  why: 보호를 켜는 것은 되돌릴 수 없는 결정이다
+  verify: {method: test, criteria: 보호를 켠 뒤 바이트 0이 00h인 장치 구성 블록을 바른 MAC으로 쓰면 결과가 0008h이다}
+  contracts:
+  - {when: DcbWriteDone and pre(DCB.Counter) < 0xFFFFFFFF and RPMB.MacOk and DropsBpProtect, then: RPMB.Result == 'InvalidDcb'}
+- id: NVME-FTB-062
+  title: 부트 파티션 보호의 영구 유지
+  type: security
+  priority: must
+  src: [S8.10-04, S8.13.3-02]
+  while: "`DCB.BpProtect`가 1인 동안"
+  actor: 컨트롤러
+  shall: 부트 파티션 보호를 끄지 않아야 한다
+  why: 공격자가 보호를 끌 수 있으면 부트 코드를 바꿀 수 있다
+  verify: {method: test, criteria: 보호를 켠 뒤 네 종류의 리셋과 전원 재투입과 펌웨어 갱신을 해도 장치 구성 블록의 바이트 0이 01h이다}
+  contracts:
+  - {when: pre(DCB.BpProtect), then: DCB.BpProtect, invariant: true}
+- id: NVME-FTB-063
+  title: 장치 구성 블록 쓰기의 반영
+  type: functional
+  priority: must
+  src: [X8.10.3-A]
+  when: 모든 검사를 통과한 장치 구성 블록 쓰기가 매체에 기록되면
+  actor: 컨트롤러
+  shall: 요청의 보호 비트를 저장하고 장치 구성 블록의 쓰기 카운터를 1만큼 늘리고 결과를 `Successful`로 정해야 한다
+  why: 이 쓰기가 부트 파티션 보호를 켜는 유일한 방법이다
+  verify: {method: test, criteria: 바이트 0이 01h인 블록을 쓰면 결과가 0000h이고 이어서 읽은 블록의 바이트 0이 01h이며 카운터가 1만큼 늘어난다}
+  contracts:
+  - {when: DcbWriteOk, then: DCB.BpProtect == Frame.BpProtect and DCB.Counter == pre(DCB.Counter) + 1 and RPMB.Result == 'Successful'}
+- id: NVME-FTB-064
+  title: 부트 파티션 잠금 비트의 저장
+  type: functional
+  priority: must
+  src: [X8.10.3-A, X8.13.3-A]
+  when: 모든 검사를 통과한 장치 구성 블록 쓰기가 매체에 기록되면
+  actor: 컨트롤러
+  shall: 부트 파티션 보호가 켜져 있으면 두 잠금 비트를 요청의 값으로 바꾸고 꺼져 있으면 0으로 두어야 한다
+  why: 두 부트 파티션을 따로 잠그고 풀 수 있어야 하나를 갱신하는 동안 다른 하나를 지킬 수 있다
+  verify: {method: test, criteria: 보호를 켠 상태에서 바이트 1에 02h를 쓰면 부트 파티션 1만 잠기고 보호를 켜지 않은 상태에서는 03h를 써도 00h로 읽힌다}
+  contracts:
+  - {when: DcbWriteOk, then: DCB.Bp0Lock == (DCB.BpProtect and Frame.Bp0Lock) and DCB.Bp1Lock == (DCB.BpProtect and Frame.Bp1Lock)}
+- id: NVME-FTB-065
+  title: 보호를 켜지 않은 부트 파티션의 잠금 비트
+  type: data
+  priority: must
+  src: [S8.10-05]
+  while: "`DCB.BpProtect`가 0인 동안"
+  actor: 컨트롤러
+  shall: 부트 파티션 잠금 필드를 0h로 두어야 한다
+  why: 보호를 켜기 전의 부트 파티션은 모두 잠기지 않은 상태이다
+  verify: {method: test, criteria: 보호를 켜지 않은 장치에서 읽은 장치 구성 블록의 바이트 1이 00h이다}
+  contracts:
+  - {when: not DCB.BpProtect, then: not DCB.Bp0Lock and not DCB.Bp1Lock}
+- id: NVME-FTB-066
+  title: 쓰기 보호 인증 비트의 저장
+  type: functional
+  priority: must
+  src: [X8.10.3-A, S8.10-06]
+  when: 모든 검사를 통과한 장치 구성 블록 쓰기가 매체에 기록되면
+  actor: 컨트롤러
+  shall: Namespace Write Protection Authentication Control의 비트 1:0을 쓰기 보호를 지원하면 요청의 값으로 바꾸고 지원하지 않으면 0으로 두어야 한다
+  why: 인증된 호스트만 되돌리기 어려운 쓰기 보호를 허용할 수 있다
+  verify: {method: test, criteria: 바이트 2에 03h를 쓴 뒤 읽은 값이 쓰기 보호를 지원하는 장치에서는 03h이고 지원하지 않는 장치에서는 00h이다}
+  contracts:
+  - {when: DcbWriteOk, then: DCB.WpacUntilPc == (Impl.WP and Frame.WpacUntilPc) and DCB.WpacPermanent == (Impl.WP and Frame.WpacPermanent)}
+- id: NVME-FTB-067
+  title: 쓰기 보호를 지원하지 않는 장치의 인증 필드
+  type: data
+  priority: must
+  src: [S8.10-06]
+  where: 네임스페이스 쓰기 보호를 지원하지 않는 구현이면
+  actor: 컨트롤러
+  shall: Namespace Write Protection Authentication Control 필드를 0h로 두어야 한다
+  why: 제어할 쓰기 보호 상태가 없다
+  verify: {method: test, criteria: NWPC가 0인 장치에서 읽은 장치 구성 블록의 바이트 2가 00h이다}
+  contracts:
+  - {when: not Impl.WP, then: not DCB.WpacUntilPc and not DCB.WpacPermanent}
+- id: NVME-FTB-068
+  title: 리셋에 따른 쓰기 보호 인증의 취소
+  type: security
+  priority: must
+  src: [S8.10-07]
+  where: 네임스페이스 쓰기 보호를 지원하는 구현이면
+  when: 전원 주기나 Controller Level Reset이 일어나면
+  actor: 컨트롤러
+  shall: Namespace Write Protection Authentication Control의 비트 1:0을 00b로 바꾸어야 한다
+  why: 허용을 한 번의 동작 기간으로 제한하여 다른 호스트가 남은 허용을 쓰지 못하게 한다
+  verify: {method: test, criteria: 바이트 2를 03h로 만든 뒤 Controller Reset을 하고 읽으면 00h이다}
+  contracts:
+  - {when: Impl.WP and AnyReset, then: not DCB.WpacUntilPc and not DCB.WpacPermanent}
+- id: NVME-FTB-069
+  title: 허용되지 않은 쓰기 보호 상태의 거부
+  type: security
+  priority: must
+  src: [S8.10-08, S8.10-10, X5.21.1.29-A]
+  if: 인증 비트가 0인 쓰기 보호 상태로 바꾸려는 Set Features를 받으면
+  actor: 컨트롤러
+  shall: 명령을 `FeatNotChangeable` 상태로 중단해야 한다
+  why: 풀기 어려운 쓰기 보호를 인증 없이 걸면 장치를 쓸 수 없게 만드는 공격이 된다
+  verify: {method: test, criteria: 바이트 2가 00h이면 WPS 010b와 011b가 모두 1h/0Eh로 끝나고 바이트 2가 01h이면 011b만 1h/0Eh로 끝난다}
+  contracts:
+  - {when: cmd.op == 'SetFeatures' and cmd.FID == 'NsWriteProtect' and cmd.WPS == 'Permanent' and pre(NS.WPS) != 'Permanent' and not pre(DCB.WpacPermanent), raises: FeatNotChangeable}
+  - {when: cmd.op == 'SetFeatures' and cmd.FID == 'NsWriteProtect' and cmd.WPS == 'UntilPowerCycle' and pre(NS.WPS) != 'UntilPowerCycle' and not pre(DCB.WpacUntilPc), raises: FeatNotChangeable}
+- id: NVME-FTB-070
+  title: 허용된 쓰기 보호 상태의 처리
+  type: functional
+  priority: must
+  src: [S8.10-09, S8.10-11]
+  while: 네임스페이스가 전원 주기까지의 보호도 영구 보호도 아닌 상태에서
+  if: 인증 비트가 1인 쓰기 보호 상태로 바꾸려는 Set Features를 받으면
+  actor: 컨트롤러
+  shall: 명령을 인증을 이유로 `FeatNotChangeable` 상태로 중단하지 않고 처리해야 한다
+  why: 인증된 호스트의 허용이 효력을 가져야 한다
+  verify: {method: test, criteria: 바이트 2를 02h로 만든 뒤 WPS 011b가 성공하고 01h로 만든 뒤 WPS 010b가 성공한다}
+  contracts:
+  - {when: "cmd.op == 'SetFeatures' and cmd.FID == 'NsWriteProtect' and pre(NS.WPS) in {'None','Protected'} and ((cmd.WPS == 'Permanent' and pre(DCB.WpacPermanent)) or (cmd.WPS == 'UntilPowerCycle' and pre(DCB.WpacUntilPc)))", then: cqe.status != 'FeatNotChangeable'}

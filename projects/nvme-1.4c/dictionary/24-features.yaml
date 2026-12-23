@@ -9,6 +9,8 @@ types:
   HmbTarget: {desc: Host Memory Buffer와 관련된 메모리 영역, values: {None: 접근 없음, List: Host Memory Descriptor List, Region: 목록이 가리키는 호스트 메모리 영역}}
   SwPhase: {desc: 컨트롤러를 다루는 호스트 소프트웨어의 단계, values: {Other: 아래 두 경우가 아님, PrebootReady: 부팅 전 소프트웨어가 컨트롤러의 적재와 초기화를 마침, OsReady: 운영체제가 초기화를 마침}}
   SanLog: {desc: Sanitize Status 로그의 SSTAT 비트 2:0이 보고하는 상태, values: {Never: 000b 한 번도 하지 않음, Completed: 001b 성공으로 끝남, InProgress: 010b 진행 중, Failed: 011b 실패함, CompletedDealloc: 100b 할당 해제를 동반하여 성공함, Reserved: 101b~111b}}
+  VirtAct: {desc: Virtualization Management의 동작 (ACT), values: {PrimaryAlloc: 1h 주 컨트롤러 가변 자원 할당, ScOffline: 7h 부 컨트롤러 Offline, ScAssign: 8h 부 컨트롤러 자원 할당, ScOnline: 9h 부 컨트롤러 Online, Reserved: 그 밖의 값}}
+  VirtRt: {desc: Virtualization Management의 자원 종류 (RT), values: {VQ: 000b 큐 자원, VI: 001b 인터럽트 자원, Reserved: 그 밖의 값}}
 signals:
   cmd.SEL: {t: GfSelect, owner: host, desc: Get Features가 요청하는 값의 종류, ref: Figure 185}
   cmd.PSDT: {t: Psdt, owner: host, desc: 명령의 데이터 전송 방식 필드 (CDW0.PSDT), ref: Figure 105}
@@ -41,11 +43,9 @@ signals:
   FCAP.NOPSC_Saveable: {t: bool, owner: cfg, desc: Non-Operational Power State Config 기능의 값을 저장할 수 있음}
   FCAP.PLMConfig_Saveable: {t: bool, owner: cfg, desc: Predictable Latency Mode Config 기능의 값을 저장할 수 있음}
   FCAP.LbaStatusInfo_Saveable: {t: bool, owner: cfg, desc: LBA Status Information 기능의 값을 저장할 수 있음}
-  FCAP.HostBehavior_Saveable: {t: bool, owner: cfg, desc: Host Behavior Support 기능의 값을 저장할 수 있음}
   FCAP.SanitizeConfig_Saveable: {t: bool, owner: cfg, desc: Sanitize Config 기능의 값을 저장할 수 있음}
   FCAP.EnduranceEvent_Saveable: {t: bool, owner: cfg, desc: Endurance Group Event Configuration 기능의 값을 저장할 수 있음}
   FCAP.ResvPersist_Saveable: {t: bool, owner: cfg, desc: Reservation Persistence 기능의 값을 저장할 수 있음}
-  FCAP.NsWriteProtect_Saveable: {t: bool, owner: cfg, desc: Namespace Write Protection Config 기능의 값을 저장할 수 있음}
   # -- 01h Arbitration
   SF.AB: {t: 0..7, owner: host, desc: Set Features가 지정한 Arbitration Burst (2의 지수. 7은 제한 없음), ref: Figure 277}
   SF.LPW: {t: 0..255, owner: host, desc: Set Features가 지정한 Low Priority Weight (0부터 세는 값), ref: Figure 277}
@@ -72,6 +72,7 @@ signals:
   SF.RangeB_SLBA: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: host, desc: 항목 B의 시작 LBA, ref: Figure 282}
   SF.RangeB_NLB: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: host, desc: 항목 B의 논리 블록 수 (0부터 세는 값), ref: Figure 282}
   Impl.ChecksLbaRange: {t: bool, owner: cfg, desc: 컨트롤러가 LBA Range Type 자료 구조의 범위 겹침을 검사함}
+  FCAP.LbaRange_Saveable: {t: bool, owner: cfg, desc: LBA Range Type 기능의 값을 저장할 수 있음}
   FEAT.LbaRange_NUM: {t: 0..63, owner: ctrl, cover: hold, desc: 보관 중인 LBA 범위의 수 (0부터 세는 값), ref: Figure 281}
   LBAR.TakesA: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 항목 A를 유효한 LBA 범위로 받아들임, why: LBA Range Type을 설정하지 않는 단계에서는 의미가 없다}
   FDEF.LbaRange_NUM: {t: 0..63, owner: cfg, desc: LBA Range Type 기능의 기본 범위 수 (0부터 세는 값)}
@@ -183,7 +184,7 @@ signals:
   SF.HMB_EntryBytes: {t: 0..0xFFFFFFFFFFFFFFFF, owner: host, desc: 고른 항목의 주소에서 시작하는 연속된 버퍼 영역의 실제 크기 (바이트 수)}
   FEAT.HMB_EHM: {t: bool, owner: ctrl, cover: hold, init: false, desc: Host Memory Buffer가 켜짐, ref: Figure 302}
   FEAT.HMB_HSIZE: {t: 0..0xFFFFFFFF, owner: ctrl, cover: hold, desc: 컨트롤러가 마지막으로 받은 버퍼 크기 (페이지 단위), ref: Figure 303}
-  FEAT.HMB_HMDLA: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: ctrl, cover: hold, desc: 컨트롤러가 마지막으로 받은 목록 주소, ref: Figure 303}
+  FEAT.HMB_HMDLA: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: ctrl, cover: hold, init: 0, desc: 컨트롤러가 마지막으로 받은 목록 주소, ref: Figure 303}
   FEAT.HMB_HMDLEC: {t: 0..0xFFFFFFFF, owner: ctrl, cover: hold, desc: 컨트롤러가 마지막으로 받은 목록의 항목 수, ref: Figure 303}
   Host.WritesHmb: {t: HmbTarget, owner: host, desc: 호스트가 이 단계에서 내용을 바꾸는 Host Memory Buffer 관련 메모리}
   HMB.CtrlAccess: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 단계에서 Host Memory Buffer의 데이터를 읽거나 씀, why: 켜져 있는 버퍼를 언제 쓸지는 공급사 고유이다}
@@ -245,7 +246,6 @@ signals:
   IDC.SANICAP_NDI: {t: bool, owner: cfg, desc: No-Deallocate 요청을 따르지 않음을 알리는 비트, ref: Figure 251}
   cmd.NDAS: {t: bool, owner: host, desc: Sanitize 명령의 No-Deallocate After Sanitize 비트, ref: Figure 334}
   SF.NODRM: {t: bool, owner: host, desc: Set Features가 지정한 No-Deallocate Response Mode 비트, ref: Figure 318}
-  FCAP.SanitizeConfig_Supported: {t: bool, owner: cfg, desc: Sanitize Config 기능을 지원함}
   FDEF.SanitizeConfig_NODRM: {t: bool, owner: cfg, desc: NODRM 비트의 기본값}
   San.ReqNDAS: {t: bool, owner: env, desc: 진행 중인 Sanitize 작업을 시작한 명령의 No-Deallocate After Sanitize 비트}
   San.NoOtherFault: {t: bool, owner: env, desc: No-Deallocate 요청을 빼면 컨트롤러가 이 Sanitize 명령을 중단할 이유가 없음}
@@ -259,7 +259,7 @@ signals:
   FDEF.EnduranceEvent_EGCW: {t: 0..255, owner: cfg, desc: 살펴보는 Endurance Group의 경고 비트 기본값}
   FEAT.EnduranceEvent_EGCW: {t: 0..255, owner: ctrl, cover: hold, desc: 살펴보는 Endurance Group에서 로그 항목을 추가할 경고 (경고마다 한 비트), ref: Figure 319}
   # -- 80h Software Progress Marker
-  Host.Phase: {t: SwPhase, owner: env, desc: 이 단계에서 컨트롤러를 다루는 호스트 소프트웨어의 단계, ref: 7.6.1.1}
+  Host.Phase: {t: SwPhase, owner: env, desc: "이 단계에서 컨트롤러를 다루는 호스트 소프트웨어의 단계. 초기화를 마친 뒤 Set Features를 처음 보낼 수 있는 단계에서만 PrebootReady 또는 OsReady이다", ref: 7.6.1.1}
   SF.PBSLC: {t: 0..255, owner: host, desc: Set Features가 지정한 부팅 전 소프트웨어 적재 횟수, ref: Figure 320}
   FCAP.SwProgress_Saveable: {t: bool, owner: cfg, desc: Software Progress Marker 기능의 값을 저장할 수 있음}
   FEAT.SwProgress_PBSLC: {t: 0..255, owner: ctrl, cover: hold, desc: 부팅 전 소프트웨어 적재 횟수의 현재 값, ref: Figure 320}
@@ -290,12 +290,24 @@ signals:
   FEAT.ResvNotMask_RESREL: {t: bool, owner: ctrl, cover: hold, desc: 대상 네임스페이스에서 예약 해제 통지를 가림, ref: Figure 323}
   FEAT.ResvNotMask_RESPRE: {t: bool, owner: ctrl, cover: hold, desc: 대상 네임스페이스에서 예약 선점 통지를 가림, ref: Figure 323}
   SF.PTPL: {t: bool, owner: host, desc: Set Features가 지정한 전원 차단 후 예약 유지 비트, ref: Figure 324}
+  Host.PtplSaveableSeen: {t: bool, owner: env, desc: 호스트가 읽은 기능 83h의 지원 능력(Get Features의 SEL 011b)에서 저장 가능 비트가 1임, ref: Figure 188}
   FEAT.ResvPersist_PTPL: {t: bool, owner: ctrl, cover: hold, desc: 대상 네임스페이스의 예약과 등록이 전원 차단 뒤에도 유지됨 (PTPL 상태), ref: Figure 324}
   # -- 84h Namespace Write Protection Config
   cmd.WPS: {t: WpState, owner: host, desc: Set Features(84h)가 요청하는 쓰기 보호 상태, ref: Figure 325}
   RPMB.WPAC_UntilPowerCycle: {t: bool, owner: env, desc: Namespace Write Protection Authentication Control의 비트 0 (다음 전원 주기까지 보호하는 상태로의 전환 허용), ref: Figure 467}
   VWC.NsDirty: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: ctrl, cover: free, desc: 대상 네임스페이스의 데이터와 메타데이터 가운데 휘발성 쓰기 캐시에만 있는 논리 블록의 수, why: 언제 매체에 기록할지는 구현이 정한다}
+  # -- 5.22 Virtualization Management
+  cmd.ACT: {t: VirtAct, owner: host, desc: Virtualization Management가 요청하는 동작, ref: Figure 327}
+  cmd.RT: {t: VirtRt, owner: host, desc: Virtualization Management가 바꾸려는 자원의 종류, ref: Figure 327}
+  cmd.CntlidIsSelf: {t: bool, owner: host, desc: Virtualization Management의 CNTLID가 명령을 받은 주 컨트롤러 자신의 번호임, ref: Figure 327}
+  cmd.CntlidIsOwnSc: {t: bool, owner: host, desc: Virtualization Management의 CNTLID가 명령을 받은 주 컨트롤러에 속한 부 컨트롤러의 번호임, ref: Figure 327}
+  cqe.NRM: {t: 0..65535, owner: ctrl, cover: free, desc: 이 명령으로 할당된 자원의 수 (완료 큐 항목 Dword 0), ref: Figure 330, why: 요청한 수보다 작거나 클 수 있다고 규격이 허용한다}
+  PC.VqNext: {t: 0..65535, owner: ctrl, cover: hold, desc: "다음 Controller Level Reset 뒤에 주 컨트롤러가 쓰도록 보관하는 가변 큐 자원의 수. 요청받은 적이 없으면 현재 할당 수와 같음"}
+  PC.ViNext: {t: 0..65535, owner: ctrl, cover: hold, desc: "다음 Controller Level Reset 뒤에 주 컨트롤러가 쓰도록 보관하는 가변 인터럽트 자원의 수. 요청받은 적이 없으면 현재 할당 수와 같음"}
+  PCC.VQRFAP: {t: 0..65535, owner: ctrl, cover: hold, desc: 주 컨트롤러에 현재 할당된 가변 큐 자원의 수, ref: Figure 256}
+  PCC.VIRFAP: {t: 0..65535, owner: ctrl, cover: hold, desc: 주 컨트롤러에 현재 할당된 가변 인터럽트 자원의 수, ref: Figure 256}
 defs:
+  LsiReportable: {expr: (LSI.Tracked > 0 and ((T.LsiReport > ms(100 * pre(FEAT.LbaStatusInfo_LSIRI)) and LSI.GenIncreased) or LSI.OverThreshold)) or LSI.ComponentFailed, desc: "LBA Status Information Alert를 보낼 수 있는 조건이 채워짐. Tracked LBA가 있으면서 보고 간격이 지나고 마지막 이벤트 이후 세대 카운터가 증가했거나, Tracked LBA가 합계 임계값을 넘었거나, 읽기 오류를 일으킬 수 있는 부품 고장이 있음"}
   SanSucceeds: {expr: pre(San.State) == 'InProgress' and San.State == 'Idle', desc: 이 단계에서 Sanitize 작업이 성공으로 끝남}
   NormalUnit: {expr: IDNS.NAWUN if IDNS.NSFEAT_NSABP and IDNS.NAWUN != 0 else IDC.AWUN, desc: 대상 네임스페이스에 적용되는 정상 동작의 원자 쓰기 크기 (0부터 세는 값)}
   PowerFailUnit: {expr: IDNS.NAWUPF if IDNS.NSFEAT_NSABP and IDNS.NAWUPF != 0 else IDC.AWUPF, desc: 대상 네임스페이스에 적용되는 전원 차단 때의 원자 쓰기 크기 (0부터 세는 값)}
@@ -310,6 +322,8 @@ defs:
   SelectsSensor: {expr: SF.TMPSEL == Temp.Sensor or SF.TMPSEL == 15, desc: 명령이 살펴보는 온도 센서를 고름}
   PlmEventOn: {expr: "(PLM.Event == 'ReadsWarn' and pre(FEAT.PLMConfig_EnableEvent) % 2 == 1) or (PLM.Event == 'WritesWarn' and (pre(FEAT.PLMConfig_EnableEvent) // 2) % 2 == 1) or (PLM.Event == 'TimeWarn' and (pre(FEAT.PLMConfig_EnableEvent) // 4) % 2 == 1) or (PLM.Event == 'AutoLimit' and (pre(FEAT.PLMConfig_EnableEvent) // 16384) % 2 == 1) or (PLM.Event == 'AutoExcursion' and (pre(FEAT.PLMConfig_EnableEvent) // 32768) % 2 == 1)", desc: 일어난 사건에 해당하는 Enable Event 비트가 1임}
   EgcwReserved: {expr: (SF.EGCW // 2) % 2 == 1 or SF.EGCW >= 16, desc: Endurance Group Critical Warnings 필드의 예약된 비트(비트 1 또는 비트 4~7)가 1임}
+axioms:
+  - {id: AX-SWPHASE, expr: "implies(Host.Phase != 'Other', pre(CC.EN) and Rst.Ext == 'None' and Host.OthersOutstanding == 0)", desc: "초기화를 마친 단계의 정의. 컨트롤러가 이미 켜져 있고 외부 리셋과 다른 미완료 명령이 없어 호스트가 명령을 보낼 수 있다"}
 glossary:
   Feature: Set Features와 Get Features가 다루는 컨트롤러 동작 설정 하나 (7.8절)
   Composite Temperature: 컨트롤러와 연결된 네임스페이스의 현재 종합 온도 (Figure 198)

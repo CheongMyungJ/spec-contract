@@ -1,0 +1,20 @@
+signals:
+  St.NSID: {t: 0..0xFFFFFFFF, owner: ctrl, cover: hold, init: 0, desc: 가장 최근에 시작한 자체 시험이 지정한 NSID. 0h는 컨트롤러만 시험하고 FFFFFFFFh는 모든 활성 네임스페이스를 포함함, ref: Figure 167}
+  St.Suspended: {t: bool, owner: ctrl, cover: free, desc: 이 단계에서 진행 중인 자체 시험의 수행을 잠시 멈춤, why: 시험이 진행 중이 아닌 단계에서는 의미가 없다}
+  St.NeedsSuspend: {t: bool, owner: env, desc: 이 단계에서 받은 명령을 처리하려면 자체 시험을 잠시 멈춰야 함. 어떤 명령이 그런지는 공급사가 정한다, ref: "8.11"}
+  St.Finishes: {t: bool, owner: env, desc: "진행 중인 자체 시험이 이 단계에서 마지막 segment까지 끝나거나 실패를 찾아 더 수행할 것이 없음", ref: Figure 478}
+  St.Elapsed: {t: 0..100000000000, unit: ms, owner: env, desc: 진행 중인 자체 시험을 시작한 때부터 이 단계까지 지난 시간. 전원이 꺼져 있던 시간은 뺀다}
+  St.Segment: {t: 1..255, owner: ctrl, cover: free, desc: 이 단계에서 수행하는 자체 시험의 segment 번호. 멈춘 시험은 다시 시작할 segment 번호, ref: Figure 204, why: segment가 넘어가는 시점은 구현이 정한다}
+  St.NsRemoved: {t: bool, owner: env, desc: 진행 중인 자체 시험이 지정한 네임스페이스가 이 단계에서 컨트롤러의 네임스페이스 목록에서 없어짐}
+  St.OptAborts: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 선택에 따라 진행 중인 자체 시험을 이 단계에서 중단하기로 함, why: 중단이 선택인 상황에서 어느 쪽을 고를지는 구현이 정한다}
+  San.PeerBegins: {t: bool, owner: env, desc: 같은 NVM 서브시스템의 다른 컨트롤러가 받은 명령이 이 단계에서 Sanitize 작업을 시작함}
+defs:
+  StActive: {expr: "pre(St.State) != 'Idle'", desc: 이 단계를 시작할 때 자체 시험이 진행 중임}
+  StStandard: {expr: "pre(St.State) in {'Short','Extended'}", desc: 이 단계를 시작할 때 짧은 시험이나 긴 시험이 진행 중임}
+  StFormatAll: {expr: "IDC.FNA_FormatAll if cmd.SES == 'None' else IDC.FNA_EraseAll", desc: Figure 479의 FNA 비트. 보안 삭제이면 비트 1이고 아니면 비트 0이다}
+  StFormatAborts: {expr: "cmd.op == 'FormatNVM' and Done and (StFormatAll or (pre(St.NSID) != 0 and (cmd.NSID == 0xFFFFFFFF or cmd.NSID == pre(St.NSID))))", desc: Figure 479에 따라 진행 중인 시험을 반드시 중단해야 하는 Format NVM이 성공함}
+  StFormatMayAbort: {expr: "cmd.op == 'FormatNVM' and Done and not StFormatAll and pre(St.NSID) == 0xFFFFFFFF and cmd.NSID != 0xFFFFFFFF", desc: Figure 479에서 시험의 중단이 선택인 Format NVM이 성공함}
+  StartsKind: {expr: "cmd.SANACT in {'BlockErase','Overwrite','CryptoErase'}", desc: Sanitize 명령이 작업의 시작을 요청함}
+  SanBegins: {expr: "(cmd.op == 'Sanitize' and StartsKind and Done and pre(San.State) != 'InProgress') or San.PeerBegins", desc: 이 컨트롤러가 성공으로 완료한 명령이나 같은 NVM 서브시스템의 다른 컨트롤러가 이 단계에서 Sanitize 작업을 시작함}
+  StAbortCommand: {expr: cmd.op == 'SelfTest' and cmd.STC == 15 and Done, desc: 중단을 요청한 Device Self-test 명령이 성공함}
+  StVendorEvent: {expr: "pre(St.State) == 'Vendor' and (AnyReset or StFormatAborts or StFormatMayAbort)", desc: 규격이 결과를 정하지 않은 공급사 고유 시험 중에 리셋이나 포맷이 일어남}

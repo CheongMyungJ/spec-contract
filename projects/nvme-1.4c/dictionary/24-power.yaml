@@ -13,6 +13,7 @@ signals:
   PSD.RRT: {t: 0..31, owner: cfg, desc: 대상 전력 상태의 상대 읽기 처리량 순위, ref: Figure 252}
   PSD.NOPS: {t: bool, owner: cfg, desc: 대상 전력 상태가 비동작 상태임, ref: Figure 252}
   PSD.MaxPower: {t: 0..6553500, owner: cfg, desc: 대상 전력 상태의 최대 전력 (MP에 MXPS 단위를 적용해 0.0001W 단위로 바꾼 값), ref: Figure 252}
+  PSD.NextMaxPower: {t: 0..6553500, owner: cfg, desc: 대상 전력 상태보다 번호가 하나 큰 전력 상태의 최대 전력 (0.0001W 단위), ref: Figure 252}
   PSD.NextRRT: {t: 0..31, owner: cfg, desc: 대상 전력 상태보다 번호가 하나 큰 전력 상태의 상대 읽기 처리량 순위, ref: Figure 252}
   PSD.ActpWorkloadTime: {t: 1..100000000, unit: ms, owner: cfg, desc: 활성 전력을 재는 작업 부하가 이 상태에서 끝나기까지 걸리는 시간}
   PSD.ActpWindow: {t: 1..100000000, unit: ms, owner: cfg, desc: 보고한 활성 전력의 평균을 낸 구간의 길이}
@@ -21,6 +22,7 @@ signals:
   PSD.DefaultMaxPower: {t: 0..6553500, owner: cfg, desc: 기본 전력 상태의 최대 전력 (0.0001W 단위)}
   Impl.FormFactorMinPower: {t: 0..6553500, owner: cfg, desc: 장치가 따르는 폼 팩터 규격이 정한 가장 낮은 전력 값 (0.0001W 단위)}
   # -- Power Management 기능(02h)과 현재 전력 상태
+  FCAP.PowerMgmt_Saveable: {t: bool, owner: cfg, desc: Power Management 기능의 값을 저장할 수 있음}
   SF.PS: {t: 0..31, owner: host, desc: Set Features가 요청한 전력 상태 번호, ref: Figure 278}
   SF.PS_NonOp: {t: bool, owner: host, desc: 요청한 전력 상태가 비동작 상태임 (NOPS 비트), ref: Figure 252}
   SF.PS_MaxPower: {t: 0..6553500, owner: host, desc: 요청한 전력 상태의 최대 전력 (0.0001W 단위), ref: Figure 252}
@@ -37,7 +39,8 @@ signals:
   PCI.SlotPowerLimit: {t: 0..100000000, owner: env, desc: PXDCAP의 CSPLV와 CSPLS가 나타내는 슬롯 전력 한도 (0.0001W 단위)}
   Host.StaticPower: {t: bool, owner: env, desc: 호스트가 전력을 동적으로 관리하지 않음}
   Host.NonOpRequested: {t: bool, owner: env, desc: 비동작 전력 상태로 바꾸는 Set Features를 제출했으나 아직 완료되지 않음}
-  Host.WorkloadPending: {t: 0..65535, owner: host, desc: 작업 부하 2의 측정 중에 처리를 기다리는 쓰기 명령의 수}
+  Host.WorkloadPending: {t: 0..65535, owner: host, desc: 작업 부하 2의 측정 중에 완료되지 않고 처리를 기다리는 쓰기 명령의 수}
+  Host.WorkloadSqRoom: {t: 0..0xFFFFFFFF, owner: host, desc: 작업 부하 2에 쓰는 I/O 제출 큐들이 한꺼번에 담을 수 있는 명령 수의 합}
   Host.RunsWorkload2: {t: bool, owner: env, desc: 활성 전력을 재기 위해 작업 부하 2를 실행하는 중임}
   # -- 자율 전력 상태 전환 (8.4.2)
   APST.CurITPT: {t: 0..0xFFFFFF, unit: ms, owner: env, desc: 설정된 자율 전환 자료 구조에서 현재 전력 상태 항목의 전환 전 유휴 시간. 0이면 전환하지 않음, ref: Figure 293}
@@ -51,7 +54,7 @@ signals:
 defs:
   SetsPower: {expr: cmd.op == 'SetFeatures' and cmd.FID == 'PowerMgmt', desc: 전력 상태를 바꾸는 Set Features 명령}
   IoDoorbell: {expr: Submits and Reg.DbQid != 0, desc: 호스트가 I/O 제출 큐의 Tail Doorbell을 씀}
-  IdleDue: {expr: cmd.op == 'None' and Reg.Access == 'None' and not AnyReset and pre(FEAT.APST_APSTE) and APST.CurITPT > 0 and T.IoIdle > APST.CurITPT, desc: 다른 사건이 없는 단계에서 현재 전력 상태의 유휴 시간이 전환 조건을 넘음}
+  IdleDue: {expr: cmd.op == 'None' and Reg.Access == 'None' and not AnyReset and PWR.Serving == 'None' and pre(San.State) != 'InProgress' and pre(FEAT.APST_APSTE) and APST.CurITPT > 0 and T.IoIdle > APST.CurITPT, desc: "자율 전환이 켜져 있고 다른 처리가 없으며, 모든 I/O 제출 큐에 완료되지 않은 명령이 없는 상태가 현재 전력 상태에 설정된 전환 전 유휴 시간보다 오래 이어짐"}
 glossary:
   비동작 전력 상태: 컨트롤러가 I/O 명령을 처리하지 않는 전력 상태 (8.4.1절)
   동작 전력 상태: 컨트롤러가 I/O 명령을 처리하는 전력 상태

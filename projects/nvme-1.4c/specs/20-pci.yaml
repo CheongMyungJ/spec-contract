@@ -219,12 +219,15 @@ requirements:
   type: functional
   priority: should
   src: [S2.5-02]
+  derived: 원문은 명령 상태로 알리라고만 적는다. 상태 코드는 전송 오류를 뜻하는 Figure 128의 0h/04h를 따랐다
   if: 명령의 데이터를 호스트로 보내는 중에 오류가 생기면
   actor: 컨트롤러
-  shall: TLP에 poison 표시를 하지 않고 명령의 완료 상태를 `Success`가 아닌 값으로 두어 오류를 알리는 것이 권고된다
+  shall: TLP에 poison 표시를 하지 않고 명령을 `Success`가 아닌 `DataTransferError` 상태로 완료하여 오류를 알리는 것이 권고된다
   why: 완료 상태는 어느 명령이 실패했는지 알려 주지만 poison 표시는 시스템 전체의 오류로 처리될 수 있다
-  verify: {method: test, criteria: 읽기 데이터 전송에 오류를 넣으면 해당 명령이 오류 상태로 끝나고 poison 표시된 TLP는 없다}
-  contracts: [{when: cmd.op != 'None' and Host.XferErr, then: not Tlp.Poisoned and cqe.status != 'Success'}]
+  verify: {method: test, criteria: 읽기 데이터 전송에 오류를 넣으면 해당 명령이 0h/04h로 끝나고 poison 표시된 TLP는 없다}
+  contracts:
+  - {when: cmd.op != 'None' and cmd.Xfer == 'FromCtrl' and Host.XferErr, then: not Tlp.Poisoned and cqe.status != 'Success'}
+  - {when: cmd.op != 'None' and cmd.Xfer == 'FromCtrl' and Host.XferErr, raises: DataTransferError}
 - id: NVME-PCI-021
   title: PCI Express Endpoint 표시
   type: data

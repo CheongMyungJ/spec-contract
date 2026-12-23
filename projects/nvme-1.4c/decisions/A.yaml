@@ -1,0 +1,31 @@
+decisions:
+- id: D-A01
+  status: 확인 필요
+  topic: dword 단위를 어긴 SGL Data Block의 처리
+  question: 4.4절 본문은 dword 단위만 지원하는 컨트롤러가 이런 명령을 반드시 중단하라고 하지만, Figure 116은 오류를 알리지 않고 하위 두 비트를 0으로 보고 처리하는 것도 허용합니다. 상태 코드도 본문에는 없고 Figure 116은 0h/02h를, Figure 128은 0h/1Eh를 듭니다. 어느 쪽을 따릅니까?
+  choice: 두 문장을 모두 만족하는 동작으로 정했습니다. 명령을 반드시 중단하고 상태는 0h/1Eh와 0h/02h를 모두 허용합니다. 0h/02h로 중단하지 않은 경우에는 하위 두 비트를 0으로 본 값만 사용하게 했습니다.
+  affects: [NVME-CMD-034, NVME-CMD-035, NVME-CMD-036]
+- id: D-A02
+  status: 확인 필요
+  topic: SGL 예의 NLB 값
+  question: 4.4.1절의 예는 512바이트 블록 13KiB를 읽는 명령의 NLB 필드가 26이어야 한다고 적었습니다. NLB는 0부터 세는 값이므로 블록 26개를 뜻하는 필드 값은 25입니다. 예의 숫자를 어떻게 봅니까?
+  choice: 예의 26을 필드 값이 아닌 블록 수로 읽었습니다. 예시 문장은 요구사항에서 제외하고 전송 길이 규칙은 NVME-CMD-025로 정했습니다.
+  affects: [NVME-CMD-025]
+- id: D-A03
+  status: 확인 필요
+  topic: Phase Tag 초기화의 대상
+  question: Figure 125는 모든 완료 큐의 Phase Tag를 CC.EN을 1로 쓰기 전에 0으로 초기화하라고 합니다. 그러나 I/O 완료 큐는 활성화한 뒤에 생성되므로 그 메모리가 아직 정해지지 않았을 수 있습니다. 대상이 어디까지입니까?
+  choice: CC.EN을 쓰기 전의 의무는 Admin 완료 큐에 적용했습니다. I/O 완료 큐는 생성 명령을 내기 전에 초기화하는 기존 신호 Q.PhaseReady의 요구사항이 다룹니다.
+  affects: [NVME-CMD-045]
+- id: D-A04
+  status: 확인 필요
+  topic: 지원하는 중재 방식을 알리는 필드
+  question: 4.13절은 선택 중재 방식의 지원 여부를 알리는 필드를 CC.AMS라고 적었습니다. CC.AMS는 호스트가 방식을 고르는 필드이고 지원 여부는 CAP.AMS가 알립니다. 오기입니까?
+  choice: CAP.AMS의 오기로 보았습니다. 지원 여부는 CAP.AMS를 다루는 레지스터 요구사항을 따르고 실제로 쓰는 방식은 Arb.Used로 나타냈습니다.
+  affects: [NVME-ARB-015, NVME-ARB-016, NVME-ARB-017]
+- id: D-A05
+  status: 확인 필요
+  topic: 완료 큐 삭제 전 제출 큐 삭제의 강도
+  question: 4.1절은 완료 큐를 삭제하기 전에 연결된 제출 큐를 모두 삭제하는 것을 의무로 적었고 7.3.3절은 같은 순서를 권고로 적었습니다. 어느 강도를 따릅니까?
+  choice: 더 강한 4.1절을 따라 의무로 정했습니다. 권고로 쓴 NVME-INIT-006과 합칠지 검토가 필요합니다.
+  affects: [NVME-QUE-010]

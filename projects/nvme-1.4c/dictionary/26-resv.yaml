@@ -32,6 +32,10 @@ signals:
   Resv.HostKey: {t: 0..0xFFFFFFFFFFFFFFFF, owner: ctrl, cover: hold, init: 0, desc: 명령을 보낸 호스트가 대상 네임스페이스에 등록한 예약 키. 등록자가 아니면 의미가 없다}
   FEAT.ResvPersist_PTPL: {t: bool, owner: ctrl, cover: hold, desc: 대상 네임스페이스의 예약과 등록이 전원 차단 뒤에도 유지됨 (PTPL 상태), ref: Figure 324}
   FEAT.HostId_HOSTID: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: ctrl, cover: hold, init: 0, desc: 컨트롤러에 등록된 Host Identifier. 0이면 다른 컨트롤러와 연관되지 않은 호스트, ref: Figure 322}
+  SF.HOSTID: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: host, desc: Set Features가 지정한 Host Identifier, ref: Figure 322}
+  NewHost.Registered: {t: bool, owner: env, desc: 컨트롤러에 새로 연관된 0이 아닌 Host Identifier의 호스트가 다른 컨트롤러를 통해 대상 네임스페이스에 이미 등록되어 있음}
+  NewHost.Holds: {t: bool, owner: env, desc: 컨트롤러에 새로 연관된 호스트가 보유자가 하나인 종류의 예약을 이미 보유함}
+  NewHost.Key: {t: 0..0xFFFFFFFFFFFFFFFF, owner: env, desc: 컨트롤러에 새로 연관된 호스트가 이미 등록한 예약 키}
   SameHost.Exists: {t: bool, owner: env, desc: 대상 네임스페이스에 연결되고 이 컨트롤러와 같은 0이 아닌 Host Identifier를 가진 다른 컨트롤러가 있음}
   SameHost.Registered: {t: bool, owner: ctrl, cover: free, desc: 같은 Host Identifier를 가진 다른 컨트롤러가 이 호스트를 대상 네임스페이스의 등록자로 다룸, why: 그런 컨트롤러가 없으면 의미가 없다}
   SameHost.Key: {t: 0..0xFFFFFFFFFFFFFFFF, owner: ctrl, cover: free, desc: 같은 Host Identifier를 가진 다른 컨트롤러가 이 호스트의 예약 키로 쓰는 값, why: 그런 컨트롤러가 없으면 의미가 없다}
@@ -46,6 +50,9 @@ signals:
   Peer.HitsUs: {t: bool, owner: env, desc: 다른 호스트의 선점이 이 호스트의 등록을 지움 (PRKEY가 이 호스트의 키와 같거나 모든 등록자 예약에서 0임)}
   Resv.Notice: {t: ResvNotice, owner: ctrl, cover: default='None', desc: 이 단계에서 이 컨트롤러에 생긴 예약 통지, ref: 8.8.1}
 defs:
+  PeerStep: {expr: cmd.op == 'None' and Reg.Access == 'None' and Rst.Ext == 'None', desc: 이 컨트롤러의 명령과 레지스터 접근과 리셋이 없는 단계. 다른 호스트의 예약 명령은 이런 단계에서 처리된 것으로 본다}
+  HostRemapped: {expr: FEAT.HostId_HOSTID != pre(FEAT.HostId_HOSTID), desc: 이 단계에서 컨트롤러의 Host Identifier가 바뀌어 다른 호스트와 연관됨}
+  PtplLost: {expr: Power.Cycle and not pre(FEAT.ResvPersist_PTPL), desc: 유지하지 않기로 한 예약과 등록이 전원 차단으로 사라짐}
   IsResvOp: {expr: "cmd.op in {'ResvRegister','ResvReport','ResvAcquire','ResvRelease'}", desc: 예약 명령}
   ResvSupported: {expr: IDC.ONCS_Resv and IDNS.RESCAP_Any, desc: 컨트롤러와 대상 네임스페이스가 모두 예약을 지원함}
   RegCmd: {expr: cmd.op == 'ResvRegister' and cmd.NsidKind == 'Active', desc: 대상 네임스페이스에 보낸 Reservation Register}
@@ -63,10 +70,10 @@ defs:
   ReadBlocked: {expr: "not pre(Resv.HostHolds) and (pre(Resv.Type) == 'EA' or (pre(Resv.Type) in {'EARO','EAAR'} and not pre(Resv.HostRegistered)))", desc: 예약 때문에 이 호스트의 읽기가 허용되지 않음 (Figure 466)}
   WriteBlocked: {expr: "not pre(Resv.HostHolds) and (pre(Resv.Type) in {'WE','EA'} or (pre(Resv.Type) in {'WERO','EARO','WEAR','EAAR'} and not pre(Resv.HostRegistered)))", desc: 예약 때문에 이 호스트의 쓰기가 허용되지 않음 (Figure 466)}
 axioms:
-  - {id: AX-PEERSTEP, expr: "implies(Peer.Resv != 'None', cmd.op == 'None' and Rst.Ext == 'None' and Reg.Access == 'None')", desc: 다른 호스트의 예약 명령 처리는 이 컨트롤러의 명령이나 리셋과 구분되는 단계이다}
   - {id: AX-PEERRESV, expr: "implies(Peer.Resv == 'Acquires', pre(Resv.Type) == 'None') and implies(Peer.Resv in {'Acquires','PreemptsResv'}, Peer.RTYPE != 'None') and implies(Peer.Resv in {'Releases','PreemptsResv'}, pre(Resv.Type) != 'None')", desc: 예약은 없을 때만 새로 얻을 수 있고 있을 때만 해제하거나 빼앗을 수 있다}
   - {id: AX-PEERHOLD, expr: "implies(pre(Resv.HostHolds) and pre(Resv.Type) in {'WE','EA','WERO','EARO'}, Peer.Resv != 'Releases' and implies(Peer.Resv == 'PreemptsRegs', not Peer.HitsUs) and implies(Peer.Resv == 'PreemptsResv', Peer.HitsUs))", desc: 이 호스트가 유일한 보유자이면 다른 호스트는 예약을 해제할 수 없고 이 호스트의 키를 지정한 선점만 예약을 빼앗는다}
   - {id: AX-HITS, expr: "Peer.PrkeyHits <= pre(Resv.OtherRegs)", desc: PRKEY와 키가 같은 다른 등록자는 다른 등록자 전체의 일부이다}
+  - {id: AX-NEWHOST, expr: "implies(NewHost.Holds, NewHost.Registered and pre(Resv.Type) in {'WE','EA','WERO','EARO'} and not pre(Resv.HostHolds)) and implies(pre(Resv.OtherRegs) == 0, not NewHost.Registered)", desc: 새로 연관된 호스트는 이전 호스트와 다른 호스트이므로 이미 등록했다면 다른 등록자에 포함되고 유일한 보유자가 둘일 수 없다}
 glossary:
   예약 보유자: 예약이 걸린 네임스페이스에 모든 접근 권한을 가진 호스트 (Reservation Holder, Figure 465)
   등록자: 네임스페이스에 예약 키를 등록한 호스트 (Registrant, 8.8.2절)

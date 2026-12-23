@@ -397,17 +397,20 @@ requirements:
   verify: {method: test, criteria: 쓰기 보호 상태를 설정하면 NSATTR 비트 0이 1이 되고 해제하면 0이 되며 매체 오류로 읽기 전용이 된 장치에서도 1이다}
   contracts: [{then: "Idfy.NSATTR_WP == (NS.WPS != 'None' or Media.RoCause == 'Fault')"}]
 - id: NVME-IDN-035
-  title: 쓰기 보호된 네임스페이스의 쓰기 실패
+  title: 쓰기가 막힌 네임스페이스의 쓰기 실패
   type: safety
   priority: must
   src: [S5.15.2.1-26]
-  while: "`Idfy.NSATTR_WP`가 1인 동안"
-  when: 대상 네임스페이스의 매체를 바꾸는 명령을 처리하면
+  derived: 원문은 모든 쓰기가 실패한다고만 한다. 상태 코드는 쓰기 보호 상태이면 8.19.1.1절의 0h/20h이고 다른 원인이면 Write 계열 명령의 상태 표가 정한 1h/82h이다 (Figure 131)
+  while: 쓰기 보호 상태나 매체 오류로 대상 네임스페이스의 쓰기가 막혀 있는 동안
+  when: "`Write`나 `WriteUncorrectable`나 `WriteZeroes` 명령을 처리하면"
   actor: 컨트롤러
-  shall: 명령을 성공으로 완료하지 않아야 한다
+  shall: 명령을 원인에 따라 `NsWriteProtected` 또는 `WriteToReadOnly` 상태로 실패시켜야 한다
   why: 쓰이지 않은 데이터를 호스트가 저장된 것으로 믿으면 데이터를 잃는다
-  verify: {method: test, criteria: 이 비트가 1인 네임스페이스에 보낸 Write와 Write Zeroes와 Write Uncorrectable이 모두 오류 상태로 끝난다}
-  contracts: [{when: Idfy.NSATTR_WP and cmd.NsidKind == 'Active' and cmd.WritesMedia, then: not Done}]
+  verify: {method: test, criteria: 쓰기 보호를 설정한 네임스페이스에서 세 명령이 0h/20h로 끝나고 매체 오류로 읽기 전용이 된 네임스페이스에서는 1h/82h로 끝난다}
+  contracts:
+  - {when: "pre(NS.WPS) != 'None' and cmd.NsidKind == 'Active' and cmd.op in {'Write','WriteUncorrectable','WriteZeroes'}", raises: NsWriteProtected}
+  - {when: "Media.RoCause == 'Fault' and cmd.NsidKind == 'Active' and cmd.op in {'Write','WriteUncorrectable','WriteZeroes'}", raises: WriteToReadOnly}
 - id: NVME-IDN-036
   title: NVM Set 미지원 때의 번호
   type: data
