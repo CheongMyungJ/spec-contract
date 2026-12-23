@@ -52,6 +52,9 @@ signals:
   Fw.CommitSlot: {t: 1..7, owner: ctrl, cover: free, desc: 이 Firmware Commit이 사용하는 슬롯, why: "`cmd.FS`가 0이면 컨트롤러가 슬롯을 고른다"}
   Fw.ReplacesSlot: {t: bool, owner: ctrl, cover: free, desc: 이 단계에서 `Fw.CommitSlot`의 이미지를 새로 내려받은 이미지로 바꿈, why: 즉시 활성화가 아닌 동작의 슬롯 교체는 5.11절이 정한다}
   Fw.RunningSlot: {t: 1..7, owner: ctrl, cover: hold, init: 1, desc: 실행 중인 이미지가 온 슬롯. 가장 최근에 활성화에 성공한 슬롯이다}
+  Fw.RunsSame: {t: bool, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 실행 중인 이미지가 이 단계를 시작할 때 실행하던 바로 그 이미지임. 같은 슬롯에 새로 둔 다른 이미지를 실행하면 거짓이다, ref: "8.1", why: 리셋이나 활성화가 있으면 이미지가 바뀔 수 있다}
+  Fw.RunsSlotImage: {t: bool, owner: ctrl, cover: free, distinct_from: [Fw.RunsSame], desc: 이 단계가 끝났을 때 실행 중인 이미지가 `Fw.RunningSlot`의 슬롯에 그때 들어 있는 이미지임, ref: "8.1", why: 실행 중인 슬롯에 새 이미지를 두기만 하면 실행 중인 이미지와 슬롯의 이미지가 달라진다}
+  Fw.SlotOverwritten: {t: bool, owner: env, desc: 실행 중인 이미지가 온 슬롯이 그 이미지를 실행하기 시작한 뒤 이 단계 전까지 다른 이미지로 덮어써짐, ref: "8.1"}
   Fw.Pending: {t: FwReset, owner: ctrl, cover: hold, init: None, desc: 커밋된 이미지의 활성화를 기다리게 하는 리셋}
   Fw.PendingSlot: {t: 1..7, owner: ctrl, cover: hold, init: 1, desc: "`Fw.Pending`이 가리키는 리셋에서 활성화할 슬롯"}
   Fw.LoadFails: {t: bool, owner: env, desc: 이 단계에서 새 펌웨어 이미지를 읽어 들여 실행하려다 실패함}

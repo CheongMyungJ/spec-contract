@@ -64,7 +64,7 @@ requirements:
   why: 호스트는 성공 완료를 새 펌웨어가 실행 중이라는 뜻으로 해석한다
   verify: {method: test, criteria: 즉시 활성화가 성공으로 완료된 직후 Identify Controller의 FR 필드가 새 리비전이다}
   contracts:
-  - {when: FwActivatesNow and Fw.Downloads > 0 and Done, then: Fw.RunningSlot == Fw.CommitSlot}
+  - {when: FwActivatesNow and Fw.Downloads > 0 and Done, then: Fw.RunningSlot == Fw.CommitSlot and Fw.RunsSlotImage}
 - id: NVME-FWU-008
   title: 저장된 이미지의 즉시 활성화
   type: functional
@@ -76,7 +76,7 @@ requirements:
   why: 호스트가 이전에 커밋해 둔 펌웨어로 다시 내려받지 않고 되돌아갈 수 있어야 한다
   verify: {method: test, criteria: 다운로드 없이 슬롯 1을 CA 011b로 커밋하면 성공 완료 직후 FR 필드가 슬롯 1의 리비전이다}
   contracts:
-  - {when: FwActivatesNow and Fw.Downloads == 0 and Done, then: Fw.RunningSlot == Fw.CommitSlot}
+  - {when: FwActivatesNow and Fw.Downloads == 0 and Done, then: Fw.RunningSlot == Fw.CommitSlot and Fw.RunsSlotImage}
 - id: NVME-FWU-009
   title: 저장된 이미지의 유효성 확인
   type: safety
@@ -89,7 +89,7 @@ requirements:
   verify: {method: test, criteria: 비어 있는 슬롯을 CA 011b로 커밋하면 1h/07h로 끝나고 FR 필드가 바뀌지 않는다}
   contracts:
   - {when: cmd.op == 'FwCommit' and (cmd.CA == 2 or (cmd.CA == 3 and Fw.Downloads == 0)) and not Fw.SlotImageValid, raises: InvalidFwImage}
-  - {when: cmd.op == 'FwCommit' and (cmd.CA == 2 or (cmd.CA == 3 and Fw.Downloads == 0)) and not Fw.SlotImageValid, then: stable(Fw.RunningSlot) and stable(Fw.Pending) and stable(Fw.PendingSlot), invariant: true}
+  - {when: cmd.op == 'FwCommit' and (cmd.CA == 2 or (cmd.CA == 3 and Fw.Downloads == 0)) and not Fw.SlotImageValid, then: Fw.RunsSame and stable(Fw.RunningSlot) and stable(Fw.Pending) and stable(Fw.PendingSlot), invariant: true}
 - id: NVME-FWU-010
   title: Controller Level Reset이 필요한 이미지의 상태 코드
   type: interface
@@ -170,7 +170,7 @@ requirements:
   why: 호스트는 요구받은 리셋을 한 번 하면 새 펌웨어가 실행된다고 가정한다
   verify: {method: test, criteria: 1h/10h로 끝난 커밋 뒤 Controller Reset에서는 FR 필드가 그대로이고 NVM Subsystem Reset 뒤에는 새 리비전이다}
   contracts:
-  - {when: FwApplies and not Fw.LoadFails, then: Fw.RunningSlot == pre(Fw.PendingSlot)}
+  - {when: FwApplies and not Fw.LoadFails, then: Fw.RunningSlot == pre(Fw.PendingSlot) and Fw.RunsSlotImage}
 - id: NVME-FWU-015
   title: 적용을 마친 활성화 대기 해제
   type: functional
@@ -194,7 +194,7 @@ requirements:
   why: 손상된 이미지 때문에 컨트롤러가 응답하지 않게 되는 것을 막는다
   verify: {method: test, criteria: 적재에 실패하도록 만든 이미지로 리셋한 뒤 FR 필드가 이전 리비전이거나 읽기 전용 슬롯 1의 리비전이다}
   contracts:
-  - {when: FwLoadFailed, then: Fw.RunningSlot == pre(Fw.RunningSlot) or (IDC.FRMW_Slot1RO and Fw.RunningSlot == 1)}
+  - {when: FwLoadFailed, then: Fw.RunsSlotImage and (Fw.RunningSlot == pre(Fw.RunningSlot) or (IDC.FRMW_Slot1RO and Fw.RunningSlot == 1))}
 - id: NVME-FWU-017
   title: 이미지 적재 실패의 통지
   type: reliability
@@ -258,7 +258,7 @@ requirements:
   why: 리셋을 요구하는 다른 세 상태와 달리 호스트가 리셋으로 활성화하는 Firmware Commit을 다시 보내야 이미지가 적용된다
   verify: {method: test, criteria: 1h/12h로 끝난 뒤 NVM Subsystem Reset을 해도 FR 필드가 이전 리비전이고 CA 001b나 010b로 다시 커밋한 뒤 리셋하면 새 리비전이다}
   contracts:
-  - {when: cmd.op == 'FwCommit' and cqe.status == 'FwNeedsMaxTime', then: stable(Fw.RunningSlot) and stable(Fw.Pending) and stable(Fw.PendingSlot), invariant: true}
+  - {when: cmd.op == 'FwCommit' and cqe.status == 'FwNeedsMaxTime', then: Fw.RunsSame and stable(Fw.RunningSlot) and stable(Fw.Pending) and stable(Fw.PendingSlot), invariant: true}
 - id: NVME-FWU-022
   title: 조건을 갖춘 저장된 이미지 활성화의 성공
   type: functional
@@ -280,8 +280,8 @@ requirements:
   derived: 실행 중인 펌웨어의 리비전은 실행하는 이미지가 바뀔 때에만 달라진다. 실행 중인 슬롯의 이미지를 바꾸어 둔 경우와 새 이미지를 읽어 들이지 못해 이전 이미지로 돌아가는 경우는 리셋이나 적재 실패를 거치므로 뺐다
   while: 리셋이 없고 새 펌웨어 이미지를 실행하기 시작하지도 이미지 적재에 실패하지도 않은 동안
   actor: 컨트롤러
-  shall: "`Fw.ActiveRev`를 그대로 유지해야 한다"
+  shall: "실행 중인 이미지와 `Fw.ActiveRev`를 그대로 유지해야 한다"
   why: 호스트는 리비전이 바뀐 것을 보고 새 펌웨어가 실행되었다고 판단한다
   verify: {method: test, criteria: 새 이미지를 내려받고 CA 000b로 커밋한 앞뒤로 읽은 FR 필드가 같다}
   contracts:
-  - {when: not AnyReset and not Fw.ActivatesNew and not FwLoadFailed, then: stable(Fw.ActiveRev)}
+  - {when: not AnyReset and not Fw.ActivatesNew and not FwLoadFailed, then: Fw.RunsSame and stable(Fw.ActiveRev)}

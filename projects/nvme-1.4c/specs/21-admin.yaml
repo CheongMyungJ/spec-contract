@@ -391,31 +391,33 @@ requirements:
   shall: 실행 중인 이미지와 활성화 대기 상태를 그대로 두어야 한다
   why: 호스트가 슬롯을 채워 두고 활성화할 시점을 따로 고를 수 있다
   verify: {method: test, criteria: 활성화 대기가 없는 장치에서 CA 000b로 새 이미지를 커밋한 뒤 Controller Reset을 해도 FR 필드가 이전 리비전이다}
-  contracts: [{when: cmd.op == 'FwCommit' and cmd.CA == 0 and Done and not AnyReset, then: stable(Fw.RunningSlot) and stable(Fw.Pending) and stable(Fw.PendingSlot), invariant: true}]
+  contracts: [{when: cmd.op == 'FwCommit' and cmd.CA == 0 and Done and not AnyReset, then: Fw.RunsSame and stable(Fw.RunningSlot) and stable(Fw.Pending) and stable(Fw.PendingSlot), invariant: true}]
 - id: NVME-ADM-025
   title: Conventional Reset 전의 펌웨어 유지
   type: functional
   priority: must
   src: [S5.11.1-01]
+  derived: "`Fw.RunningSlot`의 이미지가 덮어써졌으면 이전 이미지가 남아 있지 않을 수 있어 그 슬롯에 지금 있는 이미지를 쓰는 것을 원문이 허용하므로(312쪽) 그 경우를 예외로 두었다"
   while: Conventional Reset이 필요한 이미지가 활성화를 기다리는 동안
   when: Function Level Reset이나 Controller Reset이 일어나면
   actor: 컨트롤러
-  shall: 실행 중인 펌웨어 이미지로 계속 동작해야 한다
+  shall: 실행 중인 펌웨어 이미지로 계속 동작하거나, 그 이미지가 온 슬롯이 덮어써졌으면 그 슬롯에 지금 들어 있는 이미지로 동작해야 한다
   why: 필요한 범위보다 좁은 리셋에서 이미지를 바꾸면 초기화되지 않은 상태가 남는다
   verify: {method: test, criteria: 1h/0Bh로 끝난 커밋 뒤 Controller Reset과 FLR을 해도 FR 필드가 그대로이고 Conventional Reset 뒤에 새 리비전이 된다}
-  contracts: [{when: pre(Fw.Pending) == 'Conventional' and (CtrlReset or Rst.Ext == 'FLR'), then: stable(Fw.RunningSlot)}]
+  contracts: [{when: pre(Fw.Pending) == 'Conventional' and (CtrlReset or Rst.Ext == 'FLR'), then: stable(Fw.RunningSlot) and (Fw.RunsSame or (Fw.SlotOverwritten and Fw.RunsSlotImage))}]
 - id: NVME-ADM-026
   title: NVM Subsystem Reset 전의 펌웨어 유지
   type: functional
   priority: must
   src: [S5.11.1-02]
+  derived: "`Fw.RunningSlot`의 이미지가 덮어써졌으면 이전 이미지가 남아 있지 않을 수 있어 그 슬롯에 지금 있는 이미지를 쓰는 것을 원문이 허용하므로(312쪽) 그 경우를 예외로 두었다"
   while: NVM Subsystem Reset이 필요한 이미지가 활성화를 기다리는 동안
   when: NVM Subsystem Reset이 아닌 Controller Level Reset이 일어나면
   actor: 컨트롤러
-  shall: 실행 중인 펌웨어 이미지로 계속 동작해야 한다
+  shall: 실행 중인 펌웨어 이미지로 계속 동작하거나, 그 이미지가 온 슬롯이 덮어써졌으면 그 슬롯에 지금 들어 있는 이미지로 동작해야 한다
   why: 슬롯을 공유하는 다른 컨트롤러와 펌웨어가 어긋나지 않게 한다
   verify: {method: test, criteria: 1h/10h로 끝난 커밋 뒤 Controller Reset과 FLR과 Conventional Reset을 해도 FR 필드가 그대로이다}
-  contracts: [{when: pre(Fw.Pending) == 'Subsystem' and AnyReset and Rst.Ext != 'Subsystem', then: stable(Fw.RunningSlot)}]
+  contracts: [{when: pre(Fw.Pending) == 'Subsystem' and AnyReset and Rst.Ext != 'Subsystem', then: stable(Fw.RunningSlot) and (Fw.RunsSame or (Fw.SlotOverwritten and Fw.RunsSlotImage))}]
 - id: NVME-ADM-027
   title: 다음 리셋에서의 펌웨어 활성화
   type: functional
@@ -427,7 +429,7 @@ requirements:
   shall: 대기 중인 슬롯의 이미지로 실행을 바꾸어야 한다
   why: 호스트는 리셋 한 번으로 새 펌웨어가 실행된다고 가정한다. 읽어 들이기에 실패한 경우는 8.1절이 정한다
   verify: {method: test, criteria: 1h/11h로 끝난 커밋 뒤 CC.EN을 껐다 켜면 FR 필드가 새 리비전이다}
-  contracts: [{when: pre(Fw.Pending) == 'CtrlReset' and AnyReset and not Fw.LoadFails, then: Fw.RunningSlot == pre(Fw.PendingSlot)}]
+  contracts: [{when: pre(Fw.Pending) == 'CtrlReset' and AnyReset and not Fw.LoadFails, then: Fw.RunningSlot == pre(Fw.PendingSlot) and Fw.RunsSlotImage}]
 - id: NVME-ADM-028
   title: 리셋이 필요하다는 상태 코드의 사용 조건
   type: interface

@@ -54,8 +54,8 @@ requirements:
   type: functional
   priority: should
   src: [S5.2-01, X5.2-D, S8.15-10]
-  derived: 지금 받아들이는 요청 하나만 있고 간직해 둔 이벤트가 있으면 그 요청은 간직한 이벤트의 응답으로 쓰이므로(NVME-AER-011) 제외했다. 요청을 완료하라는 문장은 권고이다(96쪽). Sanitize 완료 이벤트는 NVME-AER-031이 의무로 정한다. LBA Status Information Alert는 5.21.1.21절의 조건이 채워지기 전에는 보낼 수 없으므로(226쪽, NVME-FEB-046) 조건이 채워진 때로 한정했다
-  while: Controller Level Reset이 일어나지 않고, 완료되지 않은 `AER` 명령이 있거나 간직해 둔 이벤트가 없는 채로 새 `AER` 명령을 지금 받아들이는 중이며, 그 이벤트 유형이 가려지지 않은 동안
+  derived: 지금 받아들이는 요청 하나만 있고 유형이 가려지지 않은 이벤트를 간직해 두었으면 그 요청은 간직한 이벤트의 응답으로 쓰이므로(NVME-AER-011) 제외했다. 간직한 이벤트의 유형이 모두 가려져 있으면 그 응답으로 쓸 수 없으므로 제외하지 않았다. 요청을 완료하라는 문장은 권고이다(96쪽). Sanitize 완료 이벤트는 NVME-AER-031이 의무로 정한다. LBA Status Information Alert는 5.21.1.21절의 조건이 채워지기 전에는 보낼 수 없으므로(226쪽, NVME-FEB-046) 조건이 채워진 때로 한정했다
+  while: Controller Level Reset이 일어나지 않고, 완료되지 않은 `AER` 명령이 있거나 유형이 가려지지 않은 이벤트를 간직해 두지 않은 채로 새 `AER` 명령을 지금 받아들이는 중이며, 그 이벤트 유형이 가려지지 않은 동안
   when: 보고가 켜진 이벤트(LBA Status Information Alert는 보낼 조건이 채워진 경우만)가 발생하면
   actor: 컨트롤러
   shall: 남아 있는 요청 하나를 완료하여 발생한 그 이벤트를 보고하는 것이 권고된다
@@ -206,6 +206,20 @@ requirements:
   verify: {method: test, criteria: 간직된 온도 이벤트가 있을 때 요청 두 개를 보내면 첫 요청만 온도 이벤트로 완료된다}
   contracts:
   - {when: AerAccepted and pre(AE.WatchRetained) and pre(AE.Blocking) == 'None' and AeOn and (AE.Watch != 'LbaStatusAlert' or LsiReportable), then: AE.Reports == AE.Watch or (AE.OtherRetained != 'None' and AE.Reports == AE.OtherRetained)}
+- id: NVME-AER-032
+  title: 남아 있는 요청에 의한 간직한 이벤트의 보고
+  type: functional
+  priority: should
+  src: [S5.2-01, X5.2-D]
+  derived: 간직한 이벤트는 보통 다음 요청의 응답으로 쓰이지만(NVME-AER-011), 요청을 받아들일 때 그 유형이 가려져 있었으면 요청과 이벤트가 함께 남는다. 원문은 보고할 이벤트가 있을 때 요청을 완료하라고 하므로(96쪽) 가림이 풀린 뒤에도 보고하게 했다. 여러 이벤트 가운데 무엇부터 보고할지는 원문에 없으므로 정하지 않았다. LBA Status Information Alert는 5.21.1.21절의 조건이 채워지기 전에는 보낼 수 없으므로(226쪽, NVME-FEB-046) 조건이 채워진 때로 한정했다. 이 단계에 지워지는 이벤트는 보고할 것이 없으므로 뺐다
+  while: 완료되지 않은 `AER` 명령이 남아 있고, 보고가 켜진 이벤트(LBA Status Information Alert는 보낼 조건이 채워진 경우만)를 간직해 두었으며, 그 유형이 가려지지 않은 동안
+  if: 그 이벤트가 로그 읽기나 Controller Level Reset으로 지워지지 않고, 새로 시작된 Sanitize 작업보다 앞선 Sanitize 완료 이벤트도 아니면
+  actor: 컨트롤러
+  shall: 남아 있는 요청 하나를 완료하여, 간직해 둔 이벤트나 새로 발생한 이벤트 가운데 하나를 보고하는 것이 권고된다
+  why: 보고가 미루어지면 호스트는 요청을 남겨 두고도 상태 변화를 알지 못한다
+  verify: {method: test, criteria: "요청이 없을 때 같은 유형의 이벤트 두 가지를 일으키고 요청 두 개를 보내면 하나만 완료된다. 보고된 이벤트의 로그를 RAE 0으로 읽으면 새 이벤트가 없어도 남은 요청이 다른 이벤트로 완료된다"}
+  contracts:
+  - {when: "AerRoom and pre(AE.WatchRetained) and pre(AE.Blocking) == 'None' and AeOn and (AE.Watch != 'LbaStatusAlert' or LsiReportable) and not AeClearsWatch and not AnyReset and not (SanBegins and AE.Watch in {'SanitizeCompleted','SanitizeUnexpectedDealloc'})", then: AE.Reports == AE.Watch or (AE.OtherRetained != 'None' and AE.Reports == AE.OtherRetained) or (AE.Raised != 'None' and AE.Reports == AE.Raised)}
 - id: NVME-AER-030
   title: 보고한 이벤트의 간직 종료
   type: functional
