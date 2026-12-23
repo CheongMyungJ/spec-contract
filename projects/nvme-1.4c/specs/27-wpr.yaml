@@ -7,7 +7,7 @@ requirements:
   title: 쓰기 보호 지원 수준 보고
   type: data
   priority: must
-  src: [S8.19.1-01]
+  src: [S8.19.1-01, X5.15.2.2-I]
   actor: 컨트롤러
   shall: "`IDC.NWPC_WP`, `IDC.NWPC_UntilPC`, `IDC.NWPC_Permanent`를 구현이 지원하는 쓰기 보호 상태와 같은 값으로 보고해야 한다"
   why: 호스트가 요청할 수 있는 보호 상태를 이 필드로 판단한다
@@ -23,18 +23,7 @@ requirements:
   shall: 기능 84h(Namespace Write Protection Config)를 지원해야 한다
   why: 이 기능이 보호 상태를 바꾸고 읽는 유일한 수단이다
   verify: {method: test, criteria: "NWPC 비트 0이 1인 장치에서 연결된 네임스페이스를 지정한 Get Features(84h)가 성공하고 현재 상태를 돌려준다"}
-  contracts: [{when: Impl.WP, then: Impl.FID_NsWriteProtect}]
-- id: NVME-WPR-003
-  title: 쓰기 보호 인증 제어 필드 지원
-  type: security
-  priority: must
-  src: [S8.19.1-02]
-  where: 전원 주기까지의 쓰기 보호나 영구 쓰기 보호 중 하나라도 지원하는 경우
-  actor: 컨트롤러
-  shall: RPMB 장치 구성 블록의 쓰기 보호 인증 제어 필드를 지원해야 한다
-  why: 되돌리기 어려운 두 상태로 들어가는 것을 인증된 호스트만 허락할 수 있어야 한다
-  verify: {method: test, criteria: "NWPC 비트 1이나 비트 2가 1인 장치에서 RPMB 대상 0의 구성 블록 바이트 2를 인증된 쓰기로 바꾸고 다시 읽을 수 있다"}
-  contracts: [{when: IDC.NWPC_UntilPC or IDC.NWPC_Permanent, then: Impl.RPMB_WpAuth}]
+  contracts: [{when: Impl.WP, then: FCAP.NsWriteProtect_Supported}]
 - id: NVME-WPR-004
   title: 새 네임스페이스의 보호 상태
   type: functional
@@ -97,7 +86,7 @@ requirements:
   title: 쓰기 보호에 따른 SMART 읽기 전용 경고 금지
   type: data
   priority: must
-  src: [S8.19.1-03]
+  src: [S8.19.1-03, S5.14.1.2-03]
   if: 매체가 읽기 전용이 된 원인이 네임스페이스 쓰기 보호 상태의 변화뿐이면
   actor: 컨트롤러
   shall: SMART 로그의 Critical Warning 비트 3을 0으로 두어야 한다
@@ -120,7 +109,7 @@ requirements:
   title: 보호된 네임스페이스에 허용되지 않은 명령 중단
   type: security
   priority: must
-  src: [S8.19.1.1-04]
+  src: [S8.19.1.1-04, S5.20.1-02]
   if: 쓰기 보호된 네임스페이스를 NSID로 지정한 명령이 Figure 494의 허용 목록에 없으면
   actor: 컨트롤러
   shall: 명령을 `NsWriteProtected` 상태로 중단해야 한다
@@ -177,7 +166,8 @@ requirements:
   title: 보호된 네임스페이스의 스트림 자원 할당 거부
   type: functional
   priority: must
-  src: [S8.19.1.1-03]
+  src: [S8.19.1.1-03, S5.9.1-01]
+  derived: "5.9.1절의 표는 조건 없이 금지된다고만 적고 8.19절을 가리킨다. 8.19.1.1절은 스트림 자원을 할당하는 경우만 중단하라고 하므로 그 경우로 좁혔다 (D-B05)"
   if: 쓰기 보호된 네임스페이스를 지정한 `DirReceive` 명령이 스트림 자원을 할당하려고 하면
   actor: 컨트롤러
   shall: 명령을 `NsWriteProtected` 상태로 중단해야 한다

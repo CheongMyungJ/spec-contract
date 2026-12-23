@@ -1,28 +1,12 @@
 types:
-  Cse: {desc: 명령 제출과 실행의 제한 (CSE), values: {None: 000b 제한 없음, SameNs: 001b 같은 네임스페이스에 다른 명령이 없어야 함, AnyNs: 010b 어떤 네임스페이스에도 다른 명령이 없어야 함}}
   UuidEntry: {desc: UUID List 항목의 종류, values: {Zero: 0h이며 목록의 끝을 나타냄, Invalid: NVMe Invalid UUID, Valid: 0h도 NVMe Invalid UUID도 아닌 UUID}}
 signals:
   # -- 8.22 Get LBA Status
   Impl.GetLbaStatus: {t: bool, owner: cfg, desc: NVM 서브시스템이 Get LBA Status 기능(8.22)을 지원함, ref: 8.22}
-  Impl.LID_LbaStatus: {t: bool, owner: cfg, desc: Get Log Page가 로그 0Eh를 지원함}
-  Impl.FID_LbaStatusInfo: {t: bool, owner: cfg, desc: Set Features와 Get Features가 기능 15h를 지원함, ref: 5.21.1.21}
-  IDC.LPA_Extended: {t: bool, owner: cfg, desc: 32비트 dword 수와 로그 페이지 오프셋을 지원함 (LPA 비트 2), ref: Figure 251}
-  IDC.OAES_LbaStatusAlert: {t: bool, owner: cfg, desc: LBA 상태 정보 알림 지원 (OAES 비트 13), ref: Figure 251}
-  cmd.RAE: {t: bool, owner: host, desc: Get Log Page의 Retain Asynchronous Event 비트. 0이면 이벤트를 지움, ref: Figure 190}
-  FEAT.AsyncEventCfg_LbaStatusAlert: {t: bool, owner: ctrl, cover: free, desc: LBA 상태 정보 통지가 켜짐 (비트 13), ref: Figure 291, why: 값을 정하는 규칙은 5.21.1.11절의 요구사항에 있다}
-  FEAT.LbaStatusInfo_LSIRI: {t: 0..65535, owner: ctrl, cover: free, desc: 현재 LBA Status Information Report Interval (100ms 단위), ref: Figure 316, why: 값을 정하는 규칙은 5.21.1.21절의 요구사항에 있다}
-  LSI.LSIPI: {t: 0..65535, owner: cfg, desc: LBA Status Information Poll Interval (100ms 단위. 호스트가 바꿀 수 없음), ref: Figure 316}
-  LSI.Tracked: {t: 0..0xFFFFFFFF, owner: env, desc: Tracked LBA의 수}
-  LSI.GenIncreased: {t: bool, owner: env, desc: 마지막 LBA Status Information Alert 이후 LBA Status Generation Counter가 증가함}
-  LSI.OverThreshold: {t: bool, owner: env, desc: Tracked LBA가 구현이 정한 합계 임계값을 넘음 (임계값이 없으면 항상 거짓)}
-  LSI.ComponentFailed: {t: bool, owner: env, desc: 다이나 채널 같은 부품의 고장으로 Unrecovered Read Error가 생길 수 있는 상태임}
+  FCAP.LbaStatusInfo_Supported: {t: bool, owner: cfg, desc: Set Features와 Get Features가 기능 15h를 지원함, ref: 5.21.1.21}
   LSI.AlertPending: {t: bool, owner: env, desc: 이전에 발생한 LBA Status Information Alert가 로그 읽기로 지워지지 않고 남아 있음}
-  T.LsiReport: {t: 0..10000000, unit: ms, owner: env, desc: LBA Status Information 보고 간격이 마지막으로 시작된 뒤 지난 시간}
-  T.SinceLsiRead: {t: 0..10000000, unit: ms, owner: env, desc: 호스트가 RAE를 0으로 두고 LBA Status Information 로그를 마지막으로 읽은 뒤 지난 시간}
-  AE.Raise_LbaStatusAlert: {t: bool, owner: ctrl, cover: default=False, desc: 이 단계에서 컨트롤러가 LBA Status Information Alert를 보낼 이벤트로 올림. 실제 완료는 5.2절의 규칙을 따름, ref: Figure 149}
   LOG.LbaStatus_Bytes: {t: 0..0xFFFFFFFF, unit: bytes, owner: ctrl, cover: free, desc: LBA Status Information 로그 전체의 크기, ref: Figure 237, why: 기록된 범위의 수에 따라 달라진다}
   LOG.LbaStatus_Content: {t: 0..0xFFFFFFFFFFFFFFFF, owner: ctrl, cover: free, desc: LBA Status Information 로그의 내용을 대표하는 값. 내용이 바뀌면 이 값도 바뀜, ref: Figure 237, why: 어떤 범위를 언제 기록할지는 매체 상태와 구현이 정한다}
-  LOG.LbaStatus_LSGC: {t: 0..65535, owner: ctrl, cover: free, desc: LBA Status Information 로그의 LBA Status Generation Counter, ref: Figure 237, why: 값을 올리는 규칙은 5.14.1.14절이 정한다}
   LSI.ReadOpen: {t: bool, owner: ctrl, cover: hold, init: false, desc: 호스트가 RAE를 1로 두고 로그 0Eh를 읽기 시작했고 아직 RAE를 0으로 두고 다시 읽지 않음}
   LSI.DescCount: {t: 0..0xFFFFFFFF, owner: env, desc: 호스트가 읽은 로그 내용에 들어 있는 LBA Range Descriptor의 수, ref: Figure 239}
   Host.KnownLsiri: {t: 0..65535, owner: host, desc: 호스트가 기능 15h를 마지막으로 읽거나 설정하여 알고 있는 보고 간격 (100ms 단위)}
@@ -36,22 +20,13 @@ signals:
   Host.LsiDone: {t: bool, owner: host, desc: 호스트가 읽어 둔 로그 0Eh의 처리를 이 단계에서 마침}
   Host.DescsExamined: {t: 0..0xFFFFFFFF, owner: host, desc: 읽어 둔 로그의 LBA Range Descriptor 중 호스트가 Get LBA Status 명령으로 범위를 조사한 것의 수}
   # -- 8.23 SQ Associations
-  Impl.SqAssoc: {t: bool, owner: cfg, desc: 컨트롤러가 제출 큐와 NVM Set의 연결을 지원함, ref: 8.23}
   Impl.DtwinLatencyMax: {t: 1..0xFFFFFFFF, unit: us, owner: cfg, desc: 구현이 대상 NVM Set의 DTWIN에서 I/O 명령에 대해 정한 지연 시간의 상한. 그 NVM Set의 모든 네임스페이스에 같은 값}
   IO.Latency: {t: 0..0xFFFFFFFF, unit: us, owner: ctrl, cover: free, desc: 이 단계에 완료된 I/O 명령을 컨트롤러가 가져온 뒤 완료할 때까지 걸린 시간, why: 예측 가능한 지연 모드가 꺼져 있을 때의 시간은 규격이 제한하지 않는다}
-  IDC.CTRATT_SqAssoc: {t: bool, owner: cfg, desc: SQ Associations 지원 (CTRATT 비트 8), ref: Figure 251}
-  cmd.NVMSETID: {t: 0..65535, owner: host, desc: 생성하는 제출 큐에 연결할 NVM Set 번호 (CDW12.NVMSETID). 0이면 연결하지 않음, ref: Figure 158}
   Host.UsesSqAssoc: {t: bool, owner: host, desc: 호스트가 제출 큐와 NVM Set의 연결로 예측 가능한 지연을 더 좋게 하려 함}
   Host.SqAssocSet: {t: 0..65535, owner: host, desc: 호스트가 이 명령의 I/O 제출 큐를 만들 때 연결한 NVM Set 번호. 0이면 연결하지 않음}
   # -- 8.24 공급사 고유 정보의 UUID
-  Op.Supported: {t: bool, owner: env, desc: 살펴보는 opcode의 명령을 컨트롤러가 지원함 (임의로 고른 하나)}
   Op.SelectsUuid: {t: bool, owner: env, desc: 살펴보는 opcode의 명령이 UUID 선택을 지원함 (임의로 고른 하나)}
-  IDC.LPA_CmdEffects: {t: bool, owner: cfg, desc: Commands Supported and Effects 로그를 지원함 (LPA 비트 1), ref: Figure 251}
-  LOG.CmdEffects_UUID: {t: bool, owner: ctrl, cover: free, desc: 살펴보는 opcode의 UUID Selection Supported 비트, ref: Figure 202, why: 로그를 지원하지 않는 컨트롤러에서는 의미가 없다}
   Impl.AnyUuidSel: {t: bool, owner: cfg, desc: UUID 선택을 지원하는 명령이 하나 이상 있음}
-  Impl.CnsUuidList: {t: bool, owner: cfg, desc: Identify의 CNS 17h (UUID List) 지원, ref: Figure 248}
-  IDC.CTRATT_UuidList: {t: bool, owner: cfg, desc: UUID List 보고 지원 (CTRATT 비트 9), ref: Figure 251}
-  cmd.UIDX: {t: 0..127, owner: host, desc: 명령의 UUID Index 필드. 0이면 UUID를 지정하지 않음, ref: Figure 502}
   cmd.AsksVs: {t: bool, owner: host, desc: UUID 선택을 지원하는 명령으로 공급사 고유 정보를 다루려 함}
   UUIDL.Entry: {t: UuidEntry, owner: env, desc: UUID List에서 `cmd.UIDX`가 가리키는 항목의 종류, ref: Figure 261}
   UUIDL.HasDef: {t: bool, owner: env, desc: 컨트롤러가 요청된 공급사 고유 정보에 대해 `cmd.UIDX`가 가리키는 UUID의 정의를 지원함}
@@ -66,40 +41,19 @@ signals:
   FwNew.SlotIsAdded: {t: bool, owner: cfg, desc: 이후 이미지의 살펴보는 항목에 있는 UUID가 이전 이미지에서 지원하지 않던 유효한 UUID임}
   FwRun.Uuid: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: env, desc: 살펴보는 컨트롤러가 실행 중인 이미지의 UUID List에서 임의로 고른 항목의 UUID. 0이면 빈 항목}
   FwDl.Uuid: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: env, desc: 활성화하려는 내려받은 이미지가 같은 항목에 보고하는 UUID. 0이면 빈 항목}
-  cmd.CA: {t: 0..7, owner: host, desc: Firmware Commit의 동작 (Commit Action), ref: Figure 178}
-  Fw.ActivatesNew: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 단계에서 새 펌웨어 이미지의 실행을 시작함, why: 활성화 시점은 8.1절이 정한다}
-  # -- 8.25 I/O 크기와 정렬
-  IDNS.NSFEAT_OPTPERF: {t: bool, owner: cfg, desc: 쓰기와 할당 해제의 권장 크기와 정렬 필드가 정의됨 (NSFEAT 비트 4), ref: Figure 249}
-  IDNS.NPWG: {t: 0..65535, owner: cfg, desc: 권장 쓰기 크기 단위 (논리 블록 수를 0부터 센 값), ref: Figure 249}
-  IDNS.NPWA: {t: 0..65535, owner: cfg, desc: 권장 쓰기 정렬 (논리 블록 수를 0부터 센 값), ref: Figure 249}
-  IDNS.NPDG: {t: 0..65535, owner: cfg, desc: 권장 할당 해제 크기 단위 (논리 블록 수를 0부터 센 값), ref: Figure 249}
-  IDNS.NPDA: {t: 0..65535, owner: cfg, desc: 권장 할당 해제 정렬 (논리 블록 수를 0부터 센 값), ref: Figure 249}
-  IDNS.NOWS: {t: 0..65535, owner: cfg, desc: 최적 쓰기 크기 (논리 블록 수를 0부터 센 값), ref: Figure 249}
-  IDNS.NOWS_RemNPWG: {t: 0..65535, owner: cfg, desc: 최적 쓰기 크기(NOWS+1)를 권장 쓰기 크기 단위(NPWG+1)로 나눈 나머지}
-  NVMSET.OptWriteSize: {t: 0..0xFFFFFFFF, unit: bytes, owner: cfg, desc: 대상 네임스페이스가 속한 NVM Set의 최적 쓰기 크기. 0이면 지정하지 않음, ref: Figure 255}
-  IDNS.NOIOB: {t: 0..65535, unit: blocks, owner: cfg, desc: 최적 I/O 경계 간격. 0이면 보고하지 않음, ref: Figure 249}
-  STR.SWS: {t: 0..0xFFFFFFFF, unit: blocks, owner: cfg, desc: 대상 네임스페이스의 Stream Write Size, ref: Figure 519}
-  STR.SgsBlocks: {t: 0..0xFFFFFFFFFFFF, unit: blocks, owner: cfg, desc: 대상 네임스페이스의 Stream Granularity Size를 논리 블록 수로 바꾼 값 (SGS와 SWS의 곱), ref: Figure 519}
   IDNS.NPWG_RemSWS: {t: 0..65535, unit: blocks, owner: cfg, desc: 권장 쓰기 크기 단위(NPWG+1)를 Stream Write Size로 나눈 나머지}
   STR.SWS_RemNPWG: {t: 0..65535, unit: blocks, owner: cfg, desc: Stream Write Size를 권장 쓰기 크기 단위(NPWG+1)로 나눈 나머지}
-  STR.Enabled: {t: bool, owner: env, desc: 대상 네임스페이스에서 Streams Directive가 켜져 있음, ref: 9.3}
-  cmd.AD: {t: bool, owner: host, desc: Dataset Management의 Attribute - Deallocate 비트, ref: Figure 369}
-  cmd.BlocksToNoiob: {t: 0..65535, unit: blocks, owner: host, desc: 명령의 SLBA부터 다음 최적 I/O 경계까지 남은 논리 블록 수. SLBA가 경계 위이면 NOIOB와 같음}
   cmd.Len_RemNPWG: {t: 0..65535, unit: blocks, owner: host, desc: 명령의 논리 블록 수(NLB+1)를 권장 쓰기 크기 단위(NPWG+1)로 나눈 나머지}
   cmd.Len_RemSWS: {t: 0..65535, unit: blocks, owner: host, desc: 명령의 논리 블록 수(NLB+1)를 Stream Write Size로 나눈 나머지}
   cmd.SLBA_RemNPWA: {t: 0..65535, unit: blocks, owner: host, desc: 명령의 SLBA를 권장 쓰기 정렬(NPWA+1)로 나눈 나머지}
   RNG.Len: {t: 0..0xFFFFFFFF, unit: blocks, owner: host, desc: 살펴보는 Dataset Management 범위의 논리 블록 수 (임의로 고른 하나), ref: Figure 370}
   RNG.SLBA: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: host, desc: 살펴보는 Dataset Management 범위의 시작 LBA, ref: Figure 370}
-  RNG.InStream: {t: bool, owner: host, desc: 살펴보는 범위의 논리 블록이 스트림에 연결되어 있음}
   RNG.Len_RemNPDG: {t: 0..65535, unit: blocks, owner: host, desc: 살펴보는 범위의 논리 블록 수를 권장 할당 해제 크기 단위(NPDG+1)로 나눈 나머지}
   RNG.SLBA_RemNPDA: {t: 0..65535, unit: blocks, owner: host, desc: 살펴보는 범위의 시작 LBA를 권장 할당 해제 정렬(NPDA+1)로 나눈 나머지}
-  RNG.Len_RemSGS: {t: 0..0xFFFFFFFFFFFF, unit: blocks, owner: host, desc: 살펴보는 범위의 논리 블록 수를 `STR.SgsBlocks`로 나눈 나머지}
-  RNG.SLBA_RemSGS: {t: 0..0xFFFFFFFFFFFF, unit: blocks, owner: host, desc: 살펴보는 범위의 시작 LBA를 `STR.SgsBlocks`로 나눈 나머지}
   IO.AdviceRejected: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 권장 크기나 정렬이나 최적 I/O 경계를 어겼다는 이유로 이 명령을 중단함, why: 권고를 지킨 명령에서는 의미가 없다}
   IO.BlocksDone: {t: 0..65536, unit: blocks, owner: ctrl, cover: free, desc: 이 단계에 완료된 명령이 요청한 동작을 규격대로 마친 논리 블록의 수, why: 실패한 명령이 처리한 블록 수는 규격이 정하지 않는다}
   Impl.IopsAligned: {t: 0..0xFFFFFFFF, owner: cfg, desc: 스트림을 쓰지 않고 네임스페이스의 권장 크기와 정렬을 지킨 작업 부하에서 잰 초당 처리 블록 수}
   Impl.IopsUnaligned: {t: 0..0xFFFFFFFF, owner: cfg, desc: 스트림을 쓰지 않고 권장 크기와 정렬만 어긴 같은 작업 부하에서 잰 초당 처리 블록 수}
-  Host.OptWriteSize: {t: 0..0xFFFFFFFFFFFF, unit: bytes, owner: host, desc: 호스트가 성능을 위해 목표로 삼는 쓰기 크기}
 defs:
   NvmeInvalidUuid: {expr: "0xFFFFFFFFFFFFFFFF7FFFFFFFFFFFFFFF", desc: NVMe Invalid UUID의 값 (8.24.2절)}
   ReadsLbaStatusLog: {expr: cmd.op == 'GetLogPage' and cmd.LID == 'LbaStatus', desc: LBA Status Information 로그(0Eh)를 요청하는 Get Log Page}

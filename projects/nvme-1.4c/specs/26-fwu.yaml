@@ -7,7 +7,7 @@ requirements:
   title: 펌웨어 조각의 크기와 정렬
   type: interface
   priority: should
-  src: [S8.1-01, S8.1-03]
+  src: [S8.1-01, S8.1-03, S5.12-01]
   where: "`IDC.FWUG`가 0(정보 없음)도 FFh(제한 없음)도 아닌 경우"
   when: Firmware Image Download를 제출하면
   actor: 호스트
@@ -27,18 +27,6 @@ requirements:
   verify: {method: test, criteria: 이미지 두 개를 갱신할 때 첫 이미지의 Firmware Commit이 완료된 뒤에 둘째 이미지의 첫 다운로드가 관찰된다}
   contracts:
   - {then: Host.FwImages <= 1}
-- id: NVME-FWU-003
-  title: 커밋 이후 첫 다운로드에서 남은 조각 폐기
-  type: functional
-  priority: must
-  src: [S8.1-12, S5.12-04]
-  when: Firmware Commit이 완료된 뒤 첫 Firmware Image Download를 처리하면
-  actor: 컨트롤러
-  shall: 그 전에 내려받아 남아 있던 이미지 조각을 모두 버리고 새 조각만 가져야 한다
-  why: 이전 이미지의 조각이 새 이미지에 섞이면 손상된 펌웨어가 커밋된다
-  verify: {method: test, criteria: 조각 A를 받고 커밋한 뒤 오프셋이 다른 조각 B만 받아 커밋하면 A의 내용이 이미지에 들어가지 않고 이미지가 유효하지 않다고 판정된다}
-  contracts:
-  - {when: cmd.op == 'FwDownload' and Fw.Downloads == 0, then: Fw.Pieces <= 1}
 - id: NVME-FWU-004
   title: 커밋 전 리셋에서 조각 폐기
   type: functional
@@ -51,18 +39,6 @@ requirements:
   verify: {method: test, criteria: 이미지 전체를 내려받고 리셋한 뒤 CA 000b로 커밋하면 1h/07h로 끝난다}
   contracts:
   - {when: AnyReset, then: Fw.Pieces == 0}
-- id: NVME-FWU-005
-  title: 즉시 활성화가 사용하는 슬롯
-  type: functional
-  priority: must
-  src: [S8.1-06]
-  when: "`cmd.CA`가 3(011b)이고 `cmd.FS`가 0이 아닌 Firmware Commit을 처리하면"
-  actor: 컨트롤러
-  shall: "`cmd.FS`가 지정한 슬롯을 `Fw.CommitSlot`으로 사용해야 한다"
-  why: 다른 슬롯을 쓰면 호스트가 고르지 않은 이미지가 실행되거나 남겨 두려던 이미지가 바뀐다
-  verify: {method: test, criteria: FS를 3으로 하여 즉시 활성화하면 Firmware Slot Information 로그의 활성 슬롯이 3이 되고 다른 슬롯의 리비전이 그대로이다}
-  contracts:
-  - {when: FwActivatesNow and cmd.FS != 0, then: Fw.CommitSlot == cmd.FS}
 - id: NVME-FWU-006
   title: 즉시 활성화에서 슬롯 이미지 교체
   type: functional
@@ -151,7 +127,8 @@ requirements:
   title: 활성화 대기 상태의 기록
   type: functional
   priority: must
-  src: [S8.1-07, S8.1-08, S8.1-09, X8.1-A]
+  src: [S8.1-07, S8.1-08, S8.1-09, X8.1-A, S5.11.1-01, S5.11.1-02, S5.11.1-03]
+  derived: "원문은 상태 코드마다 이후 어떤 리셋에서 이미지가 바뀌는지를 정한다. 상태 코드와 이후의 리셋을 잇기 위해 대기 상태를 기록하는 규칙으로 적었다"
   when: Firmware Commit이 리셋 뒤의 활성화를 약속하는 상태로 완료되면
   actor: 컨트롤러
   shall: 필요한 리셋의 종류를 `Fw.Pending`에, 커밋한 슬롯을 `Fw.PendingSlot`에 남겨야 한다
@@ -267,10 +244,10 @@ requirements:
   priority: must
   src: [S8.1-06, X8.1-B]
   derived: 원문은 새로 내려받은 이미지가 없으면 지정한 슬롯의 이미지를 확인하고 활성화하라고 하며 하지 못하는 경우를 따로 나열했다 (311쪽, 312쪽). 어느 경우도 아니면 활성화를 마치고 성공을 알려야 한다
-  if: 새로 내려받은 이미지 없이 유효한 이미지가 있는 슬롯을 지정하여 리셋 없는 활성화를 요청받았고 그 이미지가 리셋을 요구하지 않으며 적재에 성공하고 활성화 시간이 `IDC.MTFA`가 나타내는 시간을 넘지 않으며 다른 오류가 없으면
+  if: 새로 내려받은 이미지 없이 유효한 이미지가 있는 슬롯을 지정하여 리셋 없는 활성화를 요청받았고 그 이미지가 리셋을 요구하지 않고 UUID List의 항목을 다른 유효한 UUID로 바꾸지 않으며 적재에 성공하고 활성화 시간이 `IDC.MTFA`가 나타내는 시간을 넘지 않으며 다른 오류가 없으면
   actor: 컨트롤러
   shall: 명령을 `Success` 상태로 완료해야 한다
   why: 이미지를 활성화할 수 있는데 오류로 끝내면 호스트가 이전 펌웨어로 되돌아갈 수 없다
   verify: {method: test, criteria: 유효한 이미지를 저장한 슬롯 1을 다운로드 없이 CA 011b로 커밋하면 0h/00h로 끝나고 FR 필드가 슬롯 1의 리비전이다}
   contracts:
-  - {when: FwActivatesNow and Fw.Downloads == 0 and cmd.FS != 0 and Fw.SlotImageValid and Fw.Needs == 'None' and not Fw.LoadFails and (IDC.MTFA == 0 or Fw.ActivateTime <= ms(100 * IDC.MTFA)) and cmd.OtherwiseOk, raises: Success}
+  - {when: FwActivatesNow and Fw.Downloads == 0 and cmd.FS != 0 and Fw.SlotImageValid and Fw.Needs == 'None' and not UuidSlotReused and not Fw.LoadFails and (IDC.MTFA == 0 or Fw.ActivateTime <= ms(100 * IDC.MTFA)) and cmd.OtherwiseOk, raises: Success}

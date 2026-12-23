@@ -73,7 +73,7 @@ requirements:
   shall: Endurance Group 이벤트 로그 변경 알림을 보내야 한다
   why: 호스트가 로그를 계속 읽지 않아도 경고를 알 수 있다
   verify: {method: test, criteria: 알림을 켠 뒤 항목이 추가되면 대기 중인 Asynchronous Event Request가 유형 2h 정보 06h로 완료된다}
-  contracts: [{when: IDC.CTRATT_EndGroups and pre(FEAT.AsyncEventCfg_EnduranceEvent) and EG.AddsEntry, then: AE.Raise_EnduranceEvent}]
+  contracts: [{when: IDC.CTRATT_EndGroups and pre(FEAT.AsyncEventCfg_EnduranceEvent) and EG.AddsEntry, then: AE.Raised == 'EnduranceEvent'}]
 - id: NVME-EGN-007
   title: NVM Set별 제출 큐 분리
   type: performance
@@ -129,7 +129,7 @@ requirements:
   shall: 기능 13h(Predictable Latency Mode Config)와 기능 14h(Predictable Latency Mode Window)를 지원해야 한다
   why: 호스트가 모드를 켜고 구간을 바꾸는 수단이다
   verify: {method: test, criteria: 모든 컨트롤러에서 기능 13h와 14h의 Set Features와 Get Features가 성공한다}
-  contracts: [{when: Impl.PLM, then: Impl.FID_PLMConfig and Impl.FID_PLMWindow}]
+  contracts: [{when: Impl.PLM, then: FCAP.PLMConfig_Supported and FCAP.PLMWindow_Supported}]
 - id: NVME-EGN-012
   title: Predictable Latency 이벤트 알림 지원
   type: interface
@@ -239,4 +239,4 @@ requirements:
   shall: Predictable Latency 이벤트 로그 변경 알림을 보내야 한다
   why: 호스트가 한도에 이르기 전에 구간을 바꾸거나 자율 전환을 알아챌 수 있다
   verify: {method: test, criteria: DTWIN Reads 경고와 임계값 1000을 설정하고 남은 읽기 추정값이 1000 아래로 내려가면 대기 중인 Asynchronous Event Request가 유형 2h 정보 04h로 완료된다}
-  contracts: [{when: pre(FEAT.PLMConfig_Enable) and pre(FEAT.AsyncEventCfg_PredLatEvent) and PlmEventOn and not PLM.EntryPending, then: AE.Raise_PredLatEvent}]
+  contracts: [{when: pre(FEAT.PLMConfig_Enable) and pre(FEAT.AsyncEventCfg_PredLatEvent) and PlmEventOn and not PLM.EntryPending, then: AE.Raised == 'PredLatEvent'}]

@@ -273,18 +273,6 @@ requirements:
   why: 실행하지 않은 시험의 결과가 기록되면 이전 시험의 결과가 밀려나고 이력을 잘못 해석하게 된다
   verify: {method: test, criteria: 시험이 없을 때 STC Fh를 보내기 전과 뒤에 읽은 로그 06h의 564바이트가 모두 같다}
   contracts: [{when: cmd.op == 'SelfTest' and cmd.STC == 15 and pre(St.State) == 'Idle', then: not St.LogChanged}]
-- id: NVME-ADM-019
-  title: 보호된 네임스페이스의 Directive Receive
-  type: security
-  priority: must
-  src: [S5.9.1-01]
-  derived: 5.9.1절의 표는 조건 없이 금지된다고만 적고 8.19절을 가리킨다. 8.19.1.1절은 이 명령을 허용하고 스트림 자원을 할당하는 경우만 중단하라고 하므로 그 경우로 좁혔다 (D-B05)
-  if: 쓰기 보호된 네임스페이스에 대해 스트림 자원을 할당하는 Directive Receive 명령을 받으면
-  actor: 컨트롤러
-  shall: 명령을 `NsWriteProtected` 상태로 완료해야 한다
-  why: 쓸 수 없는 네임스페이스에 쓰기용 자원을 묶어 두지 않는다
-  verify: {method: test, criteria: 쓰기 보호 상태에서 Streams의 Allocate Resources 동작은 0h/20h로 끝나고 Return Parameters 동작은 성공한다}
-  contracts: [{when: cmd.op == 'DirReceive' and cmd.DTYPE == 'Streams' and cmd.DOPER == 3 and pre(NS.WPS) != 'None', raises: NsWriteProtected}]
 - id: NVME-ADM-049
   title: Directive Receive의 전송 크기
   type: interface
@@ -322,7 +310,7 @@ requirements:
   title: 커밋이 다루는 펌웨어 슬롯
   type: functional
   priority: must
-  src: [S5.11-02]
+  src: [S5.11-02, S8.1-06]
   when: "`cmd.CA`가 000b~011b이고 `cmd.FS`가 0이 아닌 Firmware Commit을 처리하면"
   actor: 컨트롤러
   shall: "`cmd.FS`가 지정한 펌웨어 슬롯에 동작을 적용해야 한다"
@@ -389,22 +377,6 @@ requirements:
   why: 호스트가 슬롯을 채워 두고 활성화할 시점을 따로 고를 수 있다
   verify: {method: test, criteria: 활성화 대기가 없는 장치에서 CA 000b로 새 이미지를 커밋한 뒤 Controller Reset을 해도 FR 필드가 이전 리비전이다}
   contracts: [{when: cmd.op == 'FwCommit' and cmd.CA == 0 and Done and not AnyReset, then: stable(Fw.RunningSlot) and stable(Fw.Pending) and stable(Fw.PendingSlot), invariant: true}]
-- id: NVME-ADM-024
-  title: 활성화를 기다리는 이미지의 기록
-  type: functional
-  priority: must
-  src: [S5.11.1-01, S5.11.1-02, S5.11.1-03]
-  derived: 세 문장은 상태 코드마다 이후 어떤 리셋에서 이미지가 바뀌는지를 정한다. 상태 코드와 이후의 리셋을 잇기 위해 대기 상태를 기록하는 규칙을 따로 적었다
-  when: Firmware Commit을 `FwNeedsConvReset`이나 `FwNeedsSubsysReset`이나 `FwNeedsCtrlReset` 상태로 완료하면
-  actor: 컨트롤러
-  shall: 커밋한 슬롯과 상태 코드가 나타내는 리셋의 종류를 활성화 대기 상태로 남겨야 한다
-  why: 세 상태 코드는 모두 커밋 자체는 성공했다는 뜻이다
-  verify: {method: test, criteria: 세 상태 코드로 끝난 커밋 각각에 대해 맞는 리셋을 한 번 하면 커밋한 슬롯의 이미지가 실행된다}
-  contracts:
-  - {when: "cmd.op == 'FwCommit' and cqe.status in {'FwNeedsConvReset','FwNeedsSubsysReset','FwNeedsCtrlReset'}", then: Fw.PendingSlot == Fw.CommitSlot}
-  - {when: cmd.op == 'FwCommit' and cqe.status == 'FwNeedsConvReset', then: Fw.Pending == 'Conventional'}
-  - {when: cmd.op == 'FwCommit' and cqe.status == 'FwNeedsSubsysReset', then: Fw.Pending == 'Subsystem'}
-  - {when: cmd.op == 'FwCommit' and cqe.status == 'FwNeedsCtrlReset', then: Fw.Pending == 'CtrlReset'}
 - id: NVME-ADM-025
   title: Conventional Reset 전의 펌웨어 유지
   type: functional
@@ -474,18 +446,6 @@ requirements:
   why: 겹친 부분의 내용이 어느 조각의 것인지 정할 수 없고 `OverlappingRange` 오류가 날 수 있다
   verify: {method: test, criteria: 이미지 하나를 여러 조각으로 보낸 기록에서 어느 두 조각의 범위도 겹치지 않는다}
   contracts: [{when: cmd.op == 'FwDownload' and Fw.EarlierSent, then: cmd.OFST > Fw.EarlierOFST + Fw.EarlierNUMD or cmd.OFST + cmd.NUMD < Fw.EarlierOFST}]
-- id: NVME-ADM-031
-  title: 펌웨어 조각의 단위와 정렬
-  type: interface
-  priority: should
-  src: [S5.12-01]
-  where: "`IDC.FWUG`가 0(정보 없음)이나 FFh(제한 없음)가 아닌 경우"
-  when: "`FwDownload` 명령을 제출하면"
-  actor: 호스트
-  shall: "`cmd.OFST`와 조각의 길이를 `IDC.FWUG`가 나타내는 단위의 배수로 맞추는 것이 권고된다"
-  why: 단위를 지키지 않은 조각은 `InvalidField`나 `OverlappingRange`로 거부될 수 있다
-  verify: {method: test, criteria: FWUG가 1인 장치에 보낸 모든 조각의 OFST와 길이가 1024 dword의 배수이다}
-  contracts: [{when: cmd.op == 'FwDownload' and IDC.FWUG != 0 and IDC.FWUG != 255, then: cmd.FwOfstRem == 0 and cmd.FwLenRem == 0}]
 - id: NVME-ADM-032
   title: 부트 파티션 조각의 순서
   type: interface
@@ -526,7 +486,7 @@ requirements:
   title: 커밋 뒤 첫 다운로드에서 이전 조각 폐기
   type: functional
   priority: must
-  src: [S5.12-04]
+  src: [S5.12-04, S8.1-12]
   derived: 원문은 명령을 처리하면 버리라고만 하고 성공을 조건으로 두지 않는다. 그래서 실패한 다운로드에서도 이전 조각은 버리며 이번 조각은 있을 수도 없을 수도 있다
   when: Firmware Commit이 완료된 뒤 첫 `FwDownload` 명령을 처리하면
   actor: 컨트롤러
@@ -534,17 +494,6 @@ requirements:
   why: 이전 이미지의 조각이 새 이미지에 섞이면 손상된 펌웨어가 커밋된다
   verify: {method: test, criteria: 조각 A와 B를 받아 커밋한 뒤 조각 C만 받아 커밋하면 A와 B의 내용이 새 이미지에 들어가지 않는다}
   contracts: [{when: cmd.op == 'FwDownload' and Fw.Downloads == 0, then: Fw.Pieces <= 1}]
-- id: NVME-ADM-035
-  title: 커밋 전 리셋에서 내려받은 조각 폐기
-  type: functional
-  priority: must
-  src: [S5.12-05]
-  when: 펌웨어 이미지를 내려받은 뒤 Firmware Commit이 완료되기 전에 리셋이 일어나면
-  actor: 컨트롤러
-  shall: 내려받은 이미지의 조각을 모두 버려야 한다
-  why: 리셋 전후의 조각이 섞인 이미지가 커밋되는 것을 막는다
-  verify: {method: test, criteria: 이미지 전체를 내려받고 Controller Reset을 한 뒤 CA 000b로 커밋하면 성공하지 않는다}
-  contracts: [{when: AnyReset and Fw.Downloads > 0, then: Fw.Pieces == 0}]
 - id: NVME-ADM-036
   title: 이미지 첫 조각의 오프셋
   type: interface
@@ -846,18 +795,6 @@ requirements:
   why: 호스트가 얼마나 비워야 다시 시도할 수 있는지 알 수 있다
   verify: {method: test, criteria: 100GiB가 남은 장치에 200GiB 네임스페이스를 요청하면 오류 로그의 값이 200GiB 이상이고 그만큼 확보한 뒤에는 생성이 성공한다}
   contracts: [{when: cmd.op == 'NsMgmt' and cqe.status == 'NsInsufficientCap', then: LOG.Error_CSI == Ns.NeededBytes}]
-- id: NVME-ADM-044
-  title: 보호된 네임스페이스의 삭제 거부
-  type: security
-  priority: must
-  src: [S5.20.1-02]
-  derived: NSID FFFFFFFFh로 전체를 삭제할 때 보호된 네임스페이스가 섞인 경우는 8.19.1.1절이 정하므로 NVME-WPR-012가 다룬다
-  if: 쓰기 보호된 네임스페이스를 지정한 삭제 동작의 Namespace Management 명령을 받으면
-  actor: 컨트롤러
-  shall: 명령을 `NsWriteProtected` 상태로 완료해야 한다
-  why: 삭제는 보호된 데이터를 모두 없앤다
-  verify: {method: test, criteria: 쓰기 보호된 NSID 2의 삭제가 0h/20h로 끝나고 네임스페이스와 데이터가 그대로이다}
-  contracts: [{when: "cmd.op == 'NsMgmt' and cmd.NsOp == 'Delete' and cmd.NsidKind in {'Active','Inactive'} and pre(NS.WPS) != 'None'", raises: NsWriteProtected}]
 - id: NVME-ADM-063
   title: 삭제 명령의 대상
   type: functional

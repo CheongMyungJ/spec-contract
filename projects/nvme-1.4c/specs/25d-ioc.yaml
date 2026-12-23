@@ -99,7 +99,7 @@ requirements:
   title: 비활성 NSID의 상태 코드
   type: functional
   priority: must
-  src: [S6.1.5-01]
+  src: [S6.1.5-01, S4.2-06]
   derived: "원문의 예외는 이렇게 다루었다. Format NVM과 Namespace Attachment와 네임스페이스 삭제는 할당되었으나 연결되지 않은 네임스페이스도 대상으로 하므로(Figure 331, 5.19절, 5.20절) 할당되지 않은 NSID만 거부한다. 컨트롤러나 NVM 서브시스템의 로그는 117쪽이 따로 정하고 네임스페이스에 적용되지 않는 기능은 301쪽이 따로 정하며 Identify는 CNS마다 5.15절이 정한다"
   if: 연결된 네임스페이스를 대상으로 하는 명령의 NSID가 이 컨트롤러에서 비활성이거나 할당된 네임스페이스를 대상으로 하는 명령의 NSID가 할당되지 않은 번호이면
   actor: 컨트롤러
@@ -109,20 +109,6 @@ requirements:
   contracts:
   - {when: "NamesAttachedNs and cmd.NsidKind in {'Inactive','Unallocated'}", raises: InvalidField}
   - {when: NamesAllocNs and cmd.NsidKind == 'Unallocated', raises: InvalidField}
-- id: NVME-IOC-008
-  title: 유효하지 않은 NSID의 상태 코드
-  type: functional
-  priority: must
-  src: [S6.1.5-02]
-  derived: "6.1.2절은 0h와 NN보다 큰 값을 유효하지 않은 NSID로 정하고 FFFFFFFFh는 따로 브로드캐스트 값으로 정한다. Device Self-test와 Get Log Page와 네임스페이스에 적용되지 않는 기능의 Set Features와 Get Features에서 0h는 컨트롤러를 뜻하도록 각 절이 정했으므로 뺐다. Identify는 CNS마다 5.15절이 정하고 공급사 고유 명령은 NVME-CMD-006이 다룬다"
-  if: NSID로 네임스페이스를 지정하는 명령의 NSID가 NN보다 크면서 FFFFFFFFh가 아니거나 0h가 컨트롤러를 뜻하지 않는 명령의 NSID가 0h이면
-  actor: 컨트롤러
-  shall: 명령을 `InvalidNsOrFormat` 상태로 중단해야 한다
-  why: 존재할 수 없는 번호와 연결되지 않은 네임스페이스는 호스트의 대처가 다르다
-  verify: {method: test, criteria: "NN이 16인 장치에서 NSID 0h와 17과 FFFFFFFEh로 보낸 Read와 Write와 Verify와 Format NVM과 Namespace Attachment와 기능 05h의 Get Features가 0h/0Bh로 끝난다. NSID 17로 보낸 로그 02h 읽기와 기능 01h의 Set Features도 0h/0Bh로 끝난다"}
-  contracts:
-  - {when: "(NamesAttachedNs or NamesAllocNs or cmd.op in {'SetFeatures','GetFeatures'}) and cmd.NsidKind == 'Invalid'", raises: InvalidNsOrFormat}
-  - {when: "(NamesAttachedNs or NamesAllocNs) and cmd.op not in {'SelfTest','GetLogPage'} and cmd.NsidKind == 'Zero'", raises: InvalidNsOrFormat}
 - id: NVME-IOC-009
   title: 서브시스템 전체에서 고유한 NSID
   type: data
@@ -325,7 +311,7 @@ requirements:
   title: 전원 차단 원자 크기와 정상 원자 크기의 관계
   type: data
   priority: must
-  src: [S6.4-01]
+  src: [S6.4-01, S5.15.2.2-48]
   actor: 컨트롤러
   shall: 전원 차단 원자 쓰기 크기를 컨트롤러 단위와 네임스페이스 단위 모두에서 정상 원자 쓰기 크기 이하로 보고해야 한다
   why: 전원이 끊겨도 원자적인 쓰기는 정상 동작에서도 원자적이어야 한다
@@ -365,7 +351,7 @@ requirements:
   title: 원자 경계 시작 위치의 상한
   type: data
   priority: must
-  src: [S6.4-01, S6.4.3-04]
+  src: [S6.4-01, S6.4.3-04, S5.15.2.1-11, S5.15.2.1-12]
   derived: Figure 354의 주 1은 지원하는 값에만 조건을 적용하고 Figure 249는 경계 크기의 0h를 그 경계가 없다는 뜻으로 정했으므로 0h인 경계와는 비교하지 않는다 (결정 D-F04). 둘 다 0h인 경우는 NVME-IOC-059가 정한다
   where: 원자 경계의 크기를 하나 이상 0h가 아닌 값으로 보고하는 경우
   actor: 컨트롤러
@@ -379,7 +365,7 @@ requirements:
   title: 경계 크기가 모두 0h일 때의 시작 위치
   type: data
   priority: must
-  src: [X6.4.3-A]
+  src: [X6.4.3-A, S5.15.2.1-11]
   where: "`IDNS.NABSN`과 `IDNS.NABSPF`를 모두 0h로 보고하는 경우"
   actor: 컨트롤러
   shall: "`IDNS.NABO`를 0h로 보고해야 한다"

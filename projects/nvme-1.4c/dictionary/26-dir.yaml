@@ -1,15 +1,8 @@
 types:
-  DirType: {desc: 지시어 종류 (DTYPE), values: {Identify: 00h, Streams: 01h, Other: 그 밖의 값}}
-  NsOp: {desc: Namespace Management의 동작 (SEL), values: {None: 해당 없음, Create: 0h 생성, Delete: 1h 삭제, Reserved: 2h~Fh}}
 signals:
-  cmd.DTYPE: {t: DirType, owner: host, desc: 명령의 지시어 종류 (Directive Type), ref: "9"}
-  cmd.DOPER: {t: 0..255, owner: host, desc: Directive Send와 Receive의 동작 번호, ref: "9"}
-  cmd.NsOp: {t: NsOp, owner: host, desc: Namespace Management의 동작 (CDW10.SEL), ref: Figure 268}
-  San.OpenStreams: {t: 0..65535, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 살펴보는 네임스페이스에 열려 있는 스트림 식별자의 수, why: 스트림을 여닫는 조건은 9장이 정한다}
   STR.SWS: {t: 0..0xFFFFFFFF, unit: blocks, owner: cfg, desc: 대상 네임스페이스의 Stream Write Size, ref: Figure 519}
   STR.SgsBlocks: {t: 0..0xFFFFFFFFFFFF, unit: blocks, owner: cfg, desc: 대상 네임스페이스의 Stream Granularity Size를 논리 블록 수로 바꾼 값 (SGS와 SWS의 곱), ref: Figure 519}
   STR.Enabled: {t: bool, owner: env, desc: 대상 네임스페이스에서 Streams Directive가 켜져 있음, ref: 9.3}
-  cmd.AD: {t: bool, owner: host, desc: Dataset Management의 Attribute - Deallocate 비트, ref: Figure 369}
   RNG.InStream: {t: bool, owner: host, desc: 살펴보는 범위의 논리 블록이 스트림에 연결되어 있음}
   RNG.Len_RemSGS: {t: 0..0xFFFFFFFFFFFF, unit: blocks, owner: host, desc: 살펴보는 범위의 논리 블록 수를 `STR.SgsBlocks`로 나눈 나머지}
   RNG.SLBA_RemSGS: {t: 0..0xFFFFFFFFFFFF, unit: blocks, owner: host, desc: 살펴보는 범위의 시작 LBA를 `STR.SgsBlocks`로 나눈 나머지}
@@ -17,7 +10,6 @@ signals:
   cmd.EnDtype: {t: DirType, owner: host, desc: Enable Directive 동작이 켜거나 끌 대상 지시어 종류 (Command Dword 12의 DTYPE), ref: Figure 514}
   cmd.ENDIR: {t: bool, owner: host, desc: Enable Directive 동작의 Enable Directive 비트. 1이면 켜고 0이면 끔, ref: Figure 514}
   cmd.NSR: {t: 0..65535, owner: host, desc: Allocate Resources가 요청한 스트림 자원의 수, ref: Figure 521}
-  cmd.OtherwiseOk: {t: bool, owner: env, desc: 요구사항이 조건으로 적은 필드와 상태를 빼면 컨트롤러가 이 명령을 중단할 이유가 없음 (지원하지 않는 값이나 데이터 전송 오류 같은 다른 오류가 없음)}
   Impl.Directives: {t: bool, owner: cfg, desc: 컨트롤러가 지시어를 구현함, ref: "9"}
   Impl.DirSend: {t: bool, owner: cfg, desc: Directive Send 명령을 지원함}
   Impl.DirReceive: {t: bool, owner: cfg, desc: Directive Receive 명령을 지원함}
@@ -57,8 +49,6 @@ signals:
   STR.ObsListed: {t: 0..65535, owner: ctrl, cover: free, desc: Get Status가 돌려준 목록에 관찰 대상 식별자 값이 나타난 횟수, ref: Figure 520, why: 이 동작을 처리하지 않는 단계에서는 의미가 없다}
   Host.StreamsWanted: {t: 1..65535, owner: env, desc: 호스트가 대상 네임스페이스에서 동시에 쓰려는 스트림의 전체 수}
 defs:
-  MdtsExp: {expr: "min(IDC.MDTS, 40) + 12 + CAP.MPSMIN", desc: 최대 데이터 전송 크기의 지수 (바이트의 2의 거듭제곱). 40을 넘는 MDTS는 필드로 나타낼 수 있는 모든 전송보다 커서 40으로 계산한다}
-  MdtsBlocks: {expr: "blocks(0 if MdtsExp < IDNS.LBADS else pow2(max(MdtsExp - IDNS.LBADS, 0)))", desc: 최대 데이터 전송 크기를 대상 네임스페이스의 논리 블록 데이터 수로 나타낸 값. IDC.MDTS가 0이 아닐 때만 한계로 쓴다}
   DirCmd: {expr: "cmd.op in {'DirSend','DirReceive'} and IDC.OACS_Directives", desc: 지시어를 지원하는 컨트롤러에 보낸 Directive Send와 Directive Receive}
   DirReturnOp: {expr: cmd.op == 'DirReceive' and cmd.DTYPE == 'Identify' and cmd.DOPER == 1, desc: Identify 지시어의 Return Parameters 동작}
   DirEnableOp: {expr: cmd.op == 'DirSend' and cmd.DTYPE == 'Identify' and cmd.DOPER == 1, desc: Identify 지시어의 Enable Directive 동작}

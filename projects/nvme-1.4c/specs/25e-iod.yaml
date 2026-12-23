@@ -58,19 +58,6 @@ requirements:
   verify: {method: test, criteria: 호스트가 보낸 RRELA 000b인 명령의 RTYPE이 직전 Reservation Report의 RTYPE과 같다}
   contracts:
   - {when: pre(Resv.Type) != 'None' and cmd.op == 'ResvRelease' and cmd.RRELA == 'Release', then: cmd.RTYPE == pre(Resv.Type)}
-- id: NVME-IOD-005
-  title: 예약 종류가 다른 해제 요청의 상태
-  type: functional
-  priority: should
-  src: [S6.12-02]
-  derived: 예약을 보유하지 않은 등록자의 해제 요청은 8.8.6절이 효과 없이 성공시키도록 정했으므로 보유자가 보낸 요청에 적용한다. RTYPE은 RRELA가 000b일 때만 뜻이 있다 (Figure 389)
-  if: 예약 보유자가 RRELA 000b로 예약 해제를 요청한 Reservation Release의 `cmd.RTYPE`이 현재 예약의 종류와 다르면
-  actor: 컨트롤러
-  shall: 명령을 `InvalidField` 상태로 중단하는 것이 권고된다
-  why: 호스트가 알고 있는 예약과 실제 예약이 다르다는 사실을 알린다
-  verify: {method: test, criteria: 종류 1h의 예약을 보유한 호스트가 RRELA 000b와 RTYPE 2h로 해제를 요청하면 0h/02h로 끝나고 예약이 그대로이다. RRELA 001b이면 RTYPE이 달라도 이 상태로 끝나지 않는다}
-  contracts:
-  - {when: cmd.op == 'ResvRelease' and cmd.RRELA == 'Release' and pre(Resv.HostHolds) and cmd.RTYPE != pre(Resv.Type), raises: InvalidField}
 - id: NVME-IOD-006
   title: Reservation Release의 IEKEY 거부
   type: functional
@@ -257,18 +244,6 @@ requirements:
   verify: {method: test, criteria: 오류를 주입한 같은 블록에 LR 1로 보낸 Read와 Verify가 오류 복구 기록에서 같은 복구 단계를 거치고 끝난다}
   contracts:
   - {then: Impl.LrLimitVerify == Impl.LrLimitRead}
-- id: NVME-IOD-013
-  title: Verify가 검사한 데이터의 집계
-  type: data
-  priority: must
-  src: [S6.14-04]
-  when: Verify 명령을 처리하면
-  actor: 컨트롤러
-  shall: 읽거나 무결성을 검사한 모든 데이터를 SMART / Health 로그의 Data Units Read 집계에 더해야 한다
-  why: 호스트로 보내지 않은 읽기도 매체에 부담을 주므로 읽기량에 포함한다
-  verify: {method: test, criteria: "4KiB 블록 250,000개를 Verify하면 Data Units Read가 2,000 는다. 단위는 512바이트 1,000개이다"}
-  contracts:
-  - {when: cmd.op == 'Verify', then: LOG.Smart_ReadAdded == Vfy.CheckedBlocks * pow2(IDNS.LBADS - 9)}
 - id: NVME-IOD-030
   title: 성공한 Verify가 검사한 범위
   type: functional

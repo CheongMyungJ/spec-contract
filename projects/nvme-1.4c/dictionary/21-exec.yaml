@@ -1,7 +1,5 @@
 # 컨트롤러 종류, 인터럽트, 기능 값, 이름과 식별자, Keep Alive, Shadow Doorbell (7.1, 7.2, 7.5, 7.8~7.13)
 types:
-  Transport: {desc: 구현이 따르는 NVMe 전송 방식, values: {PCIe: NVMe over PCIe, Fabrics: NVMe over Fabrics}}
-  IntSent: {desc: 컨트롤러가 호스트에 인터럽트를 알리는 데 쓴 수단, values: {None: 보내지 않음, INTx: INTx# 핀, MSI: MSI 메시지, MSIX: MSI-X 메시지}}
   IntStep: {desc: 호스트가 살펴보는 벡터의 인터럽트를 처리하는 단계, values: {Idle: 처리 중이 아님, Isr: 인터럽트 서비스 루틴을 실행함, Deferred: 지연 처리 루틴에서 완료 큐 항목을 처리하는 중, Finish: 모든 항목을 처리하고 지연 처리 루틴을 끝냄}}
   NqnForm: {desc: NVMe Qualified Name의 형식, values: {None: 이름을 제공하지 않음, Domain: 날짜와 역순 도메인 이름을 쓰는 첫째 형식, Uuid: UUID를 쓰는 둘째 형식}}
   NqnOwner: {desc: NVMe Qualified Name에 들어 있는 역순 도메인 이름, values: {NvmExpress: org.nvmexpress, Other: 그 밖의 도메인 이름}}
@@ -13,7 +11,6 @@ types:
   SubsysIdBy: {desc: 호스트가 NVM 서브시스템을 구별하는 데 쓰는 값, values: {None: 구별하지 않음, SUBNQN: Identify Controller의 SUBNQN 필드, Built: 호스트가 다른 필드를 이어 붙여 만든 이름, Other: 그 밖의 값}}
 signals:
   # -- 7.1 컨트롤러 종류
-  Impl.Transport: {t: Transport, owner: cfg, desc: 구현이 따르는 전송 방식}
   Impl.LID_Error: {t: bool, owner: cfg, desc: Get Log Page가 로그 01h를 지원함}
   Impl.LID_Smart: {t: bool, owner: cfg, desc: Get Log Page가 로그 02h를 지원함}
   Impl.LID_FwSlot: {t: bool, owner: cfg, desc: Get Log Page가 로그 03h를 지원함}
@@ -31,13 +28,8 @@ signals:
   Host.OrderDepDone: {t: bool, owner: env, desc: 호스트가 그 앞선 명령의 완료를 확인함}
   Ctrl.AttachedCount: {t: 0..0xFFFFFFFE, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 이 컨트롤러에 연결되어 있는 네임스페이스의 수, why: Administrative 컨트롤러가 아니면 5.19절의 명령과 구현의 초기 구성이 정한다}
   # -- 7.2 명령 작성
-  cmd.MPTR: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: host, desc: 명령의 메타데이터 포인터 필드 (MPTR), ref: Figure 106}
-  cmd.MetaExtents: {t: 0..65535, owner: host, desc: 별도 메타데이터 버퍼를 이루는 물리적으로 연속인 구간의 수. 전송할 메타데이터가 없으면 0, ref: Figure 106}
   Host.MetaAddr: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: host, desc: 호스트가 이 명령의 메타데이터를 두거나 받으려고 준비한 버퍼의 시작 주소}
-  Fuse.PeerSLBA: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: host, desc: 이 결합 명령의 짝이 되는 명령의 시작 논리 블록 주소}
-  Fuse.PeerNLB: {t: 0..65535, unit: blocks, owner: host, desc: 이 결합 명령의 짝이 되는 명령의 논리 블록 수 (0부터 세는 값)}
   Fuse.PeerNSID: {t: 0..0xFFFFFFFF, owner: host, desc: 이 결합 명령의 짝이 되는 명령의 NSID}
-  Fuse.LastNotified: {t: Fuse, owner: host, desc: 이번 Tail Doorbell 쓰기가 새로 알리는 명령 가운데 마지막 명령의 FUSE 값}
   # -- 7.5 인터럽트. 살펴보는 벡터는 임의의 하나이므로 모든 벡터에 대해 성립한다.
   Int.AdminHeld: {t: 0..0xFFFFFFFF, unit: us, owner: ctrl, cover: free, desc: Admin 완료 큐에 게시한 항목의 인터럽트를 보낼 수 있게 된 뒤 컨트롤러가 일부러 미룬 시간. 신호를 만들고 전달하는 데 걸린 시간은 세지 않음, why: 권고이므로 구현이 미룰 수도 있다}
   Int.Unacked: {t: 0..0xFFFFFFFF, owner: env, desc: "이 단계를 시작할 때 살펴보는 벡터를 쓰고 인터럽트를 켠(IEN이 1인) 완료 큐들에 게시되어 있으나 호스트가 확인하지 않은 항목의 수. 인터럽트 병합이 알림을 미루고 있는 항목은 세지 않음", ref: "7.5.1"}
@@ -48,18 +40,13 @@ signals:
   IS.Bit: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러 내부의 인터럽트 상태 레지스터(IS)에서 살펴보는 벡터에 해당하는 비트, ref: "7.5.1", why: MSI-X를 쓰는 동안에는 의미가 없다}
   IS.OtherCleared: {t: bool, owner: env, desc: 이 단계에서 살펴보는 벡터가 아닌 벡터의 IS 비트가 하나 이상 1에서 0으로 바뀜, ref: Figure 439}
   Int.LineActive: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 PCI 인터럽트 선을 활성 상태로 구동함, why: 핀 기반 인터럽트를 쓸 때만 의미가 있다}
-  Int.Sent: {t: IntSent, owner: ctrl, cover: free, desc: 컨트롤러가 이 단계에서 대상 벡터의 인터럽트를 알리는 데 쓴 수단, why: 인터럽트를 언제 보낼지는 완료 큐의 상태와 병합 설정에 따라 정해진다}
-  MMASK.MASK: {t: bool, owner: host, desc: 호스트가 써 둔 대상 MSI 메시지의 마스크 비트, ref: Figure 40}
   Host.WantsIntClear: {t: bool, owner: env, desc: 호스트가 살펴보는 벡터의 인터럽트를 해제하려 함}
   Host.IntStep: {t: IntStep, owner: host, init: Idle, desc: 호스트가 살펴보는 벡터의 인터럽트를 처리하는 단계, ref: "7.5.1.1"}
-  MC.MSIE: {t: bool, owner: host, desc: 호스트가 써 둔 MSI 활성화 비트, ref: Figure 36}
-  MXC.MXE: {t: bool, owner: host, desc: 호스트가 써 둔 MSI-X 활성화 비트, ref: Figure 44}
   MXC.FM: {t: bool, owner: host, desc: 호스트가 써 둔 MSI-X Function Mask 비트. 1이면 모든 벡터를 가림, ref: Figure 44}
   MTAB.VectorMask: {t: bool, owner: host, desc: 호스트가 써 둔 MSI-X Table에서 살펴보는 벡터의 마스크 비트, ref: "7.5.2"}
   MPBA.Pending: {t: bool, owner: ctrl, cover: free, init: false, desc: MSI-X PBA에서 살펴보는 벡터의 대기(pending) 비트, ref: "7.5.2", why: 리셋 뒤의 값과 MSI-X를 쓰지 않는 동안의 값은 PCI 규격이 정한다}
   Int.Due: {t: bool, owner: env, desc: 완료 큐의 상태와 병합 설정에 따라 이 단계에서 살펴보는 벡터의 인터럽트를 새로 알려야 함}
   MC.MMC: {t: 0..5, owner: cfg, desc: 컨트롤러가 요청하는 MSI 메시지 수의 지수 (2^값개), ref: Figure 36}
-  Impl.MSI: {t: bool, owner: cfg, desc: MSI Capability를 지원함}
   Impl.MsiVectors: {t: 1..32, owner: cfg, desc: 컨트롤러가 요청하려는 MSI 인터럽트 벡터의 수}
   # -- 7.8 기능 값
   FV.NsScope: {t: bool, owner: cfg, desc: 살펴보는 기능의 값이 컨트롤러가 아니라 네임스페이스마다 따로 있음 (Figure 188의 NS Specific 비트), ref: Figure 188}
@@ -187,7 +174,6 @@ defs:
   ShSlot: {expr: "(2 * Sh.Qid + (0 if Sh.IsSq else 1)) * pow2(2 + CAP.DSTRD)", desc: "살펴보는 큐의 항목이 놓이는 바이트 오프셋. 큐 번호마다 제출 큐와 완료 큐의 항목이 차례로 놓이고 항목 사이의 간격은 Doorbell 사이의 간격과 같음 (Figure 164)"}
   MsixOn: {expr: Int.Mode == 'MSIX' and MXC.MXE and not MC.MSIE, desc: MSI-X를 켜고 MSI를 끈 상태로 MSI-X를 쓰는 중임}
   MsixMasked: {expr: MXC.FM or MTAB.VectorMask, desc: 살펴보는 벡터가 Function Mask나 벡터 마스크로 가려져 있음}
-  HasSepMeta: {expr: "cmd.op in {'Read','Write','Compare'} and IDNS.MS > 0 and not IDNS.MetaExtended and cmd.MetaExtents > 0", desc: 별도 버퍼로 메타데이터를 전송하는 명령}
   WireOrMsi: {expr: "Int.Mode in {'Pin','MSI1','MSIn'}", desc: 핀 기반이나 단일 메시지 MSI나 다중 메시지 MSI를 쓰는 중임 (MSI-X가 아님)}
   IntPending: {expr: Int.Unacked > Host.IntAcked, desc: 호스트의 이번 확인을 반영한 뒤에도 살펴보는 벡터에 확인하지 않은 완료 큐 항목이 남아 있음}
   SetsWatched: {expr: cmd.op == 'SetFeatures' and cmd.FID == FV.FID, desc: 살펴보는 기능에 대한 Set Features 명령}

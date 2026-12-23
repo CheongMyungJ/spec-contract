@@ -1,30 +1,21 @@
 signals:
   Impl.ANA: {t: bool, owner: cfg, desc: NVM 서브시스템이 비대칭 네임스페이스 접근 보고를 지원함, ref: 8.20.1}
-  Impl.LID_ANA: {t: bool, owner: cfg, desc: Get Log Page가 로그 0Ch를 지원함, ref: 5.14.1.12}
   Impl.AnaSettleMax: {t: 0..10000000, unit: ms, owner: cfg, desc: 구현에서 ANA 상태 전이가 시작되어 새 상태를 알릴 때까지 걸리는 최장 시간}
-  IDC.OAES_AnaChange: {t: bool, owner: cfg, desc: ANA 변경 알림 지원 (OAES 비트 11), ref: Figure 251}
   IDC.ANACAP_Optimized: {t: bool, owner: cfg, desc: ANA Optimized 상태를 보고할 수 있음 (ANACAP 비트 0), ref: Figure 251}
   IDC.ANACAP_NonOptimized: {t: bool, owner: cfg, desc: ANA Non-Optimized 상태를 보고할 수 있음 (ANACAP 비트 1), ref: Figure 251}
   IDC.ANACAP_Inaccessible: {t: bool, owner: cfg, desc: ANA Inaccessible 상태를 보고할 수 있음 (ANACAP 비트 2), ref: Figure 251}
   IDC.ANACAP_PersistentLoss: {t: bool, owner: cfg, desc: ANA Persistent Loss 상태를 보고할 수 있음 (ANACAP 비트 3), ref: Figure 251}
   IDC.ANACAP_Change: {t: bool, owner: cfg, desc: ANA Change 상태를 보고할 수 있음 (ANACAP 비트 4), ref: Figure 251}
   IDC.ANACAP_GrpIdFixed: {t: bool, owner: cfg, desc: 연결된 동안 ANA 그룹 번호가 바뀌지 않음 (ANACAP 비트 6), ref: Figure 251}
-  IDC.ANAGRPMAX: {t: 0..0xFFFFFFFF, owner: cfg, desc: 유효한 ANA 그룹 번호의 최댓값, ref: Figure 251}
-  IDC.ANATT: {t: 0..255, owner: cfg, desc: ANA 상태 전이의 최장 시간 (초), ref: Figure 251}
-  FEAT.AsyncEventCfg_AnaChange: {t: bool, owner: ctrl, cover: free, desc: 비동기 이벤트 설정 기능의 비트 11. ANA 변경 알림을 켬, ref: Figure 291, why: 값을 정하는 규칙은 5.21.1.11절의 요구사항에 있다}
   LOG.ANA_State: {t: AnaState, owner: ctrl, cover: free, desc: ANA 로그가 대상 네임스페이스의 ANA 그룹에 대해 보고하는 상태, ref: Figure 213, why: 보고할 수 없는 선택 상태에 있을 때 어느 상태로 나타낼지는 규격이 정하지 않는다}
   LOG.ANA_NsListings: {t: 0..65535, owner: ctrl, cover: free, desc: "이 컨트롤러의 ANA 로그(RGO 0)에서 그 NSID를 담은 그룹 설명자의 수", ref: Figure 213, why: ANA를 보고하지 않거나 이 컨트롤러에 연결되지 않은 네임스페이스에서는 의미가 없다}
   LOG.Error_NsEntry: {t: bool, owner: ctrl, cover: free, desc: 오류 정보 로그에 대상 네임스페이스에 관한 항목이 들어 있음, ref: 5.14.1.1, why: 오류 항목이 언제 생기고 밀려나는지는 구현이 정한다}
-  NS.AttachedAny: {t: bool, owner: env, init: false, desc: 대상 네임스페이스가 NVM 서브시스템의 컨트롤러 하나 이상에 연결되어 있음}
   NS.AttachedHere: {t: bool, owner: env, init: false, desc: 대상 네임스페이스가 이 컨트롤러에 연결되어 있음}
-  Idfy.NUSE: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: ctrl, cover: free, desc: 대상 네임스페이스의 Identify Namespace가 보고하는 사용량 (NUSE), ref: Figure 249, why: 씬 프로비저닝을 지원하지 않을 때의 값은 구현이 정한다}
-  NS.ANAGRPID: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: 대상 네임스페이스의 Identify Namespace가 현재 보고하는 ANA 그룹 번호, ref: Figure 249, why: 네임스페이스를 ANA 그룹에 배정하는 방법은 규격이 범위 밖이라고 밝혔다 (8.20.2절)}
   AnaPair.Distinct: {t: bool, owner: env, desc: 임의로 고른 ANA 그룹 A와 B가 서로 다른 그룹임}
   AnaPair.IdA: {t: 1..0xFFFFFFFF, owner: ctrl, cover: free, desc: ANA 그룹 A의 번호, why: 번호의 값 자체는 구현이 정한다}
   AnaPair.IdB: {t: 1..0xFFFFFFFF, owner: ctrl, cover: free, desc: ANA 그룹 B의 번호, why: 번호의 값 자체는 구현이 정한다}
   ANA.TransitionFailed: {t: bool, owner: env, desc: 시작된 ANA 상태 전이가 끝나지 못하고 이전 상태로 되돌아감}
   ANA.EntryByAttach: {t: bool, owner: env, desc: 이 단계의 ANA 상태 진입이 네임스페이스 연결의 결과임}
-  AE.Raise_AnaChange: {t: bool, owner: ctrl, cover: default=False, desc: 이 단계에서 컨트롤러가 ANA 변경 알림(AnaChange)을 보낼 이벤트로 올림. 실제 완료는 5.2절의 규칙을 따름, ref: Figure 149}
   Path.OtherOptimized: {t: bool, owner: env, desc: 대상 네임스페이스에 대해 ANA Optimized 상태를 보고하는 다른 컨트롤러가 있음}
   Path.OtherNonOptimized: {t: bool, owner: env, desc: 대상 네임스페이스에 대해 ANA Non-Optimized 상태를 보고하는 다른 컨트롤러가 있음}
   Path.OtherInaccessible: {t: bool, owner: env, desc: 대상 네임스페이스에 대해 ANA Inaccessible 상태를 보고하는 다른 컨트롤러가 있음}

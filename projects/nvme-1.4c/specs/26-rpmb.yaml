@@ -362,7 +362,7 @@ requirements:
   title: 허용되지 않은 전원 주기 보호의 거부
   type: security
   priority: must
-  src: [S8.10-10, X5.21.1.29-A]
+  src: [S8.10-10, X5.21.1.29-A, S5.21.1.29-02]
   while: "`DCB.WpacUntilPc`가 0인 동안"
   if: 네임스페이스를 다음 전원 주기까지 보호하는 상태로 바꾸려는 Set Features를 받으면
   actor: 컨트롤러
@@ -398,7 +398,7 @@ requirements:
   why: 인증된 호스트의 허용이 효력을 가져야 한다
   verify: {method: test, criteria: 바이트 2를 02h로 만든 뒤 WPS 011b가 성공하고 01h로 만든 뒤 WPS 010b가 성공한다}
   contracts:
-  - {when: "cmd.op == 'SetFeatures' and cmd.FID == 'NsWriteProtect' and pre(NS.WPS) in {'None','Protected'} and ((cmd.WPS == 'Permanent' and pre(DCB.WpacPermanent)) or (cmd.WPS == 'UntilPowerCycle' and pre(DCB.WpacUntilPc)))", then: cqe.status != 'FeatNotChangeable'}
+  - {when: "cmd.op == 'SetFeatures' and cmd.FID == 'NsWriteProtect' and (FV.FID != 'NsWriteProtect' or FV.Changeable) and pre(NS.WPS) in {'None','Protected'} and ((cmd.WPS == 'Permanent' and pre(DCB.WpacPermanent)) or (cmd.WPS == 'UntilPowerCycle' and pre(DCB.WpacUntilPc)))", then: cqe.status != 'FeatNotChangeable'}
 - id: NVME-FTB-072
   title: 보호를 켠 직후의 부트 파티션 잠금
   type: security

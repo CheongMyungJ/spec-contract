@@ -15,23 +15,11 @@ requirements:
   verify: {method: test, criteria: 첫 작업의 완료 이벤트를 로그로 해제하지 않은 채 두 번째 작업을 시작하고 AER을 보내면 작업이 끝날 때까지 81h 로그를 가리키는 이벤트가 오지 않는다. 명령을 받지 않은 다른 컨트롤러에서도 같다}
   contracts:
   - {when: SanBegins, then: not San.EventOutstanding}
-- id: NVME-SNC-002
-  title: 시작 명령 완료 전의 로그 갱신
-  type: data
-  priority: must
-  src: [S5.24-01, S5.24.1-02]
-  when: Sanitize 명령이 작업을 시작하면
-  actor: 컨트롤러
-  shall: 명령의 완료 큐 항목을 게시하기 전에 Sanitize Status 로그를 진행 중 상태로 갱신해야 한다
-  why: 완료 항목을 받고 바로 로그를 읽는 호스트가 이전 작업의 결과를 보면 안 된다
-  verify: {method: test, criteria: Sanitize 명령의 완료 항목을 받은 직후 읽은 로그의 SSTAT 비트 2:0이 010b이고 SCDW10이 보낸 명령의 CDW10과 같다}
-  contracts:
-  - {when: SanBegins and cqe.status != 'None', then: LOG.San_AtCqe == 'InProgress'}
 - id: NVME-SNC-003
   title: 작업 중 허용되지 않은 명령의 중단
   type: functional
   priority: must
-  src: [S5.24-01, S5.24-03]
+  src: [S5.24-01, S5.24-03, S8.15.1-01, S8.15-05]
   derived: 허용되는 명령의 목록은 8.15.1절의 Figure 486에서 왔다. Flush의 결과는 6.8절이 따로 정하므로 NVME-IOC-054가 다룬다
   while: NVM 서브시스템에 Sanitize 작업이 진행 중인 동안
   if: 처리 중이거나 새로 제출된 명령이 Figure 486이 허용하는 명령도 Flush도 아니면
@@ -41,18 +29,6 @@ requirements:
   verify: {method: test, criteria: "작업 중에 서브시스템의 모든 컨트롤러에서 Read와 Write와 Format NVM과 로그 07h 읽기가 0h/1Dh로 끝난다. 시작 전에 제출해 아직 처리 중이던 Read도 성공하지 못했으면 0h/1Dh로 끝난다. Identify와 로그 81h 읽기는 0h/1Dh로 끝나지 않는다"}
   contracts:
   - {when: "cmd.op != 'None' and cmd.op != 'Flush' and not SanitizeAllows and pre(San.State) == 'InProgress'", raises: SanitizeInProgress}
-- id: NVME-SNC-004
-  title: 작업 시작 때의 자체 시험 중단
-  type: functional
-  priority: must
-  src: [S5.24-01]
-  when: NVM 서브시스템에서 Sanitize 작업이 시작되면
-  actor: 컨트롤러
-  shall: 진행 중인 자체 시험을 중단해야 한다
-  why: 자체 시험이 매체에 접근하면 지우는 작업과 충돌한다
-  verify: {method: test, criteria: 긴 자체 시험을 진행하는 중에 Sanitize를 시작하면 로그 06h의 현재 시험 동작이 0h가 되고 결과가 중단으로 기록된다}
-  contracts:
-  - {when: SanBegins, then: St.State == 'Idle'}
 - id: NVME-SNC-005
   title: 작업 시작 때의 스트림 식별자 해제
   type: functional
@@ -96,7 +72,7 @@ requirements:
   title: 실패 뒤 허용되지 않은 명령의 중단
   type: functional
   priority: must
-  src: [S5.24-04]
+  src: [S5.24-04, S8.15.1-02, S8.15-12]
   derived: 허용되는 명령의 목록은 8.15.1절의 Figure 486에서 왔다
   while: 가장 최근의 Sanitize 작업이 실패했고 새 작업의 시작이나 복구가 없는 동안
   if: 제출된 명령이 Sanitize도 아니고 Figure 486이 허용하는 명령도 아니면
@@ -110,7 +86,7 @@ requirements:
   title: 작업 중과 실패 뒤의 PMR 활성화 차단
   type: functional
   priority: must
-  src: [S5.24-03, S5.24-04]
+  src: [S5.24-03, S5.24-04, S8.15.1-01, S8.15.1-02]
   derived: 5.24절이 가리키는 8.15.1절의 PMR 항목에서 왔다
   while: Sanitize 작업이 진행 중이거나 실패한 뒤 복구되지 않은 상태에서
   actor: 컨트롤러
@@ -231,7 +207,7 @@ requirements:
   title: 실패한 Sanitize 명령의 무영향
   type: safety
   priority: must
-  src: [S5.24-15]
+  src: [S5.24-15, S8.15-04]
   if: Sanitize 명령을 `Success`가 아닌 상태로 완료하면
   actor: 컨트롤러
   shall: 그 명령 때문에 작업을 시작하거나 Sanitize Status 로그를 바꾸거나 사용자 데이터를 바꾸는 일이 없어야 한다

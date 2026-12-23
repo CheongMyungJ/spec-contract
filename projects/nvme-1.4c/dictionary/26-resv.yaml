@@ -1,39 +1,22 @@
 types:
-  Rrega: {desc: Reservation Register의 동작 (RREGA), values: {Register: 000b 예약 키 등록, Unregister: 001b 예약 키 등록 해제, Replace: 010b 예약 키 교체, Reserved: 011b~111b}}
-  Racqa: {desc: Reservation Acquire의 동작 (RACQA), values: {Acquire: 000b 예약 획득, Preempt: 001b 선점, PreemptAbort: 010b 선점과 명령 중단, Reserved: 011b~111b}}
-  Rrela: {desc: Reservation Release의 동작 (RRELA), values: {Release: 000b 예약 해제, Clear: 001b 예약과 모든 등록 제거, Reserved: 010b~111b}}
-  Cptpl: {desc: Reservation Register가 요청하는 전원 차단 후 유지 상태의 변경 (CPTPL), values: {NoChange: 00b, Reserved: 01b, Clear: 10b 유지하지 않음, Set: 11b 유지함}}
   PeerResv: {desc: 다른 호스트의 예약 명령이 성공하여 대상 네임스페이스에 생긴 변화, values: {None: 없음, Acquires: 다른 호스트가 예약을 얻음, Releases: 다른 보유자의 해제나 등록 해제로 예약이 풀림, Clears: 다른 호스트가 예약과 모든 등록을 제거함, PreemptsRegs: 다른 호스트의 선점이 등록만 지움, PreemptsResv: 다른 호스트의 선점이 예약을 새로 만듦}}
   ResvNotice: {desc: 이 컨트롤러에 생기는 예약 통지의 종류, values: {None: 없음, RegPreempted: 1h 등록 선점, ResvReleased: 2h 예약 해제, ResvPreempted: 3h 예약 선점}}
 signals:
   Impl.Resv: {t: bool, owner: cfg, desc: 컨트롤러가 예약 기능을 구현함, ref: "8.8"}
   Impl.NsResv: {t: bool, owner: cfg, desc: 대상 네임스페이스가 예약 기능을 구현함, ref: "8.8"}
   Impl.AE_ResvLog: {t: bool, owner: cfg, desc: Reservation Log Page Available 비동기 이벤트를 지원함}
-  Impl.LID_ResvNotification: {t: bool, owner: cfg, desc: Get Log Page가 로그 80h를 지원함}
-  FCAP.HostId_Supported: {t: bool, owner: cfg, desc: Host Identifier 기능을 지원함}
-  FCAP.ResvNotMask_Supported: {t: bool, owner: cfg, desc: Reservation Notification Mask 기능을 지원함}
   FCAP.ResvPersist_Supported: {t: bool, owner: cfg, desc: Reservation Persistence 기능을 지원함}
-  IDNS.RESCAP_Any: {t: bool, owner: cfg, desc: 대상 네임스페이스가 예약을 지원함 (RESCAP이 0이 아님), ref: Figure 249}
   Peer.ONCS_Resv: {t: bool, owner: cfg, desc: 같은 NVM 서브시스템에 있는 다른 컨트롤러가 표시한 예약 기능 지원}
   IDNS.RESCAP_PTPL: {t: bool, owner: cfg, desc: 대상 네임스페이스가 전원 차단 뒤에도 예약을 유지하는 능력을 가짐 (RESCAP 비트 0), ref: Figure 249}
   OtherNs.RESCAP_Any: {t: bool, owner: cfg, desc: 같은 NVM 서브시스템에 있는 다른 네임스페이스가 예약을 지원함}
   Resv.Capacity: {t: 0..65535, owner: cfg, desc: 대상 네임스페이스가 동시에 저장할 수 있는 등록의 수}
   NS.Controllers: {t: 1..65535, owner: cfg, desc: 대상 네임스페이스에 접근할 수 있는 컨트롤러의 최대 수}
   # -- 명령 필드
-  cmd.RREGA: {t: Rrega, owner: host, desc: Reservation Register가 요청한 동작, ref: Figure 386}
-  cmd.RACQA: {t: Racqa, owner: host, desc: Reservation Acquire가 요청한 동작, ref: Figure 382}
-  cmd.RRELA: {t: Rrela, owner: host, desc: Reservation Release가 요청한 동작, ref: Figure 389}
-  cmd.RTYPE: {t: ResvType, owner: host, desc: 예약 명령이 지정한 예약의 종류. None은 0h와 7h~FFh의 예약된 값을 뜻함, ref: Figure 384}
-  cmd.IEKEY: {t: bool, owner: host, desc: 예약 명령의 Ignore Existing Key 비트, ref: Figure 386}
-  cmd.CPTPL: {t: Cptpl, owner: host, desc: Reservation Register가 요청한 전원 차단 후 유지 상태의 변경, ref: Figure 386}
   cmd.CRKEY: {t: 0..0xFFFFFFFFFFFFFFFF, owner: host, desc: 예약 명령이 담은 현재 예약 키, ref: Figure 387}
   cmd.NRKEY: {t: 0..0xFFFFFFFFFFFFFFFF, owner: host, desc: Reservation Register가 담은 새 예약 키, ref: Figure 387}
   cmd.PRKEY: {t: 0..0xFFFFFFFFFFFFFFFF, owner: host, desc: 선점할 등록자의 예약 키, ref: Figure 383}
   # -- 이 호스트의 상태
   Resv.HostKey: {t: 0..0xFFFFFFFFFFFFFFFF, owner: ctrl, cover: hold, init: 0, desc: 명령을 보낸 호스트가 대상 네임스페이스에 등록한 예약 키. 등록자가 아니면 의미가 없다}
-  FEAT.ResvPersist_PTPL: {t: bool, owner: ctrl, cover: hold, desc: 대상 네임스페이스의 예약과 등록이 전원 차단 뒤에도 유지됨 (PTPL 상태), ref: Figure 324}
-  FEAT.HostId_HOSTID: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: ctrl, cover: hold, init: 0, desc: 컨트롤러에 등록된 Host Identifier. 0이면 다른 컨트롤러와 연관되지 않은 호스트, ref: Figure 322}
-  SF.HOSTID: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: host, desc: Set Features가 지정한 Host Identifier, ref: Figure 322}
   NewHost.Registered: {t: bool, owner: env, desc: 컨트롤러에 새로 연관된 0이 아닌 Host Identifier의 호스트가 다른 컨트롤러를 통해 대상 네임스페이스에 이미 등록되어 있음}
   NewHost.Holds: {t: bool, owner: env, desc: 컨트롤러에 새로 연관된 호스트가 보유자가 하나인 종류의 예약을 이미 보유함}
   NewHost.Key: {t: 0..0xFFFFFFFFFFFFFFFF, owner: env, desc: 컨트롤러에 새로 연관된 호스트가 이미 등록한 예약 키}
@@ -58,7 +41,6 @@ defs:
   HostRemapped: {expr: FEAT.HostId_HOSTID != pre(FEAT.HostId_HOSTID), desc: 이 단계에서 컨트롤러의 Host Identifier가 바뀌어 다른 호스트와 연관됨}
   PtplLost: {expr: Power.Cycle and not pre(FEAT.ResvPersist_PTPL), desc: 유지하지 않기로 한 예약과 등록이 전원 차단으로 사라짐}
   IsResvOp: {expr: "cmd.op in {'ResvRegister','ResvReport','ResvAcquire','ResvRelease'}", desc: 예약 명령}
-  ResvSupported: {expr: IDC.ONCS_Resv and IDNS.RESCAP_Any, desc: 컨트롤러와 대상 네임스페이스가 모두 예약을 지원함}
   RegCmd: {expr: cmd.op == 'ResvRegister' and cmd.NsidKind == 'Active', desc: 대상 네임스페이스에 보낸 Reservation Register}
   AcqCmd: {expr: cmd.op == 'ResvAcquire' and cmd.NsidKind == 'Active', desc: 대상 네임스페이스에 보낸 Reservation Acquire}
   RelCmd: {expr: cmd.op == 'ResvRelease' and cmd.NsidKind == 'Active', desc: 대상 네임스페이스에 보낸 Reservation Release}

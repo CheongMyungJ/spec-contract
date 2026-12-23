@@ -78,14 +78,14 @@ requirements:
   title: 완료 게시 전의 설정 적용
   type: functional
   priority: must
-  src: [S5.21.2-01]
-  derived: 원문은 모든 기능을 말한다. Number of Queues는 213쪽이 요청과 다른 수의 할당을 허용하고 Keep Alive Timer는 222쪽이 값을 올림하며 LBA Status Information은 226쪽이 가장 가까운 지원 값을 쓰므로 뺐다. 세 기능의 값은 각 기능의 요구사항이 정한다
+  src: [S5.21.2-01, S7.8-01, S7.8-03]
+  derived: 원문은 모든 기능을 말한다. Number of Queues는 213쪽이 요청과 다른 수의 할당을 허용하고 Keep Alive Timer는 222쪽이 값을 올림하며 LBA Status Information은 226쪽이 가장 가까운 지원 값을 쓰므로 뺐다. 세 기능의 값은 각 기능의 요구사항이 정한다. NSID가 FFFFFFFFh인 경우는 NVME-EXE-046이 다룬다
   when: 컨트롤러가 요청 값을 조정하는 기능(`FvAdjusted`)이 아닌 기능의 Set Features를 성공으로 완료하면
   actor: 컨트롤러
-  shall: 완료 큐 항목을 게시하는 시점까지 기능의 현재 값 `FV.Current`를 명령이 지정한 값으로 바꾸어 두어야 한다
+  shall: 완료 큐 항목을 게시하는 시점까지 명령이 지정한 대상(컨트롤러의 기능이면 컨트롤러, 네임스페이스의 기능이면 `cmd.NSID`의 네임스페이스)의 현재 값 `FV.Current`를 명령이 지정한 값으로 바꾸어 두어야 한다
   why: 호스트는 완료를 확인하자마자 새 설정에 의존하는 명령을 제출한다.
   verify: {method: test, criteria: 바꿀 수 있는 기능마다 설정 완료 직후에 읽은 현재 값이 설정한 값과 같다}
-  contracts: [{when: SetFDone and cmd.FID == FV.FID and not FvAdjusted, then: FV.Current == SF.Value}]
+  contracts: [{when: SetFDone and cmd.FID == FV.FID and not FvAdjusted and (not FV.NsScope or cmd.NSID == FV.NSID), then: FV.Current == SF.Value}]
 - id: NVME-FEA-008
   title: 완료 이후 제출된 명령의 새 설정 사용
   type: functional
@@ -694,7 +694,7 @@ requirements:
   title: 꺼진 Endurance Group 이벤트의 통지 금지
   type: functional
   priority: must
-  src: [S5.21.1.11-01]
+  src: [S5.21.1.11-01, S5.15.2.2-05]
   while: "`FEAT.AsyncEventCfg_EnduranceEvent`가 0인 동안"
   actor: 컨트롤러
   shall: Endurance Group Event Aggregate Log Change 이벤트를 호스트에 보내지 않아야 한다
@@ -717,7 +717,7 @@ requirements:
   title: 꺼진 LBA 상태 정보 이벤트의 통지 금지
   type: functional
   priority: must
-  src: [S5.21.1.11-03]
+  src: [S5.21.1.11-03, S5.15.2.2-05]
   while: "`FEAT.AsyncEventCfg_LbaStatusAlert`가 0인 동안"
   actor: 컨트롤러
   shall: LBA Status Information Alert 이벤트를 호스트에 보내지 않아야 한다
@@ -728,7 +728,7 @@ requirements:
   title: 꺼진 예측 가능 지연 이벤트의 통지 금지
   type: functional
   priority: must
-  src: [S5.21.1.11-04]
+  src: [S5.21.1.11-04, S5.15.2.2-05]
   while: "`FEAT.AsyncEventCfg_PredLatEvent`가 0인 동안"
   actor: 컨트롤러
   shall: Predictable Latency Event Aggregate Log Change 이벤트를 호스트에 보내지 않아야 한다
@@ -739,7 +739,7 @@ requirements:
   title: 꺼진 비대칭 접근 변경 이벤트의 통지 금지
   type: functional
   priority: must
-  src: [S5.21.1.11-05]
+  src: [S5.21.1.11-05, S5.15.2.2-05]
   while: "`FEAT.AsyncEventCfg_AnaChange`가 0인 동안"
   actor: 컨트롤러
   shall: Asymmetric Namespace Access Change Notices 이벤트를 호스트에 보내지 않아야 한다
@@ -750,7 +750,7 @@ requirements:
   title: 꺼진 Telemetry 로그 이벤트의 통지 금지
   type: functional
   priority: must
-  src: [S5.21.1.11-06]
+  src: [S5.21.1.11-06, S5.15.2.2-05]
   while: "`FEAT.AsyncEventCfg_TelemetryChanged`가 0인 동안"
   actor: 컨트롤러
   shall: Telemetry Log Changed 이벤트를 호스트에 보내지 않아야 한다
@@ -761,7 +761,7 @@ requirements:
   title: 꺼진 펌웨어 활성화 이벤트의 통지 금지
   type: functional
   priority: must
-  src: [S5.21.1.11-07]
+  src: [S5.21.1.11-07, S5.15.2.2-05]
   while: "`FEAT.AsyncEventCfg_FwActivationStarting`이 0인 동안"
   actor: 컨트롤러
   shall: Firmware Activation Starting 이벤트를 호스트에 보내지 않아야 한다
@@ -772,7 +772,7 @@ requirements:
   title: 꺼진 네임스페이스 속성 이벤트의 통지 금지
   type: functional
   priority: must
-  src: [S5.21.1.11-08]
+  src: [S5.21.1.11-08, S5.15.2.2-05]
   while: "`FEAT.AsyncEventCfg_NsAttrChanged`가 0인 동안"
   actor: 컨트롤러
   shall: Namespace Attribute Changed 이벤트를 호스트에 보내지 않아야 한다

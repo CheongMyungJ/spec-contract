@@ -78,18 +78,6 @@ requirements:
   verify: {method: test, criteria: 버퍼를 켠 채 쓰기 부하 중에 장치를 1000번 제거한 뒤 FUA나 Flush로 완료된 데이터의 비교 오류가 0건이다}
   contracts:
   - {when: FEAT.HMB_EHM or pre(FEAT.HMB_EHM), then: HMB.LostIfRemoved == 0}
-- id: NVME-FTB-007
-  title: 반환 확인 전의 호스트 메모리 쓰기 회피
-  type: interface
-  priority: should
-  src: [S8.9-02]
-  while: 컨트롤러가 호스트가 제공한 Host Memory Buffer의 반환을 확인하지 않은 동안
-  actor: 호스트
-  shall: 버퍼로 제공한 메모리 영역의 내용을 바꾸지 않는 것이 권고된다
-  why: 영역은 반환 명령이 완료될 때까지 컨트롤러만 쓰도록 빌려준 것이다
-  verify: {method: test, criteria: EHM이 0인 Set Features의 완료 전에 호스트 소프트웨어가 버퍼 영역에 쓴 횟수가 0이다}
-  contracts:
-  - {when: pre(FEAT.HMB_EHM), then: Host.WritesHmb != 'Region'}
 # -- 8.13
 - id: NVME-FTB-010
   title: 부트 파티션 읽기 중의 리셋과 셧다운 금지
@@ -236,24 +224,12 @@ requirements:
   verify: {method: test, criteria: 로그를 한 블록씩 읽는 동안 시작과 끝에 읽은 헤더의 Generation Number가 같다}
   contracts:
   - {when: Host.ReadsTelCtrl, then: stable(LOG.TelCtrl_Data) and not LOG.TelCtrl_Captures}
-- id: NVME-FTB-025
-  title: 교체한 컨트롤러 캡처의 번호 증가
-  type: data
-  priority: must
-  src: [S8.14-07]
-  when: 컨트롤러가 캡처해 둔 Telemetry 데이터를 새 데이터로 교체하면
-  actor: 컨트롤러
-  shall: "`LOG.TelCtrl_Gen`을 1만큼 늘리고 FFh 다음에는 0h로 되돌려야 한다"
-  why: 호스트는 읽기 전과 뒤의 번호를 견주어 데이터가 섞이지 않았는지 판단한다
-  verify: {method: test, criteria: 캡처를 300번 일으키면 번호가 매번 1씩 늘고 FFh 다음에 00h가 된다}
-  contracts:
-  - {when: changed(LOG.TelCtrl_Data), then: LOG.TelCtrl_Gen == (pre(LOG.TelCtrl_Gen) + 1) % 256}
 # -- 8.16
 - id: NVME-FTB-030
   title: 기본 읽기 복구 수준
   type: functional
   priority: must
-  src: [S8.16-01, S8.16-03]
+  src: [S8.16-01, S8.16-03, S5.15.2.2-08]
   where: Read Recovery Level을 지원하는 구현인 경우
   actor: 컨트롤러
   shall: 수준 4를 지원하고 기본값으로 두어야 한다
@@ -265,7 +241,7 @@ requirements:
   title: 가장 적게 복구하는 수준
   type: functional
   priority: must
-  src: [S8.16-02, S8.16-03]
+  src: [S8.16-02, S8.16-03, S5.15.2.2-08]
   where: Read Recovery Level을 지원하는 구현인 경우
   actor: 컨트롤러
   shall: 수준 15를 지원하고 이 수준의 오류 복구량을 지원하는 모든 수준 가운데 가장 적게 두어야 한다
@@ -289,7 +265,7 @@ requirements:
   title: 지원하는 읽기 복구 수준의 표시
   type: interface
   priority: must
-  src: [S8.16-03]
+  src: [S8.16-03, S5.15.2.2-07]
   where: Read Recovery Level을 지원하는 구현인 경우
   actor: 컨트롤러
   shall: 지원하는 수준의 비트만 1인 값을 Read Recovery Levels Supported 필드인 `IDC.RRLS`로 보고해야 한다

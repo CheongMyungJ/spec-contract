@@ -2,8 +2,6 @@ types:
   VirtRole: {desc: Virtualization Enhancements에서 이 컨트롤러의 역할, values: {None: 해당 없음, Primary: 주 컨트롤러, Secondary: 부 컨트롤러}}
   PciFn: {desc: 컨트롤러가 속한 PCI Express Function의 종류, values: {Plain: SR-IOV와 무관한 Function, PF: SR-IOV Physical Function, VF: SR-IOV Virtual Function}}
   ScState: {desc: 부 컨트롤러의 상태, values: {Offline: 호스트가 사용할 수 없음, Online: 호스트가 사용할 수 있음}}
-  VirtAct: {desc: Virtualization Management의 동작 (ACT), values: {PrimaryAlloc: 1h 주 컨트롤러 가변 자원 할당, ScOffline: 7h 부 컨트롤러 Offline, ScAssign: 8h 부 컨트롤러 자원 할당, ScOnline: 9h 부 컨트롤러 Online, Reserved: 그 밖의 값}}
-  VirtRt: {desc: Virtualization Management의 자원 종류 (RT), values: {VQ: 000b 큐 자원, VI: 001b 인터럽트 자원, Reserved: 그 밖의 값}}
   VecType: {desc: 인터럽트 벡터의 종류, values: {INTx: 핀 기반, MSI: "", MSIX: MSI-X}}
   ScReset: {desc: 호스트가 부 컨트롤러에 수행하는 리셋, values: {None: 리셋하지 않음, CtrlReset: CC.EN을 0으로 지우는 Controller Reset, FLR: Function Level Reset, Other: 그 밖의 Controller Level Reset}}
   BarUse: {desc: SR-IOV Capability의 VF BAR2가 나타내는 공간의 용도, values: {Unused: 구현하지 않음, IndexData: Index/Data Pair, MsixOnly: VF의 MSI-X 표와 PBA만 둠, Other: 그 밖의 용도}}
@@ -12,24 +10,17 @@ signals:
   Impl.SRIOV: {t: bool, owner: cfg, desc: NVM 서브시스템이 SR-IOV를 지원함, ref: 8.5.4}
   Impl.VirtRole: {t: VirtRole, owner: cfg, desc: 이 컨트롤러의 역할}
   Impl.PciFn: {t: PciFn, owner: cfg, desc: 이 컨트롤러가 속한 Function의 종류}
-  Impl.CnsVirt: {t: bool, owner: cfg, desc: Identify의 CNS 14h와 15h (주 컨트롤러 능력과 부 컨트롤러 목록) 지원, ref: Figure 248}
   Virt.Primaries: {t: 0..65535, owner: cfg, desc: NVM 서브시스템에 있는 주 컨트롤러의 수}
   Virt.Secondaries: {t: 0..65535, owner: cfg, desc: 이 주 컨트롤러에 속한 부 컨트롤러의 수}
   Virt.PrimaryId: {t: 0..65535, owner: cfg, desc: "이 부 컨트롤러가 속한 주 컨트롤러의 컨트롤러 번호 (PCID)", ref: Figure 258}
   Virt.PfId: {t: 0..65535, owner: cfg, desc: 이 Virtual Function이 딸린 Physical Function에 있는 컨트롤러의 번호}
-  PCC.CRT_VQ: {t: bool, owner: cfg, desc: 큐 자원(VQ)의 할당 지원 (CRT 비트 0), ref: Figure 256}
-  PCC.CRT_VI: {t: bool, owner: cfg, desc: 인터럽트 자원(VI)의 할당 지원 (CRT 비트 1), ref: Figure 256}
   PCC.VQPRT: {t: 0..65535, owner: cfg, desc: 주 컨트롤러의 고정 큐 자원 수, ref: Figure 256}
   PCC.VIPRT: {t: 0..65535, owner: cfg, desc: 주 컨트롤러의 고정 인터럽트 자원 수, ref: Figure 256}
-  PCC.VQFRT: {t: 0..0xFFFFFFFF, owner: cfg, desc: 주 컨트롤러와 부 컨트롤러가 나누어 쓰는 가변 큐 자원의 총수, ref: Figure 256}
-  PCC.VIFRT: {t: 0..0xFFFFFFFF, owner: cfg, desc: 주 컨트롤러와 부 컨트롤러가 나누어 쓰는 가변 인터럽트 자원의 총수, ref: Figure 256}
   PC.ViType: {t: VecType, owner: cfg, desc: 주 컨트롤러의 인터럽트 자원이 다루는 벡터의 종류}
   SC.ViType: {t: VecType, owner: cfg, desc: 살펴보는 부 컨트롤러의 인터럽트 자원이 다루는 벡터의 종류}
   SC.VqPrivate: {t: 0..65535, owner: cfg, desc: 살펴보는 부 컨트롤러의 고정 큐 자원 수}
   SC.ViPrivate: {t: 0..65535, owner: cfg, desc: 살펴보는 부 컨트롤러의 고정 인터럽트 자원 수}
   SC.OfThisPrimary: {t: bool, owner: cfg, desc: 살펴보는 부 컨트롤러가 이 컨트롤러에 속함 (이 컨트롤러의 Secondary Controller List에 있음), ref: Figure 257}
-  Impl.OpNsMgmt: {t: bool, owner: cfg, desc: 컨트롤러가 Namespace Management 명령을 지원함}
-  Impl.OpNsAttach: {t: bool, owner: cfg, desc: 컨트롤러가 Namespace Attachment 명령을 지원함}
   SC.VfNo: {t: 0..65535, owner: cfg, desc: 살펴보는 부 컨트롤러가 있는 Virtual Function의 번호 (1부터). 0이면 Virtual Function이 아님}
   Flex.Managers: {t: 0..65535, owner: cfg, desc: 임의로 고른 가변 자원 하나를 할당하고 회수할 수 있는 주 컨트롤러의 수}
   Flex.Holders: {t: 0..65535, owner: ctrl, cover: free, desc: 임의로 고른 가변 자원 하나를 할당받은 컨트롤러의 수, why: 어느 자원이 할당되어 있는지는 호스트의 요청에 달렸다}
@@ -40,10 +31,7 @@ signals:
   SRIOV.VfBar0_RoBits: {t: 0..16383, owner: cfg, desc: SR-IOV Capability의 VF BAR0에서 읽은 비트 13:0. 비트 2:1은 배치할 주소 공간의 종류이다, ref: Figure 20}
   SRIOV.VfBar1_RwMask: {t: 0..0xFFFFFFFF, owner: cfg, desc: SR-IOV Capability의 VF BAR1에서 호스트가 쓸 수 있는 비트의 모음, ref: Figure 21}
   SRIOV.VfBar23_Pref64: {t: bool, owner: cfg, desc: VF BAR2와 VF BAR3을 합쳐 64비트 prefetchable 메모리 공간으로 구현함}
-  cmd.ACT: {t: VirtAct, owner: host, desc: Virtualization Management가 요청하는 동작, ref: Figure 327}
-  cmd.RT: {t: VirtRt, owner: host, desc: Virtualization Management가 바꾸려는 자원의 종류, ref: Figure 327}
   cmd.ForSC: {t: bool, owner: host, desc: Virtualization Management의 CNTLID가 살펴보는 부 컨트롤러를 가리킴, ref: Figure 327}
-  cqe.NRM: {t: 0..65535, owner: ctrl, cover: free, desc: 이 명령으로 할당된 자원의 수 (완료 큐 항목 Dword 0), ref: Figure 330, why: 요청한 수보다 작거나 클 수 있다고 규격이 허용한다}
   Host.ScReset: {t: ScReset, owner: host, desc: 호스트가 자원을 할당한 뒤 Online으로 바꾸기 전에 부 컨트롤러에 수행하는 리셋}
   SC.ResetSinceAssign: {t: bool, owner: env, desc: 마지막으로 자원을 할당한 뒤에 부 컨트롤러에 Controller Level Reset이 있었음}
   SC.State: {t: ScState, owner: ctrl, cover: hold, init: Offline, desc: 살펴보는 부 컨트롤러의 상태, ref: 8.5.3}

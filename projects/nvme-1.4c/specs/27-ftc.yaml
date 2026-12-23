@@ -25,7 +25,7 @@ requirements:
   shall: 로그 0Eh(LBA Status Information)와 기능 15h(LBA Status Information Attributes)를 지원해야 한다
   why: 조사할 범위와 보고 간격을 이 로그와 기능으로 다룬다
   verify: {method: test, criteria: 로그 0Eh의 Get Log Page와 기능 15h의 Get Features가 모두 성공한다}
-  contracts: [{when: Impl.GetLbaStatus, then: Impl.LID_LbaStatus and Impl.FID_LbaStatusInfo}]
+  contracts: [{when: Impl.GetLbaStatus, then: Impl.LID_LbaStatus and FCAP.LbaStatusInfo_Supported}]
 - id: NVME-FTC-003
   title: Get LBA Status 명령 지원
   type: interface
@@ -79,8 +79,8 @@ requirements:
   why: 호스트가 복구할 수 없는 블록을 읽기 전에 다른 사본에서 되살릴 수 있다
   verify: {method: test, criteria: 보고 간격을 100ms로 두고 복구 불가 블록을 만들면 간격이 지난 뒤 이벤트가 유형 2h 정보 05h로 완료되고 다이 고장을 주입하면 간격과 관계없이 완료된다}
   contracts:
-  - {when: pre(FEAT.AsyncEventCfg_LbaStatusAlert) and not LSI.AlertPending and LSI.Tracked > 0 and (LsiIntervalPast or LSI.OverThreshold), then: AE.Raise_LbaStatusAlert}
-  - {when: pre(FEAT.AsyncEventCfg_LbaStatusAlert) and not LSI.AlertPending and LsiNewFailure, then: AE.Raise_LbaStatusAlert}
+  - {when: pre(FEAT.AsyncEventCfg_LbaStatusAlert) and not LSI.AlertPending and LSI.Tracked > 0 and (LsiIntervalPast or LSI.OverThreshold), then: AE.Raised == 'LbaStatusAlert'}
+  - {when: pre(FEAT.AsyncEventCfg_LbaStatusAlert) and not LSI.AlertPending and LsiNewFailure, then: AE.Raised == 'LbaStatusAlert'}
 - id: NVME-FTC-007
   title: 알림 뒤의 로그 전체 읽기
   type: interface
@@ -474,7 +474,7 @@ requirements:
   title: 최적 쓰기 크기의 배수 관계
   type: data
   priority: should
-  src: [S8.25.1-06]
+  src: [S8.25.1-06, S5.15.2.1-20]
   where: "`IDNS.NSFEAT_OPTPERF`가 1인 경우"
   actor: 컨트롤러
   shall: NOWS가 나타내는 크기를 NPWG가 나타내는 쓰기 단위 하나 이상의 정수배로 보고하는 것이 권고된다

@@ -73,28 +73,6 @@ requirements:
   why: 입도는 네임스페이스를 생성할 때만 쓰는 정보이다
   verify: {method: test, criteria: OACS 비트 3이 0인 장치에서 CTRATT 비트 7이 0이다}
   contracts: [{when: not IDC.OACS_NsMgmt, then: not IDC.CTRATT_NsGranularity}]
-- id: NVME-IDC-008
-  title: 지원하는 읽기 복구 수준의 보고
-  type: data
-  priority: must
-  src: [S5.15.2.2-07]
-  where: Read Recovery Level을 지원하는 경우
-  actor: 컨트롤러
-  shall: "`IDC.RRLS`로 실제로 제공하는 수준의 비트 모음인 `Impl.RrlMask`를 보고해야 한다"
-  why: 호스트는 이 필드에 표시된 수준만 선택할 수 있다
-  verify: {method: test, criteria: 1로 표시된 모든 수준은 기능 12h로 설정되고 0으로 표시된 수준의 설정은 오류로 끝난다}
-  contracts: [{when: IDC.CTRATT_RRL, then: IDC.RRLS == Impl.RrlMask}]
-- id: NVME-IDC-009
-  title: 필수 읽기 복구 수준
-  type: functional
-  priority: must
-  src: [S5.15.2.2-08]
-  where: Read Recovery Level을 지원하는 경우
-  actor: 컨트롤러
-  shall: 수준 4와 수준 15를 지원하여 `IDC.RRLS`의 비트 4와 비트 15를 1로 보고해야 한다
-  why: 수준 4는 기본값이고 수준 15는 가장 빨리 실패하는 동작이어서 모든 호스트가 쓸 수 있어야 한다
-  verify: {method: test, criteria: CTRATT 비트 3이 1인 장치에서 RRLS와 8010h의 비트별 곱이 8010h이다}
-  contracts: [{when: IDC.CTRATT_RRL, then: (IDC.RRLS // 16) % 2 == 1 and (IDC.RRLS // 32768) % 2 == 1}]
 - id: NVME-IDC-010
   title: 컨트롤러 유형의 보고
   type: data
@@ -116,18 +94,6 @@ requirements:
   why: 호스트는 이 값으로 어떤 컨트롤러들이 함께 교체되는지 안다
   verify: {method: test, criteria: 한 장치의 모든 컨트롤러에서 읽은 바이트 127:112가 서로 같다}
   contracts: [{then: IDC.FGUID == FRU.Guid}]
-- id: NVME-IDC-012
-  title: 지시어 명령의 지원
-  type: functional
-  priority: must
-  src: [S5.15.2.2-11]
-  where: Directives를 지원하는 경우
-  when: "`DirSend`나 `DirReceive` 명령을 처리하면"
-  actor: 컨트롤러
-  shall: 명령을 `InvalidOpcode` 상태로 끝내지 않아야 한다
-  why: 두 명령이 없으면 호스트가 지시어를 켜거나 상태를 읽을 수 없다
-  verify: {method: test, criteria: OACS 비트 5가 1인 장치에서 Identify 지시어의 매개변수를 읽는 Directive Receive가 성공한다}
-  contracts: [{when: "IDC.OACS_Directives and cmd.op in {'DirSend','DirReceive'}", then: cqe.status != 'InvalidOpcode'}]
 - id: NVME-IDC-013
   title: 펌웨어 슬롯 수의 보고
   type: data
@@ -261,7 +227,7 @@ requirements:
   shall: "`SetFeatures`와 `GetFeatures` 명령에서 기능 10h를 지원해야 한다"
   why: 호스트가 열 관리 온도를 설정하는 유일한 방법이다
   verify: {method: test, criteria: HCTMA 비트 0이 1인 장치에서 기능 10h의 Get Features와 유효한 온도의 Set Features가 성공한다}
-  contracts: [{when: IDC.HCTMA, then: Impl.FID_HCTM}]
+  contracts: [{when: IDC.HCTMA, then: FCAP.HCTM_Supported}]
 - id: NVME-IDC-025
   title: 삭제 능력 필드와 Sanitize 지원
   type: data
@@ -374,20 +340,6 @@ requirements:
   why: 호스트가 의미 없는 값으로 명령 수를 제한하지 않게 한다
   verify: {method: test, criteria: 이 한계를 구현하지 않은 PCIe 장치에서 바이트 515:514가 0h이다}
   contracts: [{when: not Impl.UsesMaxcmd, then: IDC.MAXCMD == 0}]
-- id: NVME-IDC-035
-  title: 예약 명령 네 가지의 지원
-  type: functional
-  priority: must
-  src: [S5.15.2.2-43]
-  derived: 예약을 지원하지 않는 네임스페이스에 보낸 예약 명령은 8.8절에 따라 0h/01h로 끝나므로 대상 네임스페이스의 조건을 더했다. CC.CSS가 111b이면 3.1.5절에 따라 모든 I/O 명령이 0h/01h로 끝나므로 제외했다
-  where: 컨트롤러와 대상 네임스페이스가 모두 예약을 지원하는 경우
-  while: "`CC.CSS`가 Admin 명령 전용을 나타내지 않는 동안"
-  when: "`ResvReport`나 `ResvRegister`나 `ResvAcquire`나 `ResvRelease` 명령을 처리하면"
-  actor: 컨트롤러
-  shall: 명령을 `InvalidOpcode` 상태로 끝내지 않아야 한다
-  why: 네 명령 가운데 하나라도 없으면 호스트가 예약을 얻고 넘기고 확인하는 절차를 끝낼 수 없다
-  verify: {method: test, criteria: ONCS 비트 5가 1인 장치에서 RESCAP이 0이 아닌 네임스페이스에 보낸 네 명령이 모두 0h/01h가 아닌 상태로 끝난다}
-  contracts: [{when: "ResvSupported and CC.CSS != 'AdminOnly' and cmd.op in {'ResvReport','ResvRegister','ResvAcquire','ResvRelease'}", then: cqe.status != 'InvalidOpcode'}]
 - id: NVME-IDC-036
   title: 결합 명령의 첫 명령
   type: interface
@@ -447,16 +399,6 @@ requirements:
   why: 일부만 기록된 상태를 호스트가 모든 데이터의 보존으로 오해하지 않게 한다
   verify: {method: test, criteria: VWC 비트 2:1이 10b인 장치에서 이 명령이 0h/0Bh로 끝난다}
   contracts: [{when: "IDC.VWC_FlushAll == 'Unsupported' and cmd.op == 'Flush' and cmd.NsidKind == 'Broadcast'", raises: InvalidNsOrFormat}]
-- id: NVME-IDC-041
-  title: 원자 쓰기 크기의 대소 관계
-  type: data
-  priority: must
-  src: [S5.15.2.2-48]
-  actor: 컨트롤러
-  shall: "`IDC.AWUPF`를 `IDC.AWUN` 이하로 보고해야 한다"
-  why: 전원이 끊긴 때의 보장이 정상 동작 때의 보장보다 클 수 없다
-  verify: {method: test, criteria: 바이트 529:528의 값이 바이트 527:526의 값을 넘지 않는다}
-  contracts: [{then: IDC.AWUPF <= IDC.AWUN}]
 - id: NVME-IDC-042
   title: 실패한 원자 쓰기 뒤의 데이터
   type: reliability
@@ -473,7 +415,7 @@ requirements:
   title: 강한 쓰기 보호에 필요한 인증 필드
   type: security
   priority: must
-  src: [S5.15.2.2-50, S5.15.2.2-51]
+  src: [S5.15.2.2-50, S5.15.2.2-51, S8.19.1-02]
   where: "`IDC.NWPC_UntilPC`나 `IDC.NWPC_Permanent`가 1인 경우"
   actor: 컨트롤러
   shall: RPMB 장치 구성 블록의 Namespace Write Protection Authentication Control 필드를 지원해야 한다
@@ -571,17 +513,6 @@ requirements:
   why: 단위가 없으면 호스트가 활성 전력을 와트로 바꿀 수 없다
   verify: {method: test, criteria: 지원하는 모든 전력 상태에서 비트 178:176이 0이 아니면 비트 183:182도 0이 아니다}
   contracts: [{when: PSD.APW != 'NoWorkload', then: PSD.APS != 'NotReported'}]
-- id: NVME-IDC-052
-  title: 활성 전력의 작업 부하 표시
-  type: data
-  priority: must
-  src: [S5.15.2.2-60]
-  where: 전력 상태의 `PSD.ACTP`가 0h가 아닌 경우
-  actor: 컨트롤러
-  shall: 같은 전력 상태의 `PSD.APW`를 No Workload가 아닌 값으로 보고해야 한다
-  why: 측정에 쓴 작업 부하를 모르면 장치끼리 값을 비교할 수 없다
-  verify: {method: test, criteria: 지원하는 모든 전력 상태에서 비트 175:160이 0이 아니면 비트 178:176도 0이 아니다}
-  contracts: [{when: PSD.ACTP != 0, then: PSD.APW != 'NoWorkload'}]
 - id: NVME-IDC-053
   title: 상대 성능 순위의 범위
   type: data
@@ -715,7 +646,7 @@ requirements:
   title: 지원한다고 표시한 선택 명령의 처리
   type: functional
   priority: must
-  src: [X5.15.2.2-I]
+  src: [X5.15.2.2-I, S5.15.2.2-11, S8.12-01]
   derived: Administrative 컨트롤러는 7.1.2절에 따라 Get LBA Status를 받지 않으므로 제외했다. CC.CSS가 111b이면 3.1.5절에 따라 I/O 명령과 NVM Command Set의 Admin 명령이 0h/01h로 끝난다
   while: "`CssHides`에 해당하지 않는 동안"
   when: Administrative 컨트롤러가 받은 `GetLbaStatus`를 제외하고 OACS나 ONCS의 지원 비트가 1인 `OptCmd` 명령을 처리하면
@@ -782,7 +713,7 @@ requirements:
   shall: ONCS의 비트 4와 6을 Save와 Select 필드와 Timestamp 기능을, FUSES의 비트 0을 Compare and Write 결합 명령을, VWC의 비트 0을 휘발성 쓰기 캐시를 실제로 지원하는 경우에만 1로 보고해야 한다
   why: 호스트는 이 비트를 보고 설정의 저장과 시각 설정과 결합 명령과 Flush를 쓸지 정한다
   verify: {method: test, criteria: 네 비트 가운데 1인 비트의 기능은 요청이 처리되고 ONCS와 FUSES에서 0인 비트의 기능은 요청이 오류로 끝난다}
-  contracts: [{then: IDC.ONCS_Save == Impl.FeatSave and IDC.ONCS_Timestamp == Impl.FID_Timestamp and IDC.FUSES_CompareWrite == Impl.CompareWrite and IDC.VWC_Present == Impl.WriteCache}]
+  contracts: [{then: IDC.ONCS_Save == Impl.FeatSave and IDC.ONCS_Timestamp == FCAP.Timestamp_Supported and IDC.FUSES_CompareWrite == Impl.CompareWrite and IDC.VWC_Present == Impl.WriteCache}]
 - id: NVME-IDC-071
   title: 포맷과 보안 삭제의 적용 범위 표시
   type: data

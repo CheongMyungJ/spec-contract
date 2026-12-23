@@ -1,23 +1,15 @@
 types:
-  DataDir: {desc: 명령이 데이터를 전송하는 방향, values: {None: 00b 전송 없음, ToCtrl: 01b 호스트에서 컨트롤러로, FromCtrl: 10b 컨트롤러에서 호스트로, Both: 11b 양방향}}
   RecEffort: {desc: 컨트롤러가 명령을 오류로 끝내기 전에 한 오류 복구의 정도, values: {None: 복구를 시도하지 않음, Limited: 정해 둔 한도 안에서만 시도함, Full: 복구에 성공하거나 쓸 수 있는 복구 수단을 모두 쓸 때까지 시도함}}
-  ReadOrigin: {desc: Read가 돌려준 데이터가 어느 쓰기에서 왔는지, values: {None: Read 데이터를 돌려주지 않음, Previous: 실패한 쓰기보다 앞서 성공한 쓰기의 데이터, Failed: 실패한 쓰기의 데이터, Mixed: 둘이 섞이거나 어느 쪽도 아닌 데이터}}
   ReadAge: {desc: 읽기가 돌려준 데이터를 쓴 명령, values: {Latest: 읽기를 제출하기 전에 완료된 마지막 쓰기, Older: 그보다 앞선 쓰기}}
-  FlushAll: {desc: NSID가 FFFFFFFFh인 Flush의 지원 표시 (VWC 비트 2:1), values: {NotIndicated: 00b 표시하지 않음, Reserved: 01b, Unsupported: 10b 지원하지 않음, Supported: 11b 지원함}}
-  RoCause: {desc: 매체가 읽기 전용이 된 원인, values: {None: 읽기 전용이 아님, WriteProtection: 네임스페이스 쓰기 보호 상태만이 원인임, Fault: 매체 오류처럼 쓰기 보호가 아닌 원인이 있음}}
   ByteFill: {desc: 한 논리 블록에서 돌려준 데이터와 보호 정보를 뺀 메타데이터의 값, values: {Zeroes: 모든 바이트가 0h, Ones: 모든 바이트가 FFh, Other: 그 밖의 값}}
   DeallocValue: {desc: 할당 해제된 블록에서 읽는 값의 표시 (DLFEAT 비트 2:0), values: {NotReported: 000b 알리지 않음, Zeroes: 001b 모든 바이트가 0h, Ones: 010b 모든 바이트가 FFh, Reserved: 011b~111b}}
   GuardForm: {desc: 돌려주거나 기록한 Guard 필드의 값, values: {Zero: 0h, AllOnes: FFFFh, Crc: 데이터와 보호 대상 메타데이터로 계산한 CRC-16, Other: 그 밖의 값}}
   DataFrom: {desc: 컨트롤러가 명령에 쓴 데이터를 가져온 곳, values: {Media: 비휘발성 매체, Cache: 휘발성 캐시}}
   PiOrigin: {desc: 매체에 기록한 보호 정보의 출처, values: {None: 보호 정보를 기록하지 않음, Host: 호스트가 전송한 값 그대로, Generated: 컨트롤러가 만든 값}}
-  NsOp: {desc: Namespace Management의 동작 (SEL), values: {None: 해당 없음, Create: 0h 생성, Delete: 1h 삭제, Reserved: 2h~Fh}}
 signals:
   # -- 6장 도입부
   cmd.SqCreated: {t: bool, owner: env, desc: 이 명령을 제출할 I/O 제출 큐와 그 제출 큐가 쓰는 I/O 완료 큐가 모두 생성되어 있음}
   cmd.LR: {t: bool, owner: host, desc: Limited Retry 비트. 1이면 오류 복구에 시간 한도를 둘 것을 요청함, ref: Figure 376}
-  cmd.OPC: {t: 0..255, owner: host, desc: 명령의 opcode (CDW0.OPC), ref: Figure 105}
-  cmd.NsOp: {t: NsOp, owner: host, desc: Namespace Management의 동작 (CDW10.SEL), ref: Figure 268}
-  Xfer.Dir: {t: DataDir, owner: ctrl, cover: free, desc: 이 단계의 명령에서 컨트롤러가 실제로 데이터를 전송한 방향, why: 같은 명령이라도 옵션에 따라 전송하지 않을 수 있다}
   Err.Hit: {t: bool, owner: env, desc: 이 명령이 읽거나 쓰는 매체에서 첫 시도로 해결되지 않은 오류를 만남}
   Err.Effort: {t: RecEffort, owner: ctrl, cover: free, desc: 컨트롤러가 이 명령에서 만난 매체 오류에 적용한 복구의 정도, why: 오류를 만나지 않은 명령에서는 의미가 없다}
   # -- 6.1 네임스페이스
@@ -25,25 +17,12 @@ signals:
   NsPair.SameNs: {t: bool, owner: cfg, desc: 그렇게 고른 두 네임스페이스가 물리적으로 같은 네임스페이스임}
   NsPair.Shared: {t: bool, owner: cfg, desc: 그렇게 고른 두 네임스페이스 가운데 하나 이상이 공유 네임스페이스임}
   NS.ReachSqs: {t: 0..65535, owner: ctrl, cover: total, desc: 임의로 고른 활성 네임스페이스에 대한 I/O 명령을 받아 처리하는 I/O 제출 큐의 수}
-  IDNS.NSFEAT_THINP: {t: bool, owner: cfg, desc: 네임스페이스가 씬 프로비저닝을 지원함 (NSFEAT 비트 0), ref: Figure 249}
-  Idfy.NUSE: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: ctrl, cover: free, desc: 대상 네임스페이스의 Identify Namespace가 보고하는 사용량 (NUSE), ref: Figure 249, why: 씬 프로비저닝을 지원하지 않을 때의 값은 구현이 정한다}
-  NS.AllocBlocks: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: ctrl, cover: free, desc: 대상 네임스페이스에서 할당된 것으로 표시된 논리 블록의 수, why: 쓰지 않은 블록을 함께 할당할지는 구현이 정한다}
   Lba.Allocated: {t: bool, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 관찰 대상 LBA(`Lba.Addr`)가 할당된 것으로 표시되어 있음, ref: 6.1.7, why: 명령이 지정하지 않은 블록의 할당과 할당 해제는 구현이 정한다}
   Lba.Deallocs: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 단계의 명령을 처리하면서 관찰 대상 LBA를 할당 해제함, ref: 6.7.1.1, why: 할당 해제를 요청받은 명령도 그 요청을 따르지 않을 수 있다}
   # -- 6.3 순서
   Order.DependsOn: {t: bool, owner: env, desc: 제출하려는 명령이 앞서 제출한 다른 명령보다 나중에 처리되어야 함}
   Order.EarlierDone: {t: bool, owner: env, desc: 호스트가 그 앞선 명령의 완료 큐 항목을 확인함}
   # -- 6.4 원자성
-  IDC.AWUN: {t: 0..65535, unit: blocks, owner: cfg, desc: 정상 동작 중 원자적으로 쓰는 크기 (0부터 세는 값), ref: Figure 251}
-  IDC.AWUPF: {t: 0..65535, unit: blocks, owner: cfg, desc: 전원 차단이나 오류 중에도 원자적으로 쓰는 크기 (0부터 세는 값), ref: Figure 251}
-  IDC.ACWU: {t: 0..65535, unit: blocks, owner: cfg, desc: Compare and Write가 원자적으로 쓰는 크기 (0부터 세는 값), ref: Figure 251}
-  IDNS.NSFEAT_NSABP: {t: bool, owner: cfg, desc: 네임스페이스별 원자 쓰기 크기 필드가 정의됨 (NSFEAT 비트 1), ref: Figure 249}
-  IDNS.NAWUN: {t: 0..65535, unit: blocks, owner: cfg, desc: 네임스페이스별 정상 원자 쓰기 크기 (AWUN과 같은 표기). 0이면 AWUN과 같음, ref: Figure 249}
-  IDNS.NAWUPF: {t: 0..65535, unit: blocks, owner: cfg, desc: 네임스페이스별 전원 차단 원자 쓰기 크기 (AWUPF와 같은 표기). 0이면 AWUPF와 같음, ref: Figure 249}
-  IDNS.NACWU: {t: 0..65535, unit: blocks, owner: cfg, desc: 네임스페이스별 Compare and Write 원자 크기 (ACWU와 같은 표기). 0이면 ACWU와 같음, ref: Figure 249}
-  IDNS.NABSN: {t: 0..65535, unit: blocks, owner: cfg, desc: 정상 동작의 원자 경계 크기. 0이면 경계 없음, ref: Figure 249}
-  IDNS.NABSPF: {t: 0..65535, unit: blocks, owner: cfg, desc: 전원 차단 때의 원자 경계 크기. 0이면 경계 없음, ref: Figure 249}
-  IDNS.NABO: {t: 0..65535, unit: blocks, owner: cfg, desc: 첫 원자 경계의 시작 위치, ref: Figure 249}
   Impl.AtomBoundary: {t: bool, owner: cfg, desc: 대상 네임스페이스가 원자 경계를 지원함}
   Impl.AtomAcross: {t: bool, owner: cfg, desc: 컨트롤러가 원자 경계를 넘는 쓰기에도 원자성을 보장함}
   cmd.BlocksToNabspf: {t: 1..65536, unit: blocks, owner: host, desc: "명령의 시작 블록부터 전원 차단 때의 다음 원자 경계(NABO + y × NABSPF 크기)까지 남은 논리 블록의 수. NABSPF가 0이면 의미가 없음", ref: 6.4.3}
@@ -54,15 +33,8 @@ signals:
   Write.NewBlocks: {t: 0..65536, unit: blocks, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 이 Write가 지정한 블록 가운데 이 명령이 전송한 데이터로 읽히는 블록의 수, ref: 6.2.1, why: 실패한 쓰기가 남기는 데이터는 6.4절이 정한다}
   Cw.CompareOk: {t: bool, owner: env, desc: 결합 명령의 Compare가 매체 오류나 다른 오류 없이 모든 블록을 비교했고 값이 모두 같음, ref: 6.2.1}
   Cw.WriteFailed: {t: bool, owner: env, desc: 이 Compare와 짝인 결합 명령의 Write가 실패함, ref: 6.2.1}
-  FEAT.WriteAtomicity_DN: {t: bool, owner: ctrl, cover: hold, desc: 호스트가 AWUN과 NAWUN을 필요로 하지 않음을 알려 둠, ref: Figure 290}
-  Write.Mixed: {t: bool, owner: ctrl, cover: free, desc: 이 쓰기의 블록에 다른 명령의 데이터가 섞인 결과가 매체에 남거나 다른 읽기에 보임, ref: 6.4.1, why: 원자성을 보장하지 않는 크기의 쓰기에서 섞일지는 처리 순서에 달려 있다}
-  Write.Torn: {t: bool, owner: ctrl, cover: free, desc: 이 쓰기가 전원 차단이나 오류로 중단되어 일부 블록만 새 데이터가 됨, ref: 6.4.2, why: 원자성을 보장하지 않는 크기의 쓰기가 중단되었을 때의 결과는 정해져 있지 않다}
   Write.CwSplit: {t: bool, owner: ctrl, cover: free, desc: 이 Compare and Write의 비교와 쓰기 사이에 같은 블록을 바꾸는 다른 명령이 처리됨, ref: 6.2.1, why: 원자성을 보장하지 않는 크기에서는 처리 순서에 달려 있다}
-  Read.AfterFailedWrite: {t: bool, owner: env, desc: 이 Read가 지정한 블록들에 마지막으로 보낸 쓰기 명령이 실패했고 그 쓰기의 범위가 이 블록들을 모두 덮음}
-  Read.FailedNlb: {t: 0..65535, unit: blocks, owner: env, desc: 마지막으로 실패한 쓰기 명령의 블록 수 (0부터 세는 값)}
   Read.FailedCrosses: {t: bool, owner: env, desc: 마지막으로 실패한 쓰기 명령이 전원 차단 때의 원자 경계(NABSPF)를 넘었음, ref: 6.4.3}
-  Read.Origin: {t: ReadOrigin, owner: ctrl, cover: free, desc: 이 Read로 돌려준 데이터의 출처, why: 실패한 쓰기와 관계없는 읽기의 데이터는 6.9절과 6.4절이 정한다}
-  # -- 6.4.2.1 완료된 쓰기 뒤의 읽기
   Raw.Exists: {t: bool, owner: env, desc: 이 Read를 제출하기 전에 같은 블록에 대한 쓰기 명령이 성공으로 완료되었고 그 뒤로 그 블록을 바꾸거나 지운 명령이 없음}
   Raw.CacheOn: {t: bool, owner: env, desc: 그 쓰기를 처리할 때 휘발성 쓰기 캐시가 켜져 있었음}
   Raw.Fua: {t: bool, owner: env, desc: 그 쓰기의 FUA 비트가 1이었음}
@@ -91,7 +63,6 @@ signals:
   cmd.SqCqid: {t: 0..65535, owner: env, desc: 이 명령이 제출된 제출 큐를 생성할 때 연결한 완료 큐의 번호}
   # -- 6.7 Dataset Management
   cmd.AD: {t: bool, owner: host, desc: Dataset Management의 Attribute - Deallocate 비트, ref: Figure 369}
-  cmd.WritesMedia: {t: bool, owner: host, desc: 이 명령이 요청한 동작이 명령에 지정된 네임스페이스의 매체를 바꾸려 함}
   cmd.IDW: {t: bool, owner: host, desc: Dataset Management의 Integral Dataset for Write 비트, ref: Figure 369}
   cmd.IDR: {t: bool, owner: host, desc: Dataset Management의 Integral Dataset for Read 비트, ref: Figure 369}
   cmd.RangeSW: {t: bool, owner: host, desc: 임의로 고른 범위의 Sequential Write Range 속성, ref: Figure 371}
@@ -117,12 +88,6 @@ signals:
   IDNS.DLFEAT_ReadValue: {t: DeallocValue, owner: cfg, desc: 할당 해제된 블록에서 읽는 값의 표시 (DLFEAT 비트 2:0), ref: Figure 249}
   Impl.DeallocZeroes: {t: bool, owner: cfg, desc: 대상 네임스페이스가 할당 해제된 블록의 데이터와 보호 정보를 뺀 메타데이터를 모두 0h로 읽게 하는 기능을 지원함}
   IDNS.DLFEAT_GuardCrc: {t: bool, owner: cfg, desc: 할당 해제된 블록의 Guard가 CRC임을 알리는 비트 (DLFEAT 비트 4). 0이면 FFFFh, ref: Figure 249}
-  FEAT.ErrorRecovery_DULBE: {t: bool, owner: ctrl, cover: hold, desc: 대상 네임스페이스에서 할당 해제되었거나 쓰지 않은 블록의 오류 보고가 켜짐, ref: Figure 284}
-  Media.RoCause: {t: RoCause, owner: env, desc: 매체가 읽기 전용이 된 원인}
-  # -- 6.8 Flush
-  IDC.VER: {t: 0..0xFFFFFFFF, owner: cfg, desc: 규격 개정판 (VER). 형식은 VS 레지스터와 같음, ref: Figure 251}
-  IDC.VWC_FlushAll: {t: FlushAll, owner: cfg, desc: NSID가 FFFFFFFFh인 Flush의 지원 표시 (VWC 비트 2:1), ref: Figure 251}
-  FEAT.VWC_WCE: {t: bool, owner: ctrl, cover: hold, desc: 휘발성 쓰기 캐시가 켜짐, ref: Figure 285}
   Flush.UnsavedNs: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 Flush를 제출하기 전에 완료된 대상 네임스페이스의 쓰기 가운데 비휘발성 매체에 아직 기록하지 않은 블록의 수, why: Flush가 성공하지 않은 단계에서는 의미가 없다}
   Flush.UnsavedAll: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 Flush를 제출하기 전에 완료된 연결된 모든 네임스페이스의 쓰기 가운데 비휘발성 매체에 아직 기록하지 않은 블록의 수, why: Flush가 성공하지 않은 단계에서는 의미가 없다}
   Flush.Written: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: ctrl, cover: free, desc: 이 단계의 Flush 때문에 비휘발성 매체에 기록한 블록의 수, why: 캐시가 켜져 있으면 다른 데이터도 함께 기록할 수 있다}
@@ -135,7 +100,6 @@ defs:
   PiReturned: {expr: IDNS.PI != 'None' and not (cmd.PRACT and IDNS.MS == 8), desc: Read가 보호 정보를 호스트에 돌려줌. PRACT가 1이고 메타데이터가 8바이트이면 떼어 낸다}
   CacheOn: {expr: IDC.VWC_Present and pre(FEAT.VWC_WCE), desc: 휘발성 쓰기 캐시가 있고 켜져 있음}
   StdNvm: {expr: "cmd.op in {'Flush','Write','Read','WriteUncorrectable','Compare','WriteZeroes','DSM','Verify','ResvRegister','ResvReport','ResvAcquire','ResvRelease'}", desc: Figure 350이 정의한 NVM Command Set의 명령}
-  FeatPerNs: {expr: "cmd.op in {'SetFeatures','GetFeatures'} and cmd.FID in {'LbaRange','ErrorRecovery','ResvNotMask','ResvPersist','NsWriteProtect'}", desc: 네임스페이스에 적용되는 기능을 대상으로 하는 기능 명령}
   NamesAttachedNs: {expr: "StdNvm or cmd.op in {'GetLbaStatus','SelfTest','DirSend','DirReceive'} or FeatPerNs or (cmd.op == 'GetLogPage' and cmd.LID == 'Smart')", desc: "NSID로 컨트롤러에 연결된 네임스페이스를 지정하는 명령. 연결되지 않은 네임스페이스에 대한 예외가 정해지지 않은 것만 든다"}
   NamesAllocNs: {expr: "cmd.op in {'FormatNVM','NsAttach'} or (cmd.op == 'NsMgmt' and cmd.NsOp == 'Delete')", desc: NSID로 할당된 네임스페이스를 지정하며 컨트롤러에 연결되지 않은 네임스페이스도 대상으로 하는 명령}
   LrCmd: {expr: "cmd.op in {'Compare','Read','Verify','Write','WriteZeroes'}", desc: Limited Retry 비트가 있는 명령}

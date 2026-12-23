@@ -1,21 +1,7 @@
 types:
-  Apw: {desc: 활성 전력을 잰 작업 부하 (APW), values: {NoWorkload: 000b, Workload1: 001b, Workload2: 010b, Reserved: 011b~111b}}
-  PowerScale: {desc: 활성 전력과 유휴 전력의 단위 (APS와 IPS), values: {NotReported: 00b 보고하지 않음, W0001: 01b 0.0001W, W01: 10b 0.01W, Reserved: 11b}}
   ServeKind: {desc: 비동작 전력 상태에서도 전력을 더 쓰는 처리, values: {None: 없음, Mmio: 메모리 매핑 레지스터나 구성 레지스터 접근의 처리, Admin: Admin 명령과 그 명령이 시작한 백그라운드 동작의 처리, Background: 컨트롤러가 스스로 시작한 백그라운드 동작}}
   ThermAct: {desc: 호스트 제어 열 관리 때문에 하고 있는 동작, values: {None: "없음. 낮은 활성 전력 상태에 있었다면 그 이전의 활성 전력 상태로 돌아와 있음", Light: 성능 영향을 줄이면서 온도를 낮추는 동작, Heavy: 성능 영향과 관계없이 온도를 낮추는 동작}}
 signals:
-  IDC.NPSS: {t: 0..255, owner: cfg, desc: 지원하는 전력 상태 수 (0부터 세는 값), ref: Figure 251}
-  # -- 임의의 전력 상태 하나의 서술자
-  PSD.Index: {t: 0..31, owner: cfg, desc: 대상 전력 상태의 번호, ref: Figure 252}
-  PSD.APW: {t: Apw, owner: cfg, desc: 대상 전력 상태의 활성 전력을 잰 작업 부하, ref: Figure 252}
-  PSD.APS: {t: PowerScale, owner: cfg, desc: 대상 전력 상태의 활성 전력 단위, ref: Figure 252}
-  PSD.ACTP: {t: 0..65535, owner: cfg, desc: 대상 전력 상태의 활성 전력 (APS 단위). 0이면 보고하지 않음, ref: Figure 252}
-  PSD.RRT: {t: 0..31, owner: cfg, desc: 대상 전력 상태의 상대 읽기 처리량 순위, ref: Figure 252}
-  PSD.RRL: {t: 0..31, owner: cfg, desc: 대상 전력 상태의 상대 읽기 지연 순위, ref: Figure 252}
-  PSD.RWT: {t: 0..31, owner: cfg, desc: 대상 전력 상태의 상대 쓰기 처리량 순위, ref: Figure 252}
-  PSD.RWL: {t: 0..31, owner: cfg, desc: 대상 전력 상태의 상대 쓰기 지연 순위, ref: Figure 252}
-  PSD.NOPS: {t: bool, owner: cfg, desc: 대상 전력 상태가 비동작 상태임, ref: Figure 252}
-  PSD.MaxPower: {t: 0..6553500, owner: cfg, desc: 대상 전력 상태의 최대 전력 (MP에 MXPS 단위를 적용해 0.0001W 단위로 바꾼 값), ref: Figure 252}
   PSD.NextMaxPower: {t: 0..6553500, owner: cfg, desc: 대상 전력 상태보다 번호가 하나 큰 전력 상태의 최대 전력 (0.0001W 단위), ref: Figure 252}
   PSD.NextRRT: {t: 0..31, owner: cfg, desc: 대상 전력 상태보다 번호가 하나 큰 전력 상태의 상대 읽기 처리량 순위, ref: Figure 252}
   PSD.NextRRL: {t: 0..31, owner: cfg, desc: 대상 전력 상태보다 번호가 하나 큰 전력 상태의 상대 읽기 지연 순위, ref: Figure 252}
@@ -61,7 +47,6 @@ signals:
   APST.OpExceeds: {t: bool, owner: env, desc: 전환할 비동작 상태의 전력 한도를 넘게 만드는 동작(자체 시험)이 진행 중임}
   T.IoIdle: {t: 0..1000000000, unit: ms, owner: env, desc: 모든 I/O 제출 큐에 완료되지 않은 명령이 없는 상태가 이어진 시간}
   # -- 호스트 제어 열 관리 (8.4.5)
-  Temp.Composite: {t: 0..65535, unit: kelvin, owner: env, desc: 현재 Composite Temperature}
   HCTM.Action: {t: ThermAct, owner: ctrl, cover: free, desc: 호스트 제어 열 관리 때문에 컨트롤러가 하고 있는 동작, why: 두 온도 사이에서 언제 동작을 시작하고 끝낼지(이력 폭)는 공급사 고유이다}
   Therm.ActiveCooling: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 냉각 팬처럼 전력이 필요한 열 관리 수단을 쓰고 있음, why: 열 관리 수단의 사용은 구현이 정한다}
 defs:

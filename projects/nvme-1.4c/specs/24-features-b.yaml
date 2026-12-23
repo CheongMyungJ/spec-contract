@@ -8,7 +8,8 @@ requirements:
   title: 사용 중인 Host Memory Buffer의 쓰기 금지
   type: interface
   priority: must
-  src: [S5.21.1.13-01]
+  src: [S5.21.1.13-01, S8.9-02]
+  derived: "8.9절은 같은 내용을 권고로 적지만 5.21.1.13절이 의무로 정하므로 의무를 따랐다"
   while: Host Memory Buffer가 켜져 있는 동안
   actor: 호스트
   shall: Host Memory Descriptor List와 그 목록이 설명하는 메모리 영역에 쓰지 않아야 한다
@@ -494,13 +495,14 @@ requirements:
   title: LBA 상태 정보 로그의 읽기 간격
   type: performance
   priority: should
-  src: [S5.21.1.21-01, S5.21.1.21-06]
+  src: [S5.21.1.21-01, S5.21.1.21-06, S8.22-08]
+  while: 마지막으로 읽은 뒤에 LBA Status Generation Counter가 바뀐 것을 알지 못한 동안
   when: Retain Asynchronous Event 비트가 0인 Get Log Page로 LBA Status Information 로그를 읽으면
   actor: 호스트
   shall: 같은 방식으로 마지막에 읽은 뒤 `LSI.LSIPI`가 정한 시간(100ms 단위) 이상 지난 뒤에 읽는 것이 권고된다
   why: 로그를 읽을 때마다 컨트롤러가 보고 간격을 다시 시작하므로 너무 자주 읽으면 새 정보가 모이지 않는다
   verify: {method: test, criteria: LSIPI가 50인 장치에서 드라이버의 RAE 0인 로그 0Eh 읽기 사이의 간격이 모두 5초 이상이다}
-  contracts: [{when: cmd.op == 'GetLogPage' and cmd.LID == 'LbaStatus' and not cmd.RAE, then: T.SinceLsiRead >= ms(100 * LSI.LSIPI)}]
+  contracts: [{when: cmd.op == 'GetLogPage' and cmd.LID == 'LbaStatus' and not cmd.RAE and not LsiGenDiffers, then: T.SinceLsiRead >= ms(100 * LSI.LSIPI)}]
 - id: NVME-FEB-043
   title: LBA 상태 정보 이벤트의 보고 간격
   type: performance
@@ -582,17 +584,6 @@ requirements:
   verify: {method: test, criteria: LSIPI가 50인 장치에서 LSIRI를 100으로 설정한 명령과 이어서 읽은 명령의 DW0 비트 31:16이 모두 50이다}
   contracts: [{when: (SetFDone or (GetFDone and cmd.SEL == 'Current')) and cmd.FID == 'LbaStatusInfo', then: GF.LSIPI == LSI.LSIPI}]
 # -- 5.21.1.22 Host Behavior Support
-- id: NVME-FEB-049
-  title: 재시도를 지원하지 않는 호스트의 중단 상태 코드
-  type: interface
-  priority: must
-  src: [S5.21.1.22-01, S5.21.1.22-03]
-  while: "`FEAT.HostBehavior_ACRE`가 0인 동안"
-  actor: 컨트롤러
-  shall: 어떤 명령도 `CommandInterrupted` 상태로 끝내지 않아야 한다
-  why: 이 상태 코드를 모르는 호스트는 명령을 다시 보내지 않고 I/O 오류로 처리한다
-  verify: {method: test, criteria: ACRE 0으로 두고 펌웨어 활성화와 가비지 수집이 겹치는 부하를 1시간 주어도 상태 0h/21h인 완료가 0건이다}
-  contracts: [{when: not pre(FEAT.HostBehavior_ACRE), then: cqe.status != 'CommandInterrupted'}]
 - id: NVME-FEB-050
   title: 재시도를 지원하지 않는 호스트의 재시도 지연 필드
   type: interface
@@ -884,17 +875,6 @@ requirements:
   - {when: Impl.Transport == 'PCIe' and SetFDone and cmd.FID == 'HostId', then: FEAT.HostId_HOSTID == SF.HOSTID}
   - {when: Impl.Transport == 'PCIe' and AnyReset, then: FCAP.HostId_Saveable or FEAT.HostId_HOSTID == FDEF.HostId_HOSTID}
 # -- 5.21.1.27, 5.21.1.28 예약 기능
-- id: NVME-FEB-075
-  title: 예약 통지 가리기 기능의 지원
-  type: functional
-  priority: must
-  src: [S5.21.1.27-01]
-  where: 컨트롤러가 예약을 지원하는 경우
-  actor: 컨트롤러
-  shall: Reservation Notification Mask 기능(82h)을 지원해야 한다
-  why: 예약을 쓰는 호스트가 필요한 통지만 고를 수 있어야 한다
-  verify: {method: test, criteria: ONCS 비트 5가 1인 장치에서 예약을 지원하는 네임스페이스에 대한 기능 82h의 설정과 읽기가 성공한다}
-  contracts: [{when: IDC.ONCS_Resv, then: FCAP.ResvNotMask_Supported}]
 - id: NVME-FEB-076
   title: 전체 네임스페이스의 예약 설정 읽기 거부
   type: functional
@@ -966,18 +946,6 @@ requirements:
   why: 두 상태는 악성 소프트웨어가 보호를 풀지 못하도록 명령으로 바꿀 수 없게 정해져 있다
   verify: {method: test, criteria: 010b 상태의 네임스페이스에 000b와 001b와 011b를 각각 설정하면 모두 1h/0Eh로 끝나고 읽은 상태가 010b이다}
   contracts: [{when: "SetF and cmd.FID == 'NsWriteProtect' and pre(NS.WPS) in {'UntilPowerCycle','Permanent'} and cmd.WPS != pre(NS.WPS)", raises: FeatNotChangeable}]
-- id: NVME-FEB-081
-  title: 허용되지 않은 전원 주기 보호의 거부
-  type: security
-  priority: must
-  src: [S5.21.1.29-02]
-  where: Write Protection Authentication Control 필드의 비트 0이 0인 경우
-  if: 네임스페이스를 `UntilPowerCycle` 상태로 바꾸려는 설정 명령을 받으면
-  actor: 컨트롤러
-  shall: 명령을 `FeatNotChangeable` 상태로 중단해야 한다
-  why: 인증된 호스트만 이 비트를 바꿀 수 있어 권한 없는 소프트웨어가 네임스페이스를 잠그지 못한다
-  verify: {method: test, criteria: RPMB로 비트 0을 0으로 쓴 뒤 010b를 설정하면 1h/0Eh로 끝나고 비트를 1로 쓴 뒤에는 성공한다}
-  contracts: [{when: SetF and cmd.FID == 'NsWriteProtect' and cmd.WPS == 'UntilPowerCycle' and pre(NS.WPS) != 'UntilPowerCycle' and not RPMB.WPAC_UntilPowerCycle, raises: FeatNotChangeable}]
 - id: NVME-FEB-082
   title: 쓰기 보호 전의 캐시 기록
   type: reliability

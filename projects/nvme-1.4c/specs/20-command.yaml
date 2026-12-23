@@ -51,22 +51,11 @@ requirements:
   contracts:
   - {when: NsidUnused, then: cmd.NSID == 0}
   - {when: IsVendorCmd and not cmd.VsUsesNsid, then: cmd.NSID == 0}
-- id: NVME-CMD-005
-  title: 비활성 NSID를 지정한 명령의 거부
-  type: functional
-  priority: must
-  src: [S4.2-06]
-  if: 연결된 네임스페이스를 대상으로 하는 명령의 `cmd.NsidKind`가 `Inactive`이거나 `Unallocated`이면
-  actor: 컨트롤러
-  shall: 명령을 `InvalidField` 상태로 중단해야 한다
-  why: 연결되지 않은 네임스페이스의 데이터를 다른 호스트에 드러내거나 바꾸지 않는다
-  verify: {method: test, criteria: 할당되었으나 연결되지 않은 NSID로 보낸 Read와 Format NVM이 0h/02h로 끝난다}
-  contracts: [{when: "NsidPicksActive and cmd.NsidKind in {'Inactive','Unallocated'}", raises: InvalidField}]
 - id: NVME-CMD-006
   title: 유효하지 않은 NSID를 지정한 명령의 거부
   type: functional
   priority: must
-  src: [S4.2-07, S4.2-19]
+  src: [S4.2-07, S4.2-19, S6.1.5-02]
   derived: 6.1.2절은 0h와 `IDC.NN`보다 큰 값을 유효하지 않은 NSID로 정하고 브로드캐스트 값인 FFFFFFFFh를 거기서 뺀다. 0h의 뜻이 명령마다 따로 정해진 경우는 원문의 예외에 해당하여 뺐다
   if: NSID로 네임스페이스 하나를 가리키는 명령이나 NSID를 사용하는 공급사 고유 명령에서, `cmd.NSID`가 `IDC.NN`보다 크고 FFFFFFFFh가 아니거나 0h의 뜻이 따로 정해지지 않았는데 `cmd.NSID`가 0h이면
   actor: 컨트롤러
@@ -613,7 +602,7 @@ requirements:
   shall: 내부 오류의 내용을 `DiagFailure`, `PersistentInternal`, `TransientInternal`, `FwLoadError` 가운데 하나의 비동기 이벤트로 발생시키는 것이 권고된다
   why: 완료 상태만으로는 오류가 계속될지 일시적인지 알 수 없다
   verify: {method: test, criteria: 내부 오류를 넣어 명령이 0h/06h로 끝나면 대기 중인 Asynchronous Event Request가 오류 정보 02h~05h 가운데 하나로 완료된다}
-  contracts: [{when: cqe.status == 'InternalError', then: "AE.Raised in {'DiagFailure','PersistentInternal','TransientInternal','FwLoadError'}"}]
+  contracts: [{when: cmd.op != 'None' and cqe.status == 'InternalError', then: "AE.Raised in {'DiagFailure','PersistentInternal','TransientInternal','FwLoadError'}"}]
 - id: NVME-CMD-053
   title: 매체 접근 명령의 권한 부족 상태
   type: security
@@ -653,7 +642,7 @@ requirements:
   title: Command Interrupted 상태의 사용 조건
   type: functional
   priority: must
-  src: [S4.6.1.2.1-08]
+  src: [S4.6.1.2.1-08, S5.21.1.22-01, S5.21.1.22-03]
   while: 호스트가 Host Behavior Support 기능의 ACRE를 1로 설정하지 않은 동안
   actor: 컨트롤러
   shall: 명령을 `CommandInterrupted` 상태로 완료하지 않아야 한다

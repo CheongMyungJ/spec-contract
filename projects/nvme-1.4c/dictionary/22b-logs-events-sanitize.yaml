@@ -1,5 +1,4 @@
 types:
-  Transport: {desc: 구현이 따르는 NVMe 전송 방식, values: {PCIe: NVMe over PCIe, Fabrics: NVMe over Fabrics}}
   Nodmmas: {desc: Sanitize 뒤의 추가 매체 변경 표시 (SANICAP.NODMMAS), values: {NotDefined: 00b 정의하지 않음, NotModified: 01b 추가로 바꾸지 않음, Modified: 10b 추가로 바꿈, Reserved: 11b}}
   SanLog: {desc: Sanitize Status 로그의 SSTAT 비트 2:0이 보고하는 상태, values: {Never: 000b 한 번도 하지 않음, Completed: 001b 성공으로 끝남, InProgress: 010b 진행 중, Failed: 011b 실패함, CompletedDealloc: 100b 할당 해제를 동반하여 성공함, Reserved: 101b~111b}}
   PelAct:
@@ -30,8 +29,6 @@ types:
   LbaScan: {desc: 호스트가 LBA Status Information 로그를 다 읽고 정한 조사 범위, values: {None: 이 단계에서 정하지 않음, Nothing: 조사하지 않음, Listed: 로그의 설명자가 가리키는 범위, AllAttached: 연결된 모든 네임스페이스의 전체 LBA 범위}}
   Atype: {desc: Get LBA Status의 동작 종류 (ATYPE), values: {Scan: 10h 스캔을 하고 추적 목록에 없는 LBA와 있는 LBA를 돌려줌, TrackedOnly: 11h 추적 목록에 있는 LBA만 돌려줌, Reserved: 그 밖의 값}}
 signals:
-  Impl.Transport: {t: Transport, owner: cfg, desc: 구현이 따르는 전송 방식}
-  IDC.SUBNQN_Length: {t: 0..256, unit: bytes, owner: cfg, desc: 끝의 널 문자를 뺀 NVM Subsystem NVMe Qualified Name의 길이. 0이면 제공하지 않음, ref: Figure 251}
   IDC.WCTEMP: {t: 0..65535, unit: kelvin, owner: cfg, desc: 경고 온도 임계값. 0이면 보고하지 않음, ref: Figure 251}
   IDC.CCTEMP: {t: 0..65535, unit: kelvin, owner: cfg, desc: 위험 온도 임계값. 0이면 보고하지 않음, ref: Figure 251}
   IDC.SANICAP_NODMMAS: {t: Nodmmas, owner: cfg, desc: Sanitize가 성공한 뒤 컨트롤러가 매체를 추가로 바꾸는지의 표시, ref: Figure 251}
@@ -170,7 +167,6 @@ signals:
   LOG.EgEvent_Cur: {t: 0..65535, owner: ctrl, cover: free, desc: 살펴보는 두 항목 중 앞의 항목이 담은 Endurance Group Identifier, ref: Figure 240, why: 이벤트가 남아 있는 Endurance Group에 따라 달라진다}
   LOG.EgEvent_Next: {t: 0..65535, owner: ctrl, cover: free, desc: 살펴보는 두 항목 중 뒤의 항목이 담은 Endurance Group Identifier, ref: Figure 240, why: 이벤트가 남아 있는 Endurance Group에 따라 달라진다}
   # -- 80h Reservation Notification
-  Resv.Notifies: {t: bool, owner: env, desc: 이 단계에서 연결된 네임스페이스에 가리지 않은 예약 알림이 생김, ref: 8.8.7}
   Resv.NotifyLost: {t: bool, owner: env, desc: 이 단계에서 생긴 예약 알림을 큐의 크기 때문에 저장하지 못함}
   LOG.Resv_Pages: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: 예약 알림 큐에 남아 있는 로그 페이지의 수, ref: 5.14.1.16.1, why: 큐의 크기는 구현이 정한다}
   LOG.Resv_LastCount: {t: 0..0xFFFFFFFFFFFFFFFF, owner: ctrl, cover: hold, init: 0, desc: 가장 최근 예약 알림에 붙인 번호, ref: Figure 241}

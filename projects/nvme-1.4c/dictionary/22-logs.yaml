@@ -5,33 +5,20 @@ types:
   Cse: {desc: 명령 제출과 실행의 제한 (CSE), values: {None: 000b 제한 없음, SameNs: 001b 같은 네임스페이스에 다른 명령이 없어야 함, AnyNs: 010b 어떤 네임스페이스에도 다른 명령이 없어야 함}}
 signals:
   # -- Get Log Page 명령 필드 (Figure 190~194)
-  cmd.NUMD: {t: 0..0xFFFFFFFF, unit: dwords, owner: host, desc: 명령이 전송하는 dword 수 (0부터 세는 값), ref: Figure 181}
   cmd.LPO: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: host, desc: 로그 페이지에서 읽기 시작할 바이트 위치 (LPOU와 LPOL을 이은 값), ref: Figure 192}
-  cmd.RAE: {t: bool, owner: host, desc: Get Log Page의 Retain Asynchronous Event 비트. 0이면 이벤트를 지움, ref: Figure 191}
-  cmd.LSI: {t: 0..65535, owner: host, desc: 로그가 요구하는 식별자 (Log Specific Identifier), ref: Figure 191}
-  # -- Identify Controller의 로그 관련 능력
   IDC.ELPE: {t: 0..255, owner: cfg, desc: 저장하는 오류 항목의 최대 수 (0부터 세는 값), ref: Figure 251}
   IDC.LPA_SmartPerNs: {t: bool, owner: cfg, desc: SMART 로그를 네임스페이스별로 지원함 (LPA 비트 0), ref: Figure 251}
-  IDC.LPA_CmdEffects: {t: bool, owner: cfg, desc: Commands Supported and Effects 로그를 지원함 (LPA 비트 1), ref: Figure 251}
   IDC.LPA_Extended: {t: bool, owner: cfg, desc: 32비트 dword 수와 로그 페이지 오프셋을 지원함 (LPA 비트 2), ref: Figure 251}
-  IDC.LPA_Telemetry: {t: bool, owner: cfg, desc: 두 Telemetry 로그를 지원함 (LPA 비트 3), ref: Figure 251}
   IDC.LPA_PersistentEvent: {t: bool, owner: cfg, desc: Persistent Event Log를 지원함 (LPA 비트 4), ref: Figure 251}
   IDC.NSETIDMAX: {t: 0..65535, owner: cfg, desc: 유효한 NVM Set Identifier의 최댓값, ref: Figure 251}
   IDC.ENDGIDMAX: {t: 0..65535, owner: cfg, desc: 유효한 Endurance Group Identifier의 최댓값, ref: Figure 251}
-  IDC.FRMW_Slots: {t: 0..7, owner: cfg, desc: 펌웨어 슬롯 수 (FRMW 비트 3:1), ref: Figure 251}
-  Impl.LID_Error: {t: bool, owner: cfg, desc: Get Log Page가 로그 01h를 지원함}
-  Impl.LID_Smart: {t: bool, owner: cfg, desc: Get Log Page가 로그 02h를 지원함}
-  Impl.LID_FwSlot: {t: bool, owner: cfg, desc: Get Log Page가 로그 03h를 지원함}
   Impl.LID_ChangedNs: {t: bool, owner: cfg, desc: Get Log Page가 로그 04h를 지원함}
   Impl.LID_SelfTest: {t: bool, owner: cfg, desc: Get Log Page가 로그 06h를 지원함}
   Impl.LID_EnduranceGroup: {t: bool, owner: cfg, desc: Get Log Page가 로그 09h를 지원함}
   Impl.LID_PredLatPerSet: {t: bool, owner: cfg, desc: Get Log Page가 로그 0Ah를 지원함}
   Impl.LID_PredLatEvent: {t: bool, owner: cfg, desc: Get Log Page가 로그 0Bh를 지원함}
-  Impl.LID_ANA: {t: bool, owner: cfg, desc: Get Log Page가 로그 0Ch를 지원함}
-  Impl.LID_LbaStatus: {t: bool, owner: cfg, desc: Get Log Page가 로그 0Eh를 지원함}
   Impl.LID_EnduranceEvent: {t: bool, owner: cfg, desc: Get Log Page가 로그 0Fh를 지원함}
   Impl.LID_Discovery: {t: bool, owner: cfg, desc: Get Log Page가 로그 70h를 지원함}
-  Impl.LID_ResvNotification: {t: bool, owner: cfg, desc: Get Log Page가 로그 80h를 지원함}
   Impl.LID_SanitizeStatus: {t: bool, owner: cfg, desc: Get Log Page가 로그 81h를 지원함}
   Impl.LID_Vendor: {t: bool, owner: cfg, desc: Get Log Page가 이 명령이 요청할 공급사 고유 로그를 지원함}
   # -- 로그 전송
@@ -108,8 +95,6 @@ signals:
   LOG.SelfTest_Idx: {t: 1..20, owner: env, desc: 살펴보는 Self-test Result Data Structure의 순번. 1이 가장 최근 (임의로 고른 하나)}
   LOG.SelfTest_Results: {t: 0..0xFFFFFFFF, owner: env, desc: 지금까지 완료되거나 중단된 자체 시험의 수}
   LOG.SelfTest_Result: {t: 0..15, owner: ctrl, cover: free, desc: 살펴보는 결과 구조의 Device Self-test Status 비트 3:0, ref: Figure 204, why: 시험 결과에 따라 달라진다}
-  LOG.SelfTest_CurOp: {t: StState, owner: ctrl, cover: free, desc: Device Self-test 로그의 Current Device Self-Test Operation 필드, ref: Figure 203, why: 시험이 시작되고 끝나는 시점은 이 신호로 정하지 않는다}
-  LOG.SelfTest_ResultMade: {t: bool, owner: ctrl, cover: free, desc: 가장 최근에 시작한 자체 시험의 결과 구조가 로그에 만들어져 있음, ref: Figure 203, why: 시험이 끝나는 시점은 이 신호로 정하지 않는다}
   Host.UsesSegNum: {t: bool, owner: host, desc: 호스트가 살펴보는 결과 구조의 Segment Number 필드를 사용함}
   Host.UsesResultRest: {t: bool, owner: host, desc: 호스트가 살펴보는 결과 구조에서 Device Self-test Status가 아닌 필드를 하나라도 사용함}
 defs:

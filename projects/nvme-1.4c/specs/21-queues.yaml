@@ -294,17 +294,6 @@ requirements:
   why: 다른 NVM Set의 명령이 섞이면 예측 가능한 지연 시간이 깨질 수 있다
   verify: {method: test, criteria: NVM Set 1에 연결한 큐에 제출된 모든 명령의 네임스페이스가 NVM Set 1에 속한다}
   contracts: [{when: IsIO and SQ.NvmSet != 0, then: IDNS.NVMSETID == SQ.NvmSet}]
-- id: NVME-IOQ-025
-  title: 완료 큐 삭제 전에 삭제해야 하는 제출 큐
-  type: interface
-  priority: must
-  src: [S5.4-15]
-  when: I/O 완료 큐를 삭제하면
-  actor: 호스트
-  shall: 그 완료 큐를 사용하는 I/O 제출 큐를 모두 삭제해 `Q.SqUsers`가 0인 상태여야 한다
-  why: 완료 큐가 먼저 없어지면 남은 제출 큐의 명령을 완료할 곳이 없다. 7.3.3절의 권고(NVME-INIT-006)보다 강한 의무이다
-  verify: {method: test, criteria: 제출 큐 두 개가 공유하는 완료 큐를 없앨 때 두 제출 큐의 삭제 완료가 먼저 관찰된다}
-  contracts: [{when: cmd.op == 'DeleteIOCQ', then: Q.SqUsers == 0}]
 - id: NVME-IOQ-026
   title: 사용 중인 완료 큐의 삭제 거부
   type: functional

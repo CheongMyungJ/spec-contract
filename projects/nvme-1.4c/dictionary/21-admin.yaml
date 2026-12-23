@@ -3,9 +3,7 @@ types:
   DataDir: {desc: 명령이 데이터를 전송하는 방향, values: {None: 00b 전송 없음, ToCtrl: 01b 호스트에서 컨트롤러로, FromCtrl: 10b 컨트롤러에서 호스트로, Both: 11b 양방향}}
   StScope: {desc: 자체 시험에 포함한 대상, values: {None: 시작한 시험이 없음, ControllerOnly: 컨트롤러만, OneNamespace: 컨트롤러와 네임스페이스 하나, AllActive: 컨트롤러와 시작할 때 활성인 모든 네임스페이스}}
   GfSelect: {desc: Get Features가 요청하는 값의 종류 (SEL), values: {Current: 000b 현재 값, Default: 001b 기본값, Saved: 010b 저장 값, Capabilities: 011b 지원하는 기능 정보, Reserved: 100b~111b}}
-  NsOp: {desc: Namespace Management의 동작 (SEL), values: {None: 해당 없음, Create: 0h 생성, Delete: 1h 삭제, Reserved: 2h~Fh}}
   FwReset: {desc: 펌웨어 이미지를 활성화하는 데 필요한 리셋, values: {None: 리셋이 필요하지 않거나 대기 중인 활성화가 없음, CtrlReset: 모든 Controller Level Reset, Subsystem: NVM Subsystem Reset, Conventional: PCI Express Conventional Reset}}
-  Psdt: {desc: 데이터 전송에 PRP를 쓰는지 SGL을 쓰는지 (PSDT), values: {PRP: 00b PRP 사용, SGL: 01b SGL 사용. MPTR은 연속 버퍼의 주소, SGLMeta: 10b SGL 사용. MPTR은 기술자 하나만 있는 SGL 세그먼트의 주소, Reserved: 11b}}
   DirType: {desc: 지시어 종류 (DTYPE), values: {Identify: 00h, Streams: 01h, Other: 그 밖의 값}}
   AttachSel: {desc: Namespace Attachment의 동작 (SEL), values: {None: 해당 없음, Attach: 0h 컨트롤러 연결, Detach: 1h 컨트롤러 분리, Reserved: 2h~Fh}}
   FmtPi: {desc: Format NVM이 요청하는 보호 정보 유형 (PI), values: {None: 000b 사용하지 않음, Type1: 001b, Type2: 010b, Type3: 011b, Reserved: 100b~111b}}
@@ -82,7 +80,6 @@ signals:
   FV.Default: {t: 0..0xFFFFFFFF, owner: cfg, desc: 살펴보는 기능의 기본값 (모든 속성을 합친 하나의 값), ref: "7.8"}
   FV.HasSaved: {t: bool, owner: env, desc: 살펴보는 기능에 저장한 값이 있음}
   FV.Shown: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: Get Features가 돌려주는 살펴보는 기능의 값 (모든 속성을 합친 하나의 값), why: Get Features가 성공한 단계에서만 의미가 있다}
-  FV.Saved: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: 살펴보는 기능의 저장 값. 저장한 적이 없으면 기본값, ref: "7.8", why: 값을 정하는 규칙은 5.21절의 요구사항에 있다}
   FV.Changeable: {t: bool, owner: cfg, desc: 살펴보는 기능의 값을 바꿀 수 있음 (Figure 188의 Changeable 비트), ref: Figure 188}
   GF.CapSaveable: {t: bool, owner: ctrl, cover: free, desc: SEL 011b의 Get Features가 완료 큐 항목 Dword 0의 비트 0에 담은 값, ref: Figure 188, why: 지원하는 기능 정보를 읽는 단계에서만 의미가 있다}
   GF.CapNsSpecific: {t: bool, owner: ctrl, cover: free, desc: SEL 011b의 Get Features가 완료 큐 항목 Dword 0의 비트 1에 담은 값, ref: Figure 188, why: 지원하는 기능 정보를 읽는 단계에서만 의미가 있다}
@@ -90,9 +87,7 @@ signals:
   # -- 5.19, 5.20 네임스페이스 관리
   Impl.OpNsMgmt: {t: bool, owner: cfg, desc: 컨트롤러가 Namespace Management 명령을 지원함}
   Impl.OpNsAttach: {t: bool, owner: cfg, desc: 컨트롤러가 Namespace Attachment 명령을 지원함}
-  cmd.PSDT: {t: Psdt, owner: host, desc: 명령의 데이터 전송 방식 필드 (CDW0.PSDT), ref: Figure 105}
   cmd.PRP2_IsList: {t: bool, owner: host, desc: 명령의 데이터 포인터가 PRP List를 가리킴, ref: Figure 272}
-  cmd.NsOp: {t: NsOp, owner: host, desc: Namespace Management의 동작 (CDW10.SEL), ref: Figure 268}
   cmd.AttachSel: {t: AttachSel, owner: host, desc: Namespace Attachment의 동작 (CDW10.SEL), ref: Figure 264}
   cmd.ACT: {t: VirtAct, owner: host, desc: Virtualization Management가 요청하는 동작, ref: Figure 327}
   WNS.ID: {t: 1..0xFFFFFFFE, owner: cfg, desc: 살펴보는 임의의 NSID 하나}

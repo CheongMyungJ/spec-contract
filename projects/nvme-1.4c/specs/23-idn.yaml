@@ -183,20 +183,6 @@ requirements:
   why: 호스트는 0번부터 NLBAF번까지만 읽으므로 중간이 비거나 뒤에 놓인 형식은 찾지 못한다
   verify: {method: test, criteria: 형식 5개를 지원하는 장치에서 NLBAF가 4이고 LBAF0부터 LBAF4까지만 정의되어 있다}
   contracts: [{then: LBAF.LastIndex == LBAF.Count - 1 and IDNS.NLBAF == LBAF.Count - 1}]
-- id: NVME-IDN-016
-  title: 메타데이터의 나누어 전송 금지
-  type: interface
-  priority: must
-  src: [S5.15.2.1-07]
-  derived: 나누지 말라는 문장과 메타데이터 전부의 전송 방식을 정하는 FLBAS 비트 4의 정의를 합쳤다 (Figure 249)
-  when: 메타데이터가 있는 I/O 명령의 데이터를 전송하면
-  actor: 컨트롤러
-  shall: "`IDNS.MetaExtended`가 1이면 별도 버퍼로, 0이면 논리 블록 뒤에 이어 붙여 메타데이터의 어느 부분도 전송하지 않아야 한다"
-  why: 호스트는 FLBAS 비트 4가 정한 한 곳에서만 메타데이터를 찾는다
-  verify: {method: test, criteria: 이어 붙이는 형식에서는 메타데이터 버퍼에 접근이 없고 별도 버퍼 형식에서는 데이터 버퍼 길이가 블록 수에 데이터 크기를 곱한 값과 같다}
-  contracts:
-  - {when: IsIO and IDNS.MetaExtended, then: Meta.SepBytes == 0}
-  - {when: IsIO and not IDNS.MetaExtended, then: Meta.ExtBytes == 0}
 - id: NVME-IDN-017
   title: 기존 키 무시 방식의 개정판 표시
   type: data
@@ -229,16 +215,6 @@ requirements:
   why: 호스트는 한 네임스페이스에서 읽은 지원 여부를 서브시스템 전체에 적용한다
   verify: {method: test, criteria: 할당된 모든 네임스페이스의 DLFEAT 비트 3을 읽어 비교하면 값이 하나뿐이다}
   contracts: [{then: IDNS.DLFEAT_WzDealloc == Subsys.WzDealloc}]
-- id: NVME-IDN-020
-  title: 원자 경계 시작 위치의 범위
-  type: data
-  priority: must
-  src: [S5.15.2.1-11, S5.15.2.1-12]
-  actor: 컨트롤러
-  shall: "`IDNS.NABO`를 `IDNS.NABSN` 이하이면서 `IDNS.NABSPF` 이하인 값으로 보고해야 한다"
-  why: 첫 경계는 경계 간격 안에서 시작한다. 두 경계 크기가 모두 0h이면 같은 조건에 따라 NABO도 0h가 된다
-  verify: {method: test, criteria: 경계가 있는 네임스페이스에서 NABO가 두 필드 이하이고 두 필드가 0h인 네임스페이스에서는 NABO가 0h이다}
-  contracts: [{then: IDNS.NABO <= IDNS.NABSN and IDNS.NABO <= IDNS.NABSPF}]
 - id: NVME-IDN-021
   title: 최적 I/O 경계의 준수
   type: performance
@@ -267,7 +243,7 @@ requirements:
   title: 접근할 수 없는 ANA 상태의 NVM 용량
   type: data
   priority: must
-  src: [S5.15.2.1-15]
+  src: [S5.15.2.1-15, X8.20.3.3-A, X8.20.3.4-A]
   where: ANA 보고를 지원하는 경우
   while: 대상 네임스페이스와의 관계가 ANA Inaccessible 또는 ANA Persistent Loss 상태인 동안
   actor: 컨트롤러
@@ -319,17 +295,6 @@ requirements:
   why: 한 명령으로 보낼 수 없는 크기로는 호스트가 최고 쓰기 성능을 얻을 수 없다
   verify: {method: test, criteria: MDTS가 5이고 MPSMIN이 0이고 LBADS가 12이면 NOWS가 31 이하이다}
   contracts: [{when: IDNS.NSFEAT_OPTPERF and IDC.MDTS != 0, then: blocks(IDNS.NOWS + 1) <= MdtsBlocks}]
-- id: NVME-IDN-028
-  title: 최적 쓰기 크기와 쓰기 단위의 관계
-  type: performance
-  priority: should
-  src: [S5.15.2.1-20]
-  where: "`IDNS.NSFEAT_OPTPERF`가 1인 경우"
-  actor: 컨트롤러
-  shall: NOWS가 나타내는 블록 수를 NPWG가 나타내는 블록 수의 배수로 보고하는 것이 권고된다
-  why: 최적 크기의 쓰기가 최소 쓰기 단위를 어기면 두 권장값을 함께 지킬 수 없다
-  verify: {method: test, criteria: (NOWS+1)을 (NPWG+1)로 나눈 나머지가 0이다}
-  contracts: [{when: IDNS.NSFEAT_OPTPERF, then: IDNS.NOWS_RemNPWG == 0}]
 - id: NVME-IDN-029
   title: NVM Set과 최적 쓰기 크기의 일치
   type: data
@@ -355,17 +320,6 @@ requirements:
   why: 네임스페이스에 값이 없어도 NVM Set의 값이 같은 매체의 최적 크기를 알려 준다
   verify: {method: test, criteria: NSFEAT 비트 4가 0이고 NVM Set의 값이 131072바이트이면 드라이버가 알리는 최적 I/O 크기가 131072바이트이다}
   contracts: [{when: IDNS.NVMSETID != 0 and NVMSET.OptWriteSize != 0 and not IDNS.NSFEAT_OPTPERF, then: Host.OptWriteSize == NVMSET.OptWriteSize}]
-- id: NVME-IDN-031
-  title: 유효한 ANA 그룹 번호의 보고
-  type: data
-  priority: must
-  src: [S5.15.2.1-23]
-  where: ANA 보고를 지원하는 컨트롤러에 네임스페이스가 연결된 경우
-  actor: 컨트롤러
-  shall: "`NS.ANAGRPID`를 1 이상 `IDC.ANAGRPMAX` 이하로 보고해야 한다"
-  why: 호스트는 이 번호로 ANA 로그에서 네임스페이스의 접근 상태를 찾는다
-  verify: {method: test, criteria: CMIC 비트 3이 1인 장치의 모든 활성 네임스페이스에서 ANAGRPID가 0이 아니고 ANAGRPMAX를 넘지 않는다}
-  contracts: [{when: IDC.CMIC_ANA and NS.AttachedAny, then: 1 <= NS.ANAGRPID and NS.ANAGRPID <= IDC.ANAGRPMAX}]
 - id: NVME-IDN-032
   title: ANA 미지원 때의 그룹 번호
   type: data
@@ -388,7 +342,7 @@ requirements:
   shall: ANA 변경 알림(Asymmetric Namespace Access Change Notice)을 보내야 한다
   why: 호스트가 ANA 로그를 다시 읽어 새 그룹의 접근 상태를 확인해야 한다
   verify: {method: test, criteria: 알림을 켠 상태에서 네임스페이스를 다른 ANA 그룹으로 옮기면 이벤트 유형 2h와 정보 03h인 완료 항목이 게시되고 알림을 끈 상태에서는 게시되지 않는다}
-  contracts: [{when: changed(NS.ANAGRPID) and IDC.OAES_AnaChange and pre(FEAT.AsyncEventCfg_AnaChange), then: AE.Raise_AnaChange}]
+  contracts: [{when: changed(NS.ANAGRPID) and IDC.OAES_AnaChange and pre(FEAT.AsyncEventCfg_AnaChange), then: AE.Raised == 'AnaChange'}]
 - id: NVME-IDN-034
   title: 현재 쓰기 보호 여부의 보고
   type: data

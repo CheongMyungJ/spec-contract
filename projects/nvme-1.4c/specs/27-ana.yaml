@@ -92,7 +92,7 @@ requirements:
   title: 네임스페이스의 ANA 그룹 번호
   type: data
   priority: must
-  src: [S8.20.1-03]
+  src: [S8.20.1-03, S5.15.2.1-23]
   derived: 원문의 조건은 ANA 보고를 지원하는 컨트롤러에 연결된 네임스페이스이다. 서브시스템이 ANA를 지원하면 모든 컨트롤러가 지원하므로(8.20.1절) 컨트롤러 하나 이상에 연결된 네임스페이스가 모두 해당한다. 그룹 소속은 이 컨트롤러에 연결된 네임스페이스에 대해 ANA 로그로 확인한다. 로그는 명령을 처리하는 컨트롤러에 연결된 네임스페이스만 담는다(5.14.1.12절)
   where: "`IDC.CMIC_ANA`가 1인 경우"
   while: 네임스페이스가 NVM 서브시스템의 컨트롤러 하나 이상에 연결되어 있는 동안
@@ -137,7 +137,7 @@ requirements:
   shall: ANA 변경 알림을 보내야 한다
   why: 호스트가 알고 있던 그룹과 상태의 대응이 더는 맞지 않는다
   verify: {method: test, criteria: ANACAP 비트 6이 0인 장치에서 네임스페이스의 그룹을 옮기면 대기 중인 Asynchronous Event Request가 유형 2h 정보 03h로 완료된다}
-  contracts: [{when: IDC.CMIC_ANA and pre(FEAT.AsyncEventCfg_AnaChange) and changed(NS.ANAGRPID), then: AE.Raise_AnaChange}]
+  contracts: [{when: IDC.CMIC_ANA and pre(FEAT.AsyncEventCfg_AnaChange) and changed(NS.ANAGRPID), then: AE.Raised == 'AnaChange'}]
 - id: NVME-ANA-012
   title: ANA 상태 전이 실패 알림
   type: functional
@@ -149,7 +149,7 @@ requirements:
   shall: ANA 변경 알림을 보내야 한다
   why: 전이를 기다리는 호스트가 새 상태를 끝없이 기다리지 않게 한다
   verify: {method: test, criteria: 전이 도중에 상대 컨트롤러의 접근을 막아 전이를 실패시키면 이벤트가 유형 2h 정보 03h로 완료되고 로그 0Ch의 상태는 이전 값이다}
-  contracts: [{when: IDC.CMIC_ANA and pre(FEAT.AsyncEventCfg_AnaChange) and ANA.TransitionFailed, then: AE.Raise_AnaChange}]
+  contracts: [{when: IDC.CMIC_ANA and pre(FEAT.AsyncEventCfg_AnaChange) and ANA.TransitionFailed, then: AE.Raised == 'AnaChange'}]
 - id: NVME-ANA-013
   title: 새 ANA 상태 진입 알림
   type: functional
@@ -161,7 +161,7 @@ requirements:
   shall: ANA 변경 알림을 보내야 한다
   why: 호스트가 명령을 보낼 컨트롤러를 다시 골라야 한다
   verify: {method: test, criteria: "01h, 02h, 03h, 04h로 들어갈 때마다 이벤트가 한 번씩 보고되고 0Fh로 들어갈 때와 네임스페이스를 연결할 때는 보고되지 않는다"}
-  contracts: [{when: IDC.CMIC_ANA and pre(FEAT.AsyncEventCfg_AnaChange) and changed(ANA.State) and ANA.State != 'Change' and not ANA.EntryByAttach, then: AE.Raise_AnaChange}]
+  contracts: [{when: IDC.CMIC_ANA and pre(FEAT.AsyncEventCfg_AnaChange) and changed(ANA.State) and ANA.State != 'Change' and not ANA.EntryByAttach, then: AE.Raised == 'AnaChange'}]
 - id: NVME-ANA-014
   title: 접근 가능한 ANA 상태의 명령 처리
   type: functional
