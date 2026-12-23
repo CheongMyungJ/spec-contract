@@ -27,7 +27,7 @@ from . import second
 from .expr import BOOL, TRUE, E, ExprError, Z3Env, evaluate, shift_pre, show
 from .model import Clause, Issue, Project
 
-ENGINE = f"specc-{__version__}/9"
+ENGINE = f"specc-{__version__}/10"
 TIMEOUT_MS = 30_000
 MAX_CONFLICTS = 25
 
@@ -73,14 +73,16 @@ class Model:
         return {n for n, pre in e.vars() if not pre and self.p.signals[n].owner == party}
 
     def _acts(self, names):
-        return {n for n in names if self.p.signals[n].action}
+        """Signals settled before the others: free actions, and the status that arbitrates between errors."""
+        return {n for n in names if self.p.signals[n].action or n == self.p.arbiter}
 
     def _components(self, party):
         """Groups clauses that share outputs.
 
         An action (which command is issued, which register is written) is not an output that may be chosen to escape an
         obligation: the other outputs must exist for every legal action. Clauses about actions alone define "legal" and
-        form a component of their own.
+        form a component of their own. The arbitrated status is treated alike: whichever permitted status is reported,
+        the remaining outputs must still be possible.
         """
         parent: dict[str, str] = {}
 
@@ -127,8 +129,14 @@ class Model:
         if k.party in self.first:
             return []
         rank = self.p.order.index(k.party)
-        legal = [] if self._acts(k.outs) else [c for c in self.rules[k.party] if c.strength == "must"]
-        return self.cone(self._seed(k), self.config + [c for c in self.axioms if self.p.order.index(c.party) < rank] + legal)
+        return self.cone(self._seed(k), self.config + [c for c in self.axioms if self.p.order.index(c.party) < rank])
+
+    def legal_for(self, k: Component) -> list[Clause]:
+        """Rules that say which actions of this party are legal."""
+        if k.party in self.first or self._acts(k.outs):
+            return []
+        return self.cone(self._acts({n for c in k.clauses for n in self.own(c.guard, k.party) | self.own(c.then, k.party)}),
+                         [c for c in self.rules[k.party] if c.strength == "must"], rounds=2)
 
     @staticmethod
     def _seed(k):
@@ -156,7 +164,7 @@ class Model:
 
     def key(self, k: Component, full=False) -> str:
         """Identity of a proof. The assumptions matter only to proofs that used them (`full`)."""
-        cfg, extra = self.constants_for(k), self.assumptions(k) if full else []
+        cfg, extra = self.constants_for(k) + self.legal_for(k), self.assumptions(k) if full else []
         h = hashlib.sha256(ENGINE.encode())
         names = set()
         for c in sorted(k.clauses + cfg, key=lambda c: c.id):
@@ -287,7 +295,7 @@ def prove_component(m: Model, k: Component) -> dict:
     env = Z3Env()
     outs = {(n, False) for n in k.outs}
     zc = {c.id: (env(c.guard), env(c.then)) for c in k.clauses}
-    zcfg = [env(_imp(c)) for c in cfg]
+    zcfg, legal = [env(_imp(c)) for c in cfg], m.legal_for(k)
     for n in k.outs:
         env.var(n, False, p.signals[n].ty)
     ins = [x for x in env.consts if x not in outs]
@@ -298,6 +306,9 @@ def prove_component(m: Model, k: Component) -> dict:
     nobody = z3.ForAll(out_consts, z3.Not(body)) if out_consts else z3.Not(body)
     res = {"key": m.key(k), "name": k.name, "party": k.party, "outputs": k.outs,
            "clauses": [c.id for c in k.clauses], "conflicts": [], "assumes": [], "solvers": {}, "findings": []}
+
+    def domain():
+        return env.domain([x for x in env.consts if x not in outs])
 
     base = dom_in + zcfg
     used_extra: list[str] = []
@@ -314,11 +325,19 @@ def prove_component(m: Model, k: Component) -> dict:
 
     verdict = "proved"
     r, s = decide(base)
+    if legal:
+        # First for every action; if that fails, for every legal one. The checks below always use the legal ones.
+        zlegal = [env(_imp(c)) for c in legal]
+        base = dom_in = domain()
+        base = base + zcfg + zlegal
+        if r != "unsat":
+            r, s = decide(base)
+            res["given"] = sorted(c.id for c in legal)
+        zcfg = zcfg + zlegal
     zextra, everything, first_smt = [], [], None
     if r == "sat":
         zextra = [(i, env(e)) for i, e in m.assumptions(k)]
-        ins = [x for x in env.consts if x not in outs]
-        base = dom_in = env.domain(ins)
+        base = dom_in = domain()
         base = base + zcfg
     if zextra:
         # Retry under the other parties' obligations and what already held one step earlier.
@@ -373,7 +392,7 @@ def prove_component(m: Model, k: Component) -> dict:
         block = []
         ctx = base + everything
         while r == "sat" and len(res["conflicts"]) < MAX_CONFLICTS:
-            core, wit = _explain(k, env, zc, dom_out, s.model(), ins)
+            core, wit = _explain(k, env, zc, dom_out, s.model(), [x for x in env.consts if x not in outs])
             res["conflicts"].append({"clauses": core, "witness": wit})
             real = [zc[c][0] for c in core if c in zc]
             if not real:
