@@ -95,15 +95,13 @@ requirements:
   type: interface
   priority: must
   src: [S8.13.1-01]
-  derived: 원문에는 예외가 없다. 전원 차단이 임박했을 때의 셧다운 알림만 3.1.5절의 권고와 부딪혀 예외로 두었다 (D-G14)
   while: 부트 파티션 읽기가 진행 중인 동안
   actor: 호스트
-  shall: PCI Express 레지스터를 바꾸거나 컨트롤러를 리셋하지 않고 전원 차단이 임박하지 않았으면 셧다운도 요청하지 않아야 한다
+  shall: PCI Express 레지스터를 바꾸거나 컨트롤러를 리셋하거나 셧다운을 요청하지 않아야 한다
   why: 읽기는 큐 없이 컨트롤러가 직접 수행하는 전송이므로 도중에 끊기면 부트 이미지가 불완전해진다
-  verify: {method: test, criteria: BPINFO.BRS가 01b인 동안 호스트의 PCI 설정 쓰기와 CC.EN 변경과 NSSR 쓰기가 0건이고 전원 차단이 임박한 경우를 뺀 CC.SHN 쓰기도 0건이다}
+  verify: {method: test, criteria: BPINFO.BRS가 01b인 동안 호스트의 PCI 설정 쓰기와 CC.EN 변경과 NSSR 쓰기와 CC.SHN 쓰기가 0건이다}
   contracts:
-  - {when: pre(BPINFO.BRS) == 'InProgress', then: not Host.WritesPciReg and not Host.ResetsCtrl and not HostClearsEn}
-  - {when: pre(BPINFO.BRS) == 'InProgress' and not Host.PowerDownNext, then: not ShnRequested}
+  - {when: pre(BPINFO.BRS) == 'InProgress', then: not Host.WritesPciReg and not Host.ResetsCtrl and not HostClearsEn and not ShnRequested}
 - id: NVME-FTB-011
   title: 부트 파티션 읽기 전의 버퍼 주소 설정
   type: interface

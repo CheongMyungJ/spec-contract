@@ -213,12 +213,14 @@ requirements:
   type: reliability
   priority: should
   src: [S3.1.5-05]
+  derived: 원문의 권고에는 조건이 없다. 부트 파티션을 읽는 동안의 셧다운은 8.13.1절이 의무로 금지하므로 그동안은 권고에서 뺐다 (D-G14)
+  while: 부트 파티션 읽기가 진행 중이 아닌 동안
   when: 전원 차단이나 PCI 전원 관리 상태 변경이 임박하면
   actor: 호스트
   shall: "`CC.SHN`에 정상 또는 비정상 셧다운 알림을 미리 써 두는 것이 권고된다"
   why: 컨트롤러가 내부 데이터를 정리할 시간을 얻는다
   verify: {method: test, criteria: 시스템 종료와 D3 진입 직전에 CC.SHN 쓰기가 관찰된다}
-  contracts: [{when: Host.PowerDownNext, then: pre(CC.SHN) != 'None' or CC.SHN != 'None'}]
+  contracts: [{when: Host.PowerDownNext and pre(BPINFO.BRS) != 'InProgress', then: pre(CC.SHN) != 'None' or CC.SHN != 'None'}]
 - id: NVME-REG-020
   title: 비활성 상태에서만 바꾸는 CC 필드
   type: interface
