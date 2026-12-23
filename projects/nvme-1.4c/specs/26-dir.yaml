@@ -356,7 +356,7 @@ requirements:
   actor: 컨트롤러
   shall: 그 네임스페이스에 열려 있는 모든 스트림의 식별자를 해제해야 한다
   why: 포맷 뒤에는 스트림에 연결된 데이터가 남아 있지 않다
-  verify: {method: test, criteria: 스트림 3개를 연 네임스페이스를 포맷한 뒤 Get Status의 열린 스트림 수가 0이고 NSA는 그대로이다}
+  verify: {method: test, criteria: 스트림 3개를 연 네임스페이스를 포맷한 뒤 Get Status의 열린 스트림 수가 0이다}
   contracts:
   - {when: "cmd.op == 'FormatNVM' and cmd.NsidKind in {'Active','Broadcast'} and Done", then: San.OpenStreams == 0 and STR.HostOpen == 0}
 - id: NVME-DIR-037
@@ -375,14 +375,14 @@ requirements:
   title: 쓰기 보호에 따른 스트림 자원 해제
   type: functional
   priority: must
-  src: [S9.3-08]
-  when: 네임스페이스의 쓰기 보호 상태가 보호하지 않는 상태에서 보호하는 상태로 바뀌면
+  src: [S9.3-08, X8.19-A]
+  when: 보호하지 않는 네임스페이스를 보호하는 상태로 바꾸는 Set Features가 성공하면
   actor: 컨트롤러
   shall: 그 네임스페이스의 스트림 자원과 스트림 식별자를 모두 해제해야 한다
   why: 쓸 수 없는 네임스페이스에는 스트림이 필요 없다
   verify: {method: test, criteria: 자원 8개를 할당한 네임스페이스를 쓰기 보호로 바꾸면 NSA와 NSO가 0이 되고 NSSA가 8만큼 늘어난다}
   contracts:
-  - {when: pre(NS.WPS) == 'None' and NS.WPS != 'None', then: STR.NsExclusive == 0 and San.OpenStreams == 0}
+  - {when: cmd.op == 'SetFeatures' and cmd.FID == 'NsWriteProtect' and cmd.WPS != 'None' and pre(NS.WPS) == 'None' and Done, then: STR.NsExclusive == 0 and San.OpenStreams == 0}
 - id: NVME-DIR-039
   title: 스트림 쓰기 크기의 상한
   type: performance

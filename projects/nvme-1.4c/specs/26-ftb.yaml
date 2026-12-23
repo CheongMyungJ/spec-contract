@@ -20,14 +20,15 @@ requirements:
   type: interface
   priority: should
   src: [S8.9-03]
-  derived: 전원 차단이 임박했을 때는 셧다운 알림이 먼저라는 3.1.5절의 권고를 따르도록 예외를 두었다
-  while: 전원 차단이 임박하지 않았고 컨트롤러가 호스트가 제공한 Host Memory Buffer를 쓰고 있는 동안
+  derived: 전원 차단이 임박했을 때의 셧다운 알림만 3.1.5절의 권고에 따라 예외로 두었다 (D-G14)
+  while: 컨트롤러가 호스트가 제공한 Host Memory Buffer를 쓰고 있는 동안
   actor: 호스트
-  shall: 셧다운 알림과 전원 차단과 메모리 회수를 하지 않고 컨트롤러에 반환을 먼저 요청하는 것이 권고된다
+  shall: 컨트롤러에 반환을 요청하기 전에는 전원 차단과 메모리 회수를 하지 않고 전원 차단이 임박하지 않았으면 셧다운 알림도 보내지 않는 것이 권고된다
   why: 컨트롤러가 버퍼에만 있는 데이터를 옮길 시간을 가진다
-  verify: {method: test, criteria: 셧다운과 Runtime D3 진입마다 CC.SHN 쓰기나 전원 차단보다 앞서 EHM이 0인 Set Features의 성공 완료가 관찰된다}
+  verify: {method: test, criteria: 계획된 셧다운과 Runtime D3 진입마다 CC.SHN 쓰기와 전원 차단보다 앞서 EHM이 0인 Set Features의 성공 완료가 관찰된다}
   contracts:
-  - {when: pre(FEAT.HMB_EHM) and not Host.PowerDownNext, then: not ShnRequested and not Host.CutsPower and not Host.ReclaimsHmb}
+  - {when: pre(FEAT.HMB_EHM), then: not Host.CutsPower and not Host.ReclaimsHmb}
+  - {when: pre(FEAT.HMB_EHM) and not Host.PowerDownNext, then: not ShnRequested}
 - id: NVME-FTB-003
   title: 호스트 메모리 반환의 확인
   type: functional
@@ -94,12 +95,12 @@ requirements:
   type: interface
   priority: must
   src: [S8.13.1-01]
-  derived: 호스트가 막을 수 없는 전원 차단이 임박했을 때는 셧다운 알림을 허용하는 예외를 두었다 (3.1.5절의 권고)
+  derived: 원문에는 예외가 없다. 전원 차단이 임박했을 때의 셧다운 알림만 3.1.5절의 권고와 부딪혀 예외로 두었다 (D-G14)
   while: 부트 파티션 읽기가 진행 중인 동안
   actor: 호스트
   shall: PCI Express 레지스터를 바꾸거나 컨트롤러를 리셋하지 않고 전원 차단이 임박하지 않았으면 셧다운도 요청하지 않아야 한다
   why: 읽기는 큐 없이 컨트롤러가 직접 수행하는 전송이므로 도중에 끊기면 부트 이미지가 불완전해진다
-  verify: {method: test, criteria: BPINFO.BRS가 01b인 동안 호스트의 PCI 설정 쓰기와 CC.EN 변경과 CC.SHN 쓰기와 NSSR 쓰기가 0건이다}
+  verify: {method: test, criteria: BPINFO.BRS가 01b인 동안 호스트의 PCI 설정 쓰기와 CC.EN 변경과 NSSR 쓰기가 0건이고 전원 차단이 임박한 경우를 뺀 CC.SHN 쓰기도 0건이다}
   contracts:
   - {when: pre(BPINFO.BRS) == 'InProgress', then: not Host.WritesPciReg and not Host.ResetsCtrl and not HostClearsEn}
   - {when: pre(BPINFO.BRS) == 'InProgress' and not Host.PowerDownNext, then: not ShnRequested}
