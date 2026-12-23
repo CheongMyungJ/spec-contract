@@ -32,7 +32,7 @@ requirements:
   type: functional
   priority: must
   src: [S5.24-01, S5.24-03]
-  derived: 허용되는 명령의 목록은 8.15.1절의 Figure 486에서 왔고 Flush는 6.8절이 따로 정한다
+  derived: 허용되는 명령의 목록은 8.15.1절의 Figure 486에서 왔다. Flush의 결과는 6.8절이 따로 정하므로 NVME-IOC-054가 다룬다
   while: NVM 서브시스템에 Sanitize 작업이 진행 중인 동안
   if: 처리 중이거나 새로 제출된 명령이 Figure 486이 허용하는 명령도 Flush도 아니면
   actor: 컨트롤러
@@ -169,39 +169,27 @@ requirements:
   while: 커밋된 펌웨어 이미지의 활성화가 리셋을 기다리는 동안
   if: Sanitize 명령을 받으면
   actor: 컨트롤러
-  shall: 작업을 시작하지 않고 명령을 중단해야 한다
+  shall: 작업을 시작하지 않고 명령을 오류 상태로 완료해야 한다
   why: 작업 도중의 리셋으로 펌웨어가 바뀌면 새 펌웨어가 작업을 이어 갈 수 없을 수 있다
-  verify: {method: test, criteria: 리셋이 필요한 Firmware Commit 뒤에 보낸 Sanitize가 0h/00h로 끝나지 않고 작업이 시작되지 않으며 리셋한 뒤에는 시작된다}
+  verify: {method: test, criteria: 리셋이 필요한 Firmware Commit 뒤에 보낸 Sanitize가 0h/00h가 아닌 상태로 완료되고 작업이 시작되지 않으며 리셋한 뒤에는 시작된다}
   contracts:
-  - {when: cmd.op == 'Sanitize' and Fw.CommitStatus != 'None', then: not Done and not SanStarts}
+  - {when: cmd.op == 'Sanitize' and pre(Fw.Pending) != 'None', then: "cqe.status not in {'None','Success'} and not SanStarts"}
 - id: NVME-SNC-014
-  title: 커밋 상태와 같은 Sanitize 거부 상태
+  title: 기다리는 리셋을 알리는 Sanitize 거부 상태
   type: interface
   priority: should
-  src: [S5.24-10, S5.24.1-03, S5.24.1-04, S5.24.1-05]
-  while: 리셋이 필요하다는 상태를 돌려준 Firmware Commit 때문에 활성화가 리셋을 기다리는 동안
+  src: [S5.24-10, S5.24-11, S5.24.1-03, S5.24.1-04, S5.24.1-05]
+  derived: "`Fw.Pending`은 활성화를 기다리게 만든 Firmware Commit의 결과에서 정해진다. 1h/0Bh로 끝났으면 Conventional이고 1h/10h로 끝났으면 Subsystem이며 1h/11h나 0h/00h나 그 밖의 상태로 끝났으면 CtrlReset이다"
+  while: 커밋된 펌웨어 이미지의 활성화가 리셋을 기다리는 동안
   if: Sanitize 명령을 받으면
   actor: 컨트롤러
-  shall: 그 Firmware Commit이 돌려준 `FwNeedsConvReset`이나 `FwNeedsSubsysReset`이나 `FwNeedsCtrlReset`과 같은 상태로 중단하는 것이 권고된다
+  shall: 기다리는 리셋이 Conventional Reset이면 `FwNeedsConvReset`으로 NVM Subsystem Reset이면 `FwNeedsSubsysReset`으로 그 밖의 Controller Level Reset이면 `FwNeedsCtrlReset`으로 명령을 중단하는 것이 권고된다
   why: 호스트가 어떤 리셋을 해야 작업을 시작할 수 있는지 알 수 있다
-  verify: {method: test, criteria: Firmware Commit이 1h/0Bh와 1h/10h와 1h/11h로 끝난 뒤에 보낸 Sanitize가 각각 1h/0Bh와 1h/10h와 1h/11h로 끝난다}
+  verify: {method: test, criteria: Firmware Commit이 1h/0Bh와 1h/10h와 1h/11h로 끝난 뒤에 보낸 Sanitize가 각각 같은 상태로 끝난다. 다음 리셋에 활성화하도록 한 Firmware Commit이 0h/00h로 끝난 뒤에는 1h/11h로 끝난다}
   contracts:
-  - {when: cmd.op == 'Sanitize' and Fw.CommitStatus == 'FwNeedsConvReset', raises: FwNeedsConvReset}
-  - {when: cmd.op == 'Sanitize' and Fw.CommitStatus == 'FwNeedsSubsysReset', raises: FwNeedsSubsysReset}
-  - {when: cmd.op == 'Sanitize' and Fw.CommitStatus == 'FwNeedsCtrlReset', raises: FwNeedsCtrlReset}
-- id: NVME-SNC-015
-  title: 다른 커밋 상태 뒤의 Sanitize 거부 상태
-  type: interface
-  priority: should
-  src: [S5.24-11, S5.24.1-05]
-  while: 성공하거나 리셋 요구가 아닌 상태를 돌려준 Firmware Commit 때문에 활성화가 리셋을 기다리는 동안
-  if: Sanitize 명령을 받으면
-  actor: 컨트롤러
-  shall: 명령을 `FwNeedsCtrlReset` 상태로 중단하는 것이 권고된다
-  why: 커밋이 성공했으면 다음 Controller Level Reset에서 활성화되므로 호스트가 그 리셋을 하면 된다
-  verify: {method: test, criteria: 다음 리셋에 활성화하도록 한 Firmware Commit이 0h/00h로 끝난 뒤에 보낸 Sanitize가 1h/11h로 끝난다}
-  contracts:
-  - {when: "cmd.op == 'Sanitize' and Fw.CommitStatus not in {'None','FwNeedsConvReset','FwNeedsSubsysReset','FwNeedsCtrlReset'}", raises: FwNeedsCtrlReset}
+  - {when: cmd.op == 'Sanitize' and pre(Fw.Pending) == 'Conventional', raises: FwNeedsConvReset}
+  - {when: cmd.op == 'Sanitize' and pre(Fw.Pending) == 'Subsystem', raises: FwNeedsSubsysReset}
+  - {when: cmd.op == 'Sanitize' and pre(Fw.Pending) == 'CtrlReset', raises: FwNeedsCtrlReset}
 - id: NVME-SNC-016
   title: 작업 중의 새 펌웨어 활성화 금지
   type: safety
@@ -292,19 +280,20 @@ requirements:
   title: 덮어쓰기가 아닐 때 무시하는 필드
   type: interface
   priority: must
-  src: [S5.24-21, S5.24-22]
+  src: [S5.24-21, S5.24-22, X5.24-F]
   when: 덮어쓰기가 아닌 동작의 Sanitize 명령을 받으면
   actor: 컨트롤러
-  shall: Overwrite Invert Pattern Between Passes 비트와 Overwrite Pass Count 필드를 무시해야 한다
-  why: 패턴을 쓰지 않는 방식에는 패스와 반전이 없다
-  verify: {method: test, criteria: SANACT가 010b와 100b와 001b인 명령에서 비트 8과 비트 7:4를 바꾸어도 완료 상태와 결과가 같다}
+  shall: Overwrite Invert Pattern Between Passes 비트와 Overwrite Pass Count 필드와 Overwrite Pattern 필드를 무시해야 한다
+  why: 패턴을 쓰지 않는 방식에는 패스와 반전과 패턴이 없다
+  verify: {method: test, criteria: SANACT가 010b와 100b와 001b인 명령에서 CDW10의 비트 8과 비트 7:4와 CDW11을 바꾸어도 완료 상태와 결과가 같다}
   contracts:
-  - {when: cmd.op == 'Sanitize' and cmd.SANACT != 'Overwrite', then: not San.UsesOIPBP and not San.UsesOWPASS}
+  - {when: cmd.op == 'Sanitize' and cmd.SANACT != 'Overwrite', then: not San.UsesOIPBP and not San.UsesOWPASS and not San.UsesOVRPAT}
 - id: NVME-SNC-024
   title: 덮어쓰기 패스 사이의 패턴 반전
   type: data
   priority: must
   src: [S5.24-19]
+  derived: 패스마다 쓰는 패턴의 기준은 8.15절이 정하므로 NVME-SOP-031이 다룬다
   when: Overwrite Invert Pattern Between Passes 비트를 1로 하여 시작한 작업에서 두 번째 이후의 패스를 수행하면
   actor: 컨트롤러
   shall: 바로 앞 패스에서 쓴 패턴의 모든 비트를 뒤집은 패턴을 써야 한다
@@ -317,6 +306,7 @@ requirements:
   type: data
   priority: must
   src: [S5.24-20]
+  derived: 패스마다 쓰는 패턴의 기준은 8.15절이 정하므로 NVME-SOP-031이 다룬다
   when: Overwrite Invert Pattern Between Passes 비트를 0으로 하여 시작한 작업에서 두 번째 이후의 패스를 수행하면
   actor: 컨트롤러
   shall: 바로 앞 패스에서 쓴 것과 같은 패턴을 써야 한다
@@ -337,3 +327,16 @@ requirements:
   verify: {method: test, criteria: 네임스페이스 2개 중 하나를 쓰기 보호하고 보낸 Sanitize가 0h/20h로 끝나고 두 네임스페이스의 데이터가 그대로이다}
   contracts:
   - {when: cmd.op == 'Sanitize' and StartsKind and cmd.HitsOtherWp, raises: NsWriteProtected}
+- id: NVME-SNC-027
+  title: 덮어쓰기 패스의 수
+  type: security
+  priority: must
+  src: [X5.24-G]
+  when: 덮어쓰기 방식의 Sanitize 작업이 성공으로 끝나면
+  actor: 컨트롤러
+  shall: 매체 전체를 덮어쓴 횟수를 명령의 Overwrite Pass Count가 0h이면 16회로 하고 그렇지 않으면 그 값과 같게 해야 한다
+  why: 호스트는 보안 정책이 정한 횟수를 이 필드로 요구한다
+  verify: {method: test, criteria: OWPASS가 1h와 3h와 0h인 덮어쓰기 작업에서 로그 81h의 SSTAT 비트 7:3이 보고하는 완료 패스 수가 끝났을 때 각각 1과 3과 16이다}
+  contracts:
+  - {when: SanSucceeds and San.IsOverwrite and San.ReqOWPASS > 0, then: San.PassesDone == San.ReqOWPASS}
+  - {when: SanSucceeds and San.IsOverwrite and San.ReqOWPASS == 0, then: San.PassesDone == 16}

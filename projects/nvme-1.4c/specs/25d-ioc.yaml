@@ -57,6 +57,7 @@ requirements:
   type: interface
   priority: must
   src: [S6-05]
+  derived: 명령 코드의 값과 명령의 대응은 Figure 350의 정의이고 컨트롤러 종류마다 필수인지 선택인지 금지인지는 7.1절이 정한다
   when: Figure 350이 정의한 명령을 처리하면
   actor: 컨트롤러
   shall: 명령의 필드 값과 관계없이 그 명령에 정해진 방향으로 데이터를 전송하거나 데이터를 전송하지 않아야 한다
@@ -71,44 +72,57 @@ requirements:
   type: interface
   priority: must
   src: [S6-06]
+  derived: Figure 350의 주 3은 명령의 옵션에 따라 데이터를 전송하지 않을 수도 있다고 적었다. 비트 1:0이 11b인 경우는 NVME-IOC-056이 정한다
   when: 공급사 고유 명령을 포함한 명령을 처리하면
   actor: 컨트롤러
-  shall: "`cmd.OPC`의 비트 1:0이 00b이면 데이터를 전송하지 않고 01b이면 호스트에서 컨트롤러로 10b이면 컨트롤러에서 호스트로 11b이면 양방향으로 전송하는 규약을 따라야 한다"
+  shall: "`cmd.OPC`의 비트 1:0이 00b이면 데이터를 전송하지 않고 01b이면 호스트에서 컨트롤러로 10b이면 컨트롤러에서 호스트로 전송하거나 전송하지 않아야 한다"
   why: 명령의 뜻을 모르는 드라이버도 비트 두 개로 버퍼를 준비할 수 있어야 한다
   verify: {method: test, criteria: 지원하는 모든 표준 명령과 공급사 고유 명령의 실제 전송 방향이 명령 코드의 비트 1:0과 어긋나지 않는다}
   contracts:
   - {when: cmd.op != 'None' and cmd.OPC % 4 == 0, then: Xfer.Dir == 'None'}
   - {when: cmd.op != 'None' and cmd.OPC % 4 == 1, then: "Xfer.Dir in {'None','ToCtrl'}"}
   - {when: cmd.op != 'None' and cmd.OPC % 4 == 2, then: "Xfer.Dir in {'None','FromCtrl'}"}
+- id: NVME-IOC-056
+  title: 양방향으로 전송하는 명령 코드
+  type: interface
+  priority: may
+  src: [S6-06]
+  when: "`cmd.OPC`의 비트 1:0이 11b인 명령을 처리하면"
+  actor: 컨트롤러
+  shall: 호스트와 컨트롤러 사이에서 양방향으로 데이터를 전송할 수 있다
+  why: 요청 자료와 응답 자료를 한 명령으로 주고받는 공급사 고유 명령을 만들 수 있다
+  verify: {method: inspection, criteria: 명령 코드가 C3h처럼 비트 1:0이 11b인 공급사 고유 명령이 두 방향으로 전송해도 규격 위반으로 판정하지 않는다}
+  contracts:
   - {when: cmd.op != 'None' and cmd.OPC % 4 == 3, may: Xfer.Dir == 'Both'}
 # -- 6.1 네임스페이스
 - id: NVME-IOC-007
-  title: I/O 명령에 쓰인 비활성 NSID
+  title: 비활성 NSID의 상태 코드
   type: functional
   priority: must
   src: [S6.1.5-01]
-  derived: 원문의 예외는 Identify와 Namespace Attachment처럼 비활성 NSID의 처리를 따로 정한 명령이다. 그런 명령은 각 명령의 절이 다루므로 여기서는 예외가 없는 명령만 다룬다
-  if: 예외가 정해지지 않은 명령의 NSID가 이 컨트롤러에 연결되지 않은 비활성 NSID이면
+  derived: "원문의 예외는 이렇게 다루었다. Format NVM과 Namespace Attachment와 네임스페이스 삭제는 할당되었으나 연결되지 않은 네임스페이스도 대상으로 하므로(Figure 331, 5.19절, 5.20절) 할당되지 않은 NSID만 거부한다. 컨트롤러나 NVM 서브시스템의 로그는 117쪽이 따로 정하고 네임스페이스에 적용되지 않는 기능은 301쪽이 따로 정하며 Identify는 CNS마다 5.15절이 정한다"
+  if: 연결된 네임스페이스를 대상으로 하는 명령의 NSID가 이 컨트롤러에서 비활성이거나 할당된 네임스페이스를 대상으로 하는 명령의 NSID가 할당되지 않은 번호이면
   actor: 컨트롤러
   shall: 명령을 `InvalidField` 상태로 중단해야 한다
   why: 할당되지 않은 NSID도 모든 컨트롤러에서 비활성이므로 두 경우를 같은 상태로 알린다
-  verify: {method: test, criteria: 분리한 네임스페이스의 NSID와 1~NN 가운데 할당되지 않은 NSID로 보낸 Read와 Write와 Flush와 Get LBA Status가 0h/02h로 끝난다}
+  verify: {method: test, criteria: "분리한 네임스페이스의 NSID와 1~NN 가운데 할당되지 않은 NSID로 보낸 Read와 Write와 Flush와 Get LBA Status와 로그 02h 읽기와 기능 05h의 Set Features가 0h/02h로 끝난다. 할당되지 않은 NSID로 보낸 Format NVM과 네임스페이스 삭제도 0h/02h로 끝난다"}
   contracts:
-  - {when: "NamesOneNs and cmd.NsidKind in {'Inactive','Unallocated'}", raises: InvalidField}
+  - {when: "NamesAttachedNs and cmd.NsidKind in {'Inactive','Unallocated'}", raises: InvalidField}
+  - {when: NamesAllocNs and cmd.NsidKind == 'Unallocated', raises: InvalidField}
 - id: NVME-IOC-008
-  title: I/O 명령에 쓰인 유효하지 않은 NSID
+  title: 유효하지 않은 NSID의 상태 코드
   type: functional
   priority: must
   src: [S6.1.5-02]
-  derived: 6.1.2절은 0h와 NN보다 큰 값을 유효하지 않은 NSID로 정하고 FFFFFFFFh는 따로 브로드캐스트 값으로 정한다. Device Self-test의 0h는 컨트롤러만 시험하라는 뜻이다
-  if: NSID를 사용하는 명령의 NSID가 0h이거나 NN보다 크면서 FFFFFFFFh가 아니면
+  derived: "6.1.2절은 0h와 NN보다 큰 값을 유효하지 않은 NSID로 정하고 FFFFFFFFh는 따로 브로드캐스트 값으로 정한다. Device Self-test와 Get Log Page와 네임스페이스에 적용되지 않는 기능의 Set Features와 Get Features에서 0h는 컨트롤러를 뜻하도록 각 절이 정했으므로 뺐다. Identify는 CNS마다 5.15절이 정하고 공급사 고유 명령은 NVME-CMD-006이 다룬다"
+  if: NSID로 네임스페이스를 지정하는 명령의 NSID가 NN보다 크면서 FFFFFFFFh가 아니거나 0h가 컨트롤러를 뜻하지 않는 명령의 NSID가 0h이면
   actor: 컨트롤러
   shall: 명령을 `InvalidNsOrFormat` 상태로 중단해야 한다
   why: 존재할 수 없는 번호와 연결되지 않은 네임스페이스는 호스트의 대처가 다르다
-  verify: {method: test, criteria: NN이 16인 장치에서 NSID 0h와 17과 FFFFFFFEh로 보낸 Read와 Write와 Verify가 0h/0Bh로 끝난다}
+  verify: {method: test, criteria: "NN이 16인 장치에서 NSID 0h와 17과 FFFFFFFEh로 보낸 Read와 Write와 Verify와 Format NVM과 Namespace Attachment와 기능 05h의 Get Features가 0h/0Bh로 끝난다. NSID 17로 보낸 로그 02h 읽기와 기능 01h의 Set Features도 0h/0Bh로 끝난다"}
   contracts:
-  - {when: "(NamesOneNs or cmd.op == 'NsAttach') and cmd.NsidKind == 'Invalid'", raises: InvalidNsOrFormat}
-  - {when: "(NamesOneNs or cmd.op == 'NsAttach') and cmd.op != 'SelfTest' and cmd.NsidKind == 'Zero'", raises: InvalidNsOrFormat}
+  - {when: "(NamesAttachedNs or NamesAllocNs or cmd.op in {'SetFeatures','GetFeatures'}) and cmd.NsidKind == 'Invalid'", raises: InvalidNsOrFormat}
+  - {when: "(NamesAttachedNs or NamesAllocNs) and cmd.op not in {'SelfTest','GetLogPage'} and cmd.NsidKind == 'Zero'", raises: InvalidNsOrFormat}
 - id: NVME-IOC-009
   title: 서브시스템 전체에서 고유한 NSID
   type: data
@@ -231,6 +245,18 @@ requirements:
   contracts:
   - {when: "cmd.op in {'Write','WriteUncorrectable'} and Done and IoHasLba", then: Lba.Allocated}
   - {when: cmd.op == 'WriteZeroes' and Done and IoHasLba and not Lba.Deallocs, then: Lba.Allocated}
+- id: NVME-IOC-075
+  title: 지정하지 않은 블록의 할당 표시
+  type: data
+  priority: may
+  src: [X6.1.7-A]
+  when: Write나 Write Zeroes 명령이 성공하면
+  actor: 컨트롤러
+  shall: 명령이 지정하지 않은 논리 블록도 할당된 것으로 표시할 수 있다
+  why: 여러 논리 블록을 묶은 단위로 매체 공간을 할당하는 구현은 이웃 블록도 함께 할당한다
+  verify: {method: inspection, criteria: 할당 단위가 8블록인 장치에 1블록을 쓴 뒤 NUSE가 8 늘어도 규격 위반으로 판정하지 않는다}
+  contracts:
+  - {when: "cmd.op in {'Write','WriteZeroes'} and Done and not IoHasLba", may: Lba.Allocated}
 # -- 6.2, 6.3 결합 명령과 순서
 - id: NVME-IOC-019
   title: 원자적 Compare and Write의 크기와 위치
@@ -239,24 +265,49 @@ requirements:
   src: [S6.2.1-01]
   if: 여러 호스트가 접근하는 블록에 보낸 Compare and Write 결합 명령이 다른 명령과 섞이지 않는다고 가정하면
   actor: 호스트
-  shall: 크기를 `NsAcwu` 이하로 하고 범위가 원자 경계를 넘지 않게 하는 것이 권고된다
+  shall: 크기를 `NsAcwu` 이하로 하고 범위가 정상 동작과 전원 차단의 원자 경계를 모두 넘지 않게 하는 것이 권고된다
   why: 조건을 벗어나면 비교와 쓰기 사이에 다른 호스트의 쓰기가 끼어들어 잠금이 깨질 수 있다
   verify: {method: test, criteria: ACWU와 NACWU가 7이고 원자 경계가 16블록이면 호스트가 보내는 결합 명령이 모두 8블록 이하이고 경계를 넘지 않는다}
   contracts:
-  - {when: CmpWrite, then: "implies(Host.NeedsAtomic, cmd.NLB <= NsAcwu and not CrossesNabsn)"}
+  - {when: CmpWrite and Host.SharesLbas, then: "implies(Host.NeedsAtomic, cmd.NLB <= NsAcwu and not CrossesAny)"}
 - id: NVME-IOC-020
   title: 원자 크기를 넘는 Compare and Write의 중단
   type: functional
   priority: may
-  src: []
-  derived: S6.2.1-01 바로 뒤의 문장이 ACWU나 NACWU보다 크거나 원자 경계를 넘는 결합 명령을 중단할 수 있다고 정하고 그 상태 코드를 0h/14h로 적었다
-  if: Compare and Write 결합 명령이 `NsAcwu`보다 크거나 원자 경계를 넘으면
+  src: [X6.2.1-A]
+  if: Compare and Write 결합 명령이 `NsAcwu`보다 크거나 정상 동작이나 전원 차단의 원자 경계를 넘으면
   actor: 컨트롤러
   shall: 명령을 `AtomicWriteExceeded` 상태로 중단할 수 있다
   why: 원자성을 보장할 수 없는 명령을 성공으로 끝내면 호스트가 잠금을 얻었다고 믿는다
   verify: {method: test, criteria: ACWU와 NACWU가 7일 때 9블록짜리 결합 명령이 성공하거나 0h/14h로 끝난다}
   contracts:
-  - {when: CmpWrite and (cmd.NLB > NsAcwu or CrossesNabsn), may: cqe.status == 'AtomicWriteExceeded'}
+  - {when: CmpWrite and (cmd.NLB > NsAcwu or CrossesAny), may: cqe.status == 'AtomicWriteExceeded'}
+- id: NVME-IOC-057
+  title: 비교에 성공한 Compare and Write의 갱신
+  type: functional
+  priority: must
+  src: [X6.2.1-B]
+  derived: 비교에 실패했을 때 Write를 중단하고 데이터를 그대로 두는 의무는 NVME-ARB-007이 정한다
+  when: Compare and Write 결합 명령의 둘째 명령인 Write가 성공하면
+  actor: 컨트롤러
+  shall: 지정한 모든 블록을 그 Write가 전송한 데이터로 갱신해야 한다
+  why: 일부 블록만 갱신되면 비교로 얻은 잠금과 데이터가 어긋난다
+  verify: {method: test, criteria: 8블록 결합 명령의 비교 데이터가 매체와 같으면 완료 뒤에 읽은 8블록이 모두 Write가 전송한 데이터이다}
+  contracts:
+  - {when: cmd.op == 'Write' and cmd.FUSE == 'Second' and Done, then: Write.NewBlocks == cmd.NLB + 1}
+- id: NVME-IOC-058
+  title: 짝인 Write의 실패와 Compare의 상태
+  type: functional
+  priority: must
+  src: [X6.2.1-C]
+  derived: 비교한 값이 다르면 짝인 Write와 관계없이 NVME-IOC-055에 따라 Compare Failure로 끝난다
+  if: 결합 명령의 Compare가 오류 없이 모든 블록이 같다고 확인했고 짝인 Write가 실패하면
+  actor: 컨트롤러
+  shall: Compare를 짝의 실패와 관계없이 `Success` 상태로 완료해야 한다
+  why: 호스트는 두 상태를 따로 보고 비교는 맞았으나 쓰기만 다시 해야 함을 안다
+  verify: {method: test, criteria: 비교 데이터가 같은 결합 명령에서 Write에만 쓰기 오류를 주입하면 Compare는 0h/00h로 끝나고 Write는 오류로 끝난다}
+  contracts:
+  - {when: cmd.op == 'Compare' and cmd.FUSE == 'First' and Cw.CompareOk and Cw.WriteFailed, raises: Success}
 - id: NVME-IOC-021
   title: 명령 사이의 순서 보장
   type: constraint
@@ -286,8 +337,8 @@ requirements:
   type: data
   priority: must
   src: [S6.4-01, S6.4-02]
-  derived: Figure 249는 NAWUN과 NAWUPF와 NACWU의 0h를 컨트롤러 값과 같다는 뜻으로 정했으므로 0h는 하한을 지키는 보고이다
-  if: 네임스페이스별 원자 쓰기 크기를 0이 아닌 값으로 보고하면
+  derived: Figure 249는 NAWUN과 NAWUPF와 NACWU의 0h를 컨트롤러 값과 같다는 뜻으로 정했으므로 0h는 하한을 지키는 보고이다. NSABP가 0이면 세 필드는 정의되지 않은 필드이므로 네임스페이스별 값을 보고한 것이 아니다
+  if: "`IDNS.NSFEAT_NSABP`가 1인 네임스페이스에서 네임스페이스별 원자 쓰기 크기를 0이 아닌 값으로 보고하면"
   actor: 컨트롤러
   shall: "`IDNS.NAWUN`과 `IDNS.NAWUPF`와 `IDNS.NACWU`를 각각 `IDC.AWUN`과 `IDC.AWUPF`와 `IDC.ACWU` 이상으로 보고해야 한다"
   why: 컨트롤러 단위의 값은 어떤 네임스페이스에서나 믿을 수 있는 기본값이다
@@ -315,13 +366,27 @@ requirements:
   type: data
   priority: must
   src: [S6.4-01, S6.4.3-04]
+  derived: Figure 354의 주 1은 지원하는 값에만 조건을 적용하고 Figure 249는 경계 크기의 0h를 그 경계가 없다는 뜻으로 정했으므로 0h인 경계와는 비교하지 않는다 (결정 D-F04). 둘 다 0h인 경우는 NVME-IOC-059가 정한다
+  where: 원자 경계의 크기를 하나 이상 0h가 아닌 값으로 보고하는 경우
   actor: 컨트롤러
-  shall: "`IDNS.NABO`를 `IDNS.NABSN` 이하이면서 `IDNS.NABSPF` 이하인 값으로 보고해야 한다"
+  shall: "`IDNS.NABO`를 `IDNS.NABSN`과 `IDNS.NABSPF` 가운데 0h가 아닌 값마다 그 값 이하로 보고해야 한다"
   why: 첫 경계가 경계 간격보다 뒤에 있으면 그 앞에 경계가 하나 더 있어야 한다
-  verify: {method: test, criteria: 네임스페이스마다 NABO가 NABSN과 NABSPF 가운데 작은 값 이하이다. 한쪽 경계만 0이면 NABO는 0이다}
+  verify: {method: test, criteria: 네임스페이스마다 NABO가 0h가 아닌 NABSN과 NABSPF 가운데 작은 값 이하이다. NABSN이 7이고 NABSPF가 0h이면 NABO 3은 허용된다}
   contracts:
-  - {then: IDNS.NABO <= IDNS.NABSN}
-  - {then: IDNS.NABO <= IDNS.NABSPF}
+  - {when: IDNS.NABSN != 0, then: IDNS.NABO <= IDNS.NABSN}
+  - {when: IDNS.NABSPF != 0, then: IDNS.NABO <= IDNS.NABSPF}
+- id: NVME-IOC-059
+  title: 경계 크기가 모두 0h일 때의 시작 위치
+  type: data
+  priority: must
+  src: [X6.4.3-A]
+  where: "`IDNS.NABSN`과 `IDNS.NABSPF`를 모두 0h로 보고하는 경우"
+  actor: 컨트롤러
+  shall: "`IDNS.NABO`를 0h로 보고해야 한다"
+  why: 경계가 없는 네임스페이스에서 시작 위치가 남아 있으면 호스트가 쓰기를 잘못 나눈다
+  verify: {method: test, criteria: NABSN과 NABSPF가 모두 0h인 네임스페이스마다 NABO가 0h이다}
+  contracts:
+  - {when: IDNS.NABSN == 0 and IDNS.NABSPF == 0, then: IDNS.NABO == 0}
 - id: NVME-IOC-026
   title: 원자 경계가 없는 네임스페이스의 표시
   type: data
@@ -335,37 +400,76 @@ requirements:
   contracts:
   - {when: not Impl.AtomBoundary, then: IDNS.NABSN == 0 and IDNS.NABSPF == 0}
 - id: NVME-IOC-027
-  title: 원자성이 필요한 쓰기의 경계 준수
+  title: 원자성이 필요한 쓰기의 정상 동작 경계 준수
   type: constraint
   priority: must
   src: [S6.4-03]
-  derived: 컨트롤러가 경계를 넘어서도 보장하는 크기는 6.4.3절에 따라 AWUN이다. 그보다 큰 쓰기만 경계의 제한을 받는다
+  derived: 컨트롤러가 경계를 넘어서도 보장하는 크기는 6.4.3절에 따라 AWUN이다. 그보다 큰 쓰기만 경계의 제한을 받는다. NABSN을 넘은 쓰기에는 NAWUN에 따른 원자성만 보장되지 않으며 전원 차단의 경계는 NVME-IOC-060이 다룬다 (255쪽)
   if: "`IDC.AWUN`보다 큰 `Write`가 다른 명령과 섞이지 않는다고 가정하면"
   actor: 호스트
-  shall: 쓰기의 범위가 정상 동작의 원자 경계를 넘지 않게 해야 한다
+  shall: 쓰기의 범위가 NABSN이 정한 원자 경계를 넘지 않게 해야 한다
   why: 원자적 동작은 원자 경계를 넘을 수 없으므로 경계를 넘은 쓰기에는 네임스페이스별 원자성이 적용되지 않는다
   verify: {method: test, criteria: AWUN이 0이고 NAWUN이 7이고 경계가 8블록이면 원자성을 가정한 8블록 쓰기의 시작 블록이 모두 NABO에 8의 배수를 더한 위치이다}
   contracts:
   - {when: IDNS.NABSN != 0 and cmd.op == 'Write' and cmd.NLB > IDC.AWUN, then: "implies(Host.NeedsAtomic, not CrossesNabsn)"}
 - id: NVME-IOC-028
-  title: 경계를 넘는 쓰기의 원자성 미보장
+  title: 정상 원자성을 보장하지 않는 쓰기
   type: functional
   priority: may
-  src: [S6.4-03]
-  derived: 6.4.1절과 6.4.3절은 경계를 넘는 쓰기에 원자성을 보장하지 않는다고 적었다
-  if: "`IDC.AWUN`보다 큰 `Write`가 원자 경계를 넘으면"
+  src: [S6.4-03, X6.4-B]
+  derived: 6.4.1절과 6.4.3절은 AWUN이나 NAWUN보다 크거나 NABSN의 경계를 넘는 쓰기에 명령 사이의 원자성을 보장하지 않는다고 적었다. AWUN 이하의 쓰기는 경계를 넘어도 NVME-IOC-032가 보장한다
+  if: "`IDC.AWUN`보다 큰 `Write`가 `NsAwun`보다 크거나 NABSN이 정한 원자 경계를 넘으면"
   actor: 컨트롤러
   shall: 다른 명령의 데이터와 섞인 결과를 남길 수 있다
   why: 매체의 기록 단위에 맞지 않는 쓰기를 묶어 처리하는 비용을 피한다
-  verify: {method: inspection, criteria: 경계를 넘는 두 쓰기를 겹쳐 보낸 뒤 두 데이터가 섞인 결과를 규격 위반으로 판정하지 않는다}
+  verify: {method: inspection, criteria: NABSN의 경계를 넘는 두 쓰기를 겹쳐 보낸 뒤 두 데이터가 섞인 결과를 규격 위반으로 판정하지 않는다. NABSPF의 경계만 넘는 NAWUN 이하의 두 쓰기가 섞인 결과는 위반으로 판정한다}
   contracts:
-  - {when: cmd.op == 'Write' and Write.CrossesBoundary and cmd.NLB > IDC.AWUN, may: Write.Mixed}
+  - {when: cmd.op == 'Write' and cmd.NLB > IDC.AWUN and (cmd.NLB > NsAwun or CrossesNabsn), may: Write.Mixed}
+- id: NVME-IOC-060
+  title: 원자성이 필요한 쓰기의 전원 차단 경계 준수
+  type: constraint
+  priority: must
+  src: [S6.4-03]
+  derived: 컨트롤러가 경계를 넘어서도 전원 차단에 대해 보장하는 크기는 6.4.3절에 따라 AWUPF이다. NABSPF를 넘은 쓰기에는 NAWUPF에 따른 원자성만 보장되지 않는다 (255쪽)
+  if: "`IDC.AWUPF`보다 큰 `Write`가 전원 차단이나 오류로 중단되어도 일부 블록만 기록되는 일이 없다고 가정하면"
+  actor: 호스트
+  shall: 쓰기의 범위가 NABSPF가 정한 원자 경계를 넘지 않게 해야 한다
+  why: 경계를 넘은 쓰기가 전원 차단으로 끊기면 이전 데이터와 새 데이터가 섞여 남을 수 있다
+  verify: {method: test, criteria: AWUPF가 0이고 NAWUPF가 7이고 NABSPF의 경계가 8블록이면 저널처럼 전원 차단 원자성을 가정한 8블록 쓰기의 시작 블록이 모두 NABO에 8의 배수를 더한 위치이다}
+  contracts:
+  - {when: IDNS.NABSPF != 0 and cmd.op == 'Write' and cmd.NLB > IDC.AWUPF, then: "implies(Host.NeedsPfAtomic, not CrossesNabspf)"}
+- id: NVME-IOC-061
+  title: 전원 차단 원자성을 보장하지 않는 쓰기
+  type: reliability
+  priority: may
+  src: [S6.4-03, X6.4-B]
+  derived: 6.4.2절과 6.4.3절은 AWUPF나 NAWUPF보다 크거나 NABSPF의 경계를 넘는 쓰기가 중단된 뒤의 데이터를 보장하지 않는다고 적었다
+  if: "`IDC.AWUPF`보다 큰 `Write`가 `NsAwupf`보다 크거나 NABSPF가 정한 원자 경계를 넘으면"
+  actor: 컨트롤러
+  shall: 전원 차단이나 오류로 중단된 쓰기의 일부 블록만 새 데이터로 남길 수 있다
+  why: 전원이 끊긴 뒤에 끝까지 기록할 수 있는 양에는 한계가 있다
+  verify: {method: inspection, criteria: NABSPF의 경계를 넘는 쓰기 도중 전원을 끊은 뒤 이전 데이터와 새 데이터가 섞여 있어도 규격 위반으로 판정하지 않는다}
+  contracts:
+  - {when: cmd.op == 'Write' and cmd.NLB > IDC.AWUPF and (cmd.NLB > NsAwupf or CrossesNabspf), may: Write.Torn}
+- id: NVME-IOC-062
+  title: 네임스페이스에 적용되는 Compare and Write의 원자성
+  type: reliability
+  priority: must
+  src: [X6.4-A]
+  derived: 네임스페이스별 정상 원자성과 전원 차단 원자성은 NVME-FEA-054와 NVME-FEA-055가 정한다. NACWU에 어느 경계가 적용되는지는 원문에 없으므로 두 경계를 모두 지킨 명령에 보장한다 (결정 D-F05)
+  when: 크기가 `NsAcwu` 이하이고 원자 경계를 넘지 않는 Compare and Write 결합 명령을 처리하면
+  actor: 컨트롤러
+  shall: 비교와 쓰기 사이에 같은 블록을 바꾸는 다른 명령을 처리하지 않아야 한다
+  why: 여러 호스트가 이 명령으로 잠금을 구현하므로 사이에 끼어든 쓰기는 두 호스트에 같은 잠금을 준다
+  verify: {method: test, criteria: 두 호스트가 NACWU 크기의 결합 명령으로 같은 카운터를 각각 100만 번 올리면 마지막 값이 성공한 명령의 수와 같다}
+  contracts:
+  - {when: CmpWrite and cmd.NLB <= NsAcwu and not CrossesAny, then: not Write.CwSplit}
 - id: NVME-IOC-029
   title: 중단된 쓰기 뒤에 읽는 데이터
   type: reliability
   priority: must
   src: [S6.4.1-01]
-  if: 크기가 `NsAwupf` 이하이고 원자 경계를 넘지 않는 쓰기가 전원 차단이나 다른 오류로 실패한 뒤 같은 블록을 읽는 Read가 성공하면
+  if: 크기가 `NsAwupf` 이하이고 NABSPF가 정한 원자 경계를 넘지 않는 쓰기가 전원 차단이나 다른 오류로 실패한 뒤 같은 블록을 읽는 Read가 성공하면
   actor: 컨트롤러
   shall: 실패한 쓰기 이전의 데이터 전체나 그 쓰기의 새 데이터 전체를 돌려주어야 한다
   why: 이전 데이터와 새 데이터가 섞이면 파일 시스템의 기록이 깨진다
@@ -377,11 +481,12 @@ requirements:
   type: reliability
   priority: must
   src: [S6.4.2.1-01]
-  if: 쓰기가 완료된 뒤 제출된 Read가 같은 블록에서 성공하고 휘발성 캐시의 데이터를 잃을 수 있는 다섯 조건이 모두 성립하지는 않으면
+  derived: 다섯 조건은 휘발성 쓰기 캐시가 있고, 그 쓰기 때 켜져 있었고, 그 쓰기의 FUA가 0이고, 종료 전에 성공한 Flush가 없고, 7.6.2절의 종료 절차를 끝내지 못한 종료가 있었다는 것이다. 예외는 그 가운데 비휘발성 매체에 기록하지 못한 위치에만 있다 (254쪽). 할당 해제한 블록의 값은 NVME-IOC-045가 정한다
+  if: 쓰기가 성공으로 완료된 뒤에 제출된 같은 블록의 Read가 성공했고 그사이 그 블록을 바꾸거나 지운 명령이 없으며 휘발성 캐시의 다섯 조건 때문에 매체에 기록하지 못하고 잃은 블록이 아니면
   actor: 컨트롤러
   shall: 완료된 마지막 쓰기의 데이터를 돌려주어야 한다
   why: 완료를 알린 쓰기가 사라지면 호스트가 데이터의 순서를 믿을 수 없다
-  verify: {method: test, criteria: 캐시를 켜고 FUA 0으로 쓴 뒤 읽으면 새 데이터가 나온다. FUA 1이거나 Flush가 성공했거나 급속 종료를 마친 경우에는 전원을 끊었다가 켠 뒤에도 새 데이터가 나온다}
+  verify: {method: test, criteria: 캐시를 켜고 FUA 0으로 쓴 뒤 읽으면 새 데이터가 나온다. FUA 1이거나 Flush가 성공했거나 급속 종료를 마쳤거나 이미 매체에 기록된 경우에는 전원을 끊었다가 켠 뒤에도 새 데이터가 나온다}
   contracts:
   - {when: cmd.op == 'Read' and Done and Raw.Exists and not StaleAllowed, then: Read.Age == 'Latest'}
 - id: NVME-IOC-031
@@ -389,11 +494,11 @@ requirements:
   type: reliability
   priority: may
   src: [S6.4.2.1-01]
-  if: 쓰기를 처리할 때 휘발성 캐시가 켜져 있었고 FUA가 0이었으며 Flush가 성공하기 전에 종료 절차를 끝내지 못하고 컨트롤러가 종료되었으면
+  if: 휘발성 쓰기 캐시가 켜져 있을 때 FUA 0으로 처리한 쓰기가 Flush의 성공이나 종료 절차의 완료 없이 컨트롤러가 종료되어 비휘발성 매체에 기록되지 못했으면
   actor: 컨트롤러
-  shall: 비휘발성 매체에 기록하지 못한 블록의 Read에 더 오래된 데이터를 돌려줄 수 있다
+  shall: 그 블록의 Read에 더 오래된 데이터를 돌려줄 수 있다
   why: 휘발성 캐시의 내용은 전원이 끊기면 사라진다
-  verify: {method: inspection, criteria: 다섯 조건이 모두 성립한 뒤에 읽은 이전 데이터를 규격 위반으로 판정하지 않는다}
+  verify: {method: inspection, criteria: 다섯 조건이 모두 성립하고 매체에 기록되지 못한 블록에서 읽은 이전 데이터를 규격 위반으로 판정하지 않는다}
   contracts:
   - {when: cmd.op == 'Read' and Done and Raw.Exists and StaleAllowed, may: Read.Age == 'Older'}
 - id: NVME-IOC-032
@@ -401,7 +506,7 @@ requirements:
   type: reliability
   priority: must
   src: [S6.4.3-01]
-  derived: Write Atomicity Normal 기능으로 AWUN이 필요하지 않다고 알린 동안에는 5.21.1.10절에 따라 AWUPF만 보장한다
+  derived: Write Atomicity Normal 기능으로 AWUN이 필요하지 않다고 알린 동안에는 5.21.1.10절에 따라 AWUPF만 보장한다. 네임스페이스별 값에 따른 원자성은 경계를 넘지 않을 때만 보장되므로 NVME-FEA-054와 NVME-FEA-055와 NVME-IOC-062가 따로 정한다
   when: 컨트롤러가 보고한 기본 원자 크기 이하의 쓰기를 처리하면
   actor: 컨트롤러
   shall: 쓰기가 원자 경계를 넘더라도 `IDC.AWUN`과 `IDC.AWUPF`와 `IDC.ACWU`가 나타내는 원자성을 지켜야 한다
@@ -429,11 +534,11 @@ requirements:
   type: functional
   priority: must
   src: [S6.5-01]
-  derived: PRACT가 1인 Write는 컨트롤러가 보호 정보를 만들어 넣으므로 검사할 값이 없다 (8.3.1.1절). 참조 태그는 유형 1과 2에서만 비교하고 태그가 정해진 값이면 검사가 꺼진다 (8.3.2절)
+  derived: PRACT가 1인 Write는 컨트롤러가 보호 정보를 만들어 넣으므로 검사할 값이 없다 (8.3.1.1절). 유형 1과 2는 Application Tag가 FFFFh이면 유형 3은 Reference Tag까지 FFFFFFFFh이면 검사가 꺼진다 (8.3.2절). 유형 3의 참조 태그 검사는 NVME-PIN-006과 NVME-PIN-007과 NVME-PIN-008이 정한다
   where: 대상 네임스페이스의 `IDNS.PI`가 None이 아닌 경우
-  when: 보호 정보를 읽거나 받는 명령을 처리하면
+  when: 보호 정보를 매체에서 읽는 Read나 Compare나 Verify 또는 호스트에서 받는 Write로 태그 값이 검사를 끄지 않는 블록을 처리하면
   actor: 컨트롤러
-  shall: PRCHK 비트 2가 1일 때만 Guard를 비트 1이 1일 때만 Application Tag를 비트 0이 1일 때만 Reference Tag를 검사해야 한다
+  shall: PRCHK 비트 2가 1일 때만 Guard를 비트 1이 1일 때만 Application Tag를 유형 1과 2에서 비트 0이 1일 때만 Reference Tag를 검사해야 한다
   why: 호스트가 고르지 않은 필드를 검사하면 다른 용도로 쓰는 태그 때문에 명령이 실패한다
   verify: {method: test, criteria: Guard만 틀리게 기록한 블록을 PRCHK 100b로 읽으면 2h/82h로 끝나고 011b로 읽으면 성공한다. Application Tag와 Reference Tag도 같은 방법으로 확인한다}
   contracts:
@@ -445,22 +550,116 @@ requirements:
   type: functional
   priority: must
   src: [S6.5-01]
-  derived: Figure 359는 네임스페이스가 보호 정보를 쓰도록 포맷되지 않았으면 이 필드를 무시한다고 정한다
+  derived: Figure 359는 네임스페이스가 보호 정보를 쓰도록 포맷되지 않았으면 이 필드를 무시한다고 정한다. PRACT도 무시하므로 PRACT가 1인 Write에도 적용한다
   where: 대상 네임스페이스의 `IDNS.PI`가 None인 경우
-  when: PRCHK가 있는 명령을 처리하면
+  when: PRCHK가 있는 Read나 Write나 Compare나 Verify나 Write Zeroes 명령을 처리하면
   actor: 컨트롤러
   shall: PRCHK의 값과 관계없이 보호 정보를 검사하지 않아야 한다
   why: 보호 정보가 없는 메타데이터를 검사하면 정상 데이터가 오류로 보고된다
-  verify: {method: test, criteria: 보호 정보 없이 포맷한 네임스페이스에서 PRCHK 111b로 보낸 Read와 Write와 Compare와 Verify가 000b로 보낸 명령과 같은 상태로 끝난다}
+  verify: {method: test, criteria: 보호 정보 없이 포맷한 네임스페이스에서 PRCHK 111b로 보낸 Read와 Write와 Compare와 Verify가 000b로 보낸 명령과 같은 상태로 끝난다. PRACT가 1인 Write도 같다}
   contracts:
-  - {when: ChecksPi and IDNS.PI == 'None', then: "not Pi.ChecksGuard and not Pi.ChecksApp and not Pi.ChecksRef and cqe.status not in {'GuardCheck','AppTagCheck','RefTagCheck'}"}
+  - {when: LrCmd and IDNS.PI == 'None', then: "not Pi.ChecksGuard and not Pi.ChecksApp and not Pi.ChecksRef and cqe.status not in {'GuardCheck','AppTagCheck','RefTagCheck'}"}
+- id: NVME-IOC-063
+  title: 보호 정보가 없는 네임스페이스의 태그 무시
+  type: functional
+  priority: must
+  src: [X6.6-A]
+  where: 대상 네임스페이스의 `IDNS.PI`가 None인 경우
+  when: Read나 Write나 Compare나 Verify나 Write Zeroes 명령을 처리하면
+  actor: 컨트롤러
+  shall: 명령의 첫 참조 태그와 Application Tag와 Application Tag 마스크 필드를 무시해야 한다
+  why: 견줄 보호 정보가 없는데 태그에 뜻을 주면 태그를 지우지 않은 호스트의 명령이 실패한다
+  verify: {method: test, criteria: 보호 정보 없이 포맷한 네임스페이스에서 CDW14와 CDW15를 0h와 임의의 값으로 바꾸어 보낸 다섯 명령의 완료 상태와 결과가 같다}
+  contracts:
+  - {when: LrCmd and IDNS.PI == 'None', then: not Pi.UsesRefTag and not Pi.UsesAppTag and not Pi.UsesAppMask}
+- id: NVME-IOC-064
+  title: 메타데이터가 보호 정보뿐인 쓰기의 보호 정보 삽입
+  type: data
+  priority: must
+  src: [X6.5-A]
+  where: 네임스페이스를 블록당 메타데이터 8바이트와 보호 정보를 쓰도록 포맷한 구성이면
+  when: "`cmd.PRACT`가 1인 `Write`가 성공하면"
+  actor: 컨트롤러
+  shall: 호스트에서 메타데이터를 받지 않고 컨트롤러가 만든 보호 정보를 모든 블록에 넣어 기록해야 한다
+  why: 호스트가 보호 정보를 다루지 않아도 매체의 데이터를 보호할 수 있다
+  verify: {method: test, criteria: 메타데이터 버퍼 주소를 접근할 수 없는 곳으로 두고 PRACT 1로 쓴 8블록이 성공하고 PRACT 0으로 읽으면 8바이트의 보호 정보가 나온다}
+  contracts:
+  - {when: cmd.op == 'Write' and Done and IDNS.PI != 'None' and cmd.PRACT and IDNS.MS == 8, then: Meta.HostPerBlock == 0 and Meta.PiStored == 'Generated'}
+- id: NVME-IOC-065
+  title: 메타데이터가 더 있는 쓰기의 보호 정보 교체
+  type: data
+  priority: must
+  src: [X6.5-A]
+  derived: 보호 정보의 위치가 처음 8바이트인지 마지막 8바이트인지는 포맷할 때 정한 DPS 비트 3을 따른다 (8.3.1.1절)
+  where: 네임스페이스를 블록당 메타데이터가 8바이트보다 크고 보호 정보를 쓰도록 포맷한 구성이면
+  when: "`cmd.PRACT`가 1인 `Write`가 성공하면"
+  actor: 컨트롤러
+  shall: 호스트에서 메타데이터 전체를 받아 보호 정보 자리의 8바이트만 컨트롤러가 만든 값으로 바꾸고 나머지는 그대로 기록해야 한다
+  why: 응용이 쓰는 메타데이터를 지키면서 보호 정보만 새로 만든다
+  verify: {method: test, criteria: 메타데이터가 16바이트인 네임스페이스에 PRACT 1로 쓰고 PRACT 0으로 읽으면 보호 정보가 아닌 8바이트는 보낸 값이고 보호 정보 8바이트는 다시 계산한 값이다}
+  contracts:
+  - {when: cmd.op == 'Write' and Done and IDNS.PI != 'None' and cmd.PRACT and IDNS.MS > 8, then: Meta.HostPerBlock == IDNS.MS and Meta.PiStored == 'Generated' and Meta.KeptPerBlock == IDNS.MS - 8}
+- id: NVME-IOC-066
+  title: 메타데이터를 그대로 기록하는 쓰기
+  type: data
+  priority: must
+  src: [X6.5-A, X6.5-B]
+  derived: Figure 359는 보호 정보를 쓰지 않는 네임스페이스에서 PRACT를 무시한다고 정한다
+  if: "`cmd.PRACT`가 0이거나 네임스페이스가 보호 정보를 쓰지 않는데 `Write`가 성공하면"
+  actor: 컨트롤러
+  shall: 호스트에서 받은 메타데이터 전체를 바꾸지 않고 기록해야 한다
+  why: 호스트가 만든 보호 정보와 응용의 메타데이터가 경로 전체에서 보존된다
+  verify: {method: test, criteria: PRACT 0으로 쓴 메타데이터를 PRACT 0으로 읽으면 모든 바이트가 같다. 보호 정보 없이 포맷한 네임스페이스에서는 PRACT 1로 쓰고 읽어도 같다}
+  contracts:
+  - {when: cmd.op == 'Write' and Done and (IDNS.PI == 'None' or not cmd.PRACT), then: Meta.HostPerBlock == IDNS.MS and Meta.KeptPerBlock == IDNS.MS}
+- id: NVME-IOC-067
+  title: 메타데이터가 보호 정보뿐인 읽기의 보호 정보 제거
+  type: data
+  priority: must
+  src: [X6.5-A]
+  where: 네임스페이스를 블록당 메타데이터 8바이트와 보호 정보를 쓰도록 포맷한 구성이면
+  when: "`cmd.PRACT`가 1인 `Read`가 성공하면"
+  actor: 컨트롤러
+  shall: 메타데이터를 호스트로 전송하지 않고 논리 블록 데이터만 돌려주어야 한다
+  why: 보호 정보를 다루지 않는 호스트의 버퍼에 예상하지 않은 바이트가 끼어들지 않는다
+  verify: {method: test, criteria: 확장 LBA로 포맷한 네임스페이스에서 PRACT 1로 읽은 두 블록의 데이터가 버퍼에 8바이트 틈 없이 이어진다}
+  contracts:
+  - {when: cmd.op == 'Read' and Done and IDNS.PI != 'None' and cmd.PRACT and IDNS.MS == 8, then: Meta.HostPerBlock == 0}
+- id: NVME-IOC-068
+  title: 메타데이터를 그대로 돌려주는 읽기
+  type: data
+  priority: must
+  src: [X6.5-A, X6.5-B]
+  derived: 할당 해제된 블록에는 저장된 메타데이터가 없으므로 NVME-IOC-045와 NVME-IOC-047이 값을 정한다
+  if: "`cmd.PRACT`가 0이거나 메타데이터가 8바이트보다 크거나 네임스페이스가 보호 정보를 쓰지 않는데 할당 해제된 블록이 없는 범위의 `Read`가 성공하면"
+  actor: 컨트롤러
+  shall: 보호 정보를 포함하여 매체에 저장된 메타데이터 전체를 바꾸지 않고 호스트에 돌려주어야 한다
+  why: 호스트가 저장된 보호 정보를 직접 확인할 수 있다
+  verify: {method: test, criteria: 메타데이터가 16바이트인 네임스페이스에 PRACT 0으로 쓴 메타데이터가 PRACT 0과 PRACT 1로 읽은 결과와 모두 같다}
+  contracts:
+  - {when: cmd.op == 'Read' and Done and not cmd.HitsDealloc and (IDNS.PI == 'None' or not cmd.PRACT or IDNS.MS > 8), then: Meta.HostPerBlock == IDNS.MS and Meta.KeptPerBlock == IDNS.MS}
+- id: NVME-IOC-069
+  title: 컨트롤러가 만드는 보호 정보의 값
+  type: data
+  priority: must
+  src: [X6.5-A, X8.3.2-A]
+  derived: 유형 3에서 넣는 Reference Tag와 LBATM의 쓰임은 규격이 정하지 않는다 (결정 D-F08)
+  where: 네임스페이스를 보호 정보를 쓰도록 포맷한 구성이면
+  when: "`cmd.PRACT`가 1인 `Write`가 성공하면"
+  actor: 컨트롤러
+  shall: 모든 블록의 Guard에 계산한 CRC-16을 Application Tag에 `cmd.LBAT`를 넣고 유형 1과 2의 Reference Tag에 `cmd.InitRefTag`와 블록 순번의 합을 2^32로 나눈 나머지를 넣어야 한다
+  why: 나중에 PRCHK로 검사하며 읽어도 통과해야 한다
+  verify: {method: test, criteria: 유형 1에서 ILBRT가 FFFFFFFEh인 PRACT 1의 4블록 쓰기를 PRACT 0으로 읽으면 Reference Tag가 FFFFFFFEh와 FFFFFFFFh와 0h와 1h이고 Application Tag가 모두 LBAT이며 Guard가 다시 계산한 CRC-16이다}
+  contracts:
+  - {when: cmd.op == 'Write' and Done and IoHasLba and IDNS.PI != 'None' and cmd.PRACT, then: Meta.PutGuard == 'Crc' and Meta.PutApp == cmd.LBAT}
+  - {when: "cmd.op == 'Write' and Done and IoHasLba and IDNS.PI in {'Type1','Type2'} and cmd.PRACT", then: Meta.PutRef == (cmd.InitRefTag + Lba.Addr - cmd.SLBA) % 0x100000000}
 # -- 6.6, 6.9 Compare와 Read
 - id: NVME-IOC-036
   title: FUA를 지정한 읽기와 비교
   type: reliability
   priority: must
   src: [S6.6-03, S6.9-03]
-  derived: 추출된 문장에 빠진 두 단계는 원문 257쪽과 262쪽에서 확인했다. 첫째는 지정한 블록의 데이터와 메타데이터를 비휘발성 매체에 기록하는 것이고 둘째는 비휘발성 매체에서 읽은 것을 쓰는 것이다
+  derived: 추출된 문장에 빠진 두 단계는 원문 257쪽과 262쪽에서 확인했다. 첫째는 지정한 블록의 데이터와 메타데이터를 비휘발성 매체에 기록하는 것이고 둘째는 비휘발성 매체에서 읽은 것을 쓰는 것이다. Verify의 FUA는 NVME-IOD-014가 정한다
   if: "`cmd.FUA`가 1인 Read나 Compare 명령을 처리하면"
   actor: 컨트롤러
   shall: 지정한 블록의 데이터와 메타데이터를 먼저 비휘발성 매체에 기록하고 그 매체에서 읽은 값을 돌려주거나 비교에 써야 한다
@@ -511,7 +710,7 @@ requirements:
   type: functional
   priority: must
   src: []
-  derived: Figure 128은 네임스페이스의 크기를 넘는 LBA를 지정한 명령의 상태를 0h/80h로 정하고 6.1.1절은 LBA의 범위를 0부터 NSZE보다 하나 작은 값까지로 정한다
+  derived: Figure 129(82쪽)는 네임스페이스의 크기를 넘는 LBA를 지정한 명령의 상태를 0h/80h로 정하고 6.1.1절은 LBA의 범위를 0부터 NSZE보다 하나 작은 값까지로 정한다
   if: 시작 블록과 블록 수를 지정하는 I/O 명령의 마지막 블록이 네임스페이스의 크기를 넘으면
   actor: 컨트롤러
   shall: 명령을 `LbaOutOfRange` 상태로 중단해야 한다
@@ -568,10 +767,34 @@ requirements:
   actor: 컨트롤러
   shall: 호스트가 준 속성이 실제 사용과 다르더라도 할당 해제하지 않은 모든 블록의 데이터와 메타데이터를 그대로 유지해야 한다
   why: 속성은 힌트일 뿐이므로 틀린 힌트가 데이터 손상으로 이어지면 안 된다
-  verify: {method: test, criteria: 쓰지 않을 것이라고 알린 범위를 쓰고 순차라고 알린 범위를 무작위로 접근한 뒤에도 모든 블록의 데이터가 마지막에 쓴 값과 같다. AD 비트가 0인 명령은 어떤 블록도 할당 해제하지 않는다}
+  verify: {method: test, criteria: 쓰지 않을 것이라고 알린 범위를 쓰고 순차라고 알린 범위를 무작위로 접근한 뒤에도 모든 블록의 데이터가 마지막에 쓴 값과 같다}
   contracts:
   - {when: cmd.op == 'DSM', then: not Lba.Altered or Lba.Deallocs}
+- id: NVME-IOC-070
+  title: 요청하지 않은 블록의 할당 해제 금지
+  type: reliability
+  priority: must
+  src: [X6.7-A]
+  derived: Figure 369는 할당 해제를 AD 비트가 1인 명령이 준 범위에만 허용한다
+  if: Dataset Management 명령의 AD 비트가 0이거나 블록이 명령이 준 어느 범위에도 들지 않으면
+  actor: 컨트롤러
+  shall: 그 명령 때문에 그 블록을 할당 해제하지 않아야 한다
+  why: 호스트가 버리지 않은 데이터를 잃으면 되돌릴 수 없다
+  verify: {method: test, criteria: AD 비트가 0인 명령 뒤에는 어떤 블록도 할당 해제되지 않는다. 블록 8~15만 준 AD 비트 1의 명령 뒤에 블록 7과 16의 데이터가 그대로이다}
+  contracts:
   - {when: cmd.op == 'DSM' and not (cmd.AD and cmd.RangeHasLba), then: not Lba.Deallocs}
+- id: NVME-IOC-071
+  title: 요청한 범위의 할당 해제
+  type: functional
+  priority: may
+  src: [X6.7-A]
+  when: AD 비트가 1인 Dataset Management 명령을 처리하면
+  actor: 컨트롤러
+  shall: 명령이 준 모든 범위의 블록을 할당 해제할 수 있다
+  why: 호스트가 더 쓰지 않는 블록의 매체 공간을 되찾아 쓰기 성능과 수명을 늘린다
+  verify: {method: inspection, criteria: AD 비트 1로 준 범위의 블록이 할당 해제된 것도 할당 해제되지 않은 것도 규격 위반으로 판정하지 않는다}
+  contracts:
+  - {when: cmd.op == 'DSM' and cmd.AD and cmd.RangeHasLba, may: Lba.Deallocs}
 - id: NVME-IOC-044
   title: 할당 해제된 블록을 포함한 명령의 중단
   type: functional
@@ -582,9 +805,22 @@ requirements:
   actor: 컨트롤러
   shall: 명령을 `DeallocatedBlock` 상태로 중단해야 한다
   why: 호스트가 쓰지 않은 블록을 데이터로 잘못 읽는 일을 막으려고 켜 둔 오류이다
-  verify: {method: test, criteria: DULBE를 1로 설정하고 할당 해제한 블록 하나를 포함한 8블록 Read와 Verify와 Compare가 2h/87h로 끝난다. DULBE가 0이면 2h/87h로 끝나지 않는다}
+  verify: {method: test, criteria: DULBE를 1로 설정하고 할당 해제한 블록 하나를 포함한 8블록 Read와 Verify와 Compare가 2h/87h로 끝난다}
   contracts:
   - {when: MediaReadCmd and cmd.HitsDealloc and pre(FEAT.ErrorRecovery_DULBE), raises: DeallocatedBlock}
+- id: NVME-IOC-072
+  title: 켜지 않은 할당 해제 블록 오류의 금지
+  type: functional
+  priority: must
+  src: [S6.7.1.1-01]
+  derived: 원문은 이 상태를 DULBE로 켠 경우에만 쓰고 켜지 않았으면 6.7.1.1절이 정한 값을 돌려주라고 한다
+  while: 대상 네임스페이스의 `FEAT.ErrorRecovery_DULBE`가 0인 동안
+  when: Read나 Verify나 Compare 명령을 처리하면
+  actor: 컨트롤러
+  shall: 명령을 `DeallocatedBlock` 상태로 끝내지 않아야 한다
+  why: 이 오류를 모르는 이전 호스트 소프트웨어는 쓴 적 없는 블록의 읽기를 매체 고장으로 다룬다
+  verify: {method: test, criteria: DULBE가 0인 네임스페이스에서 할당 해제한 블록을 포함한 Read와 Verify와 Compare가 2h/87h로 끝나지 않는다}
+  contracts:
   - {when: MediaReadCmd and not pre(FEAT.ErrorRecovery_DULBE), then: cqe.status != 'DeallocatedBlock'}
 - id: NVME-IOC-045
   title: 할당 해제된 블록에서 읽는 값
@@ -606,6 +842,7 @@ requirements:
   type: reliability
   priority: must
   src: [S6.7.1.1-03]
+  derived: 할당 해제한 뒤 처음 읽는 값은 NVME-IOC-045가 정한다
   if: 할당 해제된 뒤 다시 쓰이지 않은 블록을 이미 읽은 적이 있으면
   actor: 컨트롤러
   shall: 그 블록을 다시 읽는 Read에 앞서 읽은 것과 같은 값을 돌려주어야 한다
@@ -629,6 +866,32 @@ requirements:
   - {when: ReadsDealloc and PiReturned and not (Lba.WzLast and not Lba.WzDeac) and IDNS.DLFEAT_GuardCrc, then: Lba.ReadGuard == 'Crc'}
   - {when: ReadsDealloc and PiReturned and not (Lba.WzLast and not Lba.WzDeac) and not IDNS.DLFEAT_GuardCrc, then: Lba.ReadGuard == 'AllOnes'}
   - {when: ReadsDealloc and PiReturned and not (Lba.WzLast and not Lba.WzDeac), then: Lba.ReadApp == 0xFFFF and Lba.ReadRef == 0xFFFFFFFF}
+- id: NVME-IOC-073
+  title: 읽기와 검증 뒤의 할당 해제 상태
+  type: functional
+  priority: must
+  src: [X6.7.1.1-A]
+  when: Read나 Verify 명령을 처리하면
+  actor: 컨트롤러
+  shall: 논리 블록이 할당 해제되었거나 쓴 적이 없는 상태인지를 명령을 처리하기 전과 같게 유지해야 한다
+  why: 읽기만 했는데 상태가 바뀌면 DULBE로 쓰지 않은 블록을 찾는 호스트가 틀린 결과를 얻는다
+  verify: {method: test, criteria: DULBE를 0으로 두고 할당 해제한 블록을 Read와 Verify로 100번 접근한 뒤 DULBE를 1로 하여 읽으면 여전히 2h/87h로 끝난다}
+  contracts:
+  - {when: "cmd.op in {'Read','Verify'}", then: Lba.DeallocAfter == Lba.IsDealloc}
+- id: NVME-IOC-074
+  title: 쓰기 뒤에 풀리는 할당 해제 상태
+  type: functional
+  priority: must
+  src: [X6.7.1.1-A]
+  derived: Write Zeroes가 블록을 할당 해제하면 그 블록은 다시 할당 해제된 상태가 된다 (6.7.1.1절)
+  when: Write나 Write Uncorrectable이나 블록을 할당 해제하지 않은 Write Zeroes 명령이 성공하면
+  actor: 컨트롤러
+  shall: 지정한 모든 블록을 할당 해제되었거나 쓴 적이 없는 상태에서 벗어나게 해야 한다
+  why: 새로 쓴 데이터를 쓴 적 없는 블록으로 다루면 읽기가 오류나 다른 값으로 끝난다
+  verify: {method: test, criteria: 할당 해제한 블록에 세 명령을 각각 보낸 뒤 DULBE를 1로 하여 읽어도 2h/87h로 끝나지 않는다}
+  contracts:
+  - {when: "cmd.op in {'Write','WriteUncorrectable'} and Done and IoHasLba", then: not Lba.DeallocAfter}
+  - {when: cmd.op == 'WriteZeroes' and Done and IoHasLba and not Lba.Deallocs, then: not Lba.DeallocAfter}
 - id: NVME-IOC-048
   title: 쓰기 보호된 네임스페이스의 할당 해제
   type: security
@@ -689,15 +952,15 @@ requirements:
   type: functional
   priority: must
   src: [S6.8-03]
-  derived: Sanitize 작업이 실패한 뒤의 Flush는 8.15.1절에 따라 Sanitize Failed로 끝날 수도 있다 (결정 D-F07)
+  derived: "FFFFFFFFh를 지정한 Flush는 VWC 비트 2:1이 11b인 컨트롤러에서만 대상이 정해진다. 10b이면 NVME-IDC-040이 실패시키고 00b이면 결과가 정해져 있지 않다. Sanitize 작업이 실패한 뒤에는 8.15.1절의 거부가 우선한다 (결정 D-F07)"
   while: Sanitize 작업이 진행 중이지 않은 상태에서
-  if: 휘발성 쓰기 캐시가 없거나 꺼져 있을 때 Flush 명령을 받으면
+  if: 휘발성 쓰기 캐시가 없거나 꺼져 있을 때 활성 NSID나 컨트롤러가 지원하는 FFFFFFFFh를 지정한 Flush 명령을 받으면
   actor: 컨트롤러
   shall: 명령을 `Success` 상태로 완료해야 한다
   why: 기록할 캐시가 없으므로 Flush의 약속은 이미 지켜져 있다
-  verify: {method: test, criteria: VWC 비트 0이 0인 장치와 캐시를 끈 장치에서 활성 NSID로 보낸 Flush가 0h/00h로 끝난다}
+  verify: {method: test, criteria: "VWC 비트 0이 0인 장치와 캐시를 끈 장치에서 활성 NSID로 보낸 Flush가 0h/00h로 끝난다. VWC 비트 2:1이 11b이면 FFFFFFFFh로 보낸 Flush도 0h/00h로 끝난다"}
   contracts:
-  - {when: cmd.op == 'Flush' and cmd.NsidKind == 'Active' and not CacheOn and pre(San.State) != 'InProgress', raises: Success}
+  - {when: FlushTargets and not CacheOn and pre(San.State) != 'InProgress', raises: Success}
 - id: NVME-IOC-053
   title: 캐시가 없을 때 Flush의 무효과
   type: functional
@@ -716,10 +979,10 @@ requirements:
   priority: may
   src: [S6.8-03]
   while: Sanitize 작업이 진행 중인 동안
-  if: 휘발성 쓰기 캐시가 없거나 꺼져 있을 때 Flush 명령을 받으면
+  if: 휘발성 쓰기 캐시가 없거나 꺼져 있을 때 활성 NSID나 컨트롤러가 지원하는 FFFFFFFFh를 지정한 Flush 명령을 받으면
   actor: 컨트롤러
   shall: 명령을 `Success` 상태로 완료할 수 있다
   why: 효과가 없는 명령은 Sanitize 작업을 방해하지 않는다
   verify: {method: test, criteria: 작업 중에 캐시가 꺼진 장치로 보낸 Flush가 0h/00h나 0h/1Dh로 끝난다}
   contracts:
-  - {when: cmd.op == 'Flush' and cmd.NsidKind == 'Active' and not CacheOn and pre(San.State) == 'InProgress', may: Done}
+  - {when: FlushTargets and not CacheOn and pre(San.State) == 'InProgress', may: Done}

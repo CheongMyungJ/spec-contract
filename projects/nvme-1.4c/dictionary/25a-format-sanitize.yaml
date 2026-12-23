@@ -4,11 +4,20 @@ types:
   EraseHow: {desc: 보안 삭제를 수행한 방법, values: {None: 삭제하지 않음, MediaErase: 매체에 저장된 사용자 데이터를 직접 지움, KeyDelete: 사용자 데이터를 암호화한 키를 지움}}
   Sanact: {desc: Sanitize 명령이 요청하는 동작 (SANACT), values: {ExitFailure: 001b 실패 상태에서 벗어나기, BlockErase: 010b, Overwrite: 011b, CryptoErase: 100b, Reserved: 000b 또는 101b~111b}}
   SanLog: {desc: Sanitize Status 로그의 SSTAT 비트 2:0이 보고하는 상태, values: {Never: 000b 한 번도 하지 않음, Completed: 001b 성공으로 끝남, InProgress: 010b 진행 중, Failed: 011b 실패함, CompletedDealloc: 100b 할당 해제를 동반하여 성공함, Reserved: 101b~111b}}
+  FwReset: {desc: 펌웨어 이미지를 활성화하는 데 필요한 리셋, values: {None: 리셋이 필요하지 않거나 대기 중인 활성화가 없음, CtrlReset: 모든 Controller Level Reset, Subsystem: NVM Subsystem Reset, Conventional: PCI Express Conventional Reset}}
 signals:
   # -- Format NVM (5.23)
   cmd.SES: {t: Ses, owner: host, desc: Format NVM이 요청한 보안 삭제의 종류, ref: Figure 332}
   cmd.LBAF: {t: 0..15, owner: host, desc: Format NVM이 고른 LBA 형식 번호, ref: Figure 332}
   cmd.FmtPI: {t: FmtPi, owner: host, desc: Format NVM이 요청한 보호 정보 유형, ref: Figure 332}
+  cmd.MSET: {t: bool, owner: host, desc: Format NVM의 Metadata Settings 비트. 1이면 메타데이터를 데이터에 이어 붙여 전송함, ref: Figure 332}
+  cmd.PIL: {t: bool, owner: host, desc: Format NVM의 Protection Information Location 비트. 1이면 메타데이터의 처음 8바이트이고 0이면 마지막 8바이트, ref: Figure 332}
+  cmd.SelLBADS: {t: 0..255, owner: host, desc: Format NVM이 고른 LBA 형식의 논리 블록 데이터 크기 지수 (LBADS). 0이면 현재 구성에서 쓸 수 없는 형식, ref: Figure 250}
+  IDNS.DPC_Type1: {t: bool, owner: cfg, desc: 보호 정보 Type 1 지원 (DPC 비트 0), ref: Figure 249}
+  IDNS.DPC_Type2: {t: bool, owner: cfg, desc: 보호 정보 Type 2 지원 (DPC 비트 1), ref: Figure 249}
+  IDNS.DPC_Type3: {t: bool, owner: cfg, desc: 보호 정보 Type 3 지원 (DPC 비트 2), ref: Figure 249}
+  IDNS.DPC_First8: {t: bool, owner: cfg, desc: 메타데이터의 처음 8바이트로 전송하는 보호 정보 지원 (DPC 비트 3), ref: Figure 249}
+  IDNS.DPC_Last8: {t: bool, owner: cfg, desc: 메타데이터의 마지막 8바이트로 전송하는 보호 정보 지원 (DPC 비트 4), ref: Figure 249}
   IDC.FNA_FormatAll: {t: bool, owner: cfg, desc: 보안 삭제가 아닌 포맷이 모든 네임스페이스에 적용됨 (FNA 비트 0), ref: Figure 251}
   IDC.FNA_EraseAll: {t: bool, owner: cfg, desc: 보안 삭제가 모든 네임스페이스에 적용됨 (FNA 비트 1), ref: Figure 251}
   IDNS.NLBAF: {t: 0..255, owner: cfg, desc: 지원하는 LBA 형식의 수 (0부터 세는 값), ref: Figure 249}
@@ -28,9 +37,22 @@ signals:
   Fmt.ReadableOld: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: ctrl, cover: free, desc: "이 단계가 끝났을 때 포맷 범위에 읽어 낼 수 있게 남은 이전 사용자 데이터의 크기. 노출된 논리 블록과 캐시와 할당 해제된 블록에 있는 것을 모두 센다", why: 보안 삭제가 성공하지 않은 단계의 값은 정하지 않는다}
   Fmt.EraseHow: {t: EraseHow, owner: ctrl, cover: free, desc: 컨트롤러가 이 Format NVM의 보안 삭제를 수행한 방법, why: 보안 삭제가 성공하지 않은 단계의 값은 정하지 않는다}
   Fmt.AllEncrypted: {t: bool, owner: env, desc: 포맷 범위에 있는 사용자 데이터가 모두 암호화되어 있음}
+  Fmt.SecBlocked: {t: bool, owner: env, desc: 보안 규격이 정한 상황(TCG 규격의 잘못된 보안 상태가 한 예) 때문에 이 Format NVM을 실행할 수 없음, ref: Figure 333}
+  Fmt.BlocksLeftAtCqe: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: ctrl, cover: free, desc: 이 단계의 완료 큐 항목을 게시하는 순간 포맷 범위에서 아직 새 형식으로 포맷하지 않은 논리 블록의 수, ref: 5.23.1, why: 포맷이 성공하지 않은 단계에서는 정하지 않는다}
+  Fmt.RptLBAF: {t: 0..15, owner: ctrl, cover: free, desc: 이 단계가 끝난 뒤 Identify Namespace가 관찰 대상 네임스페이스의 LBA 형식으로 보고하는 번호 (FLBAS 비트 3:0), ref: Figure 249, why: 포맷하지 않은 단계의 값은 이 절이 정하지 않는다}
+  Fmt.RptMSET: {t: bool, owner: ctrl, cover: free, desc: 이 단계가 끝난 뒤 Identify Namespace가 관찰 대상 네임스페이스의 메타데이터 전송 방식으로 보고하는 비트 (FLBAS 비트 4), ref: Figure 249, why: 포맷하지 않은 단계의 값은 이 절이 정하지 않는다}
+  Fmt.RptPI: {t: FmtPi, owner: ctrl, cover: free, desc: 이 단계가 끝난 뒤 Identify Namespace가 관찰 대상 네임스페이스의 보호 정보 유형으로 보고하는 값 (DPS 비트 2:0), ref: Figure 249, why: 포맷하지 않은 단계의 값은 이 절이 정하지 않는다}
+  Fmt.RptPIL: {t: bool, owner: ctrl, cover: free, desc: 이 단계가 끝난 뒤 Identify Namespace가 관찰 대상 네임스페이스의 보호 정보 위치로 보고하는 비트 (DPS 비트 3), ref: Figure 249, why: 포맷하지 않은 단계의 값은 이 절이 정하지 않는다}
   cmd.InitRefTag: {t: 0..0xFFFFFFFF, unit: blocks, owner: host, desc: "명령의 첫 블록 참조 태그. 쓰기 계열은 ILBRT, 읽기 계열은 EILBRT", ref: Figure 380}
-  cmd.FirstGuard: {t: 0..65535, owner: host, desc: Write 명령이 전송하는 첫 블록의 보호 정보에 든 Guard 값, ref: Figure 379}
-  cmd.FirstCrc: {t: 0..65535, owner: host, desc: Write 명령이 전송하는 첫 블록의 데이터로 계산한 CRC-16 값, ref: 8.3.1.1}
+  cmd.ObsIndex: {t: 0..65535, unit: blocks, owner: env, desc: 명령의 범위에서 임의로 고른 블록의 순번. 0이 첫 블록}
+  cmd.ObsGuard: {t: 0..65535, owner: host, desc: 호스트가 직접 전송하는 보호 정보 가운데 그 임의의 블록에 든 Guard 값, ref: Figure 455}
+  cmd.ObsCrc: {t: 0..65535, owner: host, desc: 그 임의의 블록에 전송하는 데이터로 계산한 CRC-16 값, ref: 8.3.1.1}
+  cmd.ObsSentApp: {t: 0..65535, owner: host, desc: 호스트가 직접 전송하는 보호 정보 가운데 그 임의의 블록에 든 Application Tag 값, ref: Figure 455}
+  cmd.ObsSentRef: {t: 0..0xFFFFFFFF, unit: blocks, owner: host, desc: 호스트가 직접 전송하는 보호 정보 가운데 그 임의의 블록에 든 Reference Tag 값, ref: Figure 455}
+  cmd.ObsSentAppDiff: {t: 0..16, owner: host, desc: 그 임의의 블록에 전송하는 Application Tag와 명령의 태그(LBAT 또는 ELBAT)가 마스크의 비트가 1인 자리에서 서로 다른 비트의 수, ref: 8.3.2}
+  cmd.ObsStoredAppDiff: {t: 0..16, owner: host, desc: 그 임의의 블록에 저장되어 있던 Application Tag와 명령의 ELBAT가 ELBATM의 비트가 1인 자리에서 서로 다른 비트의 수, ref: 8.3.2}
+  Pi.StoredApp: {t: 0..65535, owner: env, desc: 명령을 처리하기 직전에 그 임의의 블록에 저장되어 있던 Application Tag 값, ref: 8.3.2}
+  Pi.StoredRef: {t: 0..0xFFFFFFFF, unit: blocks, owner: env, desc: 명령을 처리하기 직전에 그 임의의 블록에 저장되어 있던 Reference Tag 값, ref: 8.3.2}
   cmd.HitsOtherWp: {t: bool, owner: env, desc: 이 명령을 실행하면 명령에 지정되지 않은 쓰기 보호된 네임스페이스가 바뀌게 됨}
   # -- Sanitize 명령 필드 (5.24)
   cmd.SANACT: {t: Sanact, owner: host, desc: Sanitize 명령이 요청한 동작, ref: Figure 334}
@@ -40,8 +62,8 @@ signals:
   cmd.MiAllowedInSan: {t: bool, owner: host, desc: 이 NVMe-MI 명령이 Sanitize 중에 허용된다고 NVMe-MI 규격에 적혀 있음, ref: Figure 486}
   # -- Sanitize 명령을 받을 때의 상황
   Subsys.OtherPmrOn: {t: bool, owner: env, desc: 같은 NVM 서브시스템의 다른 컨트롤러에서 PMR이 활성화되어 있음}
-  Fw.CommitStatus: {t: Status, owner: env, desc: 활성화가 리셋을 기다리는 펌웨어 이미지를 커밋한 Firmware Commit이 돌려준 상태. 기다리는 활성화가 없으면 None, ref: "5.24"}
   Impl.SanitizeInCmb: {t: bool, owner: cfg, desc: Admin 제출 큐나 Admin 완료 큐가 CMB에 있을 때 Sanitize 명령을 지원함}
+  Fw.Pending: {t: FwReset, owner: ctrl, cover: hold, init: None, desc: 커밋된 이미지의 활성화를 기다리게 하는 리셋}
   AdminQ.InCmb: {t: bool, owner: host, desc: 컨트롤러의 Admin 제출 큐나 Admin 완료 큐가 CMB에 있음}
   # -- Sanitize 작업의 시작과 결과
   San.PeerBegins: {t: bool, owner: env, desc: 같은 NVM 서브시스템의 다른 컨트롤러가 받은 명령이 이 단계에서 Sanitize 작업을 시작함}
@@ -56,6 +78,10 @@ signals:
   San.UsesAUSE: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 명령의 처리 결과를 정할 때 Allow Unrestricted Sanitize Exit 비트를 반영함, why: 작업을 시작하는 명령에서는 반영한다}
   San.UsesOIPBP: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 명령의 처리 결과를 정할 때 Overwrite Invert Pattern Between Passes 비트를 반영함, why: 덮어쓰기 명령에서는 반영한다}
   San.UsesOWPASS: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 명령의 처리 결과를 정할 때 Overwrite Pass Count 필드를 반영함, why: 덮어쓰기 명령에서는 반영한다}
+  San.UsesOVRPAT: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 명령의 처리 결과를 정할 때 Overwrite Pattern 필드를 반영함, why: 덮어쓰기 명령에서는 반영한다}
+  San.ReqOWPASS: {t: 0..15, owner: env, desc: 진행 중인 덮어쓰기 작업을 시작한 명령의 Overwrite Pass Count 필드, ref: Figure 334}
+  San.IsOverwrite: {t: bool, owner: env, desc: 진행 중인 Sanitize 작업이 덮어쓰기 방식임}
+  San.PassesDone: {t: 0..255, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 이 덮어쓰기 작업에서 매체 전체에 마친 패스의 수, why: 작업이 성공으로 끝나지 않은 단계의 값은 정하지 않는다}
   San.ReqNDAS: {t: bool, owner: env, desc: 진행 중인 Sanitize 작업을 시작한 명령의 No-Deallocate After Sanitize 비트}
   San.ReqOIPBP: {t: bool, owner: env, desc: 진행 중인 덮어쓰기 작업을 시작한 명령의 Overwrite Invert Pattern Between Passes 비트}
   San.MappedBlocks: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: env, desc: Sanitize 작업이 끝나기 직전에 NVM 서브시스템에 할당되어 있던 논리 블록의 수}
@@ -68,8 +94,11 @@ defs:
   FmtAll: {expr: "(Erases and IDC.FNA_EraseAll) or (cmd.SES == 'None' and IDC.FNA_FormatAll)", desc: "요청한 포맷이 FNA에 따라 모든 네임스페이스에 적용됨. 보안 삭제이면 FNA 비트 1로 정하고 아니면 비트 0으로 정한다"}
   FmtEach: {expr: "(Erases and not IDC.FNA_EraseAll) or (cmd.SES == 'None' and not IDC.FNA_FormatAll)", desc: 요청한 포맷이 FNA에 따라 네임스페이스별로 적용됨}
   FmtScope: {expr: "Obs.Allocated and (FmtAll or (Obs.Attached if cmd.NsidKind == 'Broadcast' else Obs.Named))", desc: Figure 331에 따라 관찰 대상 네임스페이스가 포맷 범위에 듦}
+  SendsPi: {expr: "cmd.op in {'Write','Compare'} and IDNS.PI != 'None' and not cmd.PRACT", desc: 호스트가 보호 정보를 블록마다 직접 전송하는 명령임}
+  SentEscapes: {expr: "cmd.ObsSentApp == 0xFFFF and (IDNS.PI != 'Type3' or cmd.ObsSentRef == 0xFFFFFFFF)", desc: 임의로 고른 블록에 전송하는 태그가 보호 정보 검사를 끄는 값임 (8.3.2절)}
+  StoredEscapes: {expr: "Pi.StoredApp == 0xFFFF and (IDNS.PI != 'Type3' or Pi.StoredRef == 0xFFFFFFFF)", desc: 임의로 고른 블록에 저장된 태그가 보호 정보 검사를 끄는 값임 (8.3.2절)}
   StartsKind: {expr: "cmd.SANACT in {'BlockErase','Overwrite','CryptoErase'}", desc: Sanitize 명령이 작업의 시작을 요청함}
-  SanStarts: {expr: San.State == 'InProgress' and pre(San.State) != 'InProgress', desc: 이 단계에서 Sanitize 작업이 시작됨}
+  SanStarts: {expr: San.State == 'InProgress' and pre(San.State) != 'InProgress' and not San.PeerBegins, desc: 이 단계에서 다른 컨트롤러가 아니라 이 컨트롤러가 받은 명령으로 Sanitize 작업이 시작됨}
   SanBegins: {expr: (cmd.op == 'Sanitize' and StartsKind and Done and pre(San.State) != 'InProgress') or San.PeerBegins, desc: 이 컨트롤러가 성공으로 완료한 명령이나 같은 NVM 서브시스템의 다른 컨트롤러가 이 단계에서 Sanitize 작업을 시작함}
   SanSucceeds: {expr: pre(San.State) == 'InProgress' and San.State == 'Idle', desc: 이 단계에서 Sanitize 작업이 성공으로 끝남}
   SanHasFailed: {expr: "pre(San.State) in {'FailedRestricted','FailedUnrestricted'}", desc: 가장 최근의 Sanitize 작업이 실패했고 아직 복구되지 않음}

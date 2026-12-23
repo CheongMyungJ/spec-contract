@@ -29,21 +29,22 @@ requirements:
   why: 저장 값만 남는 리셋 뒤에 유지 상태가 되돌아가면 호스트가 약속받은 예약을 잃는다
   verify: {method: test, criteria: CPTPL 11b로 등록하면 Get Features의 현재 값과 저장 값에서 PTPL이 모두 1이고 10b로 등록하면 모두 0이다}
   contracts:
-  - {when: cmd.op == 'ResvRegister' and Done and Impl.PtplSaved and cmd.CPTPL == 'Set', then: FEAT.ResvPersist_PTPL and FSAV.ResvPersist_PTPL}
-  - {when: cmd.op == 'ResvRegister' and Done and Impl.PtplSaved and cmd.CPTPL == 'Clear', then: not FEAT.ResvPersist_PTPL and not FSAV.ResvPersist_PTPL}
+  - {when: cmd.op == 'ResvRegister' and Done and FCAP.ResvPersist_Saveable and cmd.CPTPL == 'Set', then: FEAT.ResvPersist_PTPL and FSAV.ResvPersist_PTPL}
+  - {when: cmd.op == 'ResvRegister' and Done and FCAP.ResvPersist_Saveable and cmd.CPTPL == 'Clear', then: not FEAT.ResvPersist_PTPL and not FSAV.ResvPersist_PTPL}
 - id: NVME-IOD-003
   title: 현재 키를 무시하는 등록 해제와 교체의 성공
   type: functional
   priority: must
   src: [S6.11-02]
-  derived: CRKEY를 사용하는 동작은 등록 해제와 교체이다 (Figure 387). 등록하지 않은 호스트의 등록 해제는 키 값과 관계없는 이유로 8.8.4절에 따라 거부된다
+  derived: CRKEY를 사용하는 동작은 등록 해제와 교체이다 (Figure 387). 등록하지 않은 호스트의 등록 해제는 키 값과 관계없는 이유로 8.8.4절에 따라 거부된다. 키와 관계없는 다른 오류가 있으면 그 오류로 끝난다
   if: "`cmd.IEKEY`가 1인 Reservation Register 명령이 키 교체나 등록된 호스트의 등록 해제를 요청하면"
   actor: 컨트롤러
-  shall: CRKEY의 값과 관계없이 명령을 `Success` 상태로 완료해야 한다
+  shall: CRKEY를 검사하지 않아 `ResvConflict` 상태로 끝내지 않고 다른 오류가 없으면 명령을 `Success` 상태로 완료해야 한다
   why: 키를 잃어버린 호스트도 자신의 등록을 정리할 수 있어야 한다
   verify: {method: test, criteria: 등록된 키와 다른 CRKEY를 담고 IEKEY를 1로 지정한 교체와 등록 해제가 0h/00h로 끝난다. IEKEY가 0이면 같은 명령이 0h/83h로 끝난다}
   contracts:
-  - {when: cmd.op == 'ResvRegister' and cmd.NsidKind == 'Active' and IDC.ONCS_Resv and cmd.IEKEY and (cmd.RREGA == 'Replace' or (cmd.RREGA == 'Unregister' and pre(Resv.HostRegistered))), raises: Success}
+  - {when: IgnoresCrkey, raises: Success}
+  - {when: IgnoresCrkey, then: cqe.status != 'ResvConflict'}
 - id: NVME-IOD-004
   title: 예약 해제 요청의 예약 종류
   type: interface
@@ -62,12 +63,12 @@ requirements:
   type: functional
   priority: should
   src: [S6.12-02]
-  derived: 예약을 보유하지 않은 등록자의 해제 요청은 8.8.6절이 효과 없이 성공시키도록 정했으므로 보유자가 보낸 요청에 적용한다
-  if: 예약 보유자가 보낸 Reservation Release의 `cmd.RTYPE`이 현재 예약의 종류와 다르면
+  derived: 예약을 보유하지 않은 등록자의 해제 요청은 8.8.6절이 효과 없이 성공시키도록 정했으므로 보유자가 보낸 요청에 적용한다. RTYPE은 RRELA가 000b일 때만 뜻이 있다 (Figure 389)
+  if: 예약 보유자가 RRELA 000b로 예약 해제를 요청한 Reservation Release의 `cmd.RTYPE`이 현재 예약의 종류와 다르면
   actor: 컨트롤러
   shall: 명령을 `InvalidField` 상태로 중단하는 것이 권고된다
   why: 호스트가 알고 있는 예약과 실제 예약이 다르다는 사실을 알린다
-  verify: {method: test, criteria: 종류 1h의 예약을 보유한 호스트가 RTYPE 2h로 해제를 요청하면 0h/02h로 끝나고 예약이 그대로이다}
+  verify: {method: test, criteria: 종류 1h의 예약을 보유한 호스트가 RRELA 000b와 RTYPE 2h로 해제를 요청하면 0h/02h로 끝나고 예약이 그대로이다. RRELA 001b이면 RTYPE이 달라도 이 상태로 끝나지 않는다}
   contracts:
   - {when: cmd.op == 'ResvRelease' and cmd.RRELA == 'Release' and pre(Resv.HostHolds) and cmd.RTYPE != pre(Resv.Type), raises: InvalidField}
 - id: NVME-IOD-006
@@ -100,7 +101,7 @@ requirements:
   type: data
   priority: must
   src: [S6.13-03]
-  derived: Figure 394는 GEN을 올리는 사건을 등록 명령과 예약 제거와 선점이 어느 컨트롤러에서든 성공하는 것으로 정한다
+  derived: Figure 394는 GEN을 올리는 사건을 등록 명령과 예약 제거와 선점이 어느 컨트롤러에서든 성공하는 것으로 정한다. 전원을 다시 켠 뒤의 값은 규격이 정하지 않으므로 그 밖의 때에 값을 유지할 의무는 적지 않았다
   when: 등록 명령이나 예약 제거나 선점이 네임스페이스에 연결된 어느 컨트롤러에서든 성공하면
   actor: 컨트롤러
   shall: 성공한 명령마다 `Resv.GEN`을 1만큼 늘리되 FFFFFFFFh 다음은 0h가 되게 해야 한다
@@ -122,18 +123,108 @@ requirements:
   contracts:
   - {when: RptEntryOut and Rpt.EntryDynamic and not Rpt.EntryAssoc, then: Rpt.CNTLID == 0xFFFF}
   - {when: RptEntryOut and (not Rpt.EntryDynamic or Rpt.EntryAssoc), then: Rpt.CNTLID == Rpt.EntryCtrl}
+- id: NVME-IOD-031
+  title: 예약 상태 자료 구조의 형식과 크기
+  type: data
+  priority: must
+  src: [X6.13-A, X6.13-B]
+  derived: 첫 항목 앞의 부분은 Figure 394에서 24바이트이고 Figure 395에서 64바이트이다. 항목의 크기도 각각 24바이트와 64바이트이다
+  when: Reservation Report 명령이 성공하면
+  actor: 컨트롤러
+  shall: 돌려줄 자료 구조를 `cmd.EDS`가 0이면 24바이트 뒤에 컨트롤러마다 24바이트인 항목을 1이면 64바이트 뒤에 컨트롤러마다 64바이트인 항목을 담아 `Rpt.REGCTL`개로 만들어야 한다
+  why: 호스트는 REGCTL과 형식만으로 필요한 버퍼 크기와 항목의 위치를 계산한다
+  verify: {method: test, criteria: "컨트롤러 세 개가 등록되었을 때 EDS 0의 자료 구조는 96바이트이고 EDS 1은 256바이트이다"}
+  contracts:
+  - {when: RptOut and not cmd.EDS, then: Rpt.StructDwords == dwords(6 + 6 * Rpt.REGCTL)}
+  - {when: RptOut and cmd.EDS, then: Rpt.StructDwords == dwords(16 + 16 * Rpt.REGCTL)}
+- id: NVME-IOD-032
+  title: 예약 보고의 전송량
+  type: interface
+  priority: must
+  src: [X6.13-C]
+  derived: "`cmd.NUMD`는 0부터 세는 dword 수이다 (Figure 392)"
+  when: Reservation Report 명령이 성공하면
+  actor: 컨트롤러
+  shall: 자료 구조의 앞부분부터 `cmd.NUMD`가 요청한 양을 전송하되 자료 구조가 더 작으면 자료 구조 전체만 전송해야 한다
+  why: 호스트가 자료 구조의 크기를 모르고 고른 버퍼에 자료 구조 밖의 값이 섞이지 않는다
+  verify: {method: test, criteria: 자료 구조가 96바이트일 때 NUMD 5는 처음 24바이트만 전송하고 NUMD 23은 96바이트를 전송하며 NUMD 1023은 96바이트 뒤의 버퍼를 바꾸지 않는다}
+  contracts:
+  - {when: RptOut, then: "Rpt.SentDwords == min(cmd.NUMD + 1, Rpt.StructDwords)"}
+- id: NVME-IOD-033
+  title: 등록 컨트롤러의 수
+  type: data
+  priority: must
+  src: [X6.13-B]
+  when: Reservation Report 명령이 성공하면
+  actor: 컨트롤러
+  shall: "`Rpt.REGCTL`을 네임스페이스의 등록자인 호스트와 연관된 컨트롤러의 수로 보고해야 한다"
+  why: 한 호스트가 여러 컨트롤러로 접근하므로 등록한 호스트의 수와 다를 수 있다
+  verify: {method: test, criteria: 컨트롤러 두 개를 쓰는 호스트와 하나를 쓰는 호스트가 등록하면 REGCTL이 3이고 항목도 세 개이다}
+  contracts:
+  - {when: RptOut, then: Rpt.REGCTL == Rpt.RegisteredCtrls}
+- id: NVME-IOD-034
+  title: 보고하는 예약의 종류
+  type: data
+  priority: must
+  src: [X6.13-D]
+  when: Reservation Report 명령이 성공하면
+  actor: 컨트롤러
+  shall: "`Rpt.RTYPE`을 예약이 없으면 0h로 예약이 있으면 그 예약의 종류로 보고해야 한다"
+  why: 클러스터 소프트웨어는 이 값으로 다른 호스트의 접근 권한을 판단한다
+  verify: {method: test, criteria: 예약이 없는 네임스페이스에서 RTYPE이 0h이고 종류 1h부터 6h까지를 각각 얻은 뒤의 RTYPE이 얻은 종류와 같다}
+  contracts:
+  - {when: RptOut, then: Rpt.RTYPE == pre(Resv.Type)}
+- id: NVME-IOD-035
+  title: 보고하는 전원 차단 후 유지 상태
+  type: data
+  priority: must
+  src: [X6.13-E]
+  when: Reservation Report 명령이 성공하면
+  actor: 컨트롤러
+  shall: "`Rpt.PTPLS`를 네임스페이스의 예약과 등록이 전원 차단 뒤에도 유지되면 1로 유지되지 않으면 0으로 보고해야 한다"
+  why: 호스트는 전원이 돌아온 뒤 다시 등록해야 하는지 이 값으로 안다
+  verify: {method: test, criteria: PTPL을 1로 설정한 뒤와 0으로 설정한 뒤의 PTPLS가 각각 1과 0이다}
+  contracts:
+  - {when: RptOut, then: Rpt.PTPLS == pre(FEAT.ResvPersist_PTPL)}
+- id: NVME-IOD-036
+  title: 등록 컨트롤러 항목의 예약 보유 표시
+  type: data
+  priority: must
+  src: [X6.13-F]
+  derived: 종류 5h와 6h의 예약에서는 모든 등록자가 보유자이다 (8.8.3절)
+  when: Reservation Report가 등록 컨트롤러 항목을 돌려주면
+  actor: 컨트롤러
+  shall: RCSTS 비트 0을 그 컨트롤러와 연관된 호스트가 예약을 보유하면 1로 보유하지 않으면 0으로 해야 한다
+  why: 다른 호스트가 예약의 보유자를 찾아 선점할지 정한다
+  verify: {method: test, criteria: 두 호스트가 등록하고 한 호스트가 종류 1h의 예약을 얻으면 그 호스트의 컨트롤러 항목만 RCSTS 비트 0이 1이다. 종류 5h이면 모든 항목이 1이다}
+  contracts:
+  - {when: RptEntryOut, then: Rpt.RCSTS_Holds == Rpt.EntryHolds}
+- id: NVME-IOD-037
+  title: 등록 컨트롤러 항목의 식별자와 예약 키
+  type: data
+  priority: must
+  src: [X6.13-F]
+  derived: HOSTID의 크기는 EDS가 0이면 64비트이고 1이면 128비트이다 (Figure 396과 Figure 397)
+  when: Reservation Report가 등록 컨트롤러 항목을 돌려주면
+  actor: 컨트롤러
+  shall: HOSTID를 그 컨트롤러의 Host Identifier로 RKEY를 그 컨트롤러와 연관된 호스트의 예약 키로 해야 한다
+  why: 선점하려는 호스트는 이 키를 PRKEY로 쓴다
+  verify: {method: test, criteria: 서로 다른 식별자와 키로 등록한 두 호스트의 항목이 각각 설정한 Host Identifier와 등록한 키를 담는다. 64비트와 128비트 식별자에서 모두 확인한다}
+  contracts:
+  - {when: RptEntryOut, then: Rpt.HOSTID == Rpt.EntryHostId and Rpt.RKEY == Rpt.EntryKey}
 # -- 6.14 Verify
 - id: NVME-IOD-010
   title: Verify의 보호 정보 검사
   type: functional
   priority: must
   src: [S6.14-01]
+  derived: 유형 1과 2는 Application Tag가 FFFFh이면 유형 3은 Reference Tag까지 FFFFFFFFh이면 PRCHK와 관계없이 검사가 꺼지고 유형 3의 참조 태그는 비교하지 않는 것이 권고된다 (8.3.2절). 두 경우는 이 요구사항에서 뺐다
   where: 대상 네임스페이스가 보호 정보를 쓰도록 포맷된 경우
-  when: PRCHK 비트가 하나라도 1인 Verify 명령을 처리하면
+  when: PRCHK 비트가 하나라도 1인 Verify 명령으로 태그 값이 검사를 끄지 않는 블록을 처리하면
   actor: 컨트롤러
-  shall: 메타데이터 무결성 검사에 PRCHK가 고른 보호 정보 필드를 포함해야 한다
+  shall: 메타데이터 무결성 검사에 PRCHK가 고른 Guard와 Application Tag와 유형 1과 2의 Reference Tag를 포함해야 한다
   why: 매체의 오류 정정 코드가 맞더라도 보호 정보가 틀린 블록은 Read에서 실패한다
-  verify: {method: test, criteria: Reference Tag를 틀리게 기록한 블록을 PRCHK 001b로 검증하면 성공하지 않고 000b로 검증하면 보호 정보 오류로 끝나지 않는다}
+  verify: {method: test, criteria: 유형 1에서 Reference Tag를 틀리게 기록한 블록을 PRCHK 001b로 검증하면 성공하지 않고 000b로 검증하면 보호 정보 오류로 끝나지 않는다}
   contracts:
   - {when: cmd.op == 'Verify' and IDNS.PI != 'None' and cmd.PRCHK_Guard and not Pi.Escaped, then: Pi.ChecksGuard}
   - {when: cmd.op == 'Verify' and IDNS.PI != 'None' and cmd.PRCHK_App and not Pi.Escaped, then: Pi.ChecksApp}
@@ -178,6 +269,17 @@ requirements:
   verify: {method: test, criteria: "4KiB 블록 250,000개를 Verify하면 Data Units Read가 2,000 는다. 단위는 512바이트 1,000개이다"}
   contracts:
   - {when: cmd.op == 'Verify', then: LOG.Smart_ReadAdded == Vfy.CheckedBlocks * pow2(IDNS.LBADS - 9)}
+- id: NVME-IOD-030
+  title: 성공한 Verify가 검사한 범위
+  type: functional
+  priority: must
+  src: [X6.14-A]
+  when: Verify 명령이 성공하면
+  actor: 컨트롤러
+  shall: 명령이 지정한 모든 논리 블록의 저장된 정보를 검사했어야 한다
+  why: 일부만 검사하고 성공을 알리면 호스트가 검사하지 않은 블록도 온전하다고 믿는다
+  verify: {method: test, criteria: 256블록 가운데 마지막 블록만 읽을 수 없게 만든 뒤 전체를 지정한 Verify가 성공하지 않는다}
+  contracts:
   - {when: cmd.op == 'Verify' and Done, then: Vfy.CheckedBlocks == cmd.NLB + 1}
 - id: NVME-IOD-014
   title: FUA를 지정한 Verify
@@ -196,7 +298,8 @@ requirements:
   type: functional
   priority: must
   src: [S6.14-08]
-  if: "`cmd.PRACT`가 1인 Verify 명령을 받으면"
+  derived: Figure 359는 보호 정보가 없는 네임스페이스에서 PRACT를 무시한다고 하지만 Figure 399는 Verify의 PRACT가 1이면 예외 없이 중단하라고 하므로 이 명령에는 뒤의 규칙을 적용한다 (결정 D-F12)
+  if: 네임스페이스가 보호 정보를 쓰는지와 관계없이 `cmd.PRACT`가 1인 Verify 명령을 받으면
   actor: 컨트롤러
   shall: 명령을 `InvalidField` 상태로 중단해야 한다
   why: 호스트에 데이터를 보내지 않는 명령에는 보호 정보를 떼어 낼 대상이 없다
@@ -228,7 +331,7 @@ requirements:
   why: 쓰기 보호는 부팅 이미지처럼 바뀌면 안 되는 데이터를 지킨다
   verify: {method: test, criteria: 쓰기 보호 상태 세 가지마다 세 명령이 모두 0h/20h로 끝나고 지정한 블록의 데이터가 그대로이다}
   contracts:
-  - {when: "WritesLba and cmd.NsidKind == 'Active' and pre(NS.WPS) != 'None'", raises: NsWriteProtected}
+  - {when: "WritesBlocks and cmd.NsidKind == 'Active' and pre(NS.WPS) != 'None'", raises: NsWriteProtected}
 - id: NVME-IOD-018
   title: 쓰기 명령에 쓰지 않는 읽기 전용 상태
   type: functional
@@ -240,7 +343,7 @@ requirements:
   why: 이 상태는 매체 자체가 읽기 전용이 된 경우에 쓰므로 호스트가 장치를 교체하게 만든다
   verify: {method: test, criteria: 쓰기 보호만 설정한 네임스페이스에 보낸 세 명령이 1h/82h로 끝나지 않는다}
   contracts:
-  - {when: WritesLba and Media.RoCause == 'WriteProtection', then: cqe.status != 'WriteToReadOnly'}
+  - {when: WritesBlocks and Media.RoCause == 'WriteProtection', then: cqe.status != 'WriteToReadOnly'}
 - id: NVME-IOD-019
   title: Write Uncorrectable로 표시한 블록의 읽기
   type: functional
@@ -287,7 +390,7 @@ requirements:
   type: data
   priority: must
   src: [S6.17-03]
-  derived: 넣는 값은 8.3.2절에 따라 Guard가 CRC-16이고 Application Tag가 LBAT이며 유형 1과 2의 Reference Tag가 ILBRT에 블록 순번을 더한 값이다. 유형 3에서 넣는 Reference Tag와 LBATM의 쓰임은 규격이 정하지 않는다 (결정 D-F08)
+  derived: 넣는 값은 8.3.2절에 따라 Guard가 CRC-16이고 Application Tag가 LBAT이며 유형 1과 2의 Reference Tag가 ILBRT에 블록 순번을 더한 값이다. 유형 3에서 넣는 Reference Tag와 LBATM의 쓰임은 규격이 정하지 않는다 (결정 D-F08). 할당 해제를 요청했고 할당 해제된 블록을 0h로 읽게 할 수 있는 네임스페이스에서는 NVME-IOD-026이 보호 정보를 정한다
   where: 대상 네임스페이스가 보호 정보를 쓰도록 포맷된 경우
   when: "`cmd.PRACT`가 1인 Write Zeroes 명령이 성공하면"
   actor: 컨트롤러
@@ -302,9 +405,10 @@ requirements:
   type: reliability
   priority: must
   src: [S6.17-04, S6.17-05, S6.17-07]
-  if: 마지막으로 성공한 쓰기가 Write Zeroes인 블록을 읽는 Read가 성공하면
+  derived: 뒤따른 Dataset Management 등으로 할당 해제된 블록의 값은 NVME-IOC-045가 캐시와 함께 잃은 블록의 값은 NVME-IOC-031이 정한다
+  if: 마지막으로 성공한 쓰기가 Write Zeroes이고 그 뒤로 다른 명령이 할당 해제하지 않았고 캐시와 함께 잃지도 않은 블록을 읽는 Read가 성공하면
   actor: 컨트롤러
-  shall: 블록을 할당 해제했는지와 관계없이 그 블록의 데이터와 보호 정보를 뺀 메타데이터를 모든 바이트가 0h인 값으로 돌려주어야 한다
+  shall: 그 Write Zeroes가 블록을 할당 해제했는지와 관계없이 그 블록의 데이터와 보호 정보를 뺀 메타데이터를 모든 바이트가 0h인 값으로 돌려주어야 한다
   why: 할당 해제는 구현의 선택이므로 호스트가 읽는 값이 그 선택에 따라 달라지면 안 된다
   verify: {method: test, criteria: DEAC 0과 DEAC 1로 Write Zeroes를 한 블록을 바로 읽을 때와 리셋 뒤에 읽을 때 모두 0h만 나온다. 그 블록에 Write를 한 뒤에는 쓴 데이터가 나온다}
   contracts:
@@ -343,7 +447,7 @@ requirements:
   src: [S6.17-06]
   derived: 값은 6.7.1.1절과 Figure 249의 DLFEAT 비트 4가 정한다. 할당 해제는 권고이므로 실제로 할당 해제하지 않은 블록에도 같은 값을 돌려준다
   where: 네임스페이스가 할당 해제된 블록을 0h로 읽게 할 수 있고 보호 정보를 쓰도록 포맷된 경우
-  if: 마지막으로 기록한 명령이 DEAC가 1인 Write Zeroes인 블록의 보호 정보를 Read가 돌려주면
+  if: DEAC가 1인 Write Zeroes가 마지막으로 기록했고 그 뒤로 다른 명령이 할당 해제하지 않았고 캐시와 함께 잃지도 않은 블록의 보호 정보를 Read가 돌려주면
   actor: 컨트롤러
   shall: Guard를 DLFEAT 비트 4에 따라 FFFFh나 CRC로 하고 Application Tag를 FFFFh로 Reference Tag를 FFFFFFFFh로 돌려주어야 한다
   why: 호스트가 실제 할당 해제 여부를 모르고도 보호 정보를 예측할 수 있다
@@ -357,11 +461,11 @@ requirements:
   type: data
   priority: must
   src: [S6.17-08]
-  derived: 할당 해제된 블록의 일반 규칙인 6.7.1.1절보다 이 문장을 우선한다 (결정 D-F06). 유형 3의 Reference Tag는 규격이 정하지 않는다
+  derived: 할당 해제된 블록의 일반 규칙인 6.7.1.1절보다 이 문장을 우선한다 (결정 D-F06). 뒤따른 Dataset Management가 할당 해제한 블록에는 NVME-IOC-047을 적용한다. 유형 3의 Reference Tag는 규격이 정하지 않는다
   where: 네임스페이스가 할당 해제된 블록을 0h로 읽게 할 수 있고 보호 정보를 쓰도록 포맷된 경우
-  if: 마지막으로 기록한 명령이 DEAC가 0인 Write Zeroes인 블록의 보호 정보를 Read가 돌려주면
+  if: DEAC가 0인 Write Zeroes가 마지막으로 기록했고 그 뒤로 다른 명령이 할당 해제하지 않았고 캐시와 함께 잃지도 않은 블록의 보호 정보를 Read가 돌려주면
   actor: 컨트롤러
-  shall: 블록을 할당 해제했더라도 그 Write Zeroes의 PRACT가 0이면 모두 0h인 보호 정보를 1이면 ILBRT와 LBAT로 만든 보호 정보를 돌려주어야 한다
+  shall: 그 Write Zeroes가 블록을 할당 해제했더라도 그 명령의 PRACT가 0이면 모두 0h인 보호 정보를 1이면 ILBRT와 LBAT로 만든 보호 정보를 돌려주어야 한다
   why: 호스트가 요청하지 않은 할당 해제 때문에 자신이 정한 태그를 잃으면 안 된다
   verify: {method: test, criteria: DEAC 0으로 Write Zeroes를 한 블록을 PRACT 0으로 읽으면 PRACT 0이었던 블록은 보호 정보 8바이트가 0h이고 PRACT 1이었던 블록은 CRC와 LBAT와 계산한 참조 태그이다}
   contracts:

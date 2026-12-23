@@ -107,13 +107,14 @@ requirements:
   type: security
   priority: must
   src: [S5.23-09]
+  derived: 지우는 방법의 제한은 NVME-FMT-016과 NVME-FMT-017이 정한다
   when: User Data Erase를 요청한 Format NVM 명령이 성공하면
   actor: 컨트롤러
-  shall: 포맷 범위의 이전 사용자 데이터를 읽어 낼 수 있는 것이 0바이트가 되도록 지워야 한다
+  shall: 포맷 범위의 이전 사용자 데이터를 실제로 지워 읽어 낼 수 있는 것이 0바이트가 되게 해야 한다
   why: 캐시나 할당 해제된 블록에 남은 데이터도 유출될 수 있다
-  verify: {method: test, criteria: "표식을 쓴 블록과 할당 해제한 블록을 두고 SES가 001b인 포맷을 한 뒤 매체와 캐시를 덤프해도 표식이 0개이다. 암호화되지 않은 데이터가 있으면 키 삭제만으로 끝내지 않는다"}
+  verify: {method: test, criteria: 표식을 쓴 블록과 할당 해제한 블록을 두고 SES가 001b인 포맷을 한 뒤 매체와 캐시를 덤프해도 표식이 0개이다}
   contracts:
-  - {when: cmd.op == 'FormatNVM' and cmd.SES == 'UserData' and Done, then: "Fmt.ReadableOld == 0 and Fmt.EraseHow != 'None' and implies(Fmt.EraseHow == 'KeyDelete', Fmt.AllEncrypted)"}
+  - {when: cmd.op == 'FormatNVM' and cmd.SES == 'UserData' and Done, then: Fmt.ReadableOld == 0 and Fmt.EraseHow != 'None'}
 - id: NVME-FMT-010
   title: Cryptographic Erase의 방법과 결과
   type: security
@@ -127,15 +128,15 @@ requirements:
   contracts:
   - {when: cmd.op == 'FormatNVM' and cmd.SES == 'Crypto' and Done, then: Fmt.ReadableOld == 0 and Fmt.EraseHow == 'KeyDelete'}
 - id: NVME-FMT-011
-  title: 보호 정보를 켠 네임스페이스에 보내는 태그
+  title: 유형 1의 첫 블록 참조 태그
   type: data
   priority: must
   src: [S5.23-11]
-  derived: 유형 1의 참조 태그 규칙은 8.3.2절에서 왔다
+  derived: 유형 1의 참조 태그 규칙은 8.3.2절에서 왔다. 유형 2는 NVME-FMT-025가 정하고 유형 3에는 참조 태그를 계산하는 규칙이 없어 호스트가 지정할 값도 정해지지 않는다 (319쪽). Write Zeroes는 원문이 드는 네 명령에 없고 PRCHK가 언제나 000b이다 (NVME-IOD-028)
   where: 네임스페이스를 유형 1 보호 정보로 포맷한 구성이면
   when: 참조 태그 검사를 요청하는 Read나 Verify나 Write나 Compare 명령을 보내면
   actor: 호스트
-  shall: 첫 블록의 참조 태그로 `cmd.SLBA`의 하위 32비트를 지정해야 한다
+  shall: "첫 블록의 참조 태그인 `cmd.InitRefTag`로 `cmd.SLBA`의 하위 32비트를 지정해야 한다"
   why: 컨트롤러는 태그가 포맷한 유형의 규칙과 맞는지 검사한다
   verify: {method: test, criteria: 유형 1로 포맷한 네임스페이스에서 SLBA가 1_0000_0005h인 네 명령의 참조 태그가 5h이다}
   contracts:
@@ -145,39 +146,42 @@ requirements:
   type: data
   priority: must
   src: [S5.23-11]
+  derived: Compare가 호스트에서 받는 부분의 검사는 Write와 같다 (8.3.1.4절). 유형 1과 2는 Application Tag가 FFFFh이면 유형 3은 Reference Tag까지 FFFFFFFFh이면 검사가 꺼진다 (8.3.2절)
   where: 네임스페이스를 보호 정보를 쓰도록 포맷한 구성이면
-  when: 보호 정보를 직접 전송하면서 Guard 검사를 요청하는 Write 명령을 보내면
+  when: 보호 정보를 직접 전송하면서 Guard 검사를 요청하는 Write나 Compare 명령을 보내면
   actor: 호스트
-  shall: 블록마다 보호 정보의 Guard에 그 블록 데이터의 CRC 값을 넣어야 한다
-  why: Guard가 데이터와 맞지 않으면 쓰기가 실패하거나 나중에 읽기가 실패한다
-  verify: {method: test, criteria: PRACT가 0이고 PRCHK 비트 2가 1인 Write의 모든 블록에서 Guard가 데이터로 다시 계산한 CRC-16과 같다}
+  shall: 태그 값으로 검사를 끄지 않은 모든 블록에서 보호 정보의 Guard에 그 블록 데이터의 CRC 값을 넣어야 한다
+  why: Guard가 데이터와 맞지 않으면 명령이 실패하거나 나중에 읽기가 실패한다
+  verify: {method: test, criteria: PRACT가 0이고 PRCHK 비트 2가 1인 Write와 Compare의 첫 블록부터 마지막 블록까지 Guard가 데이터로 다시 계산한 CRC-16과 같다}
   contracts:
-  - {when: "cmd.op == 'Write' and IDNS.PI != 'None' and not cmd.PRACT and cmd.PRCHK_Guard", then: cmd.FirstGuard == cmd.FirstCrc}
+  - {when: SendsPi and cmd.PRCHK_Guard and cmd.ObsIndex <= cmd.NLB and not SentEscapes, then: cmd.ObsGuard == cmd.ObsCrc}
 - id: NVME-FMT-013
   title: 지원하는 LBA 형식의 선택
   type: interface
   priority: must
   src: [S5.23-12]
+  derived: Figure 249와 Figure 250(164쪽과 171쪽)은 번호가 범위 안이어도 LBADS가 0h인 형식은 현재 쓸 수 없는 형식으로 정한다
   when: Format NVM 명령을 보내면
   actor: 호스트
-  shall: "`IDNS.NLBAF` 이하인 LBA 형식 번호만 골라야 한다"
-  why: 표에 없는 형식으로는 매체를 포맷할 수 없다
-  verify: {method: test, criteria: NLBAF가 2인 장치에 보낸 Format NVM의 LBAF가 0이나 1이나 2이다}
+  shall: "`IDNS.NLBAF` 이하이고 LBADS가 0h가 아닌 LBA 형식의 번호만 골라야 한다"
+  why: 표에 없거나 현재 쓸 수 없는 형식으로는 매체를 포맷할 수 없다
+  verify: {method: test, criteria: NLBAF가 2이고 형식 1의 LBADS가 0h인 장치에 보낸 Format NVM의 LBAF가 0이나 2이다}
   contracts:
-  - {when: cmd.op == 'FormatNVM', then: cmd.LBAF <= IDNS.NLBAF}
+  - {when: cmd.op == 'FormatNVM', then: cmd.LBAF <= IDNS.NLBAF and cmd.SelLBADS != 0}
 - id: NVME-FMT-014
   title: 사용할 수 없는 형식의 거부
   type: functional
   priority: must
-  src: []
-  derived: Figure 333의 Invalid Format 설명 a와 b. 보호 정보는 블록마다 8바이트를 차지한다 (8.3절)
-  if: 고른 LBA 형식 번호가 `IDNS.NLBAF`보다 크거나 메타데이터가 8바이트보다 작은 형식에 보호 정보를 켜도록 요청받으면
+  src: [X5.23.1-A]
+  derived: 보호 정보는 블록마다 8바이트를 차지한다 (8.3절). 현재 구성에서 쓸 수 없는 형식은 LBADS가 0h인 형식이다 (Figure 250)
+  if: 고른 LBA 형식 번호가 `IDNS.NLBAF`보다 크거나 그 형식을 현재 구성에서 쓸 수 없거나 메타데이터가 8바이트보다 작은 형식에 보호 정보를 켜도록 요청받으면
   actor: 컨트롤러
   shall: 명령을 `InvalidFormat` 상태로 중단해야 한다
   why: 받아들이면 데이터를 잃은 채 쓸 수 없는 네임스페이스가 된다
-  verify: {method: test, criteria: "NLBAF가 2일 때 LBAF가 3인 명령이 1h/0Ah로 끝난다. 메타데이터가 0바이트인 형식에 PI를 001b로 한 명령도 1h/0Ah로 끝나고 8바이트인 형식이면 이 이유로 끝나지 않는다"}
+  verify: {method: test, criteria: "NLBAF가 2일 때 LBAF가 3인 명령과 LBADS가 0h로 보고된 형식을 고른 명령이 1h/0Ah로 끝난다. 메타데이터가 0바이트인 형식에 PI를 001b로 한 명령도 1h/0Ah로 끝나고 8바이트인 형식이면 이 이유로 끝나지 않는다"}
   contracts:
   - {when: cmd.op == 'FormatNVM' and cmd.LBAF > IDNS.NLBAF, raises: InvalidFormat}
+  - {when: cmd.op == 'FormatNVM' and cmd.LBAF <= IDNS.NLBAF and cmd.SelLBADS == 0, raises: InvalidFormat}
   - {when: "cmd.op == 'FormatNVM' and cmd.FmtPI in {'Type1','Type2','Type3'} and Fmt.SelMS < 8", raises: InvalidFormat}
 - id: NVME-FMT-015
   title: 쓰기 보호된 네임스페이스의 포맷 거부
@@ -192,3 +196,140 @@ requirements:
   contracts:
   - {when: "cmd.op == 'FormatNVM' and cmd.NsidKind in {'Active','Inactive'} and pre(NS.WPS) != 'None'", raises: NsWriteProtected}
   - {when: cmd.op == 'FormatNVM' and cmd.HitsOtherWp, raises: NsWriteProtected}
+- id: NVME-FMT-016
+  title: 암호화되지 않은 데이터의 User Data Erase
+  type: security
+  priority: must
+  src: [X5.23-A]
+  if: 포맷 범위의 사용자 데이터 가운데 암호화되지 않은 것이 있는데 User Data Erase를 요청한 Format NVM 명령이 성공하면
+  actor: 컨트롤러
+  shall: 암호화 키만 지우는 방법으로 그 요청을 대신하지 않아야 한다
+  why: 암호화하지 않고 기록한 데이터는 키를 지워도 매체에서 그대로 읽을 수 있다
+  verify: {method: test, criteria: 암호화하지 않는 네임스페이스와 암호화하는 네임스페이스를 함께 포맷 범위에 넣고 SES가 001b인 포맷을 한 뒤 매체를 덤프해도 두 네임스페이스의 표식이 모두 0개이다}
+  contracts:
+  - {when: cmd.op == 'FormatNVM' and cmd.SES == 'UserData' and Done and not Fmt.AllEncrypted, then: Fmt.EraseHow != 'KeyDelete'}
+- id: NVME-FMT-017
+  title: 모두 암호화된 데이터의 User Data Erase
+  type: performance
+  priority: may
+  src: [X5.23-A]
+  if: 포맷 범위의 사용자 데이터가 모두 암호화되어 있고 User Data Erase를 요청한 Format NVM 명령을 받으면
+  actor: 컨트롤러
+  shall: 암호화 키를 지우는 방법으로 요청한 지우기를 대신할 수 있다
+  why: 매체 전체를 지우지 않고도 같은 결과를 짧은 시간에 얻는다
+  verify: {method: inspection, criteria: 모든 데이터를 암호화하는 장치가 SES 001b인 포맷을 키 교체로 끝내도 규격 위반으로 판정하지 않는다}
+  contracts:
+  - {when: cmd.op == 'FormatNVM' and cmd.SES == 'UserData' and Done and Fmt.AllEncrypted, may: Fmt.EraseHow == 'KeyDelete'}
+- id: NVME-FMT-018
+  title: 포맷 뒤에 보고하는 설정
+  type: data
+  priority: must
+  src: [X5.23-B]
+  derived: Figure 332는 메타데이터가 0바이트인 형식에서는 MSET을 쓰지 않고 PIL은 보호 정보를 켠 경우에만 뜻이 있다고 정한다
+  when: Format NVM 명령이 성공하면
+  actor: 컨트롤러
+  shall: 포맷 범위에 든 네임스페이스의 Identify Namespace 자료 구조에 명령이 지정한 LBAF와 PI를 보고하고 메타데이터가 있으면 MSET을 보호 정보를 켰으면 PIL을 그대로 보고해야 한다
+  why: 호스트는 다시 읽은 자료 구조만 보고 블록 크기와 버퍼 배치를 정한다
+  verify: {method: test, criteria: "지원하는 LBAF와 PI와 MSET과 PIL의 조합마다 포맷한 뒤 읽은 FLBAS 비트 3:0과 비트 4, DPS 비트 2:0과 비트 3이 명령의 값과 같다. 포맷 범위에 들지 않은 네임스페이스의 값은 그대로이다"}
+  contracts:
+  - {when: cmd.op == 'FormatNVM' and Done and FmtScope, then: Fmt.RptLBAF == cmd.LBAF and Fmt.RptPI == cmd.FmtPI}
+  - {when: cmd.op == 'FormatNVM' and Done and FmtScope and Fmt.SelMS > 0, then: Fmt.RptMSET == cmd.MSET}
+  - {when: "cmd.op == 'FormatNVM' and Done and FmtScope and cmd.FmtPI in {'Type1','Type2','Type3'}", then: Fmt.RptPIL == cmd.PIL}
+- id: NVME-FMT-019
+  title: 매체 포맷이 끝난 뒤의 완료
+  type: functional
+  priority: must
+  src: [X5.23.1-B]
+  when: Format NVM 명령을 성공으로 완료하면
+  actor: 컨트롤러
+  shall: 포맷 범위의 매체를 모두 포맷하여 남은 블록이 없는 때에 완료 큐 항목을 Admin 완료 큐에 게시해야 한다
+  why: 완료를 받은 호스트는 새 형식으로 곧바로 쓰기를 시작한다
+  verify: {method: test, criteria: 완료를 받은 직후 새 형식의 크기로 보낸 첫 블록과 마지막 블록의 쓰기와 읽기가 0h/84h 없이 성공한다}
+  contracts:
+  - {when: cmd.op == 'FormatNVM' and Done, then: Fmt.BlocksLeftAtCqe == 0}
+- id: NVME-FMT-020
+  title: 지원하는 보호 정보 유형과 위치의 선택
+  type: interface
+  priority: must
+  src: [X5.23-C]
+  derived: 보호 정보 유형별 지원과 위치별 지원은 DPC의 비트 4:0이 알린다 (Figure 249). 지원하지 않는 조합을 받은 컨트롤러의 상태 코드는 규격이 정하지 않는다 (결정 D-F10)
+  when: 보호 정보를 켜는 Format NVM 명령을 보내면
+  actor: 호스트
+  shall: DPC가 지원한다고 알린 보호 정보 유형과 위치만 지정해야 한다
+  why: 컨트롤러가 다루지 못하는 배치로는 보호 정보를 검사할 수 없다
+  verify: {method: test, criteria: DPC가 11h인 네임스페이스에 보낸 Format NVM의 PI가 000b나 001b이고 PI가 001b이면 PIL이 0이다}
+  contracts:
+  - {when: cmd.op == 'FormatNVM' and not IDNS.DPC_Type1, then: cmd.FmtPI != 'Type1'}
+  - {when: cmd.op == 'FormatNVM' and not IDNS.DPC_Type2, then: cmd.FmtPI != 'Type2'}
+  - {when: cmd.op == 'FormatNVM' and not IDNS.DPC_Type3, then: cmd.FmtPI != 'Type3'}
+  - {when: "cmd.op == 'FormatNVM' and cmd.FmtPI in {'Type1','Type2','Type3'} and not IDNS.DPC_First8", then: not cmd.PIL}
+  - {when: "cmd.op == 'FormatNVM' and cmd.FmtPI in {'Type1','Type2','Type3'} and not IDNS.DPC_Last8", then: cmd.PIL}
+- id: NVME-FMT-021
+  title: 보안 상태에 따른 포맷 거부
+  type: security
+  priority: may
+  src: [X5.23.1-A]
+  derived: 5.23절(235쪽)은 보안 규격이 정한 상황에서 이 명령을 중단하는 것을 허용으로 적었다
+  if: 보안 규격이 정한 상황 때문에 Format NVM 명령을 실행할 수 없는 상태이면
+  actor: 컨트롤러
+  shall: 명령을 `InvalidFormat` 상태로 중단할 수 있다
+  why: 잠긴 범위의 데이터를 포맷으로 지우는 우회를 막는다
+  verify: {method: test, criteria: TCG 규격에 따라 잠근 네임스페이스에 보낸 Format NVM이 1h/0Ah로 끝나는 것을 규격 위반으로 판정하지 않고 중단된 경우 데이터가 그대로이다}
+  contracts:
+  - {when: cmd.op == 'FormatNVM' and Fmt.SecBlocked, may: cqe.status == 'InvalidFormat'}
+- id: NVME-FMT-022
+  title: 저장된 Application Tag의 기대 값
+  type: data
+  priority: must
+  src: [S5.23-11]
+  derived: 마스크의 비트가 0인 자리는 비교하지 않는다 (8.3.2절). 저장된 태그 값이 검사를 끄는 블록은 비교하지 않는다
+  where: 네임스페이스를 보호 정보를 쓰도록 포맷한 구성이면
+  when: Application Tag 검사를 요청하는 Read나 Verify나 Compare 명령을 보내면
+  actor: 호스트
+  shall: 범위의 모든 블록에서 저장된 Application Tag와 마스크의 비트가 1인 자리가 모두 같은 기대 값을 지정해야 한다
+  why: 기대 값이나 마스크가 틀리면 손상되지 않은 블록의 읽기가 검사 오류로 끝난다
+  verify: {method: test, criteria: Application Tag를 1234h로 쓴 블록을 읽는 명령에서 ELBATM이 FF00h이면 ELBAT의 상위 바이트가 12h이다}
+  contracts:
+  - {when: "cmd.op in {'Read','Verify','Compare'} and IDNS.PI != 'None' and cmd.PRCHK_App and cmd.ObsIndex <= cmd.NLB and not StoredEscapes", then: cmd.ObsStoredAppDiff == 0}
+- id: NVME-FMT-023
+  title: 호스트가 만든 보호 정보의 Reference Tag
+  type: data
+  priority: must
+  src: [S5.23-11]
+  derived: 블록마다 1씩 느는 값은 8.3.2절에서 왔다. 유형 3에는 계산 규칙이 없다
+  where: 네임스페이스를 유형 1이나 유형 2 보호 정보로 포맷한 구성이면
+  when: 보호 정보를 직접 전송하면서 참조 태그 검사를 요청하는 Write나 Compare 명령을 보내면
+  actor: 호스트
+  shall: 태그 값으로 검사를 끄지 않은 모든 블록에서 보호 정보의 Reference Tag에 `cmd.InitRefTag`와 블록 순번의 합을 2^32로 나눈 나머지를 넣어야 한다
+  why: 순번과 다른 태그가 든 블록은 컨트롤러가 잘못 배치된 데이터로 보고 거부한다
+  verify: {method: test, criteria: ILBRT가 FFFFFFFEh인 4블록 Write에서 보호 정보의 Reference Tag가 차례로 FFFFFFFEh와 FFFFFFFFh와 0h와 1h이다}
+  contracts:
+  - {when: "SendsPi and IDNS.PI in {'Type1','Type2'} and cmd.PRCHK_Ref and cmd.ObsIndex <= cmd.NLB and not SentEscapes", then: cmd.ObsSentRef == (cmd.InitRefTag + cmd.ObsIndex) % 0x100000000}
+- id: NVME-FMT-024
+  title: 호스트가 만든 보호 정보의 Application Tag
+  type: data
+  priority: must
+  src: [S5.23-11]
+  derived: 마스크의 비트가 0인 자리는 비교하지 않는다 (8.3.2절)
+  where: 네임스페이스를 보호 정보를 쓰도록 포맷한 구성이면
+  when: 보호 정보를 직접 전송하면서 Application Tag 검사를 요청하는 Write나 Compare 명령을 보내면
+  actor: 호스트
+  shall: 태그 값으로 검사를 끄지 않은 모든 블록에서 보호 정보의 Application Tag를 마스크의 비트가 1인 자리마다 명령의 태그와 같게 넣어야 한다
+  why: 전송한 태그와 명령의 태그가 다르면 쓰기가 검사 오류로 끝난다
+  verify: {method: test, criteria: LBAT가 1234h이고 LBATM이 FF00h인 Write의 모든 블록에서 보호 정보의 Application Tag 상위 바이트가 12h이다}
+  contracts:
+  - {when: SendsPi and cmd.PRCHK_App and cmd.ObsIndex <= cmd.NLB and not SentEscapes, then: cmd.ObsSentAppDiff == 0}
+- id: NVME-FMT-025
+  title: 유형 2의 기대 참조 태그
+  type: data
+  priority: must
+  src: [S5.23-11]
+  derived: 유형 2의 참조 태그는 첫 블록에 호스트가 고른 값을 쓰고 블록마다 1씩 는다 (8.3.2절). 저장된 태그 값이 검사를 끄는 블록은 비교하지 않는다. 쓰기의 첫 태그는 호스트가 자유롭게 고른다
+  where: 네임스페이스를 유형 2 보호 정보로 포맷한 구성이면
+  when: 참조 태그 검사를 요청하는 Read나 Verify나 Compare 명령을 보내면
+  actor: 호스트
+  shall: "`cmd.InitRefTag`에 블록 순번을 더하면 범위의 모든 블록에서 저장된 참조 태그가 되도록 값을 지정해야 한다"
+  why: 다른 값으로 시작하면 손상되지 않은 블록의 읽기가 검사 오류로 끝난다
+  verify: {method: test, criteria: ILBRT 100h로 쓴 8블록 가운데 세 번째 블록부터 읽는 명령의 EILBRT가 102h이다}
+  contracts:
+  - {when: "cmd.op in {'Read','Verify','Compare'} and IDNS.PI == 'Type2' and cmd.PRCHK_Ref and cmd.ObsIndex <= cmd.NLB and not StoredEscapes", then: (cmd.InitRefTag + cmd.ObsIndex) % 0x100000000 == Pi.StoredRef}

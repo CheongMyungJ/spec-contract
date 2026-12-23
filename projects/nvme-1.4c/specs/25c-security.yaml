@@ -8,6 +8,7 @@ requirements:
   type: functional
   priority: must
   src: [S5.25-01]
+  derived: Security Send에서는 원문이 예약된 값의 거부만 정한다 (NVME-SEC-002)
   if: Security Receive 명령이 컨트롤러가 지원하지 않는 보안 프로토콜을 지정하면
   actor: 컨트롤러
   shall: 명령을 `InvalidField` 상태로 중단해야 한다
@@ -33,49 +34,54 @@ requirements:
   type: data
   priority: must
   src: [S5.25-03]
-  when: 보안 프로토콜 00h를 지정한 Security Receive 명령이 성공하면
+  derived: 보안 프로토콜 00h의 SP Specific 값은 SPC-4가 정하며 지원 목록의 요청은 0000h이다. 할당 길이보다 긴 응답은 할당 길이에서 잘린다 (SPC-4)
+  when: 보안 프로토콜 00h와 SP Specific 0000h를 지정한 Security Receive 명령이 성공하면
   actor: 컨트롤러
-  shall: 지원하는 보안 프로토콜을 빠짐없이 나타내고 지원하지 않는 것은 나타내지 않는 정보를 돌려주어야 한다
+  shall: 할당 길이가 목록 전체를 담으면 지원하는 보안 프로토콜을 빠짐없이 돌려주고 지원하지 않는 보안 프로토콜은 어느 경우에도 돌려주지 않아야 한다
   why: 호스트가 다른 보안 명령을 보내기 전에 사용할 프로토콜을 고르는 근거이다
   verify: {method: test, criteria: 응답에 있는 프로토콜은 모두 Security Receive에서 0h/02h로 거부되지 않고 응답에 없는 프로토콜은 모두 0h/02h로 거부된다. Security Send를 먼저 보내지 않아도 응답한다}
   contracts:
-  - {when: cmd.op == 'SecReceive' and cmd.SECP == 'Discovery' and Done, then: Sec.ObsListed == Sec.ObsSupported}
+  - {when: cmd.op == 'SecReceive' and cmd.SECP == 'Discovery' and cmd.SPSP == 0 and Done and Sec.ObsSupported and cmd.AlFitsList, then: Sec.ObsListed}
+  - {when: cmd.op == 'SecReceive' and cmd.SECP == 'Discovery' and cmd.SPSP == 0 and Done and not Sec.ObsSupported, then: not Sec.ObsListed}
 - id: NVME-SEC-004
   title: Write Uncorrectable로 기록된 LBA의 보고
   type: data
   priority: must
   src: [S5.27-01]
-  when: 정의된 동작을 요청한 Get LBA Status 명령이 지정한 범위의 서술자를 남기지 않고 성공하면
+  derived: 응답이 다룬 부분은 돌려주지 못한 서술자가 없으면 지정한 범위 전체이고 있으면 마지막으로 돌려준 서술자의 끝까지이다. 서술자를 남길 수 있는 조건은 NVME-SEC-018이 정한다
+  when: 정의된 동작을 요청한 Get LBA Status 명령이 성공하면
   actor: 컨트롤러
-  shall: 그 범위에서 마지막으로 Write Uncorrectable로 기록된 모든 LBA를 LBA Status Descriptor에 포함해야 한다
+  shall: 지정한 범위 가운데 응답이 다룬 부분에서 마지막으로 Write Uncorrectable로 기록된 모든 LBA를 LBA Status Descriptor에 포함해야 한다
   why: 이런 LBA를 읽으면 복구할 수 없는 읽기 오류가 나므로 호스트가 다시 채워야 한다
-  verify: {method: test, criteria: 블록 100과 200에 Write Uncorrectable을 한 뒤 전체 범위를 조회하면 ATYPE이 10h일 때와 11h일 때 모두 두 블록을 포함하는 서술자가 있다}
+  verify: {method: test, criteria: 블록 100과 200에 Write Uncorrectable을 한 뒤 전체 범위를 조회하면 ATYPE이 10h일 때와 11h일 때 모두 두 블록을 포함하는 서술자가 있다. MNDW가 서술자 하나 분량이면 블록 100의 서술자만 돌아온다}
   contracts:
-  - {when: GlsDone and Gls.Left == 0 and LbaInRange and Lba.LastWriteUnc, then: Gls.Listed}
+  - {when: GlsDone and GlsCovers and LbaInRange and Lba.LastWriteUnc, then: Gls.Listed}
 - id: NVME-SEC-005
   title: 스캔 동작이 돌려주는 LBA
   type: data
   priority: must
   src: [S5.27-01, S5.27-04]
-  when: "`cmd.ATYPE`이 10h인 Get LBA Status 명령이 지정한 범위의 서술자를 남기지 않고 성공하면"
+  derived: 응답이 다룬 부분은 NVME-SEC-004와 같다. 빼는 LBA는 NVME-SEC-009가 보고를 금지한 것이다
+  when: "`cmd.ATYPE`이 10h인 Get LBA Status 명령이 성공하면"
   actor: 컨트롤러
-  shall: 대상 네임스페이스의 그 범위에 있는 추적 목록의 LBA와 스캔으로 찾은 LBA를 모두 LBA Status Descriptor에 포함해야 한다
+  shall: 대상 네임스페이스의 지정한 범위 가운데 응답이 다룬 부분에서 추적 목록의 LBA와 스캔으로 찾은 LBA를 성공적으로 다시 기록된 뒤 새로 발견되지 않은 것만 빼고 모두 LBA Status Descriptor에 포함해야 한다
   why: 부품 고장처럼 아직 추적 목록에 없는 손상까지 한 번에 알아야 호스트가 데이터를 복구할 수 있다
   verify: {method: test, criteria: 오류 주입으로 다이 하나를 고장 내고 조회하면 그 다이에 저장된 범위 안의 LBA와 이미 추적 목록에 있던 LBA가 모두 서술자에 들어 있다}
   contracts:
-  - {when: "GlsDone and cmd.ATYPE == 'Scan' and Gls.Left == 0 and LbaInRange and not LbaStale and Lba.PuKind in {'Tracked','Untracked'}", then: Gls.Listed}
+  - {when: "GlsDone and cmd.ATYPE == 'Scan' and GlsCovers and LbaInRange and not LbaStale and Lba.PuKind in {'Tracked','Untracked'}", then: Gls.Listed}
 - id: NVME-SEC-006
   title: 추적 목록만 조회하는 동작이 돌려주는 LBA
   type: data
   priority: must
   src: [S5.27-07]
-  when: "`cmd.ATYPE`이 11h인 Get LBA Status 명령이 지정한 범위의 서술자를 남기지 않고 성공하면"
+  derived: 응답이 다룬 부분은 NVME-SEC-004와 같다. 빼는 LBA는 NVME-SEC-009가 보고를 금지한 것이다
+  when: "`cmd.ATYPE`이 11h인 Get LBA Status 명령이 성공하면"
   actor: 컨트롤러
-  shall: 대상 네임스페이스의 그 범위에 있는 추적 목록의 LBA를 모두 LBA Status Descriptor에 포함해야 한다
+  shall: 대상 네임스페이스의 지정한 범위 가운데 응답이 다룬 부분에서 추적 목록의 LBA를 성공적으로 다시 기록된 뒤 새로 발견되지 않은 것만 빼고 모두 LBA Status Descriptor에 포함해야 한다
   why: 호스트가 오래 기다리지 않고 이미 알려진 손상을 확인할 수 있다
   verify: {method: test, criteria: 읽기 오류로 추적 목록에 오른 LBA 3개가 모두 서술자에 들어 있다}
   contracts:
-  - {when: GlsDone and cmd.ATYPE == 'TrackedOnly' and Gls.Left == 0 and LbaInRange and not LbaStale and Lba.PuKind == 'Tracked', then: Gls.Listed}
+  - {when: GlsDone and cmd.ATYPE == 'TrackedOnly' and GlsCovers and LbaInRange and not LbaStale and Lba.PuKind == 'Tracked', then: Gls.Listed}
 - id: NVME-SEC-007
   title: 추적 목록 조회의 스캔 금지
   type: performance
@@ -118,13 +124,14 @@ requirements:
   type: data
   priority: should
   src: [S5.27-02]
+  derived: 비트 1이 0인 서술자가 Write Uncorrectable로 기록된 LBA를 나타내는 것은 Figure 349가 허용한다
   when: Get LBA Status가 돌려준 서술자의 범위가 Write Uncorrectable로 기록된 LBA를 나타내면
   actor: 컨트롤러
   shall: 그 서술자의 Status 비트 1을 1로 설정하는 것이 권고된다
   why: 호스트가 스스로 표시한 블록과 매체 손상을 구분할 수 있다
   verify: {method: test, criteria: Write Uncorrectable로 기록한 범위의 서술자는 Status 비트 1이 1이다}
   contracts:
-  - {when: GlsDone and Dsc.Exists and Dsc.CoversUnc, then: Dsc.Status_Unc}
+  - {when: GlsDone and DscOut and Dsc.CoversUnc, then: Dsc.Status_Unc}
 - id: NVME-SEC-011
   title: 조회 범위의 적용
   type: data
@@ -136,8 +143,8 @@ requirements:
   why: 요청하지 않은 범위의 결과가 섞이면 호스트가 나누어 조회한 결과를 합칠 수 없다
   verify: {method: test, criteria: 블록 0과 10과 20이 대상일 때 SLBA 5와 RL 10으로 조회하면 블록 10만 나온다. SLBA 5와 RL 0으로 조회하면 블록 10과 20이 나온다}
   contracts:
-  - {when: GlsDone and Dsc.Exists and cmd.RL > 0, then: cmd.SLBA <= Dsc.DSLBA and Dsc.DSLBA + Dsc.NLB < cmd.SLBA + cmd.RL}
-  - {when: GlsDone and Dsc.Exists and cmd.RL == 0, then: cmd.SLBA <= Dsc.DSLBA and Dsc.DSLBA + Dsc.NLB < IDNS.NSZE}
+  - {when: GlsDone and DscOut and cmd.RL > 0, then: cmd.SLBA <= Dsc.DSLBA and Dsc.DSLBA + Dsc.NLB < cmd.SLBA + cmd.RL}
+  - {when: GlsDone and DscOut and cmd.RL == 0, then: cmd.SLBA <= Dsc.DSLBA and Dsc.DSLBA + Dsc.NLB < IDNS.NSZE}
 - id: NVME-SEC-012
   title: 남은 항목이 없음을 알리는 완료 조건
   type: data
@@ -162,7 +169,7 @@ requirements:
   why: 작게 나누면 같은 정보를 받는 데 더 많은 명령이 필요하다
   verify: {method: test, criteria: 블록 100부터 199까지 연속으로 대상이면 서술자 하나의 DSLBA가 100이고 NLB가 63h이다}
   contracts:
-  - {when: GlsDone and Dsc.Exists, then: Dsc.NLB + 1 == Dsc.MaxRun}
+  - {when: GlsDone and DscOut, then: Dsc.NLB + 1 == Dsc.MaxRun}
 - id: NVME-SEC-014
   title: 첫 서술자의 시작 LBA
   type: data
@@ -175,9 +182,9 @@ requirements:
   why: 호스트는 첫 서술자보다 앞에는 대상이 없다고 믿고 범위를 이어 간다
   verify: {method: test, criteria: 블록 10과 20이 대상일 때 SLBA 0으로 조회한 첫 서술자의 DSLBA가 10이고 SLBA 10이면 10이고 SLBA 11이면 20이다}
   contracts:
-  - {when: GlsDone and Dsc.Exists and Dsc.Index == 0, then: cmd.SLBA <= Dsc.DSLBA}
-  - {when: GlsDone and Dsc.Exists and Dsc.Index == 0 and LbaReportable, then: Dsc.DSLBA <= Lba.Addr}
-  - {when: GlsDone and Dsc.Exists and not LbaReportable, then: Dsc.DSLBA != Lba.Addr}
+  - {when: GlsDone and DscOut and Dsc.Index == 0, then: cmd.SLBA <= Dsc.DSLBA}
+  - {when: GlsDone and DscOut and Dsc.Index == 0 and LbaReportable, then: Dsc.DSLBA <= Lba.Addr}
+  - {when: GlsDone and DscOut and Dsc.Index == 0 and not LbaReportable, then: Dsc.DSLBA != Lba.Addr}
 - id: NVME-SEC-015
   title: 다음 서술자의 시작 LBA
   type: data
@@ -189,5 +196,97 @@ requirements:
   why: 서술자가 겹치거나 대상을 건너뛰면 호스트가 손상된 범위를 잘못 계산한다
   verify: {method: test, criteria: 블록 10~12와 20이 대상이면 두 번째 서술자의 DSLBA가 20이다. 블록 10~12를 앞 서술자가 10과 1h로 나타냈으면 다음 DSLBA가 12이다}
   contracts:
-  - {when: GlsDone and Dsc.Exists and Dsc.Index > 0, then: Dsc.DSLBA > Dsc.PrevDSLBA + Dsc.PrevNLB}
-  - {when: GlsDone and Dsc.Exists and Dsc.Index > 0 and LbaReportable and Lba.Addr > Dsc.PrevDSLBA + Dsc.PrevNLB, then: Dsc.DSLBA <= Lba.Addr}
+  - {when: GlsDone and DscOut and Dsc.Index > 0, then: Dsc.DSLBA > Dsc.PrevDSLBA + Dsc.PrevNLB}
+  - {when: GlsDone and DscOut and Dsc.Index > 0 and LbaReportable and Lba.Addr > Dsc.PrevDSLBA + Dsc.PrevNLB, then: Dsc.DSLBA <= Lba.Addr}
+  - {when: GlsDone and DscOut and Dsc.Index > 0 and not LbaReportable, then: Dsc.DSLBA != Lba.Addr}
+- id: NVME-SEC-016
+  title: MNDW를 넘지 않는 응답
+  type: interface
+  priority: must
+  src: [X5.27-A]
+  derived: MNDW는 0부터 세는 값이다 (Figure 346)
+  when: Get LBA Status 명령을 처리하면
+  actor: 컨트롤러
+  shall: 데이터 버퍼로 전송하는 양을 `cmd.MNDW`보다 하나 많은 dword 수 이하로 해야 한다
+  why: 호스트가 마련한 버퍼를 넘어 쓰면 다른 메모리가 손상된다
+  verify: {method: test, criteria: 서술자 100개가 필요한 범위를 MNDW 9h로 조회하면 40바이트까지만 쓰이고 그 뒤의 메모리가 그대로이다}
+  contracts:
+  - {when: cmd.op == 'GetLbaStatus', then: Gls.SentDwords <= cmd.MNDW + 1}
+- id: NVME-SEC-017
+  title: 돌려준 서술자의 수
+  type: data
+  priority: must
+  src: [X5.27-B]
+  derived: 서술자가 0개인 목록도 유효한 응답이다 (Figure 348)
+  when: 정의된 동작을 요청한 Get LBA Status 명령이 성공하면
+  actor: 컨트롤러
+  shall: NLSD 필드를 실제로 돌려준 LBA Status Descriptor의 수와 같게 해야 한다
+  why: 호스트는 이 필드만 보고 버퍼에서 유효한 서술자의 끝을 안다
+  verify: {method: test, criteria: 대상 블록이 0개와 1개와 10개인 범위에서 NLSD가 0과 1과 10이고 버퍼에 쓰인 서술자의 수와 같다}
+  contracts:
+  - {when: GlsDone, then: Gls.NLSD == Gls.Returned}
+- id: NVME-SEC-018
+  title: 서술자를 남길 수 있는 조건
+  type: data
+  priority: must
+  src: [S5.27-01, S5.27-04, S5.27-07]
+  derived: 목록의 머리말은 8바이트(2 dword)이고 서술자 하나는 16바이트(4 dword)이다 (Figure 348). 돌려주는 양의 한도로 원문이 정한 것은 MNDW뿐이다 (결정 D-F11)
+  if: 정의된 동작을 요청한 Get LBA Status 명령이 지정한 범위의 서술자를 다 돌려주지 않고 성공하면
+  actor: 컨트롤러
+  shall: 서술자를 하나 더 담으면 `cmd.MNDW`가 허용하는 양을 넘게 될 때까지 서술자를 돌려주어야 한다
+  why: 이유 없이 빈 목록을 돌려주면 호스트가 손상된 블록을 끝내 알지 못한다
+  verify: {method: test, criteria: "서술자 10개가 필요한 범위를 MNDW가 11h(18 dword)인 명령으로 조회하면 서술자 4개가 돌아오고 10h(17 dword)이면 3개가 돌아온다"}
+  contracts:
+  - {when: GlsDone and Gls.Left > 0, then: GlsFull}
+- id: NVME-SEC-019
+  title: 전송량 한도로 끝났음을 알리는 완료 조건
+  type: data
+  priority: must
+  src: [X5.27-B]
+  derived: 돌려줄 서술자가 남지 않은 응답은 NVME-SEC-012에 따라 2h로 끝난다. 남은 응답에서 0h를 쓰는 것은 Figure 348이 허용한다
+  when: 정의된 동작을 요청한 Get LBA Status 명령이 성공하면
+  actor: 컨트롤러
+  shall: 완료 조건 1h를 `cmd.MNDW`가 허용하는 양에 서술자를 하나 더 담을 수 없어 끝난 경우에만 돌려주고 3h 이상의 예약된 값은 돌려주지 않아야 한다
+  why: 호스트는 1h를 보면 버퍼를 늘리거나 범위를 이어서 다시 조회한다
+  verify: {method: test, criteria: 서술자 10개가 필요한 범위를 서술자 4개 분량으로 조회하면 CMPC가 0h나 1h이고 서술자 3개 분량의 자리가 남은 응답에서는 CMPC가 1h가 아니다}
+  contracts:
+  - {when: GlsDone, then: "Gls.CMPC != 'Reserved' and implies(Gls.CMPC == 'LimitHit', GlsFull)"}
+- id: NVME-SEC-020
+  title: 읽기 오류 가능성의 표시 비트
+  type: data
+  priority: must
+  src: [X5.27-C]
+  derived: Figure 349는 비트 0의 1을 각 LBA의 읽기와 검증과 비교가 Unrecovered Read Error로 끝날 수 있다는 뜻으로 0을 컨트롤러가 그런 사실을 알아내지 못했다는 뜻으로 정한다
+  when: 정의된 동작을 요청한 Get LBA Status 명령이 서술자를 돌려주면
+  actor: 컨트롤러
+  shall: 그 범위의 LBA마다 읽기가 `UnrecoveredRead` 상태로 끝날 수 있음을 알아낸 경우에만 빠짐없이 Status 비트 0을 1로 설정해야 한다
+  why: 호스트는 이 비트로 다른 복사본에서 되살릴 블록을 고른다
+  verify: {method: test, criteria: 읽기 오류를 주입한 블록의 서술자는 Status 비트 0이 1이고 이 비트가 0인 서술자의 LBA에는 컨트롤러가 기록해 둔 읽기 오류가 없다}
+  contracts:
+  - {when: GlsDone and DscOut, then: Dsc.Status_Ure == Dsc.FoundUre}
+- id: NVME-SEC-021
+  title: Write Uncorrectable 표시 비트의 거짓 표시 금지
+  type: data
+  priority: must
+  src: [X5.27-C]
+  derived: Figure 349는 비트 1의 1을 범위가 Write Uncorrectable로 기록된 LBA를 나타낸다는 뜻으로 정한다
+  if: Get LBA Status가 돌려준 서술자의 범위가 Write Uncorrectable로 기록된 LBA를 나타내지 않으면
+  actor: 컨트롤러
+  shall: 그 서술자의 Status 비트 1을 0으로 두어야 한다
+  why: 매체 손상을 호스트가 표시한 블록으로 오해하면 고장 난 부품을 놓친다
+  verify: {method: test, criteria: 읽기 오류만 주입하고 Write Uncorrectable을 보내지 않은 범위의 서술자는 Status 비트 1이 0이다}
+  contracts:
+  - {when: GlsDone and DscOut and not Dsc.CoversUnc, then: not Dsc.Status_Unc}
+- id: NVME-SEC-022
+  title: 스캔으로 찾은 LBA의 처리
+  type: functional
+  priority: may
+  src: [X5.27-D]
+  when: "`cmd.ATYPE`이 10h인 Get LBA Status 명령이 성공하면"
+  actor: 컨트롤러
+  shall: 스캔으로 찾아 돌려준 LBA를 추적 목록에 넣거나 버릴 수 있다
+  why: 추적 목록의 크기는 구현이 정하고 버린 LBA는 다시 스캔하여 찾을 수 있다
+  verify: {method: inspection, criteria: 10h로 조회한 직후 11h로 조회한 응답에 앞서 스캔으로 찾은 LBA가 있어도 없어도 규격 위반으로 판정하지 않는다}
+  contracts:
+  - {when: GlsDone and cmd.ATYPE == 'Scan' and LbaInRange and Lba.PuKind == 'Untracked', may: Gls.AddsTracked}
+  - {when: GlsDone and cmd.ATYPE == 'Scan' and LbaInRange and Lba.PuKind == 'Untracked', may: not Gls.AddsTracked}
