@@ -40,13 +40,14 @@ scripts/specc -C examples/fan explain FAN-001   # 같은 출력을 다루는 계
 | 조건부 증명 | 다른 주체의 의무에 기대어야만 성립한다면 어떤 의무인가 |
 | 성질 | 여러 단계를 거쳐도 핵심 의도가 깨지지 않는가 (귀납법) |
 | 추적성 | 원문의 모든 문장이 요구사항이나 사유 있는 제외로 처리됐는가 |
+| 검토 기록 | 모든 요구사항의 역번역 검토와 모든 원문 문장의 감사가 지금 내용에 대해 끝나 있는가 |
 
 **증명하지 못하는 것:** 계약이 사람의 의도와 같은지는 역번역 검토와 사람의 승인으로 확인합니다. 아무도 언급하지 않은 상황도 증명 범위 밖입니다.
 
 ## 구성
 
 - [skills/spec](skills/spec/SKILL.md): 대화 흐름 · [파일 형식과 계약 언어](skills/spec/references/format.md)
-- [agents](agents): 역번역 검토자, 누락 탐색자
+- [agents](agents): 역번역 검토자, 원문 대조 감사자, 누락 탐색자
 - [src/speccontract](src/speccontract): 검증 엔진과 문서 생성기
 - [projects/nvme-1.4c](projects/nvme-1.4c/docs/README.md): NVMe Base Specification 1.4c의 규범 문장 전체를 요청문으로 보고 정제한 Spec
 - [examples/fan](examples/fan/docs/README.md): 임베디드 예제 · [examples/account](examples/account/docs/README.md): 일반 소프트웨어 예제
