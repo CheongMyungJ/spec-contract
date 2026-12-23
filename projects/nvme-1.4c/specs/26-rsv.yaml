@@ -156,15 +156,15 @@ requirements:
   type: functional
   priority: must
   src: [X8.8.3-B]
-  derived: 그림에서 예약 획득과 선점과 해제와 제거의 행은 NVME-RSV-042와 043과 046과 049와 051과 071이 정하고 공급사 고유 명령은 그림의 주에 따라 공급사가 정하므로 뺐다. Reservation Register는 그 밖의 명령이어서 예약 때문에 막지 않지만 등록 규칙(NVME-RSV-032, NVME-RSV-037, NVME-RSV-039)의 충돌은 남는다
-  if: Reservation Acquire도 Reservation Release도 공급사 고유 명령도 아닌 명령이 네임스페이스 하나를 지정하고, 보낸 호스트의 지위에서 예약의 종류가 Figure 466에 따라 그 명령을 막지 않으며, Reservation Register이면 등록 여부와 키에 대한 규칙도 어기지 않으면
+  derived: 그림에서 예약 획득과 선점과 해제와 제거의 행은 NVME-RSV-042와 043과 046과 049와 051과 071이 정하고 공급사 고유 명령은 그림의 주에 따라 공급사가 정하므로 뺐다. Reservation Register는 그 밖의 명령이어서 예약 때문에 막지 않지만 등록 규칙(NVME-RSV-032, NVME-RSV-037, NVME-RSV-039)의 충돌은 남는다. 여러 네임스페이스에 영향을 주는 명령은 권한이 부족한 네임스페이스가 하나라도 있으면 막으므로(NVME-RSV-014, D-G06) 모두에서 허용될 때를 말한다
+  if: Reservation Acquire도 Reservation Release도 공급사 고유 명령도 아닌 명령이, 영향을 주는 네임스페이스 모두에서 예약의 종류와 보낸 호스트의 지위로 보아 Figure 466에 따라 허용되고(네임스페이스에 영향을 주지 않는 명령도 듦), Reservation Register이면 등록 여부와 키에 대한 규칙도 어기지 않으면
   actor: 컨트롤러
   shall: 명령을 `ResvConflict` 상태로 끝내지 않아야 한다
   why: 허용된 접근까지 막으면 예약을 지킨 호스트가 데이터를 쓸 수 없다
   verify: {method: test, criteria: 종류 1h에서 비등록자의 Read가 성공하고 종류 3h~6h에서 등록자의 Read와 Write가 성공하며 모든 종류에서 Identify가 성공한다}
   contracts:
-  - {when: "cmd.op not in {'None','VendorAdmin','VendorIO','ResvRegister','ResvAcquire','ResvRelease'} and ResvNamesNs and not (ResvReads and ReadBlocked) and not (ResvWrites and WriteBlocked)", then: cqe.status != 'ResvConflict'}
-  - {when: cmd.op == 'ResvRegister' and ResvNamesNs and not RegKeyWrong, then: cqe.status != 'ResvConflict'}
+  - {when: "cmd.op not in {'None','VendorAdmin','VendorIO','ResvRegister','ResvAcquire','ResvRelease'} and not (ResvNamesNs and ((ResvReads and ReadBlocked) or (ResvWrites and WriteBlocked))) and not (ResvWide and Peer.LacksWide)", then: cqe.status != 'ResvConflict'}
+  - {when: cmd.op == 'ResvRegister' and not (ResvNamesNs and RegKeyWrong), then: cqe.status != 'ResvConflict'}
 - id: NVME-RSV-014
   title: 여러 네임스페이스에 영향을 주는 명령의 충돌
   type: security

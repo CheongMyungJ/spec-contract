@@ -29,7 +29,7 @@ requirements:
   title: 최대 데이터 전송 크기를 넘는 명령의 중단
   type: functional
   priority: must
-  src: [X5.15.2.2-A]
+  src: [X5.15.2.2-A, X5.15.2.2-I]
   where: "`IDC.MDTS`가 0이 아닌 경우"
   if: 데이터를 전송하는 명령의 `cmd.XferBytes`가 `MdtsBytes`보다 크면
   actor: 컨트롤러
@@ -41,7 +41,7 @@ requirements:
   title: 전송 크기 계산의 Bit Bucket 포함
   type: functional
   priority: must
-  src: [S5.15.2.2-03]
+  src: [S5.15.2.2-03, X5.15.2.2-I]
   derived: 보내는 버퍼의 Bit Bucket을 더하지 않는다는 다음 문장은 `RequestedBytes`의 정의에 넣었다
   where: SGL Bit Bucket 서술자를 지원하고 `IDC.MDTS`가 0이 아닌 경우
   if: 명령의 전송 크기에 호스트가 데이터를 받는 버퍼의 Bit Bucket 길이를 더한 값인 `RequestedBytes`가 `MdtsBytes`보다 크면
@@ -311,7 +311,7 @@ requirements:
   title: 최대 큐 항목 크기의 하한
   type: interface
   priority: must
-  src: [X5.15.2.2-B]
+  src: [X5.15.2.2-B, X5.15.2.2-I]
   actor: 컨트롤러
   shall: "`IDC.SQES_Max`를 `IDC.SQES_Min` 이상으로 보고하고 `IDC.CQES_Max`를 `IDC.CQES_Min` 이상으로 보고해야 한다"
   why: 최댓값이 필수 크기보다 작으면 호스트가 고를 수 있는 항목 크기가 없다
@@ -788,6 +788,7 @@ requirements:
   type: data
   priority: must
   src: [X5.15.2.2-I]
+  derived: 한도를 넘는 명령의 중단과 크기 계산은 NVME-IDC-003과 NVME-IDC-004가 정한다
   actor: 컨트롤러
   shall: "`IDC.MDTS`로 최대 데이터 전송 크기를 최소 메모리 페이지 크기(`CAP.MPSMIN`) 단위의 2의 거듭제곱으로 나타낸 지수를, `IDC.KAS`로 Keep Alive 타이머의 단위를 보고하되 전송 크기의 한계가 없으면 `IDC.MDTS`를, Keep Alive 기능이 없으면 `IDC.KAS`를 0h로 해야 한다"
   why: 0h를 잘못 쓰면 호스트가 너무 큰 전송을 보내거나 없는 타이머를 켠다
@@ -798,7 +799,7 @@ requirements:
   type: data
   priority: must
   src: [X5.15.2.2-I]
-  derived: SQES와 CQES의 필수 크기는 NVME-IDC-031이 정한다
+  derived: SQES와 CQES의 필수 크기는 NVME-IDC-031이, 최대 크기가 필수 크기 이상인 것은 NVME-IDC-032가 정한다
   actor: 컨트롤러
   shall: "`IDC.NN`으로 유효한 NSID의 실제 최댓값을, `IDC.SQES_Max`와 `IDC.CQES_Max`로 실제 최대 큐 항목 크기의 지수를, `IDC.RAB`로 권장하는 Arbitration Burst의 지수를 보고해야 한다"
   why: 호스트는 이 한도로 네임스페이스를 찾고 큐와 중재를 설정한다
@@ -864,7 +865,8 @@ requirements:
   title: 자체 시험의 동시 수행 범위
   type: data
   priority: must
-  src: [X5.15.2.2-I]
+  src: [X5.8-A]
+  derived: Figure 169의 주 1이 이 비트로 진행 중인 시험의 범위를 정한다(108쪽). 비트의 뜻은 Figure 251에서 왔다(181쪽)
   actor: 컨트롤러
   shall: DSTO 비트 0인 `IDC.DSTO_One`을 NVM 서브시스템이 한 번에 자체 시험 하나만 수행할 수 있으면 1로, 컨트롤러마다 하나씩 수행할 수 있으면 0으로 보고해야 한다
   why: 호스트는 이 값으로 다른 컨트롤러의 시험을 기다려야 하는지 정한다

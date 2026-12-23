@@ -9,7 +9,7 @@ signals:
   Impl.Type3RefAborts: {t: bool, owner: cfg, desc: 유형 3 네임스페이스에서 PRCHK 비트 0이 1이라는 이유로 명령을 중단하는 구현임}
 defs:
   FwActivatesNow: {expr: cmd.op == 'FwCommit' and cmd.CA == 3, desc: 리셋 없이 바로 활성화하도록 요청한 Firmware Commit}
-  FwUnfit: {expr: "cmd.op == 'FwCommit' and cmd.CA <= 3 and (cmd.FS > IDC.FRMW_Slots or ((cmd.CA in {0, 1} or (cmd.CA == 3 and Fw.Downloads > 0)) and ((cmd.FS == 1 and IDC.FRMW_Slot1RO) or not Fw.ImageValid)) or ((cmd.CA == 2 or (cmd.CA == 3 and Fw.Downloads == 0)) and not Fw.SlotImageValid) or (cmd.CA in {1, 2, 3} and Fw.Prohibited))", desc: "지정한 슬롯이 없거나, 새 이미지를 둘 슬롯이 읽기 전용이거나, 저장하거나 활성화할 이미지가 유효하지 않거나, 활성화가 금지된 이미지인 Firmware Commit"}
+  FwUnfit: {expr: "cmd.op == 'FwCommit' and cmd.CA <= 3 and (cmd.FS > IDC.FRMW_Slots or ((cmd.CA in {0, 1} or (cmd.CA == 3 and Fw.Downloads > 0)) and ((cmd.FS == 1 and IDC.FRMW_Slot1RO) or not Fw.ImageValid)) or ((cmd.CA == 2 or (cmd.CA == 3 and Fw.Downloads == 0)) and not Fw.SlotImageValid) or (cmd.CA in {1, 2, 3} and Fw.Prohibited))", desc: "지정한 슬롯이 없거나, 새 이미지를 둘 슬롯이 읽기 전용이거나, 저장하거나 활성화할 이미지가 유효하지 않거나, 활성화가 금지된 이미지를 활성화하도록 요청한 Firmware Commit"}
   FwApplies: {expr: (pre(Fw.Pending) == 'CtrlReset' and AnyReset) or (pre(Fw.Pending) == 'Subsystem' and Rst.Ext == 'Subsystem') or (pre(Fw.Pending) == 'Conventional' and (Rst.Ext == 'Conventional' or Power.Cycle)), desc: 활성화를 기다리던 이미지에 필요한 리셋이 일어남. 전원 재투입은 Conventional Reset에 해당한다}
   FwLoadFailed: {expr: Fw.LoadFails and (FwApplies or FwActivatesNow), desc: 리셋이나 리셋 없는 활성화 명령에서 새 이미지를 실행하는 데 실패함}
   SepMeta: {expr: "cmd.op in {'Read','Write','Compare'} and IDNS.MS > 0 and not IDNS.MetaExtended", desc: 별도 버퍼로 메타데이터를 전송하는 명령}

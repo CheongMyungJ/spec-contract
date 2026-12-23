@@ -125,9 +125,9 @@ requirements:
   type: functional
   priority: must
   src: [S8.11.1-03, S8.11.2-04]
-  derived: 두 시험의 규칙이 같은 표(Figure 479)를 가리키므로 묶었다. 표는 컨트롤러만 시험하는 경우(NSID 0h)에 FNA 비트가 0인 행을 두지 않았다 (D-D06)
+  derived: 두 시험의 규칙이 같은 표(Figure 479)를 가리키므로 묶었다. 표는 컨트롤러만 시험하는 경우(NSID 0h)에 FNA 비트가 0인 행을 두지 않았다 (D-D06). Figure 479는 Format NVM을 받은 컨트롤러를 가리지 않으므로 다른 컨트롤러가 받은 명령도 넣었다. 파라미터 오류처럼 아무것도 바꾸지 않고 끝난 명령은 포맷이 일어나지 않은 것이므로 뺐다. Controller Level Reset이 겹치면 짧은 시험은 NVME-DST-009에 따라 중단하고 긴 시험은 NVME-DST-015에 따라 유지하므로 뺐다
   while: 짧은 시험이나 긴 시험이 진행 중이고 Controller Level Reset이 겹치지 않는 동안
-  when: "`StFormatAborts`에 해당하는 `FormatNVM` 명령이 성공하면"
+  when: "이 컨트롤러나 같은 NVM 서브시스템의 다른 컨트롤러가 받은, `StFormatAborts`에 해당하는 `FormatNVM` 명령이 성공하거나, 실패했더라도 NVM의 내용을 바꾸었으면"
   actor: 컨트롤러
   shall: 시험을 중단하여 `St.State`를 시험 없음으로 바꿔야 한다
   why: 시험하던 매체의 데이터가 포맷으로 바뀌어 비교 결과가 의미를 잃는다
@@ -185,7 +185,7 @@ requirements:
   shall: 시험을 중단하여 `St.State`를 시험 없음으로 바꿔야 한다
   why: 중단을 요청받은 컨트롤러와 시험을 수행하는 컨트롤러가 다르면 시험이 계속될 수 있다
   verify: {method: test, criteria: DSTO 비트 0이 1인 장치에서 긴 시험을 시작한 컨트롤러가 다른 컨트롤러의 STC Fh 뒤에 새 시험 요청을 0h/00h로 끝낸다}
-  contracts: [{when: StActive and St.PeerAborts and not AnyReset, then: St.State == 'Idle'}]
+  contracts: [{when: IDC.DSTO_One and StActive and St.PeerAborts and not AnyReset, then: St.State == 'Idle'}]
 - id: NVME-DST-013
   title: 중단이 선택인 상황
   type: functional

@@ -154,7 +154,7 @@ requirements:
   verify: {method: test, criteria: 초기화 기록에서 연결된 네임스페이스마다 Identify Namespace 완료가 Identify Controller 완료보다 뒤에 있고 Number of Queues 설정과 첫 큐 생성보다 앞선다}
   contracts:
   - {when: not pre(Host.KnowsNs), then: "cmd.op not in {'CreateIOCQ','CreateIOSQ'} and not (cmd.op == 'SetFeatures' and cmd.FID == 'NumQueues')"}
-  - {when: rise(Host.KnowsNs), then: pre(Host.KnowsCtrl)}
+  - {when: cmd.op == 'Identify' and cmd.CNS == 'Namespace', then: pre(Host.KnowsCtrl)}
 - id: NVME-INIT-015
   title: 구성 정보의 폐기
   type: interface
@@ -424,3 +424,32 @@ requirements:
   contracts:
   - {when: pre(CSTS.RDY) and Rst.Ext == 'None' and not rise(CC.EN), then: stable(AQA.ASQS) and stable(AQA.ACQS) and stable(ASQ.Addr) and stable(ACQ.Addr)}
   - {when: pre(CSTS.RDY) and Rst.Ext == 'None' and not rise(CC.EN), then: "implies(pre(AmsValid), stable(CC.AMS)) and implies(pre(MpsValid), stable(CC.MPS)) and implies(pre(CssValid), stable(CC.CSS))"}
+- id: NVME-INIT-039
+  title: PCI 설정 전의 컨트롤러 설정 보류
+  type: interface
+  priority: should
+  src: [S7.6.1-01]
+  derived: 원문이 초기화 단계를 차례로 하라고 하므로 PCI 레지스터를 설정하는 1단계보다 Admin 큐를 정하는 3단계와 CC의 설정을 정하는 4단계가 앞서지 않는다. 리셋이 되돌린 값은 호스트가 한 설정이 아니므로 뺐다. 지원하지 않는 값은 NVME-REG-014가 고치게 하므로 지원하는 값일 때만 그대로 두게 했다. `CC.EN`을 1로 바꾸는 단계는 NVME-INIT-011과 NVME-INIT-037이 정하므로 뺐다
+  while: PCI와 PCI Express 레지스터를 시스템 구성에 맞게 아직 설정하지 않은 동안
+  if: Controller Reset 외의 Controller Level Reset이 일어나지 않고 `CC.EN`을 0에서 1로 바꾸는 중도 아니면
+  actor: 호스트
+  shall: Admin 큐의 크기(AQA)와 시작 주소(ASQ와 ACQ)를, 그리고 컨트롤러가 지원하는 값이 들어 있는 `CC.AMS`와 `CC.MPS`와 `CC.CSS`를 바꾸지 않는 것이 권고된다
+  why: PCI 설정이 끝나기 전에는 레지스터 접근이 컨트롤러에 닿지 않을 수 있다
+  verify: {method: test, criteria: 전원을 켠 뒤의 초기화 기록에서 PCI 구성 공간의 마지막 설정 쓰기가 AQA와 ASQ와 ACQ와 CC에 대한 첫 쓰기보다 앞선다}
+  contracts:
+  - {when: not pre(Host.PciSetUp) and Rst.Ext == 'None' and not rise(CC.EN), then: stable(AQA.ASQS) and stable(AQA.ACQS) and stable(ASQ.Addr) and stable(ACQ.Addr)}
+  - {when: not pre(Host.PciSetUp) and Rst.Ext == 'None' and not rise(CC.EN), then: "implies(pre(AmsValid), stable(CC.AMS)) and implies(pre(MpsValid), stable(CC.MPS)) and implies(pre(CssValid), stable(CC.CSS))"}
+- id: NVME-INIT-040
+  title: Admin 큐 설정 전의 CC 설정 보류
+  type: interface
+  priority: should
+  src: [S7.6.1-01]
+  derived: 원문이 초기화 단계를 차례로 하라고 하므로 Admin 큐를 정하는 3단계보다 CC의 설정을 정하는 4단계가 앞서지 않는다. 크기 0h는 리셋 값이면서 쓸 수 없는 크기이므로 Admin 큐를 아직 정하지 않은 상태로 보았다. 시작 주소는 값만으로 설정했는지 알 수 없어 시험 기준으로 확인한다. 나머지 조건을 둔 이유는 NVME-INIT-039와 같다
+  while: Admin 제출 큐나 Admin 완료 큐의 크기 필드(`AQA.ASQS`와 `AQA.ACQS`)가 0h인 동안
+  if: Controller Reset 외의 Controller Level Reset이 일어나지 않고 `CC.EN`을 0에서 1로 바꾸는 중도 아니면
+  actor: 호스트
+  shall: 컨트롤러가 지원하는 값이 들어 있는 `CC.AMS`와 `CC.MPS`와 `CC.CSS`를 바꾸지 않는 것이 권고된다
+  why: 정해진 순서로 설정하면 어느 단계에서 실패했는지 레지스터 값으로 알 수 있다
+  verify: {method: test, criteria: 전원을 켠 뒤의 초기화 기록에서 AQA와 ASQ와 ACQ에 대한 쓰기가 CC에 대한 첫 쓰기보다 앞선다}
+  contracts:
+  - {when: "(pre(AQA.ASQS) == 0 or pre(AQA.ACQS) == 0) and Rst.Ext == 'None' and not rise(CC.EN)", then: "implies(pre(AmsValid), stable(CC.AMS)) and implies(pre(MpsValid), stable(CC.MPS)) and implies(pre(CssValid), stable(CC.CSS))"}
