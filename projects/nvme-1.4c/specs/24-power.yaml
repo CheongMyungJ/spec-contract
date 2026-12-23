@@ -102,21 +102,25 @@ requirements:
   type: data
   priority: must
   src: [X8.4-F]
-  derived: 원문은 의무를 나타내는 말 없이 낮은 값이 더 좋은 성능을 뜻한다고 적는다(321쪽). 값이 실제 순서와 다르면 필드의 뜻이 없어지므로 의무로 옮겼다. 두 값이 같은 경우에 성능이 같아야 한다는 말은 원문에 없으므로 넣지 않았다
-  when: 지원하는 두 전력 상태(번호가 `IDC.NPSS` 이하인 `PSD.Index`와 임의로 고른 다른 상태)에 서로 다른 상대 성능 값(`PSD.RRT`와 `PSD.OtherRRT`처럼 같은 특성의 값)을 보고하면
+  derived: 원문은 의무를 나타내는 말 없이 낮은 값이 더 좋은 성능을 뜻한다고 적는다(321쪽). 값이 실제 순서와 다르면 필드의 뜻이 없어지므로 의무로 옮겼다. 값이 같으면 성능도 같다는 것은 321쪽의 예(Figure 460의 전력 상태 0부터 3까지는 읽기 지연이 모두 같음)에서 가져왔다. 잰 값이 똑같은 일은 드물므로 구현이 순위를 나누지 않는 작은 차이는 같은 것으로 보았다
+  when: 지원하는 두 전력 상태(번호가 `IDC.NPSS` 이하인 `PSD.Index`와 임의로 고른 다른 상태)의 같은 특성에 상대 성능 값(`PSD.RRT`와 `PSD.OtherRRT` 등)을 보고하면
   actor: 컨트롤러
-  shall: 네 가지 특성마다 값이 낮은 쪽을 실제 성능(읽기 처리량과 읽기 지연과 쓰기 처리량과 쓰기 지연)이 더 좋은 상태에 주어야 한다
+  shall: 네 가지 특성(읽기 처리량, 읽기 지연, 쓰기 처리량, 쓰기 지연)마다 두 값의 순서를 실제 성능의 순서와 같게(낮은 값은 더 좋은 성능, 같은 값은 같은 성능) 보고해야 한다
   why: 호스트는 이 값만 보고 필요한 성능에 맞는 전력 상태를 고른다
-  verify: {method: test, criteria: 지원하는 모든 두 전력 상태의 조합에서 RRT가 낮은 쪽의 읽기 처리량이 더 높고 RRL이 낮은 쪽의 읽기 지연이 더 짧으며 RWT와 RWL도 쓰기에서 같다}
+  verify: {method: test, criteria: 지원하는 모든 두 전력 상태의 조합에서 RRT가 낮은 쪽의 읽기 처리량이 더 높고 RRL이 낮은 쪽의 읽기 지연이 더 짧으며 값이 같으면 잰 결과의 차이가 구현 문서가 밝힌 순위 구분 폭 이하이다. RWT와 RWL도 쓰기에서 같다}
   contracts:
   - {when: PSD.Index <= IDC.NPSS and PSD.OtherRRT < PSD.RRT, then: Impl.OtherReadTput == 'Better'}
   - {when: PSD.Index <= IDC.NPSS and PSD.OtherRRT > PSD.RRT, then: Impl.OtherReadTput == 'Worse'}
+  - {when: PSD.Index <= IDC.NPSS and PSD.OtherRRT == PSD.RRT, then: Impl.OtherReadTput == 'Same'}
   - {when: PSD.Index <= IDC.NPSS and PSD.OtherRRL < PSD.RRL, then: Impl.OtherReadLatency == 'Better'}
   - {when: PSD.Index <= IDC.NPSS and PSD.OtherRRL > PSD.RRL, then: Impl.OtherReadLatency == 'Worse'}
+  - {when: PSD.Index <= IDC.NPSS and PSD.OtherRRL == PSD.RRL, then: Impl.OtherReadLatency == 'Same'}
   - {when: PSD.Index <= IDC.NPSS and PSD.OtherRWT < PSD.RWT, then: Impl.OtherWriteTput == 'Better'}
   - {when: PSD.Index <= IDC.NPSS and PSD.OtherRWT > PSD.RWT, then: Impl.OtherWriteTput == 'Worse'}
+  - {when: PSD.Index <= IDC.NPSS and PSD.OtherRWT == PSD.RWT, then: Impl.OtherWriteTput == 'Same'}
   - {when: PSD.Index <= IDC.NPSS and PSD.OtherRWL < PSD.RWL, then: Impl.OtherWriteLatency == 'Better'}
   - {when: PSD.Index <= IDC.NPSS and PSD.OtherRWL > PSD.RWL, then: Impl.OtherWriteLatency == 'Worse'}
+  - {when: PSD.Index <= IDC.NPSS and PSD.OtherRWL == PSD.RWL, then: Impl.OtherWriteLatency == 'Same'}
 - id: NVME-PWR-007
   title: 기본 전력 상태의 전력
   type: performance
