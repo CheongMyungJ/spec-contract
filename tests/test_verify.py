@@ -86,7 +86,9 @@ def test_implied_contract_is_reported(tmp_path):
 
 
 def test_actor_and_causality(tmp_path):
-    assert "contract-owner" in build(tmp_path, [(H, {"when": "go", "then": "out"})])[0]
+    assert "contract-owner" in build(tmp_path, [(H, {"then": "out"})])[0]
+    # "The host may go only when out": judged as the host's own action, so it still may not look at a later signal.
+    assert "contract-causality" in build(tmp_path, [(H, {"when": "go", "then": "out"})])[0]
     assert "contract-causality" in build(tmp_path, [(H, {"when": "out", "then": "not go"})])[0]
     assert not build(tmp_path, [(H, {"when": "pre(out)", "then": "not go"}), (D, {"when": "go", "then": "out"})])[0]
 
@@ -235,3 +237,12 @@ def test_review_is_bound_to_content(tmp_path):
     f = root / "specs/fan.yaml"
     f.write_text(f.read_text().replace("Batt < 10", "Batt < 20"))
     assert [i.code for i in trace.reviews(Project(root))[1]] == ["review-stale"]
+
+
+def test_second_solver_is_stopped_from_outside():
+    from speccontract import second
+    q = "(declare-const x Int)(assert {})(check-sat)"
+    assert second.check(q.format("(forall ((y Int)) (not (= y x)))")) == "unsat"
+    assert second.check(q.format("(> x 1)")) == "sat"
+    assert second._ask(q.format("(= (* x x x) (+ 33 (* 2 x)))"), {}, -0.999) == "unknown"
+    assert second.check(q.format("(> x 1)")) == "sat"          # a new helper takes over

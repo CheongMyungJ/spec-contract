@@ -2,7 +2,7 @@
 
 # 검증 보고서
 
-**판정: 합격** · 오류 0 · 경고 0 · 엔진 specc-0.1.0/4 · Z3 5.5.0 · cvc5 1.5.0
+**판정: 합격** · 오류 0 · 경고 0 · 엔진 specc-0.1.0/7 · Z3 5.5.0 · cvc5 1.5.0
 
 ## 요약
 
@@ -42,5 +42,5 @@
 
 | 이름 | 계약 수 | 판정 | Z3 | cvc5 | 증명 키 |
 |---|---:|---|---|---|---|
-| service:Failures | 5 | 증명됨 | unsat | unsat | d7c3d02328fac6d82f0e4096 |
-| service:Result | 4 | 증명됨 | unsat | unsat | ec4fd14be9aad2c0300d9489 |
+| service:Failures | 5 | 증명됨 | unsat | unsat | b83d77d2e9264929bf4fa3ee |
+| service:Result | 4 | 증명됨 | unsat | unsat | 31c4ea36128d17a70ad9b8b8 |

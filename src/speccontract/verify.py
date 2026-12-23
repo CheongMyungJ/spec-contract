@@ -23,36 +23,16 @@ from pathlib import Path
 import z3
 
 from . import __version__
+from . import second
 from .expr import BOOL, TRUE, E, ExprError, Z3Env, evaluate, shift_pre, show
 from .model import Clause, Issue, Project
 
-ENGINE = f"specc-{__version__}/4"
-TIMEOUT_MS = 60_000
+ENGINE = f"specc-{__version__}/7"
+TIMEOUT_MS = 30_000
 MAX_CONFLICTS = 25
 
 
 # -- second solver ----------------------------------------------------------
-def cvc5_check(smt2: str, timeout_ms=TIMEOUT_MS) -> str:
-    import cvc5
-    s = cvc5.Solver(cvc5.TermManager())
-    s.setOption("tlimit-per", str(timeout_ms))
-    s.setLogic("ALL")
-    p = cvc5.InputParser(s)
-    p.setStringInput(cvc5.InputLanguage.SMT_LIB_2_6, smt2, "query")
-    sm, last = p.getSymbolManager(), ""
-    while True:
-        cmd = p.nextCommand()
-        if cmd.isNull():
-            return last or "unknown"
-        if cmd.getCommandName() == "set-logic":
-            continue
-        r = str(cmd.invoke(s, sm)).strip()
-        if r in ("sat", "unsat", "unknown"):
-            last = r
-        elif r.startswith("(error"):
-            raise RuntimeError(r)
-
-
 def _solver(asserts, timeout=TIMEOUT_MS):
     s = z3.Solver()
     s.set("timeout", timeout)
@@ -107,7 +87,7 @@ class Model:
             find(vs[0])
         groups = defaultdict(list)
         for c in cs:
-            groups[find(min(self.own(c.then, party)))].append(c)
+            groups[find(min(self.own(c.then, party) or self.own(c.guard, party)))].append(c)
         outs = defaultdict(list)
         for v in list(parent):
             outs[find(v)].append(v)
@@ -184,6 +164,25 @@ def _label(k):
     return f"pre({k[0]})" if k[1] else k[0]
 
 
+class Pure(Z3Env):
+    """Names every subexpression that depends only on inputs, and defines the names outside the quantifier.
+
+    What remains under the quantifier is a simple formula over the outputs, which both solvers decide quickly.
+    """
+
+    def __init__(self, base: Z3Env, outs: set):
+        super().__init__()
+        self.base, self.outs, self.defs, self.consts = base, outs, [], base.consts
+
+    def _go(self, e: E):
+        if e.op in ("var", "const") or e.vars() & self.outs:
+            return super()._go(e)
+        z = self.base(e)
+        c = (z3.Bool if e.ty.kind == "bool" else z3.Int)(f"in!{len(self.defs)}")
+        self.defs.append(c == z)
+        return c
+
+
 # -- component proof --------------------------------------------------------
 def prove_component(m: Model, k: Component) -> dict:
     t0 = time.time()
@@ -198,12 +197,13 @@ def prove_component(m: Model, k: Component) -> dict:
     ins = [x for x in env.consts if x not in outs]
     dom_in, dom_out = env.domain(ins), env.domain(outs)
     out_consts = [env.consts[o][0] for o in sorted(outs)]
-    body = z3.And(*dom_out, *[z3.Implies(g, t) for g, t in zc.values()])
+    pure = Pure(env, outs)
+    body = z3.And(*dom_out, *[pure(_imp(c)) for c in k.clauses])
     nobody = z3.ForAll(out_consts, z3.Not(body)) if out_consts else z3.Not(body)
     res = {"key": m.key(k), "name": k.name, "party": k.party, "outputs": k.outs,
            "clauses": [c.id for c in k.clauses], "conflicts": [], "assumes": [], "solvers": {}, "findings": []}
 
-    base = dom_in + zcfg
+    base = dom_in + zcfg + pure.defs
     used_extra: list[str] = []
 
     def decide(asserts):
@@ -218,7 +218,7 @@ def prove_component(m: Model, k: Component) -> dict:
         zextra = [(i, env(e)) for i, e in m.assumptions(k)]
         ins = [x for x in env.consts if x not in outs]
         base = dom_in = env.domain(ins)
-        base = base + zcfg
+        base = base + zcfg + pure.defs
     if zextra:
         # Retry under the other parties' obligations and what already held one step earlier.
         s2 = z3.Solver()
@@ -261,9 +261,9 @@ def prove_component(m: Model, k: Component) -> dict:
             d.mkdir(parents=True, exist_ok=True)
             (d / f"{res['key']}.smt2").write_text(smt, encoding="utf-8")
         try:
-            res["solvers"]["cvc5"] = cvc5_check(smt)
+            res["solvers"]["cvc5"] = second.check(smt)
             if first_smt and res["solvers"]["cvc5"] == "unsat":
-                res["solvers"]["cvc5"] = cvc5_check(first_smt)
+                res["solvers"]["cvc5"] = second.check(first_smt)
         except Exception as x:                      # reported, never treated as agreement
             res["solvers"]["cvc5"] = f"error: {str(x)[:120]}"
         if res["solvers"]["cvc5"] == "sat":
@@ -446,7 +446,7 @@ def prove_property(m: Model, prop: dict, kmax=4) -> dict:
         if r == "unsat":
             out.update(verdict="proved", k=k)
             out["solvers"] = {"z3": "unsat"}
-            rs = {cvc5_check(base), cvc5_check(s.to_smt2())}
+            rs = {second.check(base), second.check(s.to_smt2())}
             out["solvers"]["cvc5"] = "unsat" if rs == {"unsat"} else "/".join(sorted(rs))
             if "sat" in rs:
                 out["verdict"] = "solver-disagreement"

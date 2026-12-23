@@ -1,0 +1,447 @@
+spec: NVME-REG
+title: 컨트롤러 레지스터
+status: active
+purpose: 컨트롤러 레지스터의 접근 규칙, 설정 값의 유효 범위, 활성화와 준비 상태의 관계를 정합니다 (3장).
+requirements:
+- id: NVME-REG-001
+  title: 레지스터 공간의 메모리 속성
+  type: interface
+  priority: must
+  src: [S3-01]
+  actor: 컨트롤러
+  shall: "`레지스터 공간`을 순서대로 접근되고 여러 접근 폭을 지원하는 메모리 영역에 두어야 한다"
+  why: 접근 순서가 바뀌거나 폭이 제한되면 Doorbell과 상태 레지스터의 의미가 깨진다
+  verify: {method: inspection, criteria: BAR0의 prefetchable 비트가 0이고 1·2·4·8바이트 접근을 모두 처리하는 설계임을 확인한다}
+  noncontract: 메모리 영역의 속성은 PCI 구성 설계의 성질이며 동작 단계의 값으로 나타나지 않는다
+- id: NVME-REG-002
+  title: 잠금 접근 금지
+  type: interface
+  priority: must
+  src: [S3-02]
+  when: 레지스터에 접근하면
+  actor: 호스트
+  shall: 잠금 접근을 쓰지 않아야 한다
+  why: 잠금 접근의 결과는 규격이 정의하지 않는다
+  verify: {method: inspection, criteria: 드라이버의 레지스터 접근 함수에 잠금 명령이 없음을 확인한다}
+  contracts: [{when: Reg.Access != 'None', then: not Reg.Locked}]
+- id: NVME-REG-003
+  title: 레지스터 접근 폭
+  type: interface
+  priority: must
+  src: [S3-03]
+  when: 레지스터에 접근하면
+  actor: 호스트
+  shall: 그 레지스터에 정의된 폭 또는 32비트로 정렬된 32비트 폭으로 접근해야 한다
+  why: 다른 폭으로 접근한 결과는 규격이 정의하지 않는다
+  verify: {method: test, criteria: 8바이트 레지스터를 8바이트 한 번과 4바이트 두 번으로 읽은 값이 같다}
+  contracts: [{when: Reg.Access != 'None', then: Reg.Width == RegNative or (Reg.Width == 4 and Reg.Offset % 4 == 0)}]
+- id: NVME-REG-004
+  title: 예약 비트 값에 의존 금지
+  type: constraint
+  priority: must
+  src: [S3-04]
+  when: 예약된 레지스터나 비트를 읽으면
+  actor: 호스트
+  shall: 읽은 값이 0이라는 전제로 동작하지 않아야 한다
+  why: 이후 개정판에서 그 비트에 의미가 생길 수 있다
+  verify: {method: inspection, criteria: 드라이버가 예약 비트를 마스크로 제거한 뒤에만 레지스터 값을 사용함을 확인한다}
+  noncontract: 소프트웨어가 값에 의존하는지는 한 단계의 출력이 아니라 코드의 성질이다
+- id: NVME-REG-005
+  title: 페이지 크기 한계의 순서
+  type: data
+  priority: must
+  src: []
+  derived: CC.MPS를 두 한계 사이로 정하라는 S3.1.1-02와 S3.1.1-03을 함께 지키려면 최솟값이 최댓값을 넘지 않아야 한다. 이 조건이 없으면 솔버가 두 의무의 충돌을 보고한다
+  actor: 컨트롤러
+  shall: "`CAP.MPSMIN`을 `CAP.MPSMAX` 이하로 보고해야 한다"
+  why: 호스트가 고를 수 있는 페이지 크기가 하나 이상 있어야 한다
+  verify: {method: test, criteria: CAP를 읽어 MPSMIN이 MPSMAX 이하이다}
+  contracts: [{then: CAP.MPSMIN <= CAP.MPSMAX}]
+- id: NVME-REG-006
+  title: 메모리 페이지 크기의 지원 범위
+  type: interface
+  priority: must
+  src: [S3.1.1-02, S3.1.1-03, S3.1.5-08]
+  when: "`CC`를 쓰면"
+  actor: 호스트
+  shall: "`CC.MPS`를 `CAP.MPSMIN` 이상 `CAP.MPSMAX` 이하로 설정해야 한다"
+  why: 범위를 벗어난 페이지 크기로는 컨트롤러가 PRP를 해석할 수 없다
+  verify: {method: test, criteria: 드라이버가 쓰는 CC.MPS가 두 한계값과 그 사이에서만 나온다}
+  contracts: [{when: WritesCC, then: MpsValid}]
+- id: NVME-REG-007
+  title: 준비 상태 전환 대기 시간
+  type: performance
+  priority: must
+  src: [S3.1.1-04, S3.1.6-04]
+  when: "`CSTS.RDY`의 전환을 더 기다리지 않기로 하면"
+  actor: 호스트
+  shall: "`CC.EN`을 바꾼 뒤 500ms에 `CAP.TO`를 곱한 시간 이상을 기다린 상태여야 한다"
+  why: 비정상 셧다운이나 새 펌웨어 활성화 뒤에는 전환이 최악 시간까지 늦어질 수 있다
+  verify: {method: test, criteria: CAP.TO가 4인 장치에서 1999ms에는 실패로 처리하지 않고 2000ms부터 처리한다}
+  needs: [NVME-REG-008]
+  contracts: [{when: Host.GivesUp, then: T.SinceEn >= ms(500 * CAP.TO)}]
+- id: NVME-REG-008
+  title: 준비 상태 전환 기한
+  type: performance
+  priority: must
+  src: [S3.1.1-04]
+  derived: CAP.TO가 최악 시간이라면 컨트롤러는 그 안에 전환을 마쳐야 하므로 컨트롤러 쪽 의무를 명시했다
+  if: 치명 오류 없이 `CC.EN`이 바뀐 뒤 500ms에 `CAP.TO`를 곱한 시간이 지나면
+  actor: 컨트롤러
+  shall: "`CSTS.RDY`를 `CC.EN`과 같은 값으로 두어야 한다"
+  why: 호스트는 이 시간이 지나면 컨트롤러를 실패로 처리한다
+  verify: {method: test, criteria: 활성화와 비활성화 각각에서 전환 시간이 CAP.TO × 500ms 이하이다}
+  contracts: [{when: not CSTS.CFS and T.SinceEn >= ms(500 * CAP.TO), then: CSTS.RDY == CC.EN}]
+- id: NVME-REG-009
+  title: Round Robin 중재 지원
+  type: functional
+  priority: must
+  src: [S3.1.1-05]
+  while: "`CC.EN`이 1인 동안"
+  when: "`CC.AMS`가 Round Robin이면"
+  actor: 컨트롤러
+  shall: Round Robin 방식으로 제출 큐를 중재해야 한다
+  why: 모든 컨트롤러가 지원하는 공통 방식이어서 CAP.AMS에 따로 표시되지 않는다
+  verify: {method: test, criteria: CC.AMS를 000b로 두고 같은 깊이의 큐 4개에 부하를 주면 처리량 차이가 5% 이내이다}
+  contracts: [{when: CC.EN and CC.AMS == 'RR', then: Arb.Used == 'RR'}]
+- id: NVME-REG-010
+  title: 연속 큐 필요 여부 보고
+  type: data
+  priority: must
+  src: [S3.1.1-06]
+  actor: 컨트롤러
+  shall: 물리적으로 연속인 I/O 큐만 다룰 수 있는지를 `CAP.CQR`로 보고해야 한다
+  why: 호스트가 큐 메모리를 할당하는 방법이 이 비트에 달려 있다
+  verify: {method: inspection, criteria: 설계 문서의 큐 메모리 제약과 CAP.CQR 값이 일치한다}
+  contracts: [{then: CAP.CQR == Impl.NeedContigQ}]
+- id: NVME-REG-011
+  title: 연속 큐가 필요할 때의 큐 생성
+  type: interface
+  priority: must
+  src: [S3.1.1-07]
+  while: "`CAP.CQR`이 1인 동안"
+  when: I/O 제출 큐나 완료 큐를 생성하면
+  actor: 호스트
+  shall: 명령의 물리적 연속 비트를 1로 설정해야 한다
+  why: 컨트롤러가 흩어진 큐 메모리를 따라갈 수 없다
+  verify: {method: test, criteria: CAP.CQR이 1인 장치에서 드라이버가 보내는 두 생성 명령의 CDW11.PC가 1이다}
+  contracts:
+  - {when: CAP.CQR and cmd.op == 'CreateIOSQ', then: CreateSQ.PC}
+  - {when: CAP.CQR and cmd.op == 'CreateIOCQ', then: CreateCQ.PC}
+- id: NVME-REG-012
+  title: MSI-X에서 인터럽트를 가리는 수단
+  type: interface
+  priority: should
+  src: [S3.1.3-01, S3.1.4-01]
+  while: MSI-X를 사용하는 동안
+  when: 인터럽트를 가리거나 풀면
+  actor: 호스트
+  shall: MSI-X 인터럽트 마스크 표를 사용하는 것이 권고된다
+  why: MSI-X에서는 마스크 레지스터가 정의된 동작을 하지 않는다
+  verify: {method: inspection, criteria: 드라이버의 MSI-X 경로가 벡터 제어 필드만 사용함을 확인한다}
+  contracts: [{when: Int.Mode == 'MSIX' and Int.MaskVia != 'None', then: Int.MaskVia == 'MsixTable'}]
+- id: NVME-REG-013
+  title: MSI-X에서 마스크 레지스터 접근 금지
+  type: interface
+  priority: must
+  src: [S3.1.3-02, S3.1.4-02]
+  while: MSI-X를 사용하는 동안
+  actor: 호스트
+  shall: "`INTMS`와 `INTMC`에 접근하지 않아야 한다"
+  why: MSI-X에서 두 레지스터에 접근한 결과는 정의되지 않는다
+  verify: {method: test, criteria: MSI-X로 설정한 뒤 두 레지스터를 향한 읽기와 쓰기가 한 번도 관찰되지 않는다}
+  contracts: [{when: Int.Mode == 'MSIX', then: "Reg.Name not in {'INTMS','INTMC'}"}]
+- id: NVME-REG-014
+  title: 활성화 전 필수 설정
+  type: interface
+  priority: must
+  src: [S3.1.5-01, S3.1.5-07, S3.1.5-10]
+  when: "`CC.EN`을 0에서 1로 바꾸면"
+  actor: 호스트
+  shall: "`CC.AMS`, `CC.MPS`, `CC.CSS`를 모두 컨트롤러가 지원하는 값으로 둔 상태여야 한다"
+  why: 컨트롤러는 활성화되는 순간 이 값으로 큐와 메모리를 해석한다
+  verify: {method: test, criteria: CAP.AMS와 CAP.CSS가 다른 장치들에서 활성화 시점의 세 필드가 모두 지원 값이다}
+  contracts: [{when: rise(CC.EN), then: MpsValid and AmsValid and CssValid}]
+- id: NVME-REG-015
+  title: 지원하는 I/O 명령 집합의 존재
+  type: data
+  priority: must
+  src: []
+  derived: 활성화하려면 지원되는 CC.CSS 값이 하나는 있어야 한다 (S3.1.5-01). CAP.CSS의 비트 설명(3.1.1절)도 I/O 명령 집합이 없으면 비트 44를 1로 두도록 한다
+  actor: 컨트롤러
+  shall: "`CAP.CSS_NVM`과 `CAP.CSS_AdminOnly` 중 하나 이상을 1로 보고해야 한다"
+  why: 둘 다 0이면 호스트가 컨트롤러를 활성화할 방법이 없다
+  verify: {method: test, criteria: CAP를 읽어 비트 37과 비트 44 중 하나 이상이 1이다}
+  contracts: [{then: CAP.CSS_NVM or CAP.CSS_AdminOnly}]
+- id: NVME-REG-016
+  title: 큐 항목 크기 설정 전의 큐 생성 거부
+  type: functional
+  priority: should
+  src: [S3.1.5-02]
+  if: 해당 큐의 항목 크기(`CC.IOCQES` 또는 `CC.IOSQES`)가 0인 채로 I/O 큐 생성 명령을 받으면
+  actor: 컨트롤러
+  shall: 명령을 `InvalidQsize` 상태로 중단하는 것이 권고된다
+  why: 항목 크기를 모르면 큐 메모리를 해석할 수 없다
+  verify: {method: test, criteria: CC.IOCQES가 0일 때 완료 큐 생성이, CC.IOSQES가 0일 때 제출 큐 생성이 1h/02h로 끝난다}
+  contracts:
+  - {when: cmd.op == 'CreateIOCQ' and CC.IOCQES == 0, raises: InvalidQsize}
+  - {when: cmd.op == 'CreateIOSQ' and CC.IOSQES == 0, raises: InvalidQsize}
+- id: NVME-REG-017
+  title: I/O 큐가 없는 컨트롤러의 항목 크기 필드
+  type: data
+  priority: must
+  src: [S3.1.5-03, S3.1.5-04]
+  where: I/O 큐를 지원하지 않는 경우
+  actor: 컨트롤러
+  shall: "`CC`의 IOCQES와 IOSQES 필드를 0으로 고정해 읽기 전용으로 두어야 한다"
+  why: 쓰이지 않는 설정이 받아들여진 것처럼 보이지 않게 한다
+  verify: {method: test, criteria: 두 필드에 6과 4를 쓴 뒤 읽으면 모두 0이다}
+  contracts: [{when: not Impl.IoQueues, then: CC.IOCQES_Read == 0 and CC.IOSQES_Read == 0}]
+- id: NVME-REG-018
+  title: 항목 크기 필드 읽기
+  type: data
+  priority: must
+  src: [X3.1.5-A]
+  where: I/O 큐를 지원하는 경우
+  actor: 컨트롤러
+  shall: "`CC`의 IOCQES와 IOSQES 필드를 읽으면 호스트가 써 둔 값을 돌려주어야 한다"
+  why: 두 필드는 읽고 쓰는(RW) 필드로 정의되어 있다
+  verify: {method: test, criteria: 두 필드에 4와 6을 쓴 뒤 읽으면 같은 값이다}
+  contracts: [{when: Impl.IoQueues, then: CC.IOCQES_Read == CC.IOCQES and CC.IOSQES_Read == CC.IOSQES}]
+- id: NVME-REG-019
+  title: 전원 차단 전 셧다운 알림
+  type: reliability
+  priority: should
+  src: [S3.1.5-05]
+  when: 전원 차단이나 PCI 전원 관리 상태 변경이 임박하면
+  actor: 호스트
+  shall: "`CC.SHN`에 정상 또는 비정상 셧다운 알림을 미리 써 두는 것이 권고된다"
+  why: 컨트롤러가 내부 데이터를 정리할 시간을 얻는다
+  verify: {method: test, criteria: 시스템 종료와 D3 진입 직전에 CC.SHN 쓰기가 관찰된다}
+  contracts: [{when: Host.PowerDownNext, then: pre(CC.SHN) != 'None' or CC.SHN != 'None'}]
+- id: NVME-REG-020
+  title: 비활성 상태에서만 바꾸는 CC 필드
+  type: interface
+  priority: must
+  src: [S3.1.5-06, S3.1.5-09, S3.1.5-11]
+  while: 쓰기 직전의 `CC.EN`이 1인 상태에서
+  actor: 호스트
+  shall: "`CC.AMS`, `CC.MPS`, `CC.CSS`를 바꾸지 않아야 한다"
+  why: 동작 중에 바뀌면 이미 제출된 명령의 해석이 달라진다
+  verify: {method: test, criteria: 활성화 중인 드라이버의 모든 CC 쓰기에서 세 필드가 직전 값과 같다}
+  contracts: [{when: pre(CC.EN), then: stable(CC.AMS) and stable(CC.MPS) and stable(CC.CSS)}]
+- id: NVME-REG-021
+  title: 선택한 I/O 명령 집합의 적용
+  type: functional
+  priority: must
+  src: [S3.1.5-12]
+  while: "`CC.CSS`가 Admin Command Set만 사용하도록 선택된 동안"
+  when: I/O 명령 또는 NVM Command Set 고유 Admin 명령을 처리하면
+  actor: 컨트롤러
+  shall: 명령을 `InvalidOpcode` 상태로 완료해야 한다
+  why: 선택은 모든 I/O 제출 큐에 똑같이 적용되며 CSS 필드 설명이 이 상태 코드를 지정한다
+  verify: {method: test, criteria: CC.CSS가 111b일 때 Read와 Format NVM이 모두 0h/01h로 끝난다}
+  contracts: [{when: CC.CSS == 'AdminOnly' and (IsIO or IsNvmAdmin), raises: InvalidOpcode}]
+- id: NVME-REG-022
+  title: 활성 상태의 명령 처리
+  type: functional
+  priority: must
+  src: [S3.1.5-13]
+  while: "`CC.EN`이 1이고 `CSTS.RDY`가 1인 동안"
+  when: Doorbell로 알려진 명령의 처리 차례가 되면
+  actor: 컨트롤러
+  shall: 그 명령을 가져와 처리해야 한다
+  why: Doorbell 쓰기가 명령 제출을 알리는 유일한 수단이다
+  verify: {method: test, criteria: Tail Doorbell을 n만큼 늘리면 완료 큐 항목이 정확히 n개 게시된다}
+  contracts: [{when: CC.EN and pre(CSTS.RDY) and Ctrl.WorkPending and Ctrl.FetchDue, then: Ctrl.Fetches}]
+- id: NVME-REG-023
+  title: 비활성 상태의 처리와 게시 금지
+  type: functional
+  priority: must
+  src: [S3.1.5-14]
+  while: "`CC.EN`이 0인 동안"
+  actor: 컨트롤러
+  shall: 명령을 처리하거나 완료 큐 항목을 게시하지 않아야 한다
+  why: 호스트가 큐 메모리를 회수했을 수 있다
+  verify: {method: test, criteria: CC.EN을 지운 뒤 CSTS.RDY가 0이 되고 나서 큐 메모리에 쓰기가 없다}
+  contracts: [{when: not CC.EN, then: not Ctrl.Fetches and cqe.status == 'None'}]
+- id: NVME-REG-024
+  title: 완료 게시된 명령의 데이터 보존
+  type: reliability
+  priority: must
+  src: [S3.1.5-15]
+  when: Controller Reset이 일어나면
+  actor: 컨트롤러
+  shall: 리셋 전에 완료 큐 항목을 게시한 I/O 명령의 데이터를 잃지 않아야 한다
+  why: 호스트는 완료를 확인한 데이터를 다시 보내지 않는다
+  verify: {method: test, criteria: 쓰기 완료 직후 Controller Reset을 1000회 반복해도 완료된 모든 블록이 쓴 값으로 읽힌다}
+  noncontract: 여러 명령과 매체 상태에 걸친 데이터 이력이어서 이 모델의 단계별 값으로 나타낼 수 없다
+- id: NVME-REG-025
+  title: 비활성 상태에서만 바꾸는 Admin 큐 레지스터
+  type: interface
+  priority: must
+  src: [S3.1.5-16]
+  while: 쓰기 직전의 `CC.EN`이 1인 상태에서
+  actor: 호스트
+  shall: Admin 큐의 크기와 시작 주소(AQA, ASQ, ACQ)를 바꾸지 않아야 한다
+  why: 컨트롤러가 사용 중인 큐의 위치와 크기가 바뀌게 된다
+  verify: {method: test, criteria: 활성화 중에는 AQA, ASQ, ACQ를 향한 쓰기가 관찰되지 않는다}
+  contracts: [{when: pre(CC.EN), then: stable(AQA.ASQS) and stable(AQA.ACQS) and stable(ASQ.Addr) and stable(ACQ.Addr)}]
+- id: NVME-REG-026
+  title: 비활성화 후 준비 비트 해제
+  type: functional
+  priority: must
+  src: [S3.1.6-02]
+  while: "`CC.EN`이 0인 동안"
+  when: 다시 활성화할 준비가 끝나면
+  actor: 컨트롤러
+  shall: "`CSTS.RDY`를 0으로 지워야 한다"
+  why: 호스트는 이 비트로 리셋이 끝났음을 안다
+  verify: {method: test, criteria: CC.EN을 지운 뒤 CSTS.RDY가 0으로 바뀌고 바로 다시 활성화할 수 있다}
+  contracts: [{when: not CC.EN and Ctrl.CanReEnable, then: not CSTS.RDY}]
+- id: NVME-REG-027
+  title: 활성화 후 준비 비트 설정
+  type: functional
+  priority: must
+  src: [X3.1.5-B]
+  while: "`CC.EN`이 1인 동안"
+  when: 명령을 처리할 준비가 끝나면
+  actor: 컨트롤러
+  shall: "`CSTS.RDY`를 1로 설정해야 한다"
+  why: 호스트는 이 비트를 본 뒤에만 명령을 제출한다
+  verify: {method: test, criteria: 활성화 뒤 CSTS.RDY가 1이 된 직후 제출한 Identify가 성공한다}
+  contracts: [{when: CC.EN and Ctrl.CanProcess, then: CSTS.RDY}]
+- id: NVME-REG-028
+  title: 준비 전 명령 제출 금지
+  type: interface
+  priority: must
+  src: [S3.1.6-03, S6-01]
+  when: 제출 큐 Tail Doorbell을 쓰면
+  actor: 호스트
+  shall: "`CC.EN`과 `CSTS.RDY`가 이미 1인 상태여야 한다"
+  why: 준비되지 않은 컨트롤러에 제출한 결과는 정의되지 않는다
+  verify: {method: test, criteria: 활성화 과정에서 CSTS.RDY가 1로 읽힌 뒤에만 첫 Doorbell 쓰기가 관찰된다}
+  contracts: [{when: Submits, then: pre(CC.EN) and pre(CSTS.RDY)}]
+- id: NVME-REG-029
+  title: NSSR 읽기 값
+  type: data
+  priority: must
+  src: [S3.1.7-01]
+  actor: 컨트롤러
+  shall: NSSR을 읽으면 0을 돌려주어야 한다
+  why: 이 레지스터는 쓰기로 리셋을 일으키는 용도로만 쓰인다
+  verify: {method: test, criteria: 임의의 값을 쓴 전후에 NSSR을 읽으면 항상 0이다}
+  contracts: [{then: NSSR.Read == 0}]
+- id: NVME-REG-030
+  title: Admin 큐의 연속 메모리
+  type: interface
+  priority: must
+  src: [S3.1.8-01]
+  when: "`CC.EN`을 0에서 1로 바꾸면"
+  actor: 호스트
+  shall: Admin 제출 큐와 완료 큐를 각각 물리적으로 연속인 메모리에 둔 상태여야 한다
+  why: ASQ와 ACQ는 시작 주소 하나만 전달한다
+  verify: {method: inspection, criteria: 드라이버가 연속 DMA 메모리 할당 함수로 두 큐를 할당함을 확인한다}
+  contracts: [{when: rise(CC.EN), then: AQ.Contig}]
+- id: NVME-REG-031
+  title: Admin 큐 주소 정렬
+  type: interface
+  priority: must
+  src: [S3.1.9-01, S3.1.10-01]
+  when: "`CC.EN`을 0에서 1로 바꾸면"
+  actor: 호스트
+  shall: "`ASQ.Addr`와 `ACQ.Addr`를 `CC.MPS`가 정한 메모리 페이지 크기로 정렬한 상태여야 한다"
+  why: 레지스터는 주소의 하위 12비트를 저장하지 않으며 컨트롤러는 페이지 단위로 접근한다
+  verify: {method: test, criteria: CC.MPS가 0과 4일 때 두 주소가 각각 4KiB와 64KiB의 배수이다}
+  contracts: [{when: rise(CC.EN), then: ASQ.Addr % pow2(12 + CC.MPS) == 0 and ACQ.Addr % pow2(12 + CC.MPS) == 0}]
+- id: NVME-REG-032
+  title: Admin 명령의 제출 큐
+  type: interface
+  priority: must
+  src: [S3.1.9-02]
+  when: Admin 명령을 제출하면
+  actor: 호스트
+  shall: 번호가 0인 Admin 제출 큐에 넣어야 한다
+  why: 명령의 opcode는 제출된 큐에 따라 Admin 또는 I/O 명령으로 해석된다
+  verify: {method: test, criteria: 큐 생성 명령을 포함한 모든 Admin 명령이 큐 0에서만 관찰된다}
+  contracts: [{when: IsAdmin, then: cmd.SQID == 0}]
+- id: NVME-REG-033
+  title: Admin 명령의 완료 큐
+  type: interface
+  priority: must
+  src: [S3.1.10-02]
+  when: 큐 0에 제출된 명령을 완료하면
+  actor: 컨트롤러
+  shall: 완료 큐 항목을 번호가 0인 Admin 완료 큐에 게시해야 한다
+  why: Admin 제출 큐와 완료 큐는 항상 한 쌍이다
+  verify: {method: test, criteria: Admin 명령 1000개의 완료 항목이 모두 ACQ가 가리키는 메모리에 나타난다}
+  contracts: [{when: cqe.status != 'None' and cmd.SQID == 0, then: cqe.CQID == 0}]
+- id: NVME-REG-034
+  title: Doorbell 읽기 회피
+  type: interface
+  priority: should
+  src: [S3.1.25-01, S3.1.26-01]
+  when: Doorbell 레지스터에 접근하면
+  actor: 호스트
+  shall: 읽지 않고 쓰기만 하는 것이 권고된다
+  why: 읽은 값은 공급사 고유이다
+  verify: {method: test, criteria: 드라이버 동작 중 Doorbell 영역을 향한 읽기가 관찰되지 않는다}
+  contracts: [{when: "Reg.Name in {'SQTDBL','CQHDBL'}", then: Reg.Access == 'Write'}]
+- id: NVME-REG-035
+  title: 제출 큐 Tail 갱신
+  type: functional
+  priority: must
+  src: [S3.1.25-02]
+  when: 호스트가 제출 큐 Tail Doorbell을 쓰면
+  actor: 컨트롤러
+  shall: 이전 값과 관계없이 `SQ.Tail`을 쓴 값의 하위 16비트로 바꾸어야 한다
+  why: Doorbell에는 증가량이 아니라 새 포인터 값이 전달된다
+  verify: {method: test, criteria: 완료를 기다리지 않고 Tail에 3과 7을 차례로 쓰면 명령 7개가 처리된다}
+  contracts: [{when: Submits, then: SQ.Tail == Reg.Value % 65536}]
+- id: NVME-REG-036
+  title: 완료 큐 Head 갱신
+  type: functional
+  priority: must
+  src: [S3.1.26-03]
+  when: 호스트가 완료 큐 Head Doorbell을 쓰면
+  actor: 컨트롤러
+  shall: 이전 값과 관계없이 `CQ.Head`를 쓴 값의 하위 16비트로 바꾸어야 한다
+  why: Doorbell에는 증가량이 아니라 새 포인터 값이 전달된다
+  verify: {method: test, criteria: Head를 한 번에 5만큼 옮기면 항목 5개가 재사용된다}
+  contracts: [{when: Reg.Access == 'Write' and Reg.Name == 'CQHDBL', then: CQ.Head == Reg.Value % 65536}]
+- id: NVME-REG-037
+  title: 완료 큐 항목의 지속적 처리
+  type: reliability
+  priority: should
+  src: [S3.1.26-02]
+  actor: 호스트
+  shall: 제출 큐에 빈 항목이 있는지와 관계없이 완료 큐 항목을 계속 처리하는 것이 권고된다
+  why: 완료 큐가 가득 차면 컨트롤러가 명령을 완료하지 못해 서로 기다리게 된다
+  verify: {method: test, criteria: 제출 큐를 가득 채운 상태에서 10분간 부하를 주어도 완료 처리가 멈추지 않는다}
+  noncontract: 처리가 끝없이 이어진다는 진행성 요구이며 이 엔진은 진행성을 증명하지 않는다
+- id: NVME-REG-038
+  title: 직접 접근 이후 Index/Data 접근 금지
+  type: interface
+  priority: must
+  src: [S3.2.1-01, S3.2.1-02]
+  while: 메모리 직접 매핑으로 레지스터에 접근한 적이 있는 상태에서
+  actor: 호스트
+  shall: Index/Data Pair로 레지스터에 접근하지 않아야 한다
+  why: 두 방식을 번갈아 쓰면 Index 레지스터의 상태를 보장할 수 없다
+  verify: {method: test, criteria: 첫 직접 접근 이후 BAR2의 Index/Data 영역을 향한 접근이 관찰되지 않는다}
+  contracts:
+  - {when: pre(Reg.UsedMmio), then: Reg.Via != 'IndexData' and Reg.UsedMmio}
+  - {when: Reg.Via == 'Mmio', then: Reg.UsedMmio}
+- id: NVME-REG-039
+  title: Index 레지스터의 범위
+  type: interface
+  priority: must
+  src: [S3.2.3-01]
+  when: Index/Data Pair로 접근하면
+  actor: 호스트
+  shall: "`Reg.IDX`를 `Impl.MaxRegOffset` 이하로 설정해야 한다"
+  why: 구현되지 않은 위치에는 대응하는 레지스터가 없다
+  verify: {method: test, criteria: 가장 큰 오프셋까지는 접근하고 그보다 1 큰 값은 쓰지 않는다}
+  contracts: [{when: Reg.Via == 'IndexData', then: Reg.IDX <= Impl.MaxRegOffset}]
+properties:
+- {id: NVME-REG-P1, text: 직접 접근이 한 번이라도 있었으면 이후 Index/Data 접근은 없다, expr: "implies(pre(Reg.UsedMmio), Reg.Via != 'IndexData')", why: 접근 방식 전환 규칙}

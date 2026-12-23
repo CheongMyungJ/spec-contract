@@ -1,0 +1,91 @@
+"""Second opinion: asks cvc5 the same question that Z3 answered.
+
+cvc5 runs in a helper process. Some quantified queries ignore its own time limit, so the limit is enforced from
+outside by stopping the helper. Strategies differ only in speed: each one is sound, and the first answer counts.
+"""
+from __future__ import annotations
+
+import json
+import os
+import select
+import subprocess
+import sys
+
+PLANS = ((2.0, {}), (4.0, {"cond-var-split-quant": "agg"}), (10.0, {"full-saturate-quant": "true"}))
+_helper = None
+
+
+def check(smt2: str) -> str:
+    for seconds, options in PLANS:
+        r = _ask(smt2, options, seconds)
+        if r != "unknown":
+            return r
+    return "unknown"
+
+
+def _ask(smt2: str, options: dict, seconds: float) -> str:
+    global _helper
+    if _helper is None or _helper.poll() is not None or _helper.owner != os.getpid():
+        _helper = subprocess.Popen([sys.executable, "-m", "speccontract.second"], stdin=subprocess.PIPE,
+                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        _helper.owner = os.getpid()
+        if not _read(20.0):
+            raise RuntimeError("the cvc5 helper did not start")
+    _helper.stdin.write(json.dumps([smt2, options, int(seconds * 1000)]).encode() + b"\n")
+    _helper.stdin.flush()
+    line = _read(seconds + 1.0)
+    if not line:
+        _helper.kill()
+        _helper.wait()
+        _helper = None
+        return "unknown"
+    r = json.loads(line)
+    if r.startswith("error"):
+        raise RuntimeError(r)
+    return r
+
+
+def _read(seconds: float) -> bytes:
+    ready, _, _ = select.select([_helper.stdout], [], [], seconds)
+    return _helper.stdout.readline() if ready else b""
+
+
+def _solve(smt2: str, options: dict, ms: int) -> str:
+    import cvc5
+    s = cvc5.Solver(cvc5.TermManager())
+    s.setOption("tlimit-per", str(ms))
+    for k, v in options.items():
+        s.setOption(k, v)
+    s.setLogic("ALL")
+    p = cvc5.InputParser(s)
+    p.setStringInput(cvc5.InputLanguage.SMT_LIB_2_6, smt2, "query")
+    sm, last = p.getSymbolManager(), "unknown"
+    while True:
+        cmd = p.nextCommand()
+        if cmd.isNull():
+            return last
+        if cmd.getCommandName() == "set-logic":
+            continue
+        r = str(cmd.invoke(s, sm)).strip()
+        if r.startswith("unknown"):
+            last = "unknown"
+        elif r in ("sat", "unsat"):
+            last = r
+        elif r.startswith("(error"):
+            return "error: " + r
+
+
+def main():
+    import cvc5  # noqa: F401  (loaded before the first question so that its start-up time is not counted)
+    print("ready", flush=True)
+    for line in sys.stdin:
+        smt2, options, ms = json.loads(line)
+        try:
+            r = _solve(smt2, options, ms)
+        except Exception as x:
+            r = f"error: {str(x)[:200]}"
+        print(json.dumps(r), flush=True)
+
+
+if __name__ == "__main__":
+    main()

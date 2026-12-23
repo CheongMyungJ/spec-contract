@@ -259,7 +259,7 @@ class Project:
                     except (ExprError, KeyError) as x:
                         self.err("property", p.get("id", sp.id), str(x))
 
-    def party_of(self, e: E, guard: E) -> Optional[str]:
+    def party_of(self, e: E) -> Optional[str]:
         now = {self.signals[n].owner for n, pre in e.vars() if not pre}
         return max(now, key=self.order.index) if now else None
 
@@ -285,7 +285,11 @@ class Project:
                 self.err("contract-expr", cid, str(x))
                 continue
             for j, then in enumerate(parts, 1):
-                party = self.party_of(then, guard)
+                party = self.party_of(then)
+                if party is None or (owners and party not in owners):
+                    # "May do G only when T": the obligation restricts the actor's own action in the condition.
+                    mine = {self.signals[n].owner for n, pre in guard.vars() if not pre} & set(owners)
+                    party = max(mine, key=self.order.index) if mine else party
                 sid = cid if len(parts) == 1 else f"{cid}.{j}"
                 if party is None:
                     self.err("contract-no-output", sid, "the obligation does not constrain any current value")
@@ -310,7 +314,7 @@ class Project:
             except (ExprError, KeyError) as err:
                 self.err("axiom-expr", x.get("id", "?"), str(err))
                 continue
-            party = self.party_of(e, TRUE)
+            party = self.party_of(e)
             if party is None or party == self.order[-1]:
                 self.err("axiom-owner", x["id"], "an axiom may constrain only what the environment and earlier parties do")
             elif not x.get("desc"):

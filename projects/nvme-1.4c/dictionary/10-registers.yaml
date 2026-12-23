@@ -1,0 +1,81 @@
+types:
+  RegName:
+    desc: 접근 대상 컨트롤러 레지스터
+    values: {None: 접근 없음, CAP: "", VS: "", INTMS: "", INTMC: "", CC: "", CSTS: "", NSSR: "", AQA: "", ASQ: "", ACQ: "", CMBLOC: "", CMBSZ: "", BPINFO: "", BPRSEL: "", BPMBL: "", CMBMSC: "", CMBSTS: "", PMRCAP: "", PMRCTL: "", PMRSTS: "", PMREBS: "", PMRSWTP: "", PMRMSCL: "", PMRMSCU: "", SQTDBL: 제출 큐 Tail Doorbell, CQHDBL: 완료 큐 Head Doorbell, Reserved: 예약된 레지스터}
+  Arb: {desc: 중재 방식, values: {RR: 000b Round Robin, WRR: 001b Weighted Round Robin with Urgent Priority Class, Reserved: 010b~110b, Vendor: 111b 공급사 고유}}
+  Css: {desc: I/O 명령 집합 선택 (CC.CSS), values: {NVM: 000b NVM Command Set, Reserved: 001b~110b, AdminOnly: 111b Admin Command Set만 사용}}
+  Shn: {desc: 셧다운 알림 (CC.SHN), values: {None: 00b, Normal: 01b, Abrupt: 10b}}
+  Shst: {desc: 셧다운 상태 (CSTS.SHST), values: {Normal: 00b 정상 동작, Occurring: 01b 처리 중, Complete: 10b 완료}}
+  IntMode: {desc: 인터럽트 방식, values: {Pin: 핀 기반, MSI1: 단일 메시지 MSI, MSIn: 다중 메시지 MSI, MSIX: MSI-X}}
+  MaskWay: {desc: 호스트가 인터럽트를 가리거나 푸는 수단, values: {None: 하지 않음, Register: INTMS와 INTMC 레지스터, MsixTable: MSI-X 인터럽트 마스크 표}}
+  RegVia: {desc: 레지스터 접근 경로, values: {None: 접근 없음, Mmio: 메모리 직접 매핑, IndexData: Index/Data Pair}}
+signals:
+  Reg.Access: {t: [None, Read, Write], owner: host, desc: 이 단계에서 호스트가 하는 레지스터 접근의 종류}
+  Reg.Name: {t: RegName, owner: host, desc: 호스트가 접근하는 레지스터, ref: Figure 68}
+  Reg.Offset: {t: 0..0xFFFFFFFF, owner: host, desc: 접근 시작 위치 (레지스터 공간의 바이트 오프셋)}
+  Reg.Width: {t: 1..64, unit: bytes, owner: host, desc: 접근 폭}
+  Reg.Locked: {t: bool, owner: host, desc: 잠금(locked) 접근임}
+  Reg.Value: {t: 0..0xFFFFFFFF, owner: host, desc: 호스트가 쓰는 32비트 값}
+  Reg.Via: {t: RegVia, owner: host, desc: 호스트가 레지스터에 접근하는 경로, ref: "3.2"}
+  Reg.UsedMmio: {t: bool, owner: host, init: false, desc: 지금까지 메모리 직접 매핑으로 접근한 적이 있음}
+  Reg.IDX: {t: 0..0x3FFFFFFF, unit: dwords, owner: host, desc: Index 레지스터에 쓰는 dword 오프셋, ref: Figure 101}
+  Impl.MaxRegOffset: {t: 0..0x3FFFFFFF, unit: dwords, owner: cfg, desc: 구현된 레지스터의 가장 큰 dword 오프셋}
+  Impl.IoQueues: {t: bool, owner: cfg, desc: 컨트롤러가 I/O 큐를 지원함}
+  CAP.MPSMAX: {t: 0..15, owner: cfg, desc: 지원하는 최대 메모리 페이지 크기의 지수 (2^(12+값) 바이트), ref: Figure 69}
+  CAP.MPSMIN: {t: 0..15, owner: cfg, desc: 지원하는 최소 메모리 페이지 크기의 지수 (2^(12+값) 바이트), ref: Figure 69}
+  CAP.TO: {t: 0..255, owner: cfg, desc: CSTS.RDY 전환의 최악 시간 (500ms 단위), ref: Figure 69}
+  CAP.CQR: {t: bool, owner: cfg, desc: I/O 큐가 물리적으로 연속이어야 함을 알림, ref: Figure 69}
+  CAP.MQES: {t: 0..65535, owner: cfg, desc: 큐 하나의 최대 항목 수 (0부터 세는 값), ref: Figure 69}
+  CAP.AMS_WRR: {t: bool, owner: cfg, desc: Weighted Round Robin 중재 지원, ref: Figure 69}
+  CAP.AMS_VS: {t: bool, owner: cfg, desc: 공급사 고유 중재 지원, ref: Figure 69}
+  CAP.CSS_NVM: {t: bool, owner: cfg, desc: NVM Command Set 지원 (CAP.CSS 비트 37), ref: Figure 69}
+  CAP.CSS_AdminOnly: {t: bool, owner: cfg, desc: I/O 명령 집합을 지원하지 않음 (CAP.CSS 비트 44), ref: Figure 69}
+  Impl.NeedContigQ: {t: bool, owner: cfg, desc: 구현이 물리적으로 연속인 I/O 큐만 다룰 수 있음}
+  CC.MPS: {t: 0..15, owner: host, init: 0, desc: 호스트가 CC에 써 둔 메모리 페이지 크기 지수, ref: Figure 78}
+  CC.AMS: {t: Arb, owner: host, init: RR, desc: 호스트가 CC에 써 둔 중재 방식, ref: Figure 78}
+  CC.CSS: {t: Css, owner: host, init: NVM, desc: 호스트가 CC에 써 둔 I/O 명령 집합, ref: Figure 78}
+  CC.SHN: {t: Shn, owner: host, init: None, desc: 호스트가 CC에 써 둔 셧다운 알림, ref: Figure 78}
+  CC.IOCQES: {t: 0..15, owner: host, init: 0, desc: 호스트가 CC에 써 둔 I/O 완료 큐 항목 크기 지수, ref: Figure 78}
+  CC.IOSQES: {t: 0..15, owner: host, init: 0, desc: 호스트가 CC에 써 둔 I/O 제출 큐 항목 크기 지수, ref: Figure 78}
+  CC.IOCQES_Read: {t: 0..15, owner: ctrl, cover: total, desc: CC를 읽을 때 보이는 IOCQES 값}
+  CC.IOSQES_Read: {t: 0..15, owner: ctrl, cover: total, desc: CC를 읽을 때 보이는 IOSQES 값}
+  CSTS.SHST: {t: Shst, owner: ctrl, cover: hold, init: Normal, desc: 셧다운 처리 상태, ref: Figure 79}
+  CSTS.CFS: {t: bool, owner: env, desc: 컨트롤러 치명 오류가 발생해 있음, ref: Figure 79}
+  T.SinceEn: {t: 0..1000000, unit: ms, owner: env, desc: CC.EN이 마지막으로 바뀐 뒤 지난 시간}
+  Ctrl.CanProcess: {t: bool, owner: env, desc: 활성화 후 내부 준비가 끝나 명령을 처리할 수 있음}
+  Ctrl.CanReEnable: {t: bool, owner: env, desc: 비활성화 후 내부 정리가 끝나 다시 활성화할 수 있음}
+  Ctrl.Fetches: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 단계에서 제출 큐의 명령을 가져와 처리함, why: 준비된 명령을 언제 처리할지는 중재와 구현이 정한다}
+  Ctrl.WorkPending: {t: bool, owner: env, desc: Doorbell로 알려진 처리하지 않은 명령이 있음}
+  Ctrl.FetchDue: {t: bool, owner: env, desc: 중재 결과 이번 단계에 그 명령을 처리할 차례임}
+  Arb.Used: {t: Arb, owner: ctrl, cover: free, desc: 컨트롤러가 실제로 쓰는 중재 방식, why: 지원하지 않는 값을 고르면 동작이 정의되지 않는다}
+  Host.GivesUp: {t: bool, owner: host, desc: 호스트가 CSTS.RDY 전환을 더 기다리지 않고 실패로 처리함}
+  Host.PowerDownNext: {t: bool, owner: env, desc: 전원 차단 또는 PCI 전원 관리 상태 변경이 곧 일어남}
+  AQA.ASQS: {t: 0..4095, owner: host, init: 0, desc: Admin 제출 큐 크기 (0부터 세는 값), ref: Figure 81}
+  AQA.ACQS: {t: 0..4095, owner: host, init: 0, desc: Admin 완료 큐 크기 (0부터 세는 값), ref: Figure 81}
+  ASQ.Addr: {t: 0..0xFFFFFFFFFFFFFFFF, owner: host, init: 0, desc: Admin 제출 큐의 시작 주소, ref: Figure 82}
+  ACQ.Addr: {t: 0..0xFFFFFFFFFFFFFFFF, owner: host, init: 0, desc: Admin 완료 큐의 시작 주소, ref: Figure 83}
+  AQ.Contig: {t: bool, owner: host, desc: Admin 제출 큐와 완료 큐가 각각 물리적으로 연속인 메모리에 있음}
+  cqe.CQID: {t: 0..65535, owner: ctrl, cover: free, desc: 완료 큐 항목을 게시한 완료 큐 번호, why: 명령이 완료되지 않은 단계에서는 의미가 없다}
+  NSSR.Read: {t: 0..0xFFFFFFFF, owner: ctrl, cover: total, desc: NSSR을 읽을 때 돌려주는 값, ref: Figure 80}
+  CreateSQ.PC: {t: bool, owner: host, desc: Create I/O Submission Queue의 물리적 연속 비트 (CDW11.PC), ref: Figure 155}
+  CreateCQ.PC: {t: bool, owner: host, desc: Create I/O Completion Queue의 물리적 연속 비트 (CDW11.PC), ref: Figure 151}
+  Int.Mode: {t: IntMode, owner: env, desc: 설정된 인터럽트 방식}
+  Int.MaskVia: {t: MaskWay, owner: host, desc: 호스트가 이 단계에서 인터럽트를 가리거나 푸는 수단}
+  SQ.Tail: {t: 0..65535, owner: ctrl, cover: hold, init: 0, desc: Doorbell 대상 제출 큐의 Tail 포인터, ref: Figure 98}
+  CQ.Head: {t: 0..65535, owner: ctrl, cover: hold, init: 0, desc: Doorbell 대상 완료 큐의 Head 포인터, ref: Figure 99}
+defs:
+  RegNative: {expr: "bytes(8 if Reg.Name in {'CAP','ASQ','ACQ','BPMBL','CMBMSC'} else 4)", desc: 접근 대상 레지스터의 정의된 폭}
+  WritesCC: {expr: Reg.Access == 'Write' and Reg.Name == 'CC', desc: 호스트가 CC를 씀}
+  Submits: {expr: Reg.Access == 'Write' and Reg.Name == 'SQTDBL', desc: 호스트가 제출 큐 Tail Doorbell을 써서 명령을 제출함}
+  MpsValid: {expr: CAP.MPSMIN <= CC.MPS <= CAP.MPSMAX, desc: 메모리 페이지 크기가 지원 범위 안에 있음}
+  AmsValid: {expr: CC.AMS == 'RR' or (CC.AMS == 'WRR' and CAP.AMS_WRR) or (CC.AMS == 'Vendor' and CAP.AMS_VS), desc: 중재 방식이 지원되는 값임}
+  CssValid: {expr: (CC.CSS == 'NVM' and CAP.CSS_NVM) or (CC.CSS == 'AdminOnly' and CAP.CSS_AdminOnly), desc: I/O 명령 집합 선택이 지원되는 값임}
+axioms:
+  - {id: AX-STEP, expr: "(cmd.op == 'None' or (Reg.Access == 'None' and Rst.Ext == 'None')) and (Rst.Ext == 'None' or Reg.Access == 'None')", desc: 한 단계에는 명령 처리 레지스터 접근 외부 리셋 중 하나만 일어난다}
+  - {id: AX-REG, expr: (Reg.Access == 'None') == (Reg.Name == 'None') and (Reg.Access == 'None') == (Reg.Via == 'None'), desc: 레지스터 접근이 있을 때만 접근 대상과 경로가 있다}
+  - {id: AX-EN, expr: "implies(changed(CC.EN), WritesCC or (Rst.Ext != 'None' and not CC.EN)) and implies(Rst.Ext != 'None', not CC.EN)", desc: CC.EN은 호스트가 CC를 쓰거나 외부 리셋이 지울 때만 바뀐다}
+  - {id: AX-CMD, expr: "implies(cmd.op != 'None', CC.EN)", desc: 처리되는 명령은 정의상 활성화된 컨트롤러의 명령이다}
+glossary:
+  레지스터 공간: BAR0과 BAR1이 가리키는 컨트롤러 레지스터의 메모리 영역 (3절)
+  INTMS: 인터럽트 마스크 설정 레지스터
+  INTMC: 인터럽트 마스크 해제 레지스터
