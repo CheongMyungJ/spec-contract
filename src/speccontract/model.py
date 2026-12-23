@@ -44,6 +44,7 @@ class Signal:
     ref: str = ""
     init: object = None
     distinct_from: tuple = ()
+    action: bool = False            # chosen freely by its owner: obligations are proved for every legal choice
 
 
 @dataclass
@@ -195,12 +196,14 @@ class Project:
                 self.signals[n] = Signal(
                     n, self._type(n, s.get("t", "bool"), s.get("unit")), s.get("owner", ""), s.get("desc", ""),
                     s.get("cover", ""), None, s.get("why", ""), s.get("ref", ""), s.get("init"),
-                    _tuple(s.get("distinct_from")))
+                    _tuple(s.get("distinct_from")), bool(s.get("action")))
 
     def _check_dictionary(self):
         for n, s in self.signals.items():
             if s.owner not in self.order:
                 self.err("signal-owner", n, f"owner `{s.owner}` is not one of {self.order}")
+            if s.action and s.owner == self.order[-1]:
+                self.err("signal-action", n, "an output of the developed party cannot be a free action")
             if not s.desc:
                 self.err("signal-desc", n, "no description")
             if s.owner == self.order[-1]:

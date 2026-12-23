@@ -10,8 +10,8 @@ types:
   MaskWay: {desc: 호스트가 인터럽트를 가리거나 푸는 수단, values: {None: 하지 않음, Register: INTMS와 INTMC 레지스터, MsixTable: MSI-X 인터럽트 마스크 표}}
   RegVia: {desc: 레지스터 접근 경로, values: {None: 접근 없음, Mmio: 메모리 직접 매핑, IndexData: Index/Data Pair}}
 signals:
-  Reg.Access: {t: [None, Read, Write], owner: host, desc: 이 단계에서 호스트가 하는 레지스터 접근의 종류}
-  Reg.Name: {t: RegName, owner: host, desc: 호스트가 접근하는 레지스터, ref: Figure 68}
+  Reg.Access: {t: [None, Read, Write], owner: host, action: true, desc: 이 단계에서 호스트가 하는 레지스터 접근의 종류}
+  Reg.Name: {t: RegName, owner: host, action: true, desc: 호스트가 접근하는 레지스터, ref: Figure 68}
   Reg.Offset: {t: 0..0xFFFFFFFF, owner: host, desc: 접근 시작 위치 (레지스터 공간의 바이트 오프셋)}
   Reg.Width: {t: 1..64, unit: bytes, owner: host, desc: 접근 폭}
   Reg.Locked: {t: bool, owner: host, desc: 잠금(locked) 접근임}
@@ -72,7 +72,8 @@ defs:
   CssValid: {expr: (CC.CSS == 'NVM' and CAP.CSS_NVM) or (CC.CSS == 'AdminOnly' and CAP.CSS_AdminOnly), desc: I/O 명령 집합 선택이 지원되는 값임}
 axioms:
   - {id: AX-STEP, expr: "(cmd.op == 'None' or (Reg.Access == 'None' and Rst.Ext == 'None')) and (Rst.Ext == 'None' or Reg.Access == 'None')", desc: 한 단계에는 명령 처리 레지스터 접근 외부 리셋 중 하나만 일어난다}
-  - {id: AX-REG, expr: (Reg.Access == 'None') == (Reg.Name == 'None') and (Reg.Access == 'None') == (Reg.Via == 'None'), desc: 레지스터 접근이 있을 때만 접근 대상과 경로가 있다}
+  - {id: AX-REG, expr: (Reg.Access == 'None') == (Reg.Name == 'None'), desc: 레지스터 접근이 있을 때만 접근 대상이 있다}
+  - {id: AX-VIA, expr: (Reg.Access == 'None') == (Reg.Via == 'None'), desc: 레지스터 접근이 있을 때만 접근 경로가 있다}
   - {id: AX-EN, expr: "implies(changed(CC.EN), WritesCC or (Rst.Ext != 'None' and not CC.EN)) and implies(Rst.Ext != 'None', not CC.EN)", desc: CC.EN은 호스트가 CC를 쓰거나 외부 리셋이 지울 때만 바뀐다}
   - {id: AX-CMD, expr: "implies(cmd.op != 'None', CC.EN)", desc: 처리되는 명령은 정의상 활성화된 컨트롤러의 명령이다}
 glossary:

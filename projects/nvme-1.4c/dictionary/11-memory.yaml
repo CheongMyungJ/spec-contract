@@ -1,0 +1,109 @@
+types:
+  RegView: {desc: 선택 레지스터를 읽을 때 보이는 내용, values: {Zero: 전체가 0h, Value: 그 레지스터의 표에 정의된 필드 값}}
+  Place: {desc: 큐 또는 PRP List와 SGL이 놓인 위치, values: {None: 해당 없음, Outside: 전부 CMB 밖, CMB: 전부 CMB 안, Mixed: 일부만 CMB 안}}
+  DataPlace: {desc: 명령의 데이터와 메타데이터가 놓인 위치, values: {None: 전송할 데이터 없음, Host: 전부 CMB와 PMR 밖, CMB: 전부 CMB 안, CmbMixed: 일부만 CMB 안, PMR: 전부 PMR 안, PmrMixed: 일부만 PMR 안}}
+  Xfer: {desc: 명령의 데이터 전송 방향, values: {None: 전송 없음, ToCtrl: 호스트에서 컨트롤러로, FromCtrl: 컨트롤러에서 호스트로}}
+  MemTarget: {desc: 호스트가 준 주소가 가리키는 메모리, values: {Other: CMB와 PMR이 아닌 메모리, CMB: Controller Memory Buffer, PMR: Persistent Memory Region}}
+  Brs: {desc: 부트 읽기 상태 (BPINFO.BRS), values: {None: 00b 요청 없음, InProgress: 01b 진행 중, Done: 10b 성공, Error: 11b 오류}}
+  Pmrtu: {desc: PMRTO의 시간 단위, values: {Ms500: 00b 500밀리초, Minute: 01b 1분}}
+signals:
+  Impl.CMB: {t: bool, owner: cfg, desc: 컨트롤러가 Controller Memory Buffer를 지원함}
+  Impl.PMR: {t: bool, owner: cfg, desc: 컨트롤러가 Persistent Memory Region을 지원함}
+  Impl.PmrHostAddr: {t: bool, owner: cfg, desc: 호스트가 준 주소로 PMR을 참조하는 기능을 구현함}
+  Impl.BootPart: {t: bool, owner: cfg, desc: 컨트롤러가 부트 파티션을 지원함}
+  Impl.RegCMBMSC: {t: bool, owner: cfg, desc: CMBMSC 레지스터를 구현함}
+  Impl.RegCMBSTS: {t: bool, owner: cfg, desc: CMBSTS 레지스터를 구현함}
+  Impl.RegPMRMSCL: {t: bool, owner: cfg, desc: PMRMSCL 레지스터를 구현함}
+  Impl.RegPMRMSCU: {t: bool, owner: cfg, desc: PMRMSCU 레지스터를 구현함}
+  CAP.CMBS: {t: bool, owner: cfg, desc: CMB 지원 표시, ref: Figure 69}
+  CMBLOC.Read: {t: RegView, owner: ctrl, cover: default=Value, desc: CMBLOC을 읽을 때 보이는 내용, ref: Figure 84}
+  CMBSZ.Read: {t: RegView, owner: ctrl, cover: default=Value, desc: CMBSZ를 읽을 때 보이는 내용, ref: Figure 85}
+  BPINFO.Read: {t: RegView, owner: ctrl, cover: default=Value, desc: BPINFO를 읽을 때 보이는 내용, ref: Figure 86}
+  BPRSEL.Read: {t: RegView, owner: ctrl, cover: default=Value, desc: BPRSEL을 읽을 때 보이는 내용, ref: Figure 87}
+  BPMBL.Read: {t: RegView, owner: ctrl, cover: default=Value, desc: BPMBL을 읽을 때 보이는 내용, ref: Figure 88}
+  PMRCAP.Read: {t: RegView, owner: ctrl, cover: default=Value, desc: PMRCAP을 읽을 때 보이는 내용, ref: Figure 91}
+  PMRCTL.Read: {t: RegView, owner: ctrl, cover: default=Value, desc: PMRCTL을 읽을 때 보이는 내용, ref: Figure 92}
+  PMRSTS.Read: {t: RegView, owner: ctrl, cover: default=Value, desc: PMRSTS를 읽을 때 보이는 내용, ref: Figure 93}
+  CMBLOC.CQMMS: {t: bool, owner: cfg, desc: 큐 하나를 CMB 안팎에 나누어 두는 것을 허용, ref: Figure 84}
+  CMBLOC.CQPDS: {t: bool, owner: cfg, desc: CMB 안의 큐가 물리적으로 불연속인 것을 허용, ref: Figure 84}
+  CMBLOC.CDPMLS: {t: bool, owner: cfg, desc: PRP List나 SGL 하나를 CMB 안팎에 나누어 두는 것을 허용, ref: Figure 84}
+  CMBLOC.CDPCILS: {t: bool, owner: cfg, desc: 명령이 CMB 밖에 있어도 PRP List와 SGL을 CMB에 두는 것을 허용, ref: Figure 84}
+  CMBLOC.CDMMMS: {t: bool, owner: cfg, desc: 명령 하나의 데이터를 CMB 안팎에 나누어 두는 것을 허용, ref: Figure 84}
+  CMBLOC.CQDA: {t: bool, owner: cfg, desc: CMB 안의 연속 큐를 dword 단위로 정렬하는 것을 허용, ref: Figure 84}
+  CMBSZ.SQS: {t: bool, owner: cfg, desc: CMB에 제출 큐를 두는 것을 지원, ref: Figure 85}
+  CMBSZ.CQS: {t: bool, owner: cfg, desc: CMB에 완료 큐를 두는 것을 지원, ref: Figure 85}
+  CMBSZ.LISTS: {t: bool, owner: cfg, desc: CMB에 PRP List와 SGL을 두는 것을 지원, ref: Figure 85}
+  CMBSZ.RDS: {t: bool, owner: cfg, desc: 컨트롤러에서 호스트로 보내는 데이터를 CMB에 두는 것을 지원, ref: Figure 85}
+  CMBSZ.WDS: {t: bool, owner: cfg, desc: 호스트에서 컨트롤러로 보내는 데이터를 CMB에 두는 것을 지원, ref: Figure 85}
+  CMB.Size: {t: 4096..0xFFFFFFFFFFFF, unit: bytes, owner: cfg, desc: CMB의 크기, ref: Figure 85}
+  CMB.PciAddr: {t: 0..0xFFFFFFFFFFFFFFFF, owner: cfg, desc: CMB의 PCI Express 시작 주소 (BAR 주소와 CMBLOC.OFST가 정하는 위치), ref: Figure 84}
+  CMBMSC.CRE: {t: bool, owner: ctrl, cover: hold, init: false, desc: CMB 기능 레지스터 활성화 비트의 현재 값, ref: Figure 89}
+  CMBMSC.CMSE: {t: bool, owner: ctrl, cover: hold, init: false, desc: CMB 컨트롤러 메모리 공간 활성화 비트의 현재 값, ref: Figure 89}
+  CMBMSC.CBA: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: ctrl, cover: hold, init: 0, desc: CMB 컨트롤러 주소 범위의 시작 주소, ref: Figure 89}
+  WCMBMSC.CRE: {t: bool, owner: host, desc: 호스트가 CMBMSC에 쓰는 CRE 값}
+  WCMBMSC.CMSE: {t: bool, owner: host, desc: 호스트가 CMBMSC에 쓰는 CMSE 값}
+  WCMBMSC.CBA: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: host, desc: 호스트가 CMBMSC에 쓰는 시작 주소}
+  CMB.SpaceOn: {t: bool, owner: ctrl, cover: total, init: false, desc: CMB의 컨트롤러 메모리 공간이 활성화됨}
+  CMBSTS.CBAI: {t: bool, owner: ctrl, cover: total, init: false, desc: CMB 시작 주소가 유효하지 않음을 알리는 비트, ref: Figure 90}
+  Host.CbaHitsDma: {t: bool, owner: host, desc: 호스트가 CMBMSC에 쓰는 주소 범위가 호스트가 DMA에 쓸 주소와 겹침}
+  Host.CmbWritesSent: {t: bool, owner: host, desc: 이번에 제출하는 명령에 필요한 CMB 쓰기를 모두 보냄}
+  Db.RelaxedOrdering: {t: bool, owner: host, desc: Doorbell 쓰기 요청의 Relaxed Ordering 비트}
+  Addr.Host: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: host, desc: 호스트가 명령이나 큐 설정으로 컨트롤러에 준 주소}
+  Addr.Target: {t: MemTarget, owner: ctrl, cover: default=Other, desc: 컨트롤러가 그 주소로 접근하는 메모리}
+  Q.Place: {t: Place, owner: host, desc: 생성하는 I/O 큐의 메모리가 놓인 위치}
+  Q.PRP1: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: host, desc: I/O 큐 생성 명령의 PRP Entry 1 (큐 또는 PRP List의 주소), ref: Figure 151}
+  Q.PhaseReady: {t: bool, owner: host, desc: 생성하는 완료 큐의 메모리에서 Phase Tag가 모두 0으로 초기화됨}
+  cmd.SqInCmb: {t: bool, owner: host, desc: 명령이 CMB 안의 제출 큐에 있음}
+  cmd.ListPlace: {t: Place, owner: host, desc: 명령의 PRP List와 SGL이 놓인 위치}
+  cmd.DataPlace: {t: DataPlace, owner: host, desc: 명령의 데이터와 메타데이터가 놓인 위치}
+  cmd.Xfer: {t: Xfer, owner: host, desc: 명령의 데이터 전송 방향}
+  BPINFO.BPSZ: {t: 0..32767, owner: cfg, desc: 부트 파티션 하나의 크기 (128KiB 단위), ref: Figure 86}
+  BPINFO.BRS: {t: Brs, owner: ctrl, cover: hold, init: None, desc: 부트 파티션 읽기 상태, ref: Figure 86}
+  BPRSEL.BPROF: {t: 0..1048575, owner: host, desc: 읽기 시작 위치 (4KiB 단위), ref: Figure 87}
+  BPRSEL.BPRSZ: {t: 0..1023, owner: host, desc: 읽기 크기 (4KiB 단위), ref: Figure 87}
+  BP.Transfers: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 단계에서 부트 파티션 데이터를 호스트 메모리로 보냄, why: 정상 읽기에서 전송 시점은 구현이 정한다}
+  PMRCAP.CMSS: {t: bool, owner: cfg, desc: 호스트가 준 주소로 PMR을 참조하는 기능의 지원 표시, ref: Figure 91}
+  PMRCAP.WDS: {t: bool, owner: cfg, desc: 호스트에서 컨트롤러로 보내는 데이터를 PMR에 두는 것을 지원, ref: Figure 91}
+  PMRCAP.RDS: {t: bool, owner: cfg, desc: 컨트롤러에서 호스트로 보내는 데이터를 PMR에 두는 것을 지원, ref: Figure 91}
+  PMRCAP.WBM_MemRead: {t: bool, owner: cfg, desc: PMR 메모리 읽기로 쓰기 완료를 보장하는 방식 지원 (PMRWBM 비트 0), ref: Figure 91}
+  PMRCAP.WBM_StsRead: {t: bool, owner: cfg, desc: PMRSTS 읽기로 쓰기 완료를 보장하는 방식 지원 (PMRWBM 비트 1), ref: Figure 91}
+  PMRCAP.PMRTO: {t: 0..255, owner: cfg, desc: PMR 준비 상태 전환을 기다릴 최소 시간, ref: Figure 91}
+  PMRCAP.PMRTU: {t: Pmrtu, owner: cfg, desc: PMRTO의 단위, ref: Figure 91}
+  PMRCTL.EN: {t: bool, owner: host, init: false, desc: 호스트가 써 둔 PMR 활성화 비트, ref: Figure 92}
+  PMRSTS.NRDY: {t: bool, owner: ctrl, cover: hold, init: false, desc: PMR이 준비되지 않음을 알리는 비트, ref: Figure 93}
+  PMRSTS.CBAI: {t: bool, owner: ctrl, cover: total, init: false, desc: PMR 시작 주소가 유효하지 않음을 알리는 비트, ref: Figure 93}
+  PMR.Settled: {t: bool, owner: env, desc: PMRCTL.EN을 바꾼 뒤의 내부 저장 또는 복원 작업이 끝남}
+  PMR.Size: {t: 4096..0xFFFFFFFFFFFF, unit: bytes, owner: cfg, desc: PMR의 크기}
+  PMRMSC.CMSE: {t: bool, owner: ctrl, cover: hold, init: false, desc: PMR 컨트롤러 메모리 공간 활성화 비트의 현재 값 (PMRMSCL.CMSE), ref: Figure 96}
+  PMRMSC.CBA: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: ctrl, cover: hold, init: 0, desc: PMR 컨트롤러 주소 범위의 시작 주소 (PMRMSCU와 PMRMSCL의 CBA를 이은 값), ref: Figure 96}
+  WPMRMSC.CMSE: {t: bool, owner: host, desc: 호스트가 PMRMSCL에 쓰는 CMSE 값}
+  WPMRMSC.CBA: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: host, desc: 이번 쓰기를 반영한 PMR 시작 주소}
+  PMR.SpaceOn: {t: bool, owner: ctrl, cover: total, init: false, desc: PMR의 컨트롤러 메모리 공간이 활성화됨}
+  PMR.PriorPersistent: {t: bool, owner: ctrl, cover: free, desc: 이 단계 이전의 PMR 쓰기가 모두 완료되고 영속됨, why: 쓰기 장벽을 쓰지 않은 시점의 영속 여부는 구현이 정한다}
+  PMR.HostReads: {t: bool, owner: host, desc: 호스트가 이 단계에서 PMR 메모리를 읽음}
+  PMR.ReadHitsBuffer: {t: bool, owner: env, desc: 읽는 주소가 탄력 버퍼에 남은 쓰기의 주소와 겹침}
+  PMR.ReadBypasses: {t: bool, owner: ctrl, cover: free, desc: PMR 읽기가 탄력 버퍼의 쓰기를 앞지름, why: RBB가 0이면 앞지를지를 구현이 정한다}
+  PMREBS.RBB: {t: bool, owner: cfg, desc: 겹치지 않는 읽기가 버퍼의 쓰기를 앞지름을 알리는 비트, ref: Figure 94}
+  Host.PmrGivesUp: {t: bool, owner: host, desc: 호스트가 PMRSTS.NRDY 전환을 더 기다리지 않고 실패로 처리함}
+  T.SincePmrEn: {t: 0..100000000, unit: ms, owner: env, desc: PMRCTL.EN이 마지막으로 바뀐 뒤 지난 시간}
+defs:
+  CreatesQ: {expr: "cmd.op in {'CreateIOSQ','CreateIOCQ'}", desc: I/O 큐 생성 명령}
+  QueuePC: {expr: CreateSQ.PC if cmd.op == 'CreateIOSQ' else CreateCQ.PC, desc: 생성 명령의 물리적 연속 비트}
+  QueueInCmb: {expr: "Q.Place in {'CMB','Mixed'}", desc: 생성하는 큐의 일부 또는 전부가 CMB에 있음}
+  ListInCmb: {expr: "cmd.ListPlace in {'CMB','Mixed'}", desc: PRP List나 SGL의 일부 또는 전부가 CMB에 있음}
+  DataInCmb: {expr: "cmd.DataPlace in {'CMB','CmbMixed'}", desc: 데이터의 일부 또는 전부가 CMB에 있음}
+  DataInPmr: {expr: "cmd.DataPlace in {'PMR','PmrMixed'}", desc: 데이터의 일부 또는 전부가 PMR에 있음}
+  QueueCmbMisuse: {expr: CreatesQ and ((Q.Place == 'Mixed' and not CMBLOC.CQMMS) or (QueueInCmb and not CMBLOC.CQPDS and not QueuePC) or (QueueInCmb and not (CMBSZ.SQS if cmd.op == 'CreateIOSQ' else CMBSZ.CQS))), desc: 큐 배치가 CMB 사용 조건을 어김}
+  ListCmbMisuse: {expr: cmd.op != 'None' and ((cmd.ListPlace == 'Mixed' and not CMBLOC.CDPMLS) or (ListInCmb and not cmd.SqInCmb and not CMBLOC.CDPCILS) or (ListInCmb and not CMBSZ.LISTS)), desc: PRP List나 SGL의 배치가 CMB 사용 조건을 어김}
+  DataCmbMisuse: {expr: cmd.op != 'None' and ((cmd.DataPlace == 'CmbMixed' and not CMBLOC.CDMMMS) or (DataInCmb and cmd.Xfer == 'ToCtrl' and not CMBSZ.WDS) or (DataInCmb and cmd.Xfer == 'FromCtrl' and not CMBSZ.RDS)), desc: 데이터 배치가 CMB 사용 조건을 어김}
+  RangesDisjoint: {expr: CMBMSC.CBA + CMB.Size <= PMRMSC.CBA or PMRMSC.CBA + PMR.Size <= CMBMSC.CBA, desc: CMB와 PMR의 컨트롤러 주소 범위가 겹치지 않음}
+  CmbBaseValid: {expr: CMBMSC.CBA + CMB.Size <= 0x10000000000000000 and (not PMR.SpaceOn or RangesDisjoint), desc: CMB 시작 주소가 유효함}
+  PmrBaseValid: {expr: PMRMSC.CBA + PMR.Size <= 0x10000000000000000 and (not CMB.SpaceOn or RangesDisjoint), desc: PMR 시작 주소가 유효함}
+  AddrInCmb: {expr: CMBMSC.CBA <= Addr.Host < CMBMSC.CBA + CMB.Size, desc: 호스트가 준 주소가 CMB의 컨트롤러 주소 범위 안에 있음}
+  AddrInPmr: {expr: PMRMSC.CBA <= Addr.Host < PMRMSC.CBA + PMR.Size, desc: 호스트가 준 주소가 PMR의 컨트롤러 주소 범위 안에 있음}
+  PmrTimeout: {expr: ms(500 * PMRCAP.PMRTO) if PMRCAP.PMRTU == 'Ms500' else ms(60000 * PMRCAP.PMRTO), desc: PMR 준비 상태 전환을 기다릴 최소 시간}
+  FullReset: {expr: "Rst.Ext in {'Subsystem','Conventional'}", desc: Controller Reset과 Function Level Reset을 뺀 Controller Level Reset}
+glossary:
+  CMB: Controller Memory Buffer. 컨트롤러 안에 있는 범용 메모리 영역 (4.7절)
+  PMR: Persistent Memory Region. PCI Express로 접근하는 영속 메모리 영역 (4.8절)
+  탄력 버퍼: PMR 쓰기를 비휘발성 매체로 옮기기 전에 담아 두는 버퍼 (3.1.21절)

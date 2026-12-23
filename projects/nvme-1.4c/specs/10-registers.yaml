@@ -152,16 +152,16 @@ requirements:
   verify: {method: test, criteria: MSI-X로 설정한 뒤 두 레지스터를 향한 읽기와 쓰기가 한 번도 관찰되지 않는다}
   contracts: [{when: Int.Mode == 'MSIX', then: "Reg.Name not in {'INTMS','INTMC'}"}]
 - id: NVME-REG-014
-  title: 활성화 전 필수 설정
+  title: 활성 상태에서 필수 설정의 유효성
   type: interface
   priority: must
-  src: [S3.1.5-01, S3.1.5-07, S3.1.5-10]
-  when: "`CC.EN`을 0에서 1로 바꾸면"
+  src: [S3.1.5-01, S3.1.5-07, S3.1.5-10, S7.6.1-04, S7.6.1-05, S7.6.1-06, S7.6.1-07]
+  while: "`CC.EN`이 1인 동안"
   actor: 호스트
-  shall: "`CC.AMS`, `CC.MPS`, `CC.CSS`를 모두 컨트롤러가 지원하는 값으로 둔 상태여야 한다"
-  why: 컨트롤러는 활성화되는 순간 이 값으로 큐와 메모리를 해석한다
-  verify: {method: test, criteria: CAP.AMS와 CAP.CSS가 다른 장치들에서 활성화 시점의 세 필드가 모두 지원 값이다}
-  contracts: [{when: rise(CC.EN), then: MpsValid and AmsValid and CssValid}]
+  shall: "`CC.AMS`, `CC.MPS`, `CC.CSS`를 모두 컨트롤러가 지원하는 값으로 두어야 한다"
+  why: 컨트롤러는 활성화되는 순간부터 이 값으로 큐와 메모리를 해석한다
+  verify: {method: test, criteria: CAP.AMS와 CAP.CSS가 다른 장치들에서 활성화 시점과 그 이후의 세 필드가 모두 지원 값이다}
+  contracts: [{when: CC.EN, then: MpsValid and AmsValid and CssValid}]
 - id: NVME-REG-015
   title: 지원하는 I/O 명령 집합의 존재
   type: data

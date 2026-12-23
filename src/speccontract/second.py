@@ -11,7 +11,7 @@ import select
 import subprocess
 import sys
 
-PLANS = ((2.0, {}), (4.0, {"cond-var-split-quant": "agg"}), (10.0, {"full-saturate-quant": "true"}))
+PLANS = ((1.0, {}), (3.0, {"cond-var-split-quant": "agg"}), (10.0, {}))
 _helper = None
 
 

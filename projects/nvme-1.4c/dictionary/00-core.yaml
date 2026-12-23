@@ -149,21 +149,21 @@ types:
     desc: Controller Reset 외의 Controller Level Reset 원인
     values: {None: 없음, Subsystem: NVM Subsystem Reset, Conventional: PCI Express Conventional Reset, FLR: PCI Express Function Level Reset}
 signals:
-  cmd.op: {t: Op, owner: host, desc: 이 단계에서 처리되는 명령의 종류, ref: 5 / 6}
+  cmd.op: {t: Op, owner: host, action: true, desc: 이 단계에서 처리되는 명령의 종류, ref: 5 / 6}
   cmd.NSID: {t: 0..0xFFFFFFFF, owner: host, desc: 명령의 네임스페이스 식별자 (NSID), ref: Figure 105}
   cmd.SQID: {t: 0..65535, owner: host, desc: 명령이 제출된 제출 큐 번호. 0은 Admin 제출 큐, ref: 3.1.8}
   cqe.status:
     {t: Status, owner: ctrl, cover: free, desc: 처리한 명령의 완료 상태, ref: 4.6.1,
      why: 매체 오류나 내부 오류처럼 언제든 생길 수 있는 상태가 있어 규격이 하나로 정하지 않는다}
   Rst.Ext: {t: ExtReset, owner: env, desc: 이 단계에서 일어난 Controller Reset 외의 Controller Level Reset, ref: 7.3.2}
-  CC.EN: {t: bool, owner: host, init: false, desc: 컨트롤러 활성화 비트의 현재 값, ref: Figure 78}
+  CC.EN: {t: bool, owner: host, action: true, init: false, desc: 컨트롤러 활성화 비트의 현재 값, ref: Figure 78}
   CSTS.RDY: {t: bool, owner: ctrl, cover: hold, init: false, desc: 컨트롤러 준비 비트, ref: Figure 79}
 defs:
   Done: {expr: cqe.status == 'Success', desc: 명령이 성공으로 완료됨}
   IsAdmin: {expr: "cmd.op in {'DeleteIOSQ','CreateIOSQ','GetLogPage','DeleteIOCQ','CreateIOCQ','Identify','Abort','SetFeatures','GetFeatures','AER','NsMgmt','FwCommit','FwDownload','SelfTest','NsAttach','KeepAlive','DirSend','DirReceive','VirtMgmt','MiSend','MiReceive','DbBufConfig','FormatNVM','SecSend','SecReceive','Sanitize','GetLbaStatus','OtherAdmin','VendorAdmin'}", desc: Admin 명령}
   IsNvmAdmin: {expr: "cmd.op in {'FormatNVM','SecSend','SecReceive','Sanitize','GetLbaStatus'}", desc: NVM Command Set 고유 Admin 명령}
   IsIO: {expr: cmd.op != 'None' and not IsAdmin, desc: I/O 명령}
-  CtrlReset: {expr: fall(CC.EN), desc: Controller Reset (CC.EN이 1에서 0으로 바뀜)}
+  CtrlReset: {expr: fall(CC.EN) and Rst.Ext == 'None', desc: Controller Reset (호스트가 CC.EN을 1에서 0으로 바꿈)}
   AnyReset: {expr: CtrlReset or Rst.Ext != 'None', desc: Controller Level Reset}
 glossary:
   Controller Level Reset: 컨트롤러 하나를 초기 상태로 되돌리는 모든 리셋 (7.3.2절)

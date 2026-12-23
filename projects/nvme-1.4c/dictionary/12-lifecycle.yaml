@@ -1,0 +1,22 @@
+signals:
+  IOSQ.Count: {t: 0..65535, owner: ctrl, cover: hold, init: 0, desc: 현재 생성되어 있는 I/O 제출 큐의 수}
+  IOCQ.Count: {t: 0..65535, owner: ctrl, cover: hold, init: 0, desc: 현재 생성되어 있는 I/O 완료 큐의 수}
+  NQ.SqAllocated: {t: 0..65535, owner: ctrl, cover: hold, init: 0, desc: 컨트롤러가 할당한 I/O 제출 큐의 수 (Number of Queues 기능의 NSQA에 1을 더한 값. 아직 할당 전이면 0), ref: 5.21.1.7}
+  NQ.CqAllocated: {t: 0..65535, owner: ctrl, cover: hold, init: 0, desc: 컨트롤러가 할당한 I/O 완료 큐의 수 (Number of Queues 기능의 NCQA에 1을 더한 값. 아직 할당 전이면 0), ref: 5.21.1.7}
+  Q.Outstanding: {t: 0..65535, owner: env, desc: 이 명령이 삭제하려는 I/O 큐에 관련된 완료되지 않은 명령의 수}
+  Q.SqUsers: {t: 0..65535, owner: env, desc: 이 명령이 대상으로 하는 I/O 완료 큐를 사용하는 I/O 제출 큐의 수}
+  Reg.DbQid: {t: 0..65535, owner: host, desc: 호스트가 쓰는 Doorbell의 큐 번호}
+  Host.WantsMassAbort: {t: bool, owner: env, desc: 호스트가 어떤 I/O 제출 큐의 모든 명령을 한꺼번에 중단하려 함}
+  Host.KnowsCtrl: {t: bool, owner: host, init: false, desc: 리셋 이후 Identify Controller 자료 구조를 읽음}
+  Host.KnowsNs: {t: bool, owner: host, init: false, desc: 리셋 이후 이 명령이 향하는 네임스페이스의 Identify Namespace 자료 구조를 읽음}
+  Host.IrqSetUp: {t: bool, owner: host, init: false, desc: 리셋 이후 큐 수에 맞춰 MSI 또는 MSI-X 레지스터를 설정함}
+  Int.VectorsUsed: {t: 1..2048, owner: host, desc: 호스트가 사용하도록 설정한 인터럽트 벡터 수}
+  Host.IoOutstanding: {t: 0..65535, owner: env, desc: 호스트가 제출했으나 아직 완료되지 않은 I/O 명령의 수}
+  Host.AdminOutstanding: {t: 0..65535, owner: env, desc: Asynchronous Event Request를 뺀 완료되지 않은 Admin 명령의 수}
+  Host.CutsPower: {t: bool, owner: host, desc: 호스트가 이 단계에서 컨트롤러의 전원을 끊음}
+  T.SinceShn: {t: 0..10000000000, unit: us, owner: env, desc: CC.SHN에 셧다운 알림을 쓴 뒤 지난 시간}
+  IDC.RTD3E: {t: 0..0xFFFFFFFF, unit: us, owner: cfg, desc: RTD3 Entry Latency. 0이면 보고하지 않음, ref: Figure 247}
+  Ctrl.ShutdownDone: {t: bool, owner: env, desc: 컨트롤러가 셧다운에 필요한 내부 처리를 모두 마침}
+defs:
+  ShnRequested: {expr: changed(CC.SHN) and CC.SHN != 'None', desc: 호스트가 셧다운 알림을 새로 씀}
+  ShutdownWait: {expr: us(1000000) if IDC.RTD3E == 0 else IDC.RTD3E, desc: 셧다운 완료를 기다릴 최소 시간}
