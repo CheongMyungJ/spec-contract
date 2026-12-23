@@ -107,6 +107,7 @@ class Project:
         self.actors = {k: list(_tuple(v)) for k, v in (self.cfg.get("actors") or {}).items()}
         self.units = set(self.cfg.get("units") or [])
         self.arbiter = self.cfg.get("arbiter")
+        self.success = self.cfg.get("arbiter_success")          # the code that reports "no error"
         self.types: dict[str, dict] = {}
         self.signals: dict[str, Signal] = {}
         self.defs: dict[str, dict] = {}
@@ -347,19 +348,23 @@ class Project:
                 self.clauses.append(Clause(x["id"], "", party, TRUE, e, "axiom", "must", False))
 
     def _raise_groups(self):
-        """`raises` means: when several error conditions hold, any one of their codes may be reported."""
+        """`raises` means: when several error conditions hold, any one of their codes may be reported.
+
+        The success code is no error: it yields to every error that applies, and never excuses one.
+        """
         groups: dict = {}
         for c in self.clauses:
             if c.kind == "raise":
                 key = next(n for n, pre in c.then.vars() if not pre)
                 groups.setdefault(key, []).append(c)
-        for cs in groups.values():
+        for sig, cs in groups.items():
+            ok = self.parser.parse_bool(f"{sig} == {self.success!r}") if sig == self.arbiter and self.success else None
             by_code: dict[E, list[E]] = {}
             for c in cs:
                 by_code.setdefault(c.then, []).append(c.guard)
-            options = disj([conj([disj(gs), code]) for code, gs in by_code.items()])
+            errors = disj([conj([disj(gs), code]) for code, gs in by_code.items() if code != ok])
             for c in cs:
-                c.code, c.then = c.then, options
+                c.code, c.then = c.then, disj([errors, ok]) if c.then == ok else errors
 
     def _frames(self):
         """Adds the declared behaviour of outputs in steps where no contract speaks about them."""
