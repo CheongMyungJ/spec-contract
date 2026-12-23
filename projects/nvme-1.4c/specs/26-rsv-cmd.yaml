@@ -241,7 +241,7 @@ requirements:
   title: 보유하지 않은 예약 해제 요청의 성공
   type: functional
   priority: must
-  src: [S8.8.6-01]
+  src: [S8.8.6-01, X8.8.3-B]
   if: 예약이 없거나 보유자가 아닌 상태에서 등록자가 등록한 키로 예약 해제를 요청하고 다른 오류가 없으면
   actor: 컨트롤러
   shall: 명령을 `Success` 상태로 완료해야 한다
@@ -327,15 +327,16 @@ requirements:
   type: functional
   priority: must
   src: [X8.8.7-A]
-  derived: 원문은 예약을 새로 만들지 않는 선점에서 명령을 보낸 호스트를 제외하지 않았다 (D-G05)
+  derived: 원문은 예약을 새로 만들지 않는 선점에서 명령을 보낸 호스트를 제외하지 않았다 (D-G05). 같은 Host Identifier를 쓰는 컨트롤러들은 등록을 함께 쓴다(NVME-RSV-031)
   when: 예약을 새로 만들지 않는 선점이 `cmd.PRKEY`에 명령을 보낸 호스트 자신의 키를 지정하고 성공하면
   actor: 컨트롤러
-  shall: 명령을 보낸 호스트도 등록자와 보유자에서 제외하고 남은 등록자가 없으면 예약도 풀어야 한다
+  shall: 명령을 보낸 호스트도 등록자와 보유자에서 제외하고 남은 등록자가 없으면 예약도 풀어야 하며, 같은 Host Identifier를 쓰는 다른 컨트롤러가 그 선점을 받았어도 이 컨트롤러에서 똑같이 해야 한다
   why: 지정한 키와 같은 키의 등록은 남기지 않는다는 규칙이 요청한 호스트에도 적용된다
   verify: {method: test, criteria: 예약이 없는 네임스페이스에서 키 5로 등록한 호스트가 PRKEY 5로 선점하면 자신의 등록 항목이 없어진다}
   contracts:
   - {when: PreemptCmd and not PreemptTakes and Done and cmd.PRKEY == pre(Resv.HostKey), then: not Resv.HostRegistered and not Resv.HostHolds}
   - {when: PreemptCmd and ResvAllRegs and cmd.PRKEY != 0 and Done and cmd.PRKEY == pre(Resv.HostKey) and pre(Resv.OtherRegs) == Peer.PrkeyHits, then: Resv.Type == 'None'}
+  - {when: PeerStep and SameHost.DropsReg, then: "not Resv.HostRegistered and not Resv.HostHolds and implies(Resv.OtherRegs == 0, Resv.Type == 'None')"}
 - id: NVME-RSV-057
   title: 일치하는 등록자가 없는 선점
   type: functional
@@ -528,14 +529,15 @@ requirements:
   type: safety
   priority: must
   src: [X8.8.7-C]
-  derived: 다른 컨트롤러가 받은 선점이 이 호스트의 등록을 지우는 경우를 정했다. 보유자가 자기 키로 요청한 선점과 중단은 같은 호스트가 예약을 이어서 보유하므로 빼앗긴 것으로 보지 않았다 (D-V02)
-  when: 다른 호스트가 RACQA 010b로 요청한 선점이 이 컨트롤러와 연관된 호스트의 예약이나 등록을 지우면
+  derived: 다른 컨트롤러가 받은 선점이 이 호스트의 등록을 지우는 경우를 정했다. 원문은 등록을 빼앗긴 호스트에서 선점을 요청한 호스트를 빼지 않으므로 같은 호스트가 다른 컨트롤러로 요청하여 자기 등록을 지운 경우도 넣었고, 명령을 받은 컨트롤러 자신의 의무는 NVME-RSV-081이 정한다. 보유자가 자기 키로 요청한 선점과 중단은 같은 호스트가 예약을 이어서 보유하므로 빼앗긴 것으로 보지 않았다 (D-V02)
+  when: 다른 호스트나 같은 호스트가 다른 컨트롤러로 보낸 RACQA 010b의 선점이 이 컨트롤러와 연관된 호스트의 예약이나 등록을 지우면
   actor: 컨트롤러
   shall: 대상 네임스페이스에 보낸 명령 가운데 처리하고 있던 명령 전부의 중단을 시도해야 한다
   why: 선점당한 호스트의 쓰기가 남아 있으면 새 보유자가 복구한 데이터를 덮어쓴다
   verify: {method: test, criteria: 선점당하는 호스트가 대상 네임스페이스와 다른 네임스페이스에 Write를 128개씩 남겨 둔 상태에서 선점하면 대상 네임스페이스의 Write는 모두 0h/07h나 0h/00h로 선점 완료 전에 끝나고 다른 네임스페이스의 Write는 모두 0h/00h로 끝난다}
   contracts:
   - {when: "PeerStep and Peer.Resv in {'PreemptsRegs','PreemptsResv'} and Peer.WithAbort and Peer.HitsUs and pre(Resv.HostRegistered)", then: Resv.AbortsAsked == Peer.InFlightHere}
+  - {when: PeerStep and SameHost.DropsReg, then: Resv.AbortsAsked == Peer.InFlightHere}
 - id: NVME-RSV-081
   title: 자기 등록을 지운 선점과 중단의 명령 중단
   type: functional

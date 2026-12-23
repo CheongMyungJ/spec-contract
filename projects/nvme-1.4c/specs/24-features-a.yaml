@@ -833,13 +833,13 @@ requirements:
   type: data
   priority: must
   src: [X5.21.1.12-B]
-  derived: Get Features가 돌려주는 현재 값은 컨트롤러가 자율 전환에 쓰는 자료 구조이므로 현재 전력 상태의 항목도 컨트롤러가 따르는 항목과 같다
+  derived: Get Features가 돌려주는 현재 값은 컨트롤러가 자율 전환에 쓰는 자료 구조이므로 지원하는 전력 상태의 모든 항목이 같다. `GF.APST_Entry`는 임의로 고른 항목이다. 지원하지 않는 전력 상태의 항목은 0이다(217쪽)
   when: 자율 전력 상태 전환 기능의 현재 값을 요청한 Get Features를 성공으로 완료하면
   actor: 컨트롤러
-  shall: 돌려주는 자료 구조에서 현재 전력 상태의 항목에 컨트롤러가 자율 전환에 쓰는 전환할 상태와 전환 전 유휴 시간을 담아야 한다
+  shall: 돌려주는 자료 구조에서 지원하는 전력 상태의 항목마다 컨트롤러가 자율 전환에 쓰는 전환할 상태와 전환 전 유휴 시간을 담아야 한다
   why: 돌려준 표와 실제 동작이 다르면 호스트가 지연 시간을 잘못 계산한다
   verify: {method: test, criteria: 유휴 시간이 상태마다 다른 표를 설정한 뒤 Get Features로 읽은 항목의 시간과 실제로 전환이 일어난 유휴 시간이 맞는다}
-  contracts: [{when: "GetFDone and cmd.FID == 'APST' and cmd.SEL == 'Current' and GF.APST_Entry == pre(FEAT.PowerMgmt_PS) and GF.APST_Entry <= IDC.NPSS", then: GF.APST_ITPS == APST.CurITPS and GF.APST_ITPT == APST.CurITPT}]
+  contracts: [{when: "GetFDone and cmd.FID == 'APST' and cmd.SEL == 'Current' and GF.APST_Entry <= IDC.NPSS", then: GF.APST_ITPS == APST.EntITPS and GF.APST_ITPT == APST.EntITPT}]
 - id: NVME-FEA-067
   title: 자율 전력 상태 전환 데이터 버퍼
   type: interface
@@ -896,7 +896,7 @@ requirements:
   actor: 컨트롤러
   shall: 리셋이 일어난 단계를 포함해 언제나 `FV.Current`의 해당 비트를 각 속성(WCE, TMT1과 TMT2, NOPPME, NODRM, PBSLC)의 현재 값과 같게 유지해야 한다
   why: Get Features가 알리는 값과 컨트롤러가 적용하는 값이 다르면 호스트가 설정을 확인할 수 없다
-  verify: {method: test, criteria: 기능마다 속성을 바꾸고 리셋한 앞뒤로 Get Features가 돌려준 비트 자리의 값이 실제 동작(캐시 사용, 열 관리 시작 온도, NODRM 응답)과 맞는다}
+  verify: {method: test, criteria: "기능마다 속성을 바꾸고 리셋한 앞뒤로 Get Features가 돌려준 비트 자리의 값이 실제 동작(캐시 사용, 열 관리 시작 온도, NODRM 응답)과 맞는다"}
   contracts:
   - {when: FV.FID == 'VWC', then: FV.Current % 2 == (1 if FEAT.VWC_WCE else 0), invariant: true}
   - {when: FV.FID == 'VWC' and AnyReset, then: FV.Current % 2 == (1 if FEAT.VWC_WCE else 0)}

@@ -278,7 +278,9 @@ def audit_pack(p: Project, ids, only_open=False) -> str:
                 continue
             shown[rid] = sid
             out.append(f"  {rid} [{r.get('priority')}] {ears.sentence(r.raw)}" + (f"\n    derived: {r.get('derived')}" if r.get("derived") else ""))
-    return "\n".join(out)
+    named = {n for r in shown for n in re.findall(r"`([A-Za-z_][\w.]*)`", ears.sentence(p.reqs[r].raw) + str(p.reqs[r].get("derived") or ""))}
+    known = [f"  {n}: {p.signals[n].desc if n in p.signals else p.defs[n].get('desc', '')}" for n in sorted(named) if n in p.signals or n in p.defs]
+    return "\n".join(out + (["", "NAMES"] + known if known else []))
 
 
 def audit_record(p: Project, file: Path, by: str) -> int:

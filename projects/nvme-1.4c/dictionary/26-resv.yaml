@@ -21,6 +21,7 @@ signals:
   NewHost.Holds: {t: bool, owner: env, desc: 컨트롤러에 새로 연관된 호스트가 보유자가 하나인 종류의 예약을 이미 보유함}
   NewHost.Key: {t: 0..0xFFFFFFFFFFFFFFFF, owner: env, desc: 컨트롤러에 새로 연관된 호스트가 이미 등록한 예약 키}
   SameHost.Exists: {t: bool, owner: env, desc: 대상 네임스페이스에 연결되고 이 컨트롤러와 같은 0이 아닌 Host Identifier를 가진 다른 컨트롤러가 있음}
+  SameHost.DropsReg: {t: bool, owner: env, desc: 이 단계에서 같은 호스트가 다른 컨트롤러로 보낸 선점과 중단(RACQA 010b)이 예약을 새로 만들지 않으면서 자기 키를 지정하여 자신의 등록을 지움}
   SameHost.Registered: {t: bool, owner: ctrl, cover: free, desc: 같은 Host Identifier를 가진 다른 컨트롤러가 이 호스트를 대상 네임스페이스의 등록자로 다룸, why: 그런 컨트롤러가 없으면 의미가 없다}
   SameHost.Key: {t: 0..0xFFFFFFFFFFFFFFFF, owner: ctrl, cover: free, desc: 같은 Host Identifier를 가진 다른 컨트롤러가 이 호스트의 예약 키로 쓰는 값, why: 그런 컨트롤러가 없으면 의미가 없다}
   # -- 다른 호스트
@@ -34,8 +35,8 @@ signals:
   Peer.HitsUs: {t: bool, owner: env, desc: 다른 호스트의 선점이 이 호스트의 등록을 지움 (PRKEY가 이 호스트의 키와 같거나 모든 등록자 예약에서 0임)}
   Peer.ZeroIdRegs: {t: bool, owner: env, desc: 이 단계에서 Host Identifier가 0h인 다른 컨트롤러가 받은 예약 명령으로 그 컨트롤러와 연관된 호스트의 등록이 생기거나 없어짐}
   Peer.WithAbort: {t: bool, owner: env, desc: 다른 호스트의 선점이 RACQA 010b(선점과 중단)로 요청됨, ref: Figure 382}
-  Peer.InFlightHere: {t: 0..65535, owner: env, desc: 다른 호스트의 선점이 끝난 순간 이 컨트롤러가 처리하고 있던 대상 네임스페이스에 보낸 명령의 수, ref: "4.13"}
-  Resv.AbortsAsked: {t: 0..65535, owner: ctrl, cover: default=0, desc: 이 단계에서 다른 호스트의 선점 때문에 이 컨트롤러가 중단을 시도하기 시작한 명령의 수, ref: 8.8.7}
+  Peer.InFlightHere: {t: 0..65535, owner: env, desc: 다른 컨트롤러가 받은 선점이 상태를 바꾼 순간 이 컨트롤러가 처리하고 있던 대상 네임스페이스에 보낸 명령의 수, ref: "4.13"}
+  Resv.AbortsAsked: {t: 0..65535, owner: ctrl, cover: default=0, desc: 이 단계에서 다른 컨트롤러가 받은 선점 때문에 이 컨트롤러가 중단을 시도하기 시작한 명령의 수, ref: 8.8.7}
   Resv.OwnInFlight: {t: 0..65535, owner: env, desc: 이 Reservation Acquire가 상태를 바꾼 순간 이 컨트롤러가 처리하고 있던 대상 네임스페이스의 다른 명령의 수, ref: "4.13"}
   Resv.OwnAborts: {t: 0..65535, owner: ctrl, cover: default=0, desc: 이 호스트의 선점과 중단이 자기 등록을 지웠기 때문에 이 컨트롤러가 중단을 시도한 명령의 수, ref: 8.8.7}
   Resv.Notice: {t: ResvNotice, owner: ctrl, cover: default='None', desc: 이 단계에서 이 컨트롤러에 생긴 예약 통지, ref: 8.8.1}
@@ -48,6 +49,7 @@ defs:
   AcqCmd: {expr: cmd.op == 'ResvAcquire' and cmd.NsidKind == 'Active', desc: 대상 네임스페이스에 보낸 Reservation Acquire}
   RelCmd: {expr: cmd.op == 'ResvRelease' and cmd.NsidKind == 'Active', desc: 대상 네임스페이스에 보낸 Reservation Release}
   KeyMatches: {expr: pre(Resv.HostRegistered) and cmd.CRKEY == pre(Resv.HostKey), desc: 명령을 보낸 호스트가 등록자이고 CRKEY가 등록한 키와 같음}
+  RegKeyWrong: {expr: "(cmd.RREGA == 'Register' and pre(Resv.HostRegistered) and cmd.NRKEY != pre(Resv.HostKey)) or (cmd.RREGA == 'Replace' and not cmd.IEKEY and not KeyMatches) or (cmd.RREGA == 'Unregister' and (not pre(Resv.HostRegistered) or (not cmd.IEKEY and not KeyMatches)))", desc: Reservation Register가 등록 여부나 예약 키에 대한 규칙을 어김}
   ResvAllRegs: {expr: "pre(Resv.Type) in {'WEAR','EAAR'}", desc: 명령을 받을 때 모든 등록자가 보유자인 종류의 예약이 걸려 있음}
   PreemptCmd: {expr: "AcqCmd and cmd.RACQA in {'Preempt','PreemptAbort'}", desc: 선점을 요청한 Reservation Acquire}
   PrkeyIsHolder: {expr: cmd.PRKEY == (pre(Resv.HostKey) if pre(Resv.HostHolds) else Peer.HolderKey), desc: PRKEY가 현재 예약 보유자의 키와 같음}
@@ -59,6 +61,7 @@ defs:
   ReadBlocked: {expr: "not pre(Resv.HostHolds) and (pre(Resv.Type) == 'EA' or (pre(Resv.Type) in {'EARO','EAAR'} and not pre(Resv.HostRegistered)))", desc: 예약 때문에 이 호스트의 읽기가 허용되지 않음 (Figure 466)}
   WriteBlocked: {expr: "not pre(Resv.HostHolds) and (pre(Resv.Type) in {'WE','EA'} or (pre(Resv.Type) in {'WERO','EARO','WEAR','EAAR'} and not pre(Resv.HostRegistered)))", desc: 예약 때문에 이 호스트의 쓰기가 허용되지 않음 (Figure 466)}
 axioms:
+  - {id: AX-SAMEDROPS, expr: "implies(SameHost.DropsReg, SameHost.Exists and pre(FEAT.HostId_HOSTID) != 0 and PeerStep and Peer.Resv == 'None' and not Peer.ZeroIdRegs and pre(Resv.HostRegistered) and Resv.PeerCounts and not (pre(Resv.HostHolds) and pre(Resv.Type) in {'WE','EA','WERO','EARO'}))", desc: 한 단계에는 다른 컨트롤러의 예약 명령 하나만 처리되며 유일한 보유자가 자기 키로 요청한 선점은 등록을 지우지 않고 예약을 새로 만든다}
   - {id: AX-PEERRESV, expr: "implies(Peer.Resv == 'Acquires', pre(Resv.Type) == 'None') and implies(Peer.Resv in {'Acquires','PreemptsResv'}, Peer.RTYPE != 'None') and implies(Peer.Resv in {'Releases','PreemptsResv'}, pre(Resv.Type) != 'None')", desc: 예약은 없을 때만 새로 얻을 수 있고 있을 때만 해제하거나 빼앗을 수 있다}
   - {id: AX-PEERHOLD, expr: "implies(pre(Resv.HostHolds) and pre(Resv.Type) in {'WE','EA','WERO','EARO'}, Peer.Resv != 'Releases' and implies(Peer.Resv == 'PreemptsRegs', not Peer.HitsUs) and implies(Peer.Resv == 'PreemptsResv', Peer.HitsUs))", desc: 이 호스트가 유일한 보유자이면 다른 호스트는 예약을 해제할 수 없고 이 호스트의 키를 지정한 선점만 예약을 빼앗는다}
   - {id: AX-HITS, expr: "Peer.PrkeyHits <= pre(Resv.OtherRegs)", desc: PRKEY와 키가 같은 다른 등록자는 다른 등록자 전체의 일부이다}

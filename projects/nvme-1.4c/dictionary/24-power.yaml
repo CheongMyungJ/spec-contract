@@ -44,6 +44,8 @@ signals:
   # -- 자율 전력 상태 전환 (8.4.2)
   APST.CurITPT: {t: 0..0xFFFFFF, unit: ms, owner: env, desc: 설정된 자율 전환 자료 구조에서 현재 전력 상태 항목의 전환 전 유휴 시간. 0이면 전환하지 않음, ref: Figure 293}
   APST.CurITPS: {t: 0..31, owner: env, desc: 설정된 자율 전환 자료 구조에서 현재 전력 상태 항목의 전환할 상태 번호, ref: Figure 293}
+  APST.EntITPT: {t: 0..0xFFFFFF, unit: ms, owner: env, desc: 컨트롤러가 자율 전환에 쓰는 자료 구조에서 `GF.APST_Entry`번 항목의 전환 전 유휴 시간, ref: Figure 293}
+  APST.EntITPS: {t: 0..31, owner: env, desc: 컨트롤러가 자율 전환에 쓰는 자료 구조에서 `GF.APST_Entry`번 항목의 전환할 상태 번호, ref: Figure 293}
   APST.OpExceeds: {t: bool, owner: env, desc: 전환할 비동작 상태의 전력 한도를 넘게 만드는 동작(자체 시험 같은 동작)이 진행 중임}
   T.IoIdle: {t: 0..1000000000, unit: ms, owner: env, desc: 모든 I/O 제출 큐에 완료되지 않은 명령이 없는 상태가 이어진 시간}
   # -- 호스트 제어 열 관리 (8.4.5)
@@ -52,7 +54,7 @@ signals:
 defs:
   SetsPower: {expr: cmd.op == 'SetFeatures' and cmd.FID == 'PowerMgmt', desc: 전력 상태를 바꾸는 Set Features 명령}
   IoDoorbell: {expr: RegSubmits and Reg.DbQid != 0, desc: 호스트가 I/O 제출 큐의 Tail Doorbell을 씀}
-  IdleDue: {expr: cmd.op == 'None' and Reg.Access == 'None' and not AnyReset and PWR.Serving == 'None' and pre(San.State) != 'InProgress' and pre(FEAT.APST_APSTE) and APST.CurITPT > 0 and T.IoIdle > APST.CurITPT, desc: "자율 전환이 켜져 있고 다른 처리가 없으며, 모든 I/O 제출 큐에 완료되지 않은 명령이 없는 상태가 현재 전력 상태에 설정된 전환 전 유휴 시간보다 오래 이어짐"}
+  IdleDue: {expr: cmd.op == 'None' and Reg.Access == 'None' and not AnyReset and PWR.Serving == 'None' and pre(San.State) != 'InProgress' and pre(FEAT.APST_APSTE) and APST.CurITPT > 0 and T.IoIdle > APST.CurITPT, desc: "자율 전환이 켜져 있고 이 단계에 다른 처리가 없고 진행 중인 Sanitize 작업도 없으며, 모든 I/O 제출 큐에 완료되지 않은 명령이 없는 상태가 현재 전력 상태에 설정된 전환 전 유휴 시간보다 오래 이어짐"}
 glossary:
   비동작 전력 상태: 컨트롤러가 I/O 명령을 처리하지 않는 전력 상태 (8.4.1절)
   동작 전력 상태: 컨트롤러가 I/O 명령을 처리하는 전력 상태

@@ -104,8 +104,8 @@ signals:
   LOG.Smart_BackupFailed: {t: bool, owner: ctrl, cover: free, desc: SMART 로그의 Critical Warning 비트 4 (휘발성 메모리 백업 장치가 고장남), ref: Figure 198, why: 백업 장치의 고장은 구현이 판단한다}
   LOG.Smart_PmrDegraded: {t: bool, owner: ctrl, cover: free, desc: SMART 로그의 Critical Warning 비트 5 (PMR이 읽기 전용이거나 신뢰할 수 없음), ref: Figure 198, why: PMR의 상태는 구현이 판단한다}
   LOG.Smart_UnsafeShutdowns: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: ctrl, cover: free, desc: SMART 로그의 Unsafe Shutdowns, ref: Figure 198, why: 세는 규칙은 셧다운 절차에 달렸다}
-  LOG.EG_SpareLow: {t: bool, owner: ctrl, cover: free, desc: 살펴보는 Endurance Group의 Endurance Group Information 로그에서 Critical Warning 비트 0, ref: Figure 208, why: 여분 용량을 판단하는 방법은 구현이 정한다}
-  LOG.EG_Degraded: {t: bool, owner: ctrl, cover: free, desc: 살펴보는 Endurance Group의 Endurance Group Information 로그에서 Critical Warning 비트 2, ref: Figure 208, why: 신뢰성 저하를 판단하는 방법은 구현이 정한다}
+  LOG.EG_SpareLow: {t: bool, owner: ctrl, cover: free, desc: 살펴보는 Endurance Group의 Endurance Group Information 로그에서 Critical Warning 비트 0, ref: Figure 208, why: Endurance Group을 지원하지 않으면 의미가 없다}
+  LOG.EG_Degraded: {t: bool, owner: ctrl, cover: free, desc: 살펴보는 Endurance Group의 Endurance Group Information 로그에서 Critical Warning 비트 2, ref: Figure 208, why: Endurance Group을 지원하지 않으면 의미가 없다}
   LOG.PEL_Ns_ANAGRPID: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: Change Namespace 이벤트의 ANAGRPID, ref: Figure 226, why: ANA를 지원할 때의 값은 명령이나 네임스페이스에 따라 달라진다}
   Fmt.ParamsValid: {t: bool, owner: env, desc: 처리 중인 Format NVM 명령의 파라미터가 모든 검사를 통과함}
   Fmt.ModifiesMedia: {t: bool, owner: ctrl, cover: free, desc: 이 단계에서 Format NVM 작업이 NVM의 내용을 바꾸기 시작함, why: 작업을 시작하는 시점은 구현이 정한다}
@@ -177,7 +177,7 @@ signals:
   LOG.San_GDE: {t: bool, owner: ctrl, cover: free, desc: Sanitize Status 로그의 Global Data Erased 비트, ref: Figure 242, why: 성공 뒤에 쓰기가 일어나면 0이 되는 조건은 Figure 242가 정한다}
   San.DataWritten: {t: bool, owner: ctrl, cover: free, desc: 가장 최근에 성공한 Sanitize 작업 뒤로 (한 번도 하지 않았으면 제조된 뒤로) NVM 서브시스템에서 네임스페이스의 논리 블록이 쓰이거나 PMR이 활성화된 적이 있음, ref: Figure 242, why: Write가 아닌 명령이 논리 블록을 쓴 것인지는 명령과 구현에 달렸다}
   LOG.San_SPROG: {t: 0..65535, owner: ctrl, cover: free, desc: Sanitize Status 로그의 SPROG (진행률의 분자. 분모는 65536), ref: Figure 242, why: 진행 중의 값은 작업의 진행에 따라 달라진다}
-  LOG.San_ProgBase: {t: 0..0xFFFFFFFFFFFF, unit: s, owner: ctrl, cover: free, desc: SPROG를 계산할 때 100퍼센트로 본 작업 시간, why: 진행률을 추정하는 방법은 구현이 정한다}
+  LOG.San_ProgBase: {t: 0..0xFFFFFFFFFFFF, unit: s, owner: ctrl, cover: free, desc: "SPROG를 계산할 때 전체로 본 작업 시간. SPROG는 이 시간 가운데 진행된 몫을 분모 65536으로 나타낸 분자이다", why: 진행률을 추정하는 방법은 구현이 정한다}
   San.EraseTime: {t: 0..0xFFFFFFFF, unit: s, owner: env, desc: 진행 중인 Sanitize 작업에서 데이터를 지우는 데 걸리는 전체 시간}
   San.ExtraTime: {t: 0..0xFFFFFFFF, unit: s, owner: env, desc: 진행 중인 Sanitize 작업에서 추가 매체 변경에 걸리는 전체 시간}
   San.TimeOverwrite: {t: 0..0xFFFFFFFE, unit: s, owner: cfg, desc: 16회 덮어쓰기 Sanitize 작업을 배경에서 끝내는 데 걸리는 시간. 0이면 명령이 완료될 때 끝남}

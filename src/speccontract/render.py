@@ -113,7 +113,9 @@ def _index(p, live, res, tr, rv, issues) -> str:
 
 
 def _dictionary(p) -> str:
-    o = [HEAD + "# 신호 사전\n", "계약에 쓰이는 이름은 모두 여기서 한 번만 정의합니다.\n"]
+    o = [HEAD + "# 신호 사전\n", "계약에 쓰이는 이름은 모두 여기서 한 번만 정의합니다.\n",
+         "값은 한 단계(레지스터 접근 하나, 명령 하나의 처리, 리셋 같은 사건 하나)가 끝났을 때의 값이고 `pre(x)`는 직전 단계의 값입니다. "
+         "'대상 …'이나 '살펴보는 …'은 임의로 고른 하나를 뜻하며 단계가 지나도 같은 것을 가리킵니다. 그래서 그렇게 쓴 계약은 모든 대상에서 성립합니다.\n"]
     for owner in p.order:
         sig = [s for s in p.signals.values() if s.owner == owner]
         if not sig:

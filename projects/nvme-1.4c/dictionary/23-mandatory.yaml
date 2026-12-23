@@ -11,6 +11,8 @@ signals:
   IDC.NVSCC_Standard: {t: bool, owner: cfg, desc: 모든 공급사 고유 I/O 명령이 Figure 107의 형식을 씀 (NVSCC 비트 0), ref: Figure 251}
   PSD.ENLAT: {t: 0..0xFFFFFFFF, unit: us, owner: cfg, desc: 대상 전력 상태의 최대 진입 지연. 0이면 보고하지 않음, ref: Figure 252}
   PSD.EXLAT: {t: 0..0xFFFFFFFF, unit: us, owner: cfg, desc: 대상 전력 상태의 최대 이탈 지연. 0이면 보고하지 않음, ref: Figure 252}
+  PSD.IDLP: {t: 0..65535, owner: cfg, distinct_from: [PSD.ACTP], desc: 대상 전력 상태의 유휴 전력 (IPS 단위). 0이면 보고하지 않음, ref: Figure 252}
+  PSD.IPS: {t: PowerScale, owner: cfg, distinct_from: [PSD.APS], desc: 대상 전력 상태의 유휴 전력 단위, ref: Figure 252}
   IDNS.FLBAS_Index: {t: 0..15, owner: cfg, desc: 대상 네임스페이스를 포맷한 LBA 형식의 번호 (FLBAS 비트 3:0), ref: Figure 249}
   IDNS.DPC_Type1: {t: bool, owner: cfg, desc: 보호 정보 Type 1 지원 (DPC 비트 0), ref: Figure 249}
   IDNS.DPC_Type2: {t: bool, owner: cfg, desc: 보호 정보 Type 2 지원 (DPC 비트 1), ref: Figure 249}
@@ -31,6 +33,8 @@ signals:
   NS.FormatPiFirst8: {t: bool, owner: cfg, desc: 대상 네임스페이스를 보호 정보를 메타데이터의 처음 8바이트로 전송하도록 실제로 포맷함}
   LBAF0.LBADS: {t: 0..255, owner: cfg, desc: LBA 형식 0의 데이터 크기 지수. 0이면 지금 쓸 수 없는 형식, ref: Figure 250}
   LBAF0.MS: {t: 0..65535, unit: bytes, owner: cfg, desc: LBA 형식 0의 블록당 메타데이터 크기, ref: Figure 250}
+  LBAF0.RP: {t: 0..3, owner: cfg, desc: LBA 형식 0의 상대 성능. 0이 가장 좋고 3이 떨어짐, ref: Figure 250}
+  Impl.Lbaf0Rank: {t: 0..3, owner: cfg, desc: 큐 깊이 32의 4 KiB 읽기로 비교했을 때 LBA 형식 0이 지원하는 다른 LBA 형식에 대해 실제로 갖는 성능 등급. 0이 가장 좋고 3이 떨어짐}
   # -- 다른 사전과 같은 선언
   IDC.CTRATT_NOPPM: {t: bool, owner: cfg, desc: Non-Operational Power State Permissive Mode 지원 (CTRATT 비트 1), ref: Figure 251}
   IDC.CTRATT_HostId128: {t: bool, owner: cfg, desc: 128비트 Host Identifier 지원 (CTRATT 비트 0), ref: Figure 251}
@@ -108,6 +112,8 @@ signals:
   Impl.Ps0Nops: {t: bool, owner: cfg, desc: 전력 상태 0에서 컨트롤러가 I/O 명령을 처리하지 않음}
   Impl.Ps0EnterMax: {t: 0..0xFFFFFFFF, unit: us, owner: cfg, desc: 전력 상태 0으로 들어가는 데 걸리는 최대 시간}
   Impl.Ps0ExitMax: {t: 0..0xFFFFFFFF, unit: us, owner: cfg, desc: 전력 상태 0에서 나오는 데 걸리는 최대 시간}
+  Impl.Ps0Idle: {t: 1..65535, owner: cfg, desc: 전력 상태 0에서 10초 동안 쉰 NVM 서브시스템이 그 뒤 30초 동안 쓰는 전형적인 평균 전력을 `PSD.IPS`의 단위로 나타낸 값, ref: Figure 252}
+  Impl.Ps0Active: {t: 1..65535, owner: cfg, desc: 전력 상태 0에서 `PSD.APW`가 가리키는 작업 부하를 처리할 때 10초 구간의 가장 큰 평균 전력을 `PSD.APS`의 단위로 나타낸 값, ref: Figure 252}
   NS.SizeBlocks: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: cfg, desc: 대상 네임스페이스에 실제로 있는 논리 블록의 수}
   NS.CapBlocks: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: cfg, desc: 대상 네임스페이스에 한꺼번에 할당할 수 있는 논리 블록의 실제 최대 수. 예비 블록은 세지 않음}
   NS.ThinProv: {t: bool, owner: cfg, desc: 대상 네임스페이스가 씬 프로비저닝을 실제로 제공함, ref: 6.1.7}

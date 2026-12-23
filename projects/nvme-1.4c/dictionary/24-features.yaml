@@ -211,6 +211,7 @@ signals:
   # -- 15h LBA Status Information
   LSI.LSIPI: {t: 0..65535, owner: cfg, desc: LBA Status Information Poll Interval (100ms 단위. 호스트가 바꿀 수 없음), ref: Figure 316}
   LSI.AnySupported: {t: 0..65535, owner: cfg, desc: 컨트롤러가 지원하는 보고 간격 가운데 임의의 하나 (100ms 단위)}
+  LSI.AppliedSupported: {t: bool, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 적용된 보고 간격이 컨트롤러가 지원하는 간격 가운데 하나임, why: 간격을 설정하지 않은 단계의 값은 이 신호로 정하지 않는다}
   SF.LSIRI: {t: 0..65535, owner: host, desc: Set Features가 지정한 보고 간격 (100ms 단위), ref: Figure 316}
   FEAT.LbaStatusInfo_LSIRI: {t: 0..65535, owner: ctrl, cover: hold, desc: 현재 LBA Status Information Report Interval (100ms 단위), ref: Figure 316}
   GF.LSIPI: {t: 0..65535, owner: ctrl, cover: free, desc: 완료 큐 항목 DW0에 담은 로그 읽기 간격 (100ms 단위), ref: Figure 316, why: LBA Status Information 기능의 명령이 성공한 단계에서만 의미가 있다}
@@ -284,6 +285,8 @@ signals:
   PCC.VIFRSM: {t: 0..65535, owner: cfg, desc: 부 컨트롤러 하나에 할당할 수 있는 가변 인터럽트 자원의 최댓값, ref: Figure 256}
   Flex.VqLeft: {t: 0..0xFFFFFFFF, owner: env, desc: 명령을 받을 때 대상 컨트롤러에 할당할 수 있게 남아 있는 가변 큐 자원의 수}
   Flex.ViLeft: {t: 0..0xFFFFFFFF, owner: env, desc: 명령을 받을 때 대상 컨트롤러에 할당할 수 있게 남아 있는 가변 인터럽트 자원의 수}
+  Flex.VqOthers: {t: 0..0xFFFFFFFF, owner: env, desc: 이 단계를 시작할 때 이 주 컨트롤러에 속한 부 컨트롤러 가운데 살펴보는 부 컨트롤러를 뺀 나머지에 할당되어 있는 가변 큐 자원 수의 합}
+  Flex.ViOthers: {t: 0..0xFFFFFFFF, owner: env, distinct_from: [Flex.VqOthers], desc: 이 단계를 시작할 때 이 주 컨트롤러에 속한 부 컨트롤러 가운데 살펴보는 부 컨트롤러를 뺀 나머지에 할당되어 있는 가변 인터럽트 자원 수의 합}
   cqe.NRM: {t: 0..65535, owner: ctrl, cover: free, desc: 이 명령으로 할당된 자원의 수 (완료 큐 항목 Dword 0), ref: Figure 330, why: 요청한 수보다 작거나 클 수 있다고 규격이 허용한다}
   PC.VqNext: {t: 0..65535, owner: ctrl, cover: hold, init: 0, desc: "다음 Controller Level Reset 뒤에 주 컨트롤러가 쓰도록 보관하는 가변 큐 자원의 수. 요청받은 적이 없으면 현재 할당 수와 같음"}
   PC.ViNext: {t: 0..65535, owner: ctrl, cover: hold, init: 0, distinct_from: [PC.VqNext], desc: "다음 Controller Level Reset 뒤에 주 컨트롤러가 쓰도록 보관하는 가변 인터럽트 자원의 수. 요청받은 적이 없으면 현재 할당 수와 같음"}

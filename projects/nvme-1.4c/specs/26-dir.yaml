@@ -179,6 +179,20 @@ requirements:
   verify: {method: test, criteria: ENDIR 1로 켜면 Streams 동작이 성공하고 ENDIR 0으로 끄면 0h/02h로 끝난다}
   contracts:
   - {when: StreamsSwitched, then: DIR.StreamsOn == cmd.ENDIR}
+- id: NVME-DIR-055
+  title: 모든 네임스페이스에 대한 사용 상태 변경의 범위
+  type: functional
+  priority: must
+  src: [X9.2.2.1-A]
+  derived: 원문은 FFFFFFFFh를 지정한 동작이 NVM 서브시스템의 모든 네임스페이스와 모든 컨트롤러에 적용된다고 하므로 Host Identifier가 다른 컨트롤러도 뺄 수 없다. 이 컨트롤러가 명령을 받은 경우의 자기 상태는 NVME-DIR-014가 정한다
+  when: NVM 서브시스템의 한 컨트롤러가 받은, NSID FFFFFFFFh와 Streams 지시어를 지정한 Enable Directive 동작이 성공하면
+  actor: NVM 서브시스템
+  shall: 그 서브시스템의 다른 모든 컨트롤러에서도 대상 네임스페이스의 Streams 사용 상태를 요청한 값으로 바꾸어야 한다
+  why: 서브시스템 전체에 적용한다고 믿은 호스트가 컨트롤러마다 다른 상태를 만나지 않는다
+  verify: {method: test, criteria: Host Identifier가 다른 두 컨트롤러 가운데 하나에 NSID FFFFFFFFh로 Streams를 켜면 양쪽에서 읽은 Directives Enabled의 비트 1이 1이다}
+  contracts:
+  - {when: StreamsSwitched and cmd.NsidKind == 'Broadcast', then: DIR.PeerOn == cmd.ENDIR}
+  - {when: PeerStep and DIR.PeerSetsAll, then: DIR.StreamsOn == DIR.PeerAllOn}
 - id: NVME-DIR-015
   title: 리셋에 따른 지시어 끄기
   type: functional
@@ -316,7 +330,7 @@ requirements:
   actor: 컨트롤러
   shall: Return Parameters, Get Status, Allocate Resources, Release Identifier, Release Resources 동작을 모두 지원해야 한다
   why: 하나라도 없으면 자원을 확인하고 얻고 돌려주는 과정이 끊긴다
-  verify: {method: test, criteria: Streams를 켠 네임스페이스에서 Directive Receive의 01h와 02h와 03h, Directive Send의 01h와 02h 동작이 모두 성공한다}
+  verify: {method: test, criteria: "Streams를 켠 네임스페이스에서 Directive Receive의 01h와 02h와 03h, Directive Send의 01h와 02h 동작이 모두 성공한다"}
   contracts:
   - {when: Impl.Streams, then: Impl.StrReturn and Impl.StrStatus and Impl.StrAllocate and Impl.StrReleaseId and Impl.StrReleaseRes}
 - id: NVME-DIR-032
@@ -564,7 +578,7 @@ requirements:
   why: 새로 쓰기 시작한 스트림이 오래된 스트림보다 앞으로 쓰일 가능성이 크다
   verify: {method: test, criteria: 공용 자원이 4개인 장치에서 식별자 1~5로 차례로 쓴 뒤 Get Status가 돌려주는 열린 스트림이 4개이고 5가 들어 있다}
   contracts:
-  - {when: cmd.op == 'Write' and cmd.NsidKind == 'Active' and StreamsUsable and cmd.DTYPE == 'Streams' and cmd.DSPEC != 0 and Done and pre(STR.NSA) == 0 and STR.SubsysAvail > 0 and STR.SubsysFree == 0 and not pre(STR.DspecOpen), then: STR.PooledReleased == 1}
+  - {when: cmd.op == 'Write' and cmd.NsidKind == 'Active' and StreamsUsable and cmd.DTYPE == 'Streams' and cmd.DSPEC != 0 and Done and pre(STR.NSA) == 0 and STR.SubsysAvail > 0 and STR.SubsysFree == 0 and not STR.DspecWasOpen, then: STR.PooledReleased == 1}
 - id: NVME-DIR-051
   title: 열리지 않은 식별자를 지정한 해제의 성공
   type: interface

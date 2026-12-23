@@ -33,6 +33,9 @@ signals:
   SameHost.DirOn: {t: bool, owner: ctrl, cover: free, desc: 같은 Host Identifier를 쓰는 다른 컨트롤러에서 대상 네임스페이스에 Streams 지시어가 켜져 있음, why: 그런 컨트롤러가 없으면 의미가 없다}
   SameHost.SetsDir: {t: bool, owner: env, desc: 같은 호스트가 이 단계에서 다른 컨트롤러에서 Controller Level Reset이 아닌 방법으로 대상 네임스페이스의 Streams 사용 상태를 바꿈}
   SameHost.NewDirOn: {t: bool, owner: env, desc: 같은 호스트가 다른 컨트롤러로 바꾼 새 사용 상태}
+  DIR.PeerSetsAll: {t: bool, owner: env, desc: 이 단계에서 NVM 서브시스템의 다른 컨트롤러가 받은 NSID FFFFFFFFh의 Enable Directive가 성공하여 Streams 사용 상태를 바꿈}
+  DIR.PeerAllOn: {t: bool, owner: env, desc: 다른 컨트롤러가 받은 그 명령이 요청한 새 사용 상태}
+  DIR.PeerOn: {t: bool, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 NVM 서브시스템에서 임의로 고른 다른 컨트롤러에서 대상 네임스페이스에 Streams 지시어가 켜져 있음, why: 다른 컨트롤러가 언제 리셋되거나 지시어를 바꾸는지는 이 컨트롤러가 정하지 않는다}
   STR.NSSC_Shared: {t: bool, owner: cfg, desc: 스트림 식별자를 여러 Host Identifier가 함께 씀 (NSSC 비트 0), ref: Figure 519}
   Peer.NSSC_Shared: {t: bool, owner: cfg, desc: 같은 NVM 서브시스템의 다른 컨트롤러가 보고한 NSSC 비트 0}
   STR.NSA: {t: 0..65535, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 이 호스트가 대상 네임스페이스에 전용으로 할당받은 스트림 자원의 수, ref: Figure 519, why: 같은 호스트가 다른 컨트롤러로도 할당하고 해제할 수 있다}
@@ -47,6 +50,7 @@ signals:
   STR.RetNSA: {t: 0..65535, owner: ctrl, cover: free, desc: Streams의 Return Parameters 자료 구조의 Namespace Streams Allocated 필드, ref: Figure 519, why: 이 동작을 처리하지 않는 단계에서는 의미가 없다}
   STR.WriteId: {t: 0..65535, owner: ctrl, cover: free, desc: 컨트롤러가 이 Write의 데이터를 연결한 스트림의 식별자. 0이면 일반 쓰기로 처리함, why: Write를 처리하지 않는 단계에서는 의미가 없다}
   STR.DspecOpen: {t: bool, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 명령이 지정한 스트림 식별자가 열려 있음, why: 쓰기로 여닫는 시점은 자원의 상태에 따라 달라진다}
+  STR.DspecWasOpen: {t: bool, owner: env, desc: 이 명령을 처리하기 직전에 이 명령이 지정한 스트림 식별자가 이 호스트의 스트림으로 열려 있었음}
   STR.ObsPooledOpen: {t: bool, owner: env, desc: 임의로 고른 관찰 대상 식별자 값으로 전용이 아닌 자원을 쓰는 열린 스트림이 NVM 서브시스템에 하나 이상 있음}
   STR.ObsListed: {t: 0..65535, owner: ctrl, cover: free, desc: Get Status가 돌려준 목록에 관찰 대상 식별자 값이 나타난 횟수, ref: Figure 520, why: 이 동작을 처리하지 않는 단계에서는 의미가 없다}
   Host.StreamsWanted: {t: 1..65535, owner: env, desc: 호스트가 대상 네임스페이스에서 동시에 쓰려는 스트림의 전체 수}
@@ -62,6 +66,7 @@ defs:
   NoDirInWrite: {expr: not StreamsUsable or cmd.DTYPE == 'Identify', desc: 켜져 있는 I/O 지시어가 없거나 Write의 DTYPE이 00h임}
   StreamsLost: {expr: pre(DIR.StreamsOn) and not DIR.StreamsOn and not (SameHost.Enabled and SameHost.DirOn), desc: 이 호스트가 대상 네임스페이스에서 Streams 지시어를 더는 쓸 수 없게 됨}
 axioms:
+  - {id: AX-DIRPEERS, expr: "implies(DIR.PeerSetsAll and SameHost.SetsDir, SameHost.NewDirOn == DIR.PeerAllOn)", desc: 한 단계에는 다른 컨트롤러의 명령 하나만 사용 상태를 바꾼다}
   - {id: AX-STRON, expr: STR.Enabled == pre(DIR.StreamsOn), desc: 명령을 보낼 때 호스트가 아는 Streams 사용 상태는 앞 단계가 끝났을 때의 상태이다}
   - {id: AX-SAMEHOST, expr: "implies(SameHost.Enabled, SameHost.Exists)", desc: 활성화된 다른 컨트롤러도 연결된 다른 컨트롤러이다}
   - {id: AX-STROBS, expr: "implies(STR.Grantable > 0, STR.SubsysAvail > 0)", desc: 전용으로 할당할 자원은 아직 할당되지 않은 NVM 서브시스템 자원에서 나온다}

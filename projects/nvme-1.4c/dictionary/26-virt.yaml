@@ -46,6 +46,8 @@ defs:
   IsPrimary: {expr: Impl.VirtRole == 'Primary', desc: 이 컨트롤러가 주 컨트롤러임}
   ScAct: {expr: cmd.op == 'VirtMgmt' and cmd.ForSC, desc: 살펴보는 부 컨트롤러를 대상으로 한 Virtualization Management}
   ScHasMinimum: {expr: (not PCC.CRT_VQ or pre(SC.VqFlex) >= 2) and (not PCC.CRT_VI or pre(SC.ViFlex) >= 1), desc: 명령을 받을 때 부 컨트롤러에 Online에 필요한 최소 자원(Admin 큐와 I/O 큐 하나씩 그리고 인터럽트 벡터 0)이 할당되어 있음}
+  Flex.VqSecs: {expr: Flex.VqOthers + (SC.VqFlex if SC.OfThisPrimary else 0), desc: 이 주 컨트롤러에 속한 부 컨트롤러 전체에 할당한 가변 큐 자원 수의 합. 한 명령은 부 컨트롤러 하나의 할당만 바꾸므로 그 부 컨트롤러를 살펴보면 합이 정확하다}
+  Flex.ViSecs: {expr: Flex.ViOthers + (SC.ViFlex if SC.OfThisPrimary else 0), desc: 이 주 컨트롤러에 속한 부 컨트롤러 전체에 할당한 가변 인터럽트 자원 수의 합. 한 명령은 부 컨트롤러 하나의 할당만 바꾸므로 그 부 컨트롤러를 살펴보면 합이 정확하다}
   ScVfOff: {expr: SC.VfNo != 0 and (not SRIOV.VfEnable or SRIOV.NumVFs < SC.VfNo), desc: SR-IOV 설정이 살펴보는 부 컨트롤러의 Virtual Function을 켜지 않음}
 glossary:
   고정 자원: 주 컨트롤러나 부 컨트롤러 하나에 영구히 할당된 컨트롤러 자원 (Private Resource, 8.5절)

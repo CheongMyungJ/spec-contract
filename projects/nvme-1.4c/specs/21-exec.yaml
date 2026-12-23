@@ -612,7 +612,7 @@ requirements:
   src: [S7.9-01, X7.9-B]
   where: NVM 서브시스템의 이름이 날짜와 역순 도메인 이름을 쓰는 형식인 경우
   actor: NVM 서브시스템
-  shall: 이름을 정한 기관이 그 도메인 이름을 소유하던 기간에 드는 연월을 날짜로 써야 한다
+  shall: 이름을 정한 기관이 그 도메인 이름을 소유하던 기간에 드는 그레고리력의 연월을 날짜로 써야 한다
   why: 도메인의 주인이 바뀌어도 날짜로 이름을 정한 기관을 구별할 수 있다
   verify: {method: inspection, criteria: SUBNQN의 yyyy-mm이 도메인 등록 기록의 시작 월 이상이고 소유가 끝난 월 이하이다}
   contracts: [{when: IDC.SUBNQN_Form == 'Domain', then: Impl.DomainFrom <= IDC.SUBNQN_Month <= Impl.DomainTo}]
@@ -623,7 +623,7 @@ requirements:
   src: [S7.9-01, X7.9-B]
   where: 호스트의 이름이 날짜와 역순 도메인 이름을 쓰는 형식인 경우
   actor: 호스트
-  shall: 이름을 정한 기관이 그 도메인 이름을 소유하던 기간에 드는 연월을 날짜로 써야 한다
+  shall: 이름을 정한 기관이 그 도메인 이름을 소유하던 기간에 드는 그레고리력의 연월을 날짜로 써야 한다
   why: 도메인의 주인이 바뀌어도 날짜로 이름을 정한 기관을 구별할 수 있다
   verify: {method: inspection, criteria: 호스트 NQN의 yyyy-mm이 도메인 등록 기록의 시작 월 이상이고 소유가 끝난 월 이하이다}
   contracts: [{when: HostNqn.Form == 'Domain', then: HostNqn.OwnFrom <= HostNqn.Month <= HostNqn.OwnTo}]
@@ -774,7 +774,7 @@ requirements:
   shall: "이름을 nqn.2014-08.org.nvmexpress:uuid: 뒤에 UUID 문자열만 이어지는 68바이트로 만들어야 한다"
   why: 정해진 앞부분이 없으면 UUID 문자열을 다른 기관이 정한 이름으로 해석한다
   verify: {method: test, criteria: "UUID 형식인 SUBNQN의 길이가 68이고 바이트 32~67이 정규식 [0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}와 대소문자를 가리지 않고 맞는다"}
-  contracts: [{when: IDC.SUBNQN_Form == 'Uuid', then: IDC.SUBNQN_Month == 24175 and IDC.SUBNQN_YearDigits == 4 and IDC.SUBNQN_Dash and IDC.SUBNQN_MonthDigits == 2 and IDC.SUBNQN_Owner == 'NvmExpress' and IDC.SUBNQN_UuidAt == 32 and IDC.SUBNQN_Length == 68}]
+  contracts: [{when: IDC.SUBNQN_Form == 'Uuid', then: IDC.SUBNQN_Month == 24175 and IDC.SUBNQN_YearDigits == 4 and IDC.SUBNQN_Dash and IDC.SUBNQN_MonthDigits == 2 and IDC.SUBNQN_Owner == 'NvmExpress' and IDC.SUBNQN_Parts == 'Ordered' and IDC.SUBNQN_UuidAt == 32 and IDC.SUBNQN_Length == 68}]
 - id: NVME-EXE-098
   title: UUID 형식인 호스트 이름
   type: data
@@ -786,7 +786,7 @@ requirements:
   shall: "이름을 nqn.2014-08.org.nvmexpress:uuid: 뒤에 UUID 문자열만 이어지는 68바이트로 만들어야 한다"
   why: 정해진 앞부분이 없으면 UUID 문자열을 다른 기관이 정한 이름으로 해석한다
   verify: {method: test, criteria: "UUID로 만든 호스트 NQN의 길이가 68이고 바이트 32~67이 정규식 [0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}와 대소문자를 가리지 않고 맞는다"}
-  contracts: [{when: HostNqn.Form == 'Uuid', then: HostNqn.Month == 24175 and HostNqn.YearDigits == 4 and HostNqn.Dash and HostNqn.MonthDigits == 2 and HostNqn.Owner == 'NvmExpress' and HostNqn.UuidAt == 32 and HostNqn.Length == 68}]
+  contracts: [{when: HostNqn.Form == 'Uuid', then: HostNqn.Month == 24175 and HostNqn.YearDigits == 4 and HostNqn.Dash and HostNqn.MonthDigits == 2 and HostNqn.Owner == 'NvmExpress' and HostNqn.Parts == 'Ordered' and HostNqn.UuidAt == 32 and HostNqn.Length == 68}]
 - id: NVME-EXE-099
   title: 호스트의 이름 비교
   type: functional
@@ -1213,7 +1213,7 @@ requirements:
   actor: 호스트
   shall: 큐의 Shadow Doorbell 항목을 큐 번호의 2배에 완료 큐이면 1을 더한 수와 Doorbell 간격을 곱한 바이트 오프셋에 써야 한다
   why: 위치가 다르면 컨트롤러가 다른 큐의 포인터로 읽는다
-  verify: {method: test, criteria: DSTRD가 0인 장치에서 제출 큐 3의 Tail은 버퍼의 바이트 24에, 완료 큐 3의 Head는 바이트 28에 쓰인다}
+  verify: {method: test, criteria: "DSTRD가 0인 장치에서 제출 큐 3의 Tail은 버퍼의 바이트 24에, 완료 큐 3의 Head는 바이트 28에 쓰인다"}
   contracts: [{when: pre(DbBuf.On), then: Sh.At == bytes(ShSlot)}]
 - id: NVME-EXE-104
   title: 버퍼 항목을 읽고 쓰는 컨트롤러의 위치
@@ -1224,5 +1224,5 @@ requirements:
   actor: 컨트롤러
   shall: 큐의 Shadow Doorbell 항목을 읽는 위치와 EventIdx 항목을 쓰는 위치를 모두 큐 번호의 2배에 완료 큐이면 1을 더한 수와 Doorbell 간격을 곱한 바이트 오프셋으로 해야 한다
   why: 두 버퍼의 배치가 같아야 호스트가 자신이 갱신한 항목과 견줄 EventIdx를 찾는다
-  verify: {method: test, criteria: DSTRD가 0인 장치에서 제출 큐 3의 EventIdx가 버퍼의 바이트 24에, 완료 큐 3의 EventIdx가 바이트 28에 나타난다}
+  verify: {method: test, criteria: "DSTRD가 0인 장치에서 제출 큐 3의 EventIdx가 버퍼의 바이트 24에, 완료 큐 3의 EventIdx가 바이트 28에 나타난다"}
   contracts: [{when: pre(DbBuf.On), then: Sh.ReadAt == bytes(ShSlot) and Sh.EventAt == bytes(ShSlot)}]

@@ -348,9 +348,9 @@ requirements:
   type: data
   priority: must
   src: [X5.14.1.2-A]
-  derived: 성능 영향과 관계없는 동작에서 성능 영향을 줄이는 동작으로 내려온 것은 온도가 TMT1을 넘어 오른 것이 아니므로 전환으로 세지 않았다 (D-K01)
+  derived: 성능 영향과 관계없는 동작에서 성능 영향을 줄이는 동작으로 내려온 것은 온도가 TMT1을 넘어 오른 것이 아니므로 전환으로 세지 않았다 (D-K01). 전환이 없는 단계에는 0을 더하는 것이므로 횟수가 그대로이다
   where: Thermal Management Temperature 전환 횟수와 누적 시간 필드를 구현한 경우
-  when: 누적 값이 FFFFFFFFh에 이르지 않으면
+  when: 더한 값이 FFFFFFFFh를 넘지 않으면
   actor: 컨트롤러
   shall: 호스트 제어 열 관리 기능이 TMT1 때문에 성능 영향을 줄이며 한 동작과 TMT2 때문에 성능 영향과 관계없이 한 동작을 나누어 그 동작으로 전환한 횟수와 동작을 한 초만 해당 필드에 더해야 한다
   why: 호스트가 설정한 두 온도 때문에 성능이 떨어진 빈도와 시간을 자체 보호 동작과 섞이지 않은 값으로 알 수 있다
@@ -360,8 +360,8 @@ requirements:
   - {when: Impl.TmtCounters and Therm.Tmt2Starts and pre(LOG.Smart_Tmt2Count) < 0xFFFFFFFF, then: LOG.Smart_Tmt2Count == pre(LOG.Smart_Tmt2Count) + 1}
   - {when: Impl.TmtCounters and not Therm.Tmt1Starts, then: stable(LOG.Smart_Tmt1Count)}
   - {when: Impl.TmtCounters and not Therm.Tmt2Starts, then: stable(LOG.Smart_Tmt2Count)}
-  - {when: Impl.TmtCounters and pre(LOG.Smart_Tmt1Time) + Therm.Tmt1Secs < 0xFFFFFFFF, then: LOG.Smart_Tmt1Time == pre(LOG.Smart_Tmt1Time) + Therm.Tmt1Secs}
-  - {when: Impl.TmtCounters and pre(LOG.Smart_Tmt2Time) + Therm.Tmt2Secs < 0xFFFFFFFF, then: LOG.Smart_Tmt2Time == pre(LOG.Smart_Tmt2Time) + Therm.Tmt2Secs}
+  - {when: Impl.TmtCounters and pre(LOG.Smart_Tmt1Time) + Therm.Tmt1Secs <= 0xFFFFFFFF, then: LOG.Smart_Tmt1Time == pre(LOG.Smart_Tmt1Time) + Therm.Tmt1Secs}
+  - {when: Impl.TmtCounters and pre(LOG.Smart_Tmt2Time) + Therm.Tmt2Secs <= 0xFFFFFFFF, then: LOG.Smart_Tmt2Time == pre(LOG.Smart_Tmt2Time) + Therm.Tmt2Secs}
 - id: NVME-LOG-029
   title: 열 관리 전환 횟수의 상한 유지
   type: data
@@ -409,7 +409,7 @@ requirements:
   actor: 컨트롤러
   shall: 첫 번째 항목을 FFFFFFFFh로, 나머지 항목을 모두 0h로 설정해야 한다
   why: 일부만 담긴 목록을 전체 목록으로 오해하지 않고 모든 네임스페이스를 다시 조사하게 한다
-  verify: {method: test, criteria: 1,024개가 바뀌면 목록이 그대로 나오고 1,025개가 바뀌면 첫 항목이 FFFFFFFFh이고 바이트 4~4095가 모두 0h이다}
+  verify: {method: test, criteria: "1,024개가 바뀌면 목록이 그대로 나오고 1,025개가 바뀌면 첫 항목이 FFFFFFFFh이고 바이트 4~4095가 모두 0h이다"}
   contracts: [{when: NsChg.Count > 1024, then: LOG.ChangedNs_Entry == (0xFFFFFFFF if LOG.ChangedNs_Idx == 1 else 0)}]
 - id: NVME-LOG-033
   title: 네임스페이스 변경 목록의 내용
@@ -480,9 +480,10 @@ requirements:
   type: data
   priority: must
   src: [S5.14.1.6-01]
-  if: 완료되거나 중단된 자체 시험이 20개보다 적으면
+  derived: 원문은 완료되거나 중단된 시험이 20개보다 적은 경우라고 하지만 20개 이상이면 쓰이지 않은 구조가 없으므로 조건으로 적지 않았다. Fh는 쓰이지 않은 구조라는 뜻이므로(128쪽) 쓰인 구조에는 쓰지 않는 것까지 정했다
+  while: 결과 구조가 어떤 시험의 결과도 담고 있지 않은 동안
   actor: 컨트롤러
-  shall: 쓰이지 않은 결과 구조에만 `LOG.SelfTest_Result`를 Fh로 설정해야 한다
+  shall: 그 구조의 `LOG.SelfTest_Result`를 Fh로 설정하고, 시험의 결과를 담은 구조에는 Fh를 쓰지 않아야 한다
   why: 0h는 오류 없이 끝난 시험을 뜻하므로 빈 구조를 구별할 값이 필요하다
   verify: {method: test, criteria: 시험을 3번 마친 장치에서 1~3번째 구조의 상태는 Fh가 아니고 4~20번째 구조의 비트 3:0이 모두 Fh이다}
   contracts:
@@ -528,12 +529,48 @@ requirements:
   type: data
   priority: must
   src: [X5.14.1.6-A]
-  derived: 가장 최근 결과 구조는 항상 마지막으로 완료되거나 중단된 시험의 결과이므로(127쪽) 시험이 끝날 때마다 결과가 하나 는다. 리셋이나 Format NVM이나 Sanitize로 중단된 시험에도 결과의 상태 값이 있으므로 끝난 원인을 가리지 않았다
+  derived: 가장 최근 결과 구조는 항상 마지막으로 완료되거나 중단된 시험의 결과이므로(127쪽) 시험이 끝날 때마다 결과를 남긴 시험이 하나 는다. 로그는 최근 20개만 담으므로 담긴 구조의 수가 아니라 지금까지의 누적 수로 적었다. 리셋이나 Format NVM이나 Sanitize로 중단된 시험에도 결과의 상태 값이 있으므로 끝난 원인을 가리지 않았다
   when: 진행 중이던 자체 시험이 완료되거나 중단되어 `St.State`가 `Idle`로 바뀌면
   actor: 컨트롤러
-  shall: 로그의 결과를 하나 늘리고, 시험이 끝나지 않은 단계에는 결과의 수를 바꾸지 않아야 한다
+  shall: 그 시험의 결과를 로그의 가장 최근 결과로 추가하여 지금까지 결과를 남긴 시험의 수를 하나 늘리고, 시험이 끝나지 않은 단계에는 그 수를 바꾸지 않아야 한다
   why: 중단된 시험의 결과가 빠지면 호스트가 이전 시험의 결과를 이번 시험의 결과로 읽는다
   verify: {method: test, criteria: 짧은 시험을 각각 완료와 STC Fh와 Controller Reset과 Sanitize로 끝낼 때마다 로그 06h의 가장 최근 결과가 새 구조로 바뀌고 이전 결과가 한 칸씩 밀린다}
   contracts:
   - {when: StActive and St.State == 'Idle', then: "LOG.SelfTest_Results == min(pre(LOG.SelfTest_Results) + 1, 0xFFFFFFFF) and St.LogChanged"}
   - {when: not StActive or St.State != 'Idle', then: stable(LOG.SelfTest_Results)}
+- id: NVME-LOG-045
+  title: 끝난 원인에 맞는 자체 시험 결과 값
+  type: data
+  priority: must
+  src: [X5.14.1.6-A]
+  derived: Figure 204는 값마다 원인을 하나씩 정하고 원인이 겹쳤을 때의 우선순위는 정하지 않는다. 그래서 한 단계에 원인이 둘 이상이면 그 가운데 어느 값이든 허용하고 일어나지 않은 원인의 값만 금지했다. 예약된 값은 쓰지 않는다
+  when: 진행 중이던 자체 시험이 완료되거나 중단되면
+  actor: 컨트롤러
+  shall: 그 결과 구조의 `LOG.SelfTest_Result`를 실제로 일어난 원인에 대한 Figure 204의 값으로 설정하고, 8h(알 수 없는 이유로 중단됨)는 다른 값의 원인이 하나도 없을 때만 사용해야 한다
+  why: 호스트는 이 값으로 장치의 고장과 외부 원인에 의한 중단을 구별한다
+  verify: {method: test, criteria: "짧은 시험을 오류 없이 마치면 0h, STC Fh로 중단하면 1h, Controller Reset으로 중단하면 2h, 시험하던 네임스페이스를 삭제해 중단하면 3h, Format NVM으로 중단하면 4h, Sanitize로 중단하면 9h가 가장 최근 결과의 비트 3:0에 보인다"}
+  contracts:
+  - {when: StEnds, then: "LOG.SelfTest_Result <= 9"}
+  - {when: StEnds and LOG.SelfTest_Result == 0, then: St.Finishes and St.Outcome == 'Passed'}
+  - {when: StEnds and LOG.SelfTest_Result == 1, then: StAbortCommand}
+  - {when: StEnds and LOG.SelfTest_Result == 2, then: AnyReset}
+  - {when: StEnds and LOG.SelfTest_Result == 3, then: St.NsRemoved}
+  - {when: StEnds and LOG.SelfTest_Result == 4, then: StFormatHits}
+  - {when: StEnds and LOG.SelfTest_Result == 5, then: St.Finishes and St.Outcome == 'Fatal'}
+  - {when: StEnds and LOG.SelfTest_Result == 6, then: St.Finishes and St.Outcome == 'SegUnknown'}
+  - {when: StEnds and LOG.SelfTest_Result == 7, then: St.Finishes and St.Outcome == 'SegKnown'}
+  - {when: StEnds and LOG.SelfTest_Result == 9, then: SanBegins}
+  - {when: StEnds and LOG.SelfTest_Result == 8, then: not (St.Finishes or StAbortCommand or AnyReset or St.NsRemoved or StFormatHits or SanBegins)}
+- id: NVME-LOG-046
+  title: 결과 구조의 시험 종류와 실패한 segment
+  type: data
+  priority: must
+  src: [X5.14.1.6-A]
+  when: 진행 중이던 자체 시험이 완료되거나 중단되면
+  actor: 컨트롤러
+  shall: 그 결과 구조의 `LOG.SelfTest_Code`를 짧은 시험이면 1h로, 긴 시험이면 2h로, 공급사 고유 시험이면 Eh로 설정하고, `LOG.SelfTest_Result`가 7h이면 `LOG.SelfTest_Segment`를 처음 실패한 segment의 번호로 설정해야 한다
+  why: 호스트가 어떤 시험의 어느 부분이 실패했는지 알 수 있다
+  verify: {method: test, criteria: 짧은 시험과 긴 시험을 차례로 마치면 결과의 비트 7:4가 각각 1h와 2h이다. 3번 segment가 실패하도록 만든 시험의 결과는 비트 3:0이 7h이고 Segment Number가 3이다}
+  contracts:
+  - {when: StEnds, then: LOG.SelfTest_Code == (1 if pre(St.State) == 'Short' else (2 if pre(St.State) == 'Extended' else 14))}
+  - {when: StEnds and LOG.SelfTest_Result == 7, then: LOG.SelfTest_Segment == St.FirstFailed}

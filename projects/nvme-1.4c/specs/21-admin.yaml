@@ -223,6 +223,19 @@ requirements:
   why: 시험이 막 끝난 순간에 보낸 중단 요청을 호스트가 오류로 처리하지 않아도 된다
   verify: {method: test, criteria: 긴 시험이 진행 중일 때와 시험이 없을 때 STC Fh로 보낸 명령이 모두 0h/00h로 끝난다}
   contracts: [{when: cmd.op == 'SelfTest' and cmd.STC == 15 and cmd.OtherwiseOk, raises: Success}]
+- id: NVME-ADM-082
+  title: 자체 시험 시작 요청의 성공
+  type: interface
+  priority: must
+  src: [X5.8-A]
+  derived: 시험이 진행 중일 때의 시작 요청은 같은 표의 다른 행이 Device Self-test in Progress로 끝내게 한다. 잘못된 NSID처럼 파라미터 검사에서 걸리는 다른 오류는 조건에서 뺐다
+  while: 진행 중인 자체 시험이 없는 동안
+  if: 짧은 시험(STC 1h)이나 긴 시험(STC 2h)을 요청한 Device Self-test 명령에 다른 오류가 없으면
+  actor: 컨트롤러
+  shall: 명령을 `Success` 상태로 완료해야 한다
+  why: 호스트는 성공 완료를 시험이 시작되었다는 뜻으로 받아들인다
+  verify: {method: test, criteria: 시험이 없는 상태에서 보낸 STC 1h와 STC 2h의 명령이 각각 0h/00h로 끝난다}
+  contracts: [{when: "cmd.op == 'SelfTest' and cmd.STC in {1, 2} and not StActive and cmd.OtherwiseOk", raises: Success}]
 - id: NVME-ADM-047
   title: 중단한 자체 시험의 결과 기록
   type: functional

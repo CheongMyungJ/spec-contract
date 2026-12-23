@@ -105,7 +105,7 @@ requirements:
   actor: 컨트롤러
   shall: 이어지는 같은 이벤트를 로그에 추가하지 않을 수 있다
   why: 반복되는 이벤트 하나가 다른 이벤트를 밀어내지 않게 한다
-  verify: {method: test, criteria: 같은 PCIe 정정 가능 오류를 짧은 간격으로 1,000번 일으켰을 때 추가된 항목이 1,000개보다 적거나 같다. 두 결과가 모두 합격이다}
+  verify: {method: test, criteria: "같은 PCIe 정정 가능 오류를 짧은 간격으로 1,000번 일으켰을 때 추가된 항목이 1,000개보다 적거나 같다. 두 결과가 모두 합격이다"}
   contracts: [{when: PEL.Occurs and PEL.TooFrequent, may: LOG.PEL_NewEntries == 0}]
 - id: NVME-LGB-010
   title: 여러 컨트롤러에 걸친 이벤트의 단일 기록
@@ -469,7 +469,7 @@ requirements:
   shall: "`LOG.PEL_Fmt_Progress`를 0h로 지워야 한다"
   why: 네임스페이스마다 다른 진행률을 값 하나로 나타낼 수 없다
   verify: {method: test, criteria: NSID FFFFFFFFh로 포맷한 이벤트의 이벤트 데이터 바이트 4가 0h이다}
-  contracts: [{when: Fmt.AllNs, then: LOG.PEL_Fmt_Progress == 0}]
+  contracts: [{when: Fmt.AllNs and PEL.Kind == 'FormatDone' and LOG.PEL_NewEntries >= 1, then: LOG.PEL_Fmt_Progress == 0}]
 - id: NVME-LGB-039
   title: 끝나지 않은 포맷의 오류 표시
   type: data
@@ -522,7 +522,7 @@ requirements:
   priority: must
   src: [S5.14.1.13.1.11-02]
   where: Persistent Event Log와 Set Feature 이벤트와 그 기능의 기록을 지원하는 경우
-  derived: 원문은 설정이 바뀐 경우라고 하면서 같은 설정을 다시 한 경우가 아니라고 풀어 쓴다(150쪽). 뒤의 풀이에 따라 요청한 값과 직전 값을 견주었다. 해석은 D-K02에 기록했다
+  derived: 원문의 조건은 설정이 바뀐 경우이다(150쪽). 값을 바꾸려면 현재 값과 다른 값을 지정해야 하므로 이 조건은 설정이 바뀐 모든 경우를 포함한다. Keep Alive Timer처럼 컨트롤러가 요청 값을 조정하는 기능에서는 조정한 결과가 직전 값과 같은 경우도 들지만 같은 쪽이 설정이 바뀌지 않은 성공한 Set Features의 기록도 허용하므로 원문에 어긋나지 않는다. 이 선택은 D-K02에 기록했다
   when: 명령의 대상(`FvTargeted`)인 기능의 현재 값과 다른 값을 지정한 Set Features 명령이 성공으로 완료되면
   actor: 컨트롤러
   shall: 공급사의 빈도 기준을 넘지 않는 한 Set Feature 이벤트를 기록해야 한다
@@ -552,7 +552,7 @@ requirements:
   actor: 컨트롤러
   shall: 그 임계값에 대한 공급사의 빈도 기준을 넘지 않는 한 Thermal Excursion 이벤트를 기록해야 한다
   why: 과열이 고장의 원인인지 이력으로 판단할 수 있다
-  verify: {method: test, criteria: WCTEMP보다 1K 낮은 온도에서 WCTEMP로 올리면 Threshold가 1h인 이벤트가, CCTEMP로 올리면 2h인 이벤트가 하나씩 는다}
+  verify: {method: test, criteria: "WCTEMP보다 1K 낮은 온도에서 WCTEMP로 올리면 Threshold가 1h인 이벤트가, CCTEMP로 올리면 2h인 이벤트가 하나씩 는다"}
   contracts:
   - {when: "IDC.WCTEMP != 0 and pre(Temp.Composite) < IDC.WCTEMP and Temp.Composite >= IDC.WCTEMP and PEL.Kind == 'Thermal' and PelDue", then: LOG.PEL_NewEntries >= 1}
   - {when: "IDC.CCTEMP != 0 and pre(Temp.Composite) < IDC.CCTEMP and Temp.Composite >= IDC.CCTEMP and PEL.Kind == 'Thermal' and PelDue", then: LOG.PEL_NewEntries >= 1}
@@ -805,7 +805,7 @@ requirements:
   type: reliability
   priority: must
   src: [S5.14.1.16.2-01]
-  derived: 원문은 로그 전체의 유지를 요구한다. 진행 중인 작업의 값은 NVME-LGB-069가, Global Data Erased 비트와 예상 시간은 NVME-LGB-079가 다루고 SPROG는 NVME-LGB-072가 FFFFh로 정한다. 계약은 리셋 전의 로그가 실제 상태와 맞는 경우만 판정하며 맞지 않는 로그는 NVME-LGB-070이 금지한다. 진행 중인 작업의 상태 값은 NVME-LGB-070이 정한다
+  derived: 원문은 로그 전체의 유지를 요구한다. 진행 중인 작업의 값은 NVME-LGB-069가, Global Data Erased 비트와 예상 시간은 NVME-LGB-079가 다루고 SPROG는 NVME-LGB-072가 FFFFh로 정한다. 계약은 리셋 전의 로그가 실제 상태와 맞는 경우만 판정하며 맞지 않는 로그는 NVME-LGB-070과 NVME-LGB-074와 NVME-LGB-081이 금지한다. 진행 중인 작업의 상태 값은 NVME-LGB-070이 정한다
   while: Sanitize 작업이 진행 중이 아닌 동안
   when: Sanitize 상태를 바꾸지 않는 전원 주기나 리셋이 일어나면
   actor: 컨트롤러
@@ -818,7 +818,7 @@ requirements:
   type: reliability
   priority: must
   src: [S5.14.1.16.2-01]
-  derived: 작업은 리셋 뒤에도 이어지므로 끝난 덮어쓰기 횟수는 늘 수 있고 줄지는 않는 것으로 읽었다. SPROG는 작업의 진행에 따라 바뀌므로 유지할 값이 정해져 있지 않다. 덮어쓰기 횟수의 계약은 리셋 전의 로그가 실제 상태와 맞는 경우만 판정하며 맞지 않는 로그는 NVME-LGB-070이 금지한다
+  derived: 작업은 리셋 뒤에도 이어지므로 끝난 덮어쓰기 횟수는 늘 수 있고 줄지는 않는 것으로 읽었다. SPROG는 작업의 진행에 따라 바뀌므로 유지할 값이 정해져 있지 않다. 덮어쓰기 횟수의 계약은 리셋 전의 로그가 실제 상태와 맞는 경우만 판정하며 맞지 않는 로그는 NVME-LGB-070과 NVME-LGB-074와 NVME-LGB-081이 금지한다
   while: Sanitize 작업이 진행 중인 동안
   when: 전원 주기나 리셋이 일어나면
   actor: 컨트롤러
@@ -929,7 +929,7 @@ requirements:
   where: "`IDC.SANICAP_NODMMAS`가 `Modified`인 경우"
   while: No-Deallocate After Sanitize 비트가 1인 명령이 시작한 Sanitize 작업이 진행 중인 동안
   actor: 컨트롤러
-  shall: 데이터를 지우는 시간과 추가 매체 변경에 걸리는 시간을 합한 전체에 대한 비율로 `LOG.San_SPROG`를 계산해야 한다
+  shall: 데이터를 지우는 시간과 추가 매체 변경에 걸리는 시간을 합한 전체 가운데 진행된 몫을 분모 65536으로 나타낸 분자로 `LOG.San_SPROG`를 계산해야 한다
   why: 지우기만 끝난 시점에 작업이 끝난 것처럼 보이지 않게 한다
   verify: {method: test, criteria: 데이터 지우기가 끝나고 추가 매체 변경이 시작된 시점의 SPROG가 두 시간의 비율에 맞게 65535보다 작다}
   contracts: [{when: "LOG.San_SSTAT == 'InProgress' and LOG.San_SCDW10 // 512 % 2 == 1 and IDC.SANICAP_NODMMAS == 'Modified'", then: LOG.San_ProgBase == San.EraseTime + San.ExtraTime}]
@@ -941,10 +941,21 @@ requirements:
   derived: 추가 매체 변경에 걸리는 시간도 비율에 넣으라는 문장(159쪽)에서 비율의 기준이 작업 시간이라고 읽었다. 추가 매체 변경은 NODMMAS가 10b이고 No-Deallocate After Sanitize가 1인 작업에만 딸린다(361쪽)
   while: 추가 매체 변경이 딸리지 않은 Sanitize 작업이 진행 중인 동안
   actor: 컨트롤러
-  shall: 데이터를 지우는 데 걸리는 전체 시간에 대한 비율로 `LOG.San_SPROG`를 계산해야 한다
+  shall: 데이터를 지우는 데 걸리는 전체 시간 가운데 진행된 몫을 분모 65536으로 나타낸 분자로 `LOG.San_SPROG`를 계산해야 한다
   why: 호스트가 작업이 끝날 시점을 짐작하는 값이다
   verify: {method: test, criteria: 1회 덮어쓰기에서 데이터의 절반을 지운 시점의 SPROG가 지난 시간의 비율에 맞게 0보다 크고 65535보다 작다}
   contracts: [{when: "LOG.San_SSTAT == 'InProgress' and not (LOG.San_SCDW10 // 512 % 2 == 1 and IDC.SANICAP_NODMMAS == 'Modified')", then: LOG.San_ProgBase == San.EraseTime}]
+- id: NVME-LGB-084
+  title: 끝난 덮어쓰기 패스의 수 보고
+  type: data
+  priority: must
+  src: [X5.14.1.16.2-A]
+  while: 가장 최근 Sanitize 작업을 시작한 명령의 동작이 Overwrite(011b)인 동안
+  actor: 컨트롤러
+  shall: 그 작업에서 매체 전체를 덮어쓰기를 마친 횟수를 `LOG.San_Passes`로 보고해야 한다
+  why: 호스트는 이 값으로 요청한 횟수만큼 덮어썼는지 확인한다
+  verify: {method: test, criteria: 3회 덮어쓰기에서 바이트 3:2의 비트 7:3이 패스가 끝날 때마다 1씩 늘어 작업이 끝났을 때 3이다}
+  contracts: [{when: LOG.San_SCDW10 % 8 == 3, then: LOG.San_Passes == San.PassesDone}]
 - id: NVME-LGB-074
   title: 덮어쓰기가 아닌 Sanitize의 횟수
   type: data

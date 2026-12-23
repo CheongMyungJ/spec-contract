@@ -203,7 +203,7 @@ requirements:
   shall: 가장 최근의 동작 전력 상태 `PWR.LastOperational`로 스스로 돌아가야 한다
   why: 호스트가 절전에서 깨우는 명령을 따로 보내지 않아도 I/O가 처리된다. 자율 전력 상태 전환이 꺼져 있어도 같다
   verify: {method: test, criteria: 전력 상태 1에서 비동작 상태로 바꾼 뒤 Read를 제출하면 완료되고 Get Features로 읽은 상태가 1이다. APSTE가 0일 때와 1일 때의 결과가 같다}
-  contracts: [{when: "pre(PWR.NonOp) and IoDoorbell and implies(pre(PWR.LastOperational) == PSD.Index, not PSD.NOPS)", then: not PWR.NonOp and FEAT.PowerMgmt_PS == pre(PWR.LastOperational)}]
+  contracts: [{when: "pre(PWR.NonOp) and IoDoorbell and pre(PWR.LastOperational) == PSD.Index and not PSD.NOPS", then: not PWR.NonOp and FEAT.PowerMgmt_PS == pre(PWR.LastOperational)}]
 - id: NVME-PWR-015
   title: 가장 최근 동작 상태의 기억
   type: functional
@@ -222,7 +222,7 @@ requirements:
   src: [S8.4.1-03]
   derived: 원문은 I/O 명령을 받거나 Set Features가 전환을 요청하지 않는 한 머무르라고 한다. I/O 명령을 받는 시점은 같은 절의 문장에 따라 I/O 제출 큐의 Tail Doorbell 쓰기로 적었다. 리셋은 5.21.1절(207쪽)이 전력 상태를 기본값으로 되돌리므로 뺐다
   where: I/O 명령을 받지 않고 전력 상태 전환 요청과 리셋도 없는 경우
-  while: 비동작 전력 상태에서 레지스터 접근이나 Admin 명령이나 `FEAT.NOPSC_NOPPME`가 1이어서 허용된 컨트롤러의 백그라운드 동작을 처리하는 동안
+  while: 비동작 전력 상태에서 레지스터 접근이나 Admin 명령이나 그 명령이 시작한 백그라운드 동작이나 `FEAT.NOPSC_NOPPME`가 1이어서 허용된 컨트롤러의 백그라운드 동작을 처리하는 동안
   actor: 컨트롤러
   shall: 현재 비동작 전력 상태에 그대로 머물러야 한다
   why: 관리 명령을 처리할 때마다 동작 상태로 돌아가면 절전 효과가 사라진다
@@ -294,6 +294,7 @@ requirements:
   type: performance
   priority: should
   src: [S8.4.2-01]
+  derived: 전환 요청과 I/O 제출과 리셋에 따른 상태 변화는 컨트롤러가 스스로 하는 전환이 아니므로 뺐다
   while: 전환할 비동작 상태의 전력 한도를 넘게 만드는 동작이 진행 중인 동안
   if: 전력 상태 전환 요청과 I/O 제출과 리셋이 없으면
   actor: 컨트롤러

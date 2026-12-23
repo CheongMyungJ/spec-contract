@@ -93,6 +93,15 @@ class Spec:
     reqs: list = field(default_factory=list)
 
 
+FIELDS = {k: set(v.split()) for k, v in {
+    "signal": "t owner desc ref cover why unit init distinct_from action", "def": "expr desc ref", "axiom": "id expr desc ref",
+    "type": "values desc ref", "spec": "spec title status purpose requirements properties supersedes",
+    "requirement": "id title type priority src derived where while when if actor shall why verify contracts noncontract needs status rationale",
+    "contract": "when then raises may on invariant", "verify": "method criteria", "property": "id text expr why",
+    "decision": "id topic question choice status affects by date", "source": "section page note", "exclusion": "reason of note",
+    "request": "text date by"}.items()}
+
+
 def _tuple(v) -> tuple:
     return () if v is None else (v,) if isinstance(v, str) else tuple(v)
 
@@ -101,6 +110,7 @@ class Project:
     def __init__(self, root):
         self.root = Path(root)
         self.issues: list[Issue] = []
+        self._read: dict[str, dict] = {}
         self.cfg = self._yaml(self.root / "project.yaml") or {}
         self.order: list[str] = list(self.cfg.get("order", ["config", "input", "output"]))
         self.constants = set(self.cfg.get("constant_owners", self.order[:1]))
@@ -122,6 +132,9 @@ class Project:
         self._check_dictionary()
         self._load_specs()
         self.check_decisions()
+        for kind, rel in (("source", "sources/extra"), ("exclusion", "sources/exclusions")):
+            for i, x in self._merged(rel).items():
+                self.fields(kind, i, x)
         self._axioms()
         self._raise_groups()
         self._frames()
@@ -129,6 +142,12 @@ class Project:
     # -- helpers ----------------------------------------------------------
     def err(self, code, where, msg, level="error"):
         self.issues.append(Issue(level, code, str(where), msg))
+
+    def fields(self, kind: str, where, d):
+        """A field nobody reads is a typing mistake, most often text cut at a comma of a `{...}` line that lacks quotes."""
+        for k in d if isinstance(d, dict) else ():
+            if k not in FIELDS[kind]:
+                self.err("field-unknown", where, f"unknown {kind} field `{str(k)[:60]}`; quote the text before it if a comma cut it")
 
     def uses(self, rid: str) -> tuple[list[str], list[str]]:
         """Definitions (also the nested ones) and signals that the contracts of a requirement rely on."""
@@ -203,12 +222,15 @@ class Project:
                 if n in self.types:
                     self.err("type-dup", n, f"declared again in {f.name}")
                 vals = t.get("values") or {}
+                self.fields("type", n, t)
                 self.types[n] = {**t, "values": vals if isinstance(vals, dict) else {str(v): "" for v in vals}}
             for n, x in (d.get("defs") or {}).items():
                 if n in self.defs:
                     self.err("def-dup", n, f"declared again in {f.name}")
                 self.defs[n] = x if isinstance(x, dict) else {"expr": x, "desc": ""}
+                self.fields("def", n, x)
             for x in d.get("axioms") or []:
+                self.fields("axiom", x.get("id", "?"), x)
                 if any(y["id"] == x.get("id") for y in self.axioms):
                     self.err("axiom-dup", x["id"], f"declared again in {f.name}")
                 else:
@@ -222,6 +244,7 @@ class Project:
                 if n in self.signals or n in self.defs:
                     self.err("signal-dup", n, f"declared again in {f.name}")
                     continue
+                self.fields("signal", n, s)
                 self.signals[n] = Signal(
                     n, self._type(n, s.get("t", "bool"), s.get("unit")), s.get("owner", ""), s.get("desc", ""),
                     s.get("cover", ""), None, s.get("why", ""), s.get("ref", ""), s.get("init"),
@@ -262,6 +285,7 @@ class Project:
             d = self._yaml(f)
             if not d:
                 continue
+            self.fields("spec", f.name, d)
             sp = Spec(d.get("spec", f.stem), d.get("title", ""), d.get("status", "draft"), f, d)
             if any(o.id == sp.id for o in self.specs):
                 self.err("spec-dup", sp.id, f"declared again in {f.name}")
@@ -279,6 +303,10 @@ class Project:
                 r = Requirement(str(raw.get("id", "?")), sp.id, raw)
                 if r.id in self.reqs:
                     self.err("req-dup", r.id, "requirement id used twice")
+                self.fields("requirement", r.id, raw)
+                self.fields("verify", r.id, raw.get("verify"))
+                for i, c in enumerate(raw.get("contracts") or [], 1):
+                    self.fields("contract", f"{r.id}/C{i}", c)
                 sp.reqs.append(r)
                 if sp.status == "superseded":
                     continue
@@ -286,6 +314,7 @@ class Project:
                 self._contracts(r)
             if sp.status != "superseded":
                 for p in sp.raw.get("properties") or []:
+                    self.fields("property", p.get("id", sp.id), p)
                     try:
                         self.properties.append({**p, "spec": sp.id, "e": self.parser.parse_bool(p["expr"])})
                     except (ExprError, KeyError) as x:
@@ -409,6 +438,7 @@ class Project:
         q = self.root / "sources" / "requests.yaml"
         if q.exists():
             for i, x in (self._yaml(q) or {}).items():
+                self.fields("request", i, x)
                 inv["statements"].append({"id": i, "section": "request", "page": x.get("date", ""), "kw": "request",
                                           "lead": x.get("text", "")})
         # Sentences that fix behaviour without using a normative keyword.
@@ -419,7 +449,9 @@ class Project:
 
     def _merged(self, rel: str) -> dict:
         """One file (`rel.yaml`) or several (`rel/*.yaml`) with the same mapping format."""
-        out: dict = {}
+        if rel in self._read:
+            return self._read[rel]
+        out = self._read[rel] = {}
         files = [self.root / f"{rel}.yaml"] + sorted((self.root / rel).glob("*.yaml"))
         for f in files:
             for k, x in ((self._yaml(f) or {}) if f.exists() else {}).items():
@@ -438,6 +470,7 @@ class Project:
             if i in seen:
                 self.err("decision-dup", i, "declared twice")
             seen.add(i)
+            self.fields("decision", i, d)
             for k in ("topic", "question", "choice", "status"):
                 if not d.get(k):
                     self.err("decision-field", i, f"missing `{k}`")

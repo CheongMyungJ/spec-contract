@@ -427,23 +427,23 @@ requirements:
   title: 접근할 수 있는 컨트롤러가 없을 때의 재시도
   type: reliability
   priority: should
-  src: [S8.20.3.3-04, S8.20.3.4-05, S8.21.2-02, S8.21.4-02]
-  derived: 원문은 ANA Persistent Loss 절에서도 재시도 대상을 ANA Inaccessible 상태를 보고하는 컨트롤러로 적는다. 따라서 이 컨트롤러가 ANA Persistent Loss이면 ANA Inaccessible인 다른 컨트롤러가 대상이 된다. DNR이 1이면 다시 보내도 실패할 것으로 알린 것이므로 뺐다
+  src: [S8.20.3.3-04, S8.20.3.4-05, S8.21.2-02]
+  derived: 원문은 ANA Persistent Loss 절에서도 재시도 대상을 ANA Inaccessible 상태를 보고하는 컨트롤러로 적는다. 따라서 이 컨트롤러가 ANA Persistent Loss이면 ANA Inaccessible인 다른 컨트롤러가 대상이 된다. DNR이 1이면 다시 보내도 실패할 것으로 알린 것이므로 뺐다. 이 컨트롤러가 ANA Change인 경우의 재시도는 NVME-ANA-036이 정한다
   while: ANA Optimized나 ANA Non-Optimized 상태를 보고하는 컨트롤러가 없고 처음 실패한 뒤 지난 시간이 `IDC.ANATT`초보다 짧은 동안
-  if: ANA 상태 때문에 명령이 실패했고 DNR이 0이며 이 컨트롤러가 ANA Inaccessible이거나, ANA Persistent Loss 또는 ANA Change이면서 다른 컨트롤러가 ANA Inaccessible 상태를 보고하면
+  if: ANA 상태 때문에 명령이 실패했고 DNR이 0이며, 이 컨트롤러가 ANA Inaccessible이거나 이 컨트롤러는 ANA Persistent Loss이고 다른 컨트롤러가 ANA Inaccessible 상태를 보고하면
   actor: 호스트
-  shall: ANA Inaccessible 상태를 보고하는 컨트롤러에 대한 재시도를 그만두지 않고, 이 컨트롤러가 ANA Persistent Loss이면 재시도 지연이 지난 뒤 그 다른 컨트롤러에 다시 보내는 것이 권고된다
+  shall: 재시도를 그만두지 않고 다시 보낼 때에는 ANA Inaccessible 상태를 보고하는 컨트롤러를 고르며, 이 컨트롤러가 ANA Persistent Loss이면 재시도 지연이 지났을 때 그 다른 컨트롤러에 다시 보내는 것이 권고된다
   why: 전이는 길어도 ANATT 안에 끝나므로 그 전에 포기하면 피할 수 있는 오류가 된다
   verify: {method: test, criteria: ANATT가 10인 장치에서 두 컨트롤러를 9초 동안 03h로 두었다가 01h로 바꾸면 명령이 성공하고 상위에 보고된 오류가 없다}
   contracts:
-  - {when: IDC.CMIC_ANA and not OtherUsable and pre(Host.AnaSeen) == 'Inaccessible' and AnaWindow and FailIsAna and not Fail.DNR, then: Host.RetryVia != 'GiveUp'}
-  - {when: "IDC.CMIC_ANA and not OtherUsable and Path.OtherInaccessible and pre(Host.AnaSeen) in {'PersistentLoss','Change'} and AnaWindow and FailIsAna and not Fail.DNR", then: Host.RetryVia != 'GiveUp'}
+  - {when: IDC.CMIC_ANA and not OtherUsable and pre(Host.AnaSeen) == 'Inaccessible' and AnaWindow and FailIsAna and not Fail.DNR, then: "Host.RetryVia != 'GiveUp' and implies(Host.RetryVia in {'Same','Other'}, Host.RetryState == 'Inaccessible')"}
+  - {when: "IDC.CMIC_ANA and not OtherUsable and Path.OtherInaccessible and pre(Host.AnaSeen) == 'PersistentLoss' and AnaWindow and FailIsAna and not Fail.DNR", then: "Host.RetryVia != 'GiveUp' and implies(Host.RetryVia in {'Same','Other'}, Host.RetryState == 'Inaccessible')"}
   - {when: IDC.CMIC_ANA and not OtherUsable and Path.OtherInaccessible and pre(Host.AnaSeen) == 'PersistentLoss' and AnaWindow and FailIsAna and Retryable, then: Host.RetryVia == 'Other'}
 - id: NVME-ANA-036
   title: ANA Change 상태의 재시도
   type: reliability
   priority: should
-  src: [S8.20.3.5-02]
+  src: [S8.20.3.5-02, S8.21.4-02]
   derived: 원문은 같은 컨트롤러에는 잠시 기다렸다가 다시 보내라고 하고 8.21.4절은 간격을 두라고 하므로 다시 보내는 시점을 `Host.RetryEvery`가 지난 뒤로 정했다 (NVME-ANA-037). DNR이 1이거나 재시도 지연 전이면 다시 보내지 않는다. `AnaPersistentLoss`로 끝난 명령은 Figure 134가 같은 컨트롤러에 다시 제출하지 말라고 하므로 뺐다 (NVME-CMD-060)
   while: 처음 실패한 뒤 지난 시간이 `IDC.ANATT`초보다 짧은 동안
   if: 명령이 `AnaInaccessible`이나 `AnaTransition` 상태로 실패했고 DNR이 0이며 `Host.AnaSeen`이 ANA Change이면
@@ -481,7 +481,7 @@ requirements:
   verify: {method: test, criteria: ANATT가 30인 장치에서 재시도 사이의 간격이 10초 3회 또는 3초 10회처럼 모두 같다}
   contracts:
   - {when: "IDC.CMIC_ANA and AnaWindow and Host.AnaSeen in {'Inaccessible','Change'}", then: Host.RetryEvery > 0 and Host.RetryEvery <= ms(1000 * IDC.ANATT) and Host.RetryRem == 0}
-  - {when: "IDC.CMIC_ANA and AnaWindow and pre(Host.AnaSeen) in {'Inaccessible','Change'} and pre(Host.RetryEvery) > 0 and pre(Host.RetryEvery) <= ms(1000 * IDC.ANATT)", then: stable(Host.RetryEvery)}
+  - {when: "IDC.CMIC_ANA and AnaWindow and Host.AnaSeen in {'Inaccessible','Change'} and pre(AnaWindow) and pre(Host.AnaSeen) in {'Inaccessible','Change'} and pre(Host.RetryEvery) > 0 and pre(Host.RetryEvery) <= ms(1000 * IDC.ANATT)", then: stable(Host.RetryEvery)}
 - id: NVME-ANA-039
   title: ANA 변경 알림 뒤의 로그 읽기
   type: interface

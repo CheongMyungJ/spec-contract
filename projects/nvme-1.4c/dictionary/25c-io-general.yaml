@@ -17,7 +17,7 @@ signals:
   NsPair.Shared: {t: bool, owner: cfg, desc: 그렇게 고른 두 네임스페이스 가운데 하나 이상이 공유 네임스페이스임}
   NS.ReachSqs: {t: 0..65535, owner: ctrl, cover: total, desc: 임의로 고른 활성 네임스페이스에 대한 I/O 명령을 받아 처리하는 I/O 제출 큐의 수}
   Lba.Allocated: {t: bool, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 관찰 대상 LBA(`Lba.Addr`)가 할당된 것으로 표시되어 있음, ref: 6.1.7, why: 명령이 지정하지 않은 블록의 할당과 할당 해제는 구현이 정한다}
-  Lba.Deallocs: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 단계의 명령을 처리하면서 관찰 대상 LBA를 할당 해제함, ref: 6.7.1.1, why: 할당 해제를 요청받은 명령도 그 요청을 따르지 않을 수 있다}
+  Lba.Deallocs: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 단계에 명령을 처리하거나 Sanitize 작업을 수행하면서 관찰 대상 LBA를 할당 해제함, ref: 6.7.1.1, why: 할당 해제를 요청받은 명령도 그 요청을 따르지 않을 수 있다}
   # -- 6.3 순서
   Order.DependsOn: {t: bool, owner: env, desc: 제출하려는 명령이 같은 컨트롤러에 앞서 제출한 다른 명령보다 나중에 처리되어야 함 (한 쌍의 결합 명령은 제외)}
   Order.EarlierDone: {t: bool, owner: env, desc: 호스트가 그 앞선 명령의 완료 큐 항목을 확인함}
@@ -87,8 +87,8 @@ signals:
   IDNS.DLFEAT_ReadValue: {t: DeallocValue, owner: cfg, desc: 할당 해제된 블록에서 읽는 값의 표시 (DLFEAT 비트 2:0), ref: Figure 249}
   Impl.DeallocZeroes: {t: bool, owner: cfg, desc: 대상 네임스페이스가 할당 해제된 블록의 데이터와 보호 정보를 뺀 메타데이터를 모두 0h로 읽게 하는 기능을 지원함}
   IDNS.DLFEAT_GuardCrc: {t: bool, owner: cfg, desc: 할당 해제된 블록의 Guard가 CRC임을 알리는 비트 (DLFEAT 비트 4). 0이면 FFFFh, ref: Figure 249}
-  Flush.UnsavedNs: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 Flush를 제출하기 전에 완료된 대상 네임스페이스의 쓰기 가운데 비휘발성 매체에 아직 기록하지 않은 블록의 수, why: Flush가 성공하지 않은 단계에서는 의미가 없다}
-  Flush.UnsavedAll: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 Flush를 제출하기 전에 완료된 연결된 모든 네임스페이스의 쓰기 가운데 비휘발성 매체에 아직 기록하지 않은 블록의 수, why: Flush가 성공하지 않은 단계에서는 의미가 없다}
+  Flush.UnsavedNs: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 Flush를 제출하기 전에 완료된 대상 네임스페이스의 쓰기 가운데 비휘발성 매체에 아직 기록하지 않은 블록의 수. 그 뒤에 다른 명령이 바꾸거나 지운 블록과 비정상 종료로 이미 잃은 블록은 세지 않음, why: Flush가 성공하지 않은 단계에서는 의미가 없다}
+  Flush.UnsavedAll: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 Flush를 제출하기 전에 완료된 연결된 모든 네임스페이스의 쓰기 가운데 비휘발성 매체에 아직 기록하지 않은 블록의 수. 그 뒤에 다른 명령이 바꾸거나 지운 블록과 비정상 종료로 이미 잃은 블록은 세지 않음, why: Flush가 성공하지 않은 단계에서는 의미가 없다}
   Flush.Written: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: ctrl, cover: free, desc: 이 단계의 Flush 때문에 비휘발성 매체에 기록한 블록의 수, why: 캐시가 켜져 있으면 다른 데이터도 함께 기록할 수 있다}
 defs:
   ReadsForHost: {expr: "(cmd.op == 'Read' and Done) or (cmd.op == 'Compare' and cqe.status in {'Success','CompareFailure'})", desc: 데이터를 돌려준 Read나 비교를 끝낸 Compare}

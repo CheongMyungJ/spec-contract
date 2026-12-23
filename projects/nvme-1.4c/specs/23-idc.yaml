@@ -847,14 +847,16 @@ requirements:
   type: data
   priority: must
   src: [X5.15.2.2-I]
-  derived: 최대 전력과 두 지연의 0h는 값을 보고하지 않는다는 뜻이다 (Figure 252). 상대 성능 순위와 활성 전력 필드의 관계는 NVME-IDC-051부터 NVME-IDC-053까지가 정한다
+  derived: 최대 전력과 유휴 전력과 활성 전력과 두 지연의 0h는 값을 보고하지 않는다는 뜻이다 (Figure 252). 상대 성능 순위의 범위는 NVME-IDC-053이, 활성 전력을 재는 작업 부하와 구간은 8.4절의 요구사항이 정한다
   where: 대상 전력 상태의 번호인 `PSD.Index`가 0인 경우
   actor: 컨트롤러
-  shall: 디스크립터(PSD0)에 I/O 명령을 처리하지 않는 상태인지를 실제와 같게 보고하고, 최대 전력과 최대 진입 지연과 최대 이탈 지연은 0h로 두거나 실제 값으로 보고해야 한다
+  shall: 디스크립터(PSD0)에 I/O 명령을 처리하지 않는 상태인지를 실제와 같게 보고하고, 최대 전력과 유휴 전력과 활성 전력과 최대 진입 지연과 최대 이탈 지연은 0h로 두거나 실제 값으로 보고하며, 유휴 전력이나 활성 전력을 보고하면 그 단위를 01b나 10b로 보고해야 한다
   why: 전력 상태 0은 모든 컨트롤러에 있고 호스트가 다른 상태를 고를 때 비교하는 기준이 된다
   verify: {method: test, criteria: 바이트 2079:2048의 MP가 0이 아니면 전력 상태 0에서 잰 평균 전력이 그 값 이하이고 NOPS가 0이면 I/O 명령이 처리된다}
   contracts:
   - {when: PSD.Index == 0, then: PSD.NOPS == Impl.Ps0Nops}
   - {when: PSD.Index == 0 and PSD.MaxPower != 0, then: PSD.MaxPower == Impl.Ps0MaxPower}
+  - {when: PSD.Index == 0 and PSD.IDLP != 0, then: "PSD.IDLP == Impl.Ps0Idle and PSD.IPS in {'W0001','W01'}"}
+  - {when: PSD.Index == 0 and PSD.ACTP != 0, then: "PSD.ACTP == Impl.Ps0Active and PSD.APS in {'W0001','W01'}"}
   - {when: PSD.Index == 0 and PSD.ENLAT != 0, then: PSD.ENLAT == Impl.Ps0EnterMax}
   - {when: PSD.Index == 0 and PSD.EXLAT != 0, then: PSD.EXLAT == Impl.Ps0ExitMax}

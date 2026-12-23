@@ -53,7 +53,7 @@ requirements:
   title: 발생한 이벤트의 보고
   type: functional
   priority: should
-  src: [S5.2-01, X5.2-D]
+  src: [S5.2-01, X5.2-D, S8.15-10]
   derived: 지금 받아들이는 요청 하나만 있고 간직해 둔 이벤트가 있으면 그 요청은 간직한 이벤트의 응답으로 쓰이므로(NVME-AER-011) 제외했다
   while: 완료되지 않은 `AER` 명령이 있거나 지금 받아들이는 중이고 그 이벤트 유형이 가려지지 않은 동안
   when: 보고가 켜진 이벤트가 발생하면
@@ -171,8 +171,8 @@ requirements:
   type: functional
   priority: should
   src: [S5.2-05]
-  derived: 이미 간직한 것과 응답이 같은 이벤트는 하나로 합쳐도 되므로(98쪽) 간직한 상태가 그대로 이어진다. 가려진 유형의 이벤트는 97쪽에 따라 보고 대상이 아니므로 제외했다
-  while: 완료되지 않은 `AER` 명령이 없고 그 이벤트 유형이 가려지지 않은 동안
+  derived: 이미 간직한 것과 응답이 같은 이벤트는 하나로 합쳐도 되므로(98쪽) 간직한 상태가 그대로 이어진다. 가려진 유형의 이벤트는 97쪽에 따라 보고 대상이 아니므로 제외했다. Controller Level Reset은 간직한 이벤트를 모두 지우므로(NVME-AER-013) 리셋이 일어난 단계는 뺐다
+  while: 완료되지 않은 `AER` 명령이 없고 그 이벤트 유형이 가려지지 않았으며 Controller Level Reset이 일어나지 않는 동안
   when: 보고가 켜진 이벤트가 발생하면
   actor: 컨트롤러
   shall: 그 이벤트의 정보를 간직하거나 이번에 받아들이는 `AER` 명령으로 바로 보고하는 것이 권고된다
@@ -193,20 +193,20 @@ requirements:
   verify: {method: test, criteria: 간직된 온도 이벤트가 있을 때 요청 두 개를 보내면 첫 요청만 온도 이벤트로 완료된다}
   contracts:
   - {when: AerAccepted and pre(AE.WatchRetained) and pre(AE.Blocking) == 'None' and AeOn and (AE.Watch != 'LbaStatusAlert' or LsiReportable), then: AE.Reports == AE.Watch or (AE.OtherRetained != 'None' and AE.Reports == AE.OtherRetained)}
-  - {when: AE.Reports == AE.Watch and pre(AE.WatchRetained) and not AnyReset, then: not AE.WatchRetained}
+  - {when: AE.Reports == AE.Watch and pre(AE.WatchRetained), then: not AE.WatchRetained}
 - id: NVME-AER-012
   title: 서로 다른 이벤트의 함께 간직
   type: functional
   priority: should
   src: [S5.2-06]
-  derived: 원문은 유형이 다른 이벤트만 말한다. 같은 유형을 하나로 합쳐도 되는 것은 응답이 같을 때뿐이므로(98쪽) 응답이 다른 같은 유형의 이벤트에도 적용했다. 새 Sanitize 작업이 시작되면 이전 작업의 완료 이벤트를 지워야 하므로(NVME-SNC-001, 238쪽) 그 경우를 뺐다
+  derived: 원문은 유형이 다른 이벤트만 말한다. 같은 유형을 하나로 합쳐도 되는 것은 응답이 같을 때뿐이므로(98쪽) 응답이 다른 같은 유형의 이벤트에도 적용했다. 새 Sanitize 작업이 시작되면 이전 작업의 완료 이벤트를 지워야 하므로(NVME-SNC-001, 238쪽) 그 경우를 뺐다. 로그 읽기나 Controller Level Reset이 지우는 이벤트(NVME-AER-013)도 더 간직할 것이 없으므로 뺐다
   while: 어떤 이벤트를 간직하고 있는 동안
-  if: 유형이 다르거나 응답이 다른 이벤트가 발생하거나 보고되고 간직하던 것이 새로 시작된 Sanitize 작업보다 앞선 Sanitize 완료 이벤트가 아니면
+  if: 유형이 다르거나 응답이 다른 이벤트가 발생하거나 보고되고, 간직하던 것이 이 단계의 로그 읽기나 Controller Level Reset으로 지워지는 이벤트도 새로 시작된 Sanitize 작업보다 앞선 Sanitize 완료 이벤트도 아니면
   actor: 컨트롤러
   shall: 간직하던 이벤트를 버리지 않고 이후의 `AER` 명령을 위해 그대로 두는 것이 권고된다
   why: 서로 다른 이벤트는 읽어야 할 로그나 원인이 다르므로 하나로 합칠 수 없다
   verify: {method: test, criteria: 요청 없이 오류 이벤트와 온도 이벤트를 차례로 일으킨 뒤 요청 두 개를 보내면 두 이벤트가 하나씩 보고된다}
-  contracts: [{when: "pre(AE.WatchRetained) and (AE.Raised != 'None' or AE.Reports != 'None') and AE.Reports != AE.Watch and not AeClearsWatch and not AnyReset and not (SanBegins and AE.Watch in {'SanitizeCompleted','SanitizeUnexpectedDealloc'})", then: AE.WatchRetained}]
+  contracts: [{when: "pre(AE.WatchRetained) and ((AE.Raised != 'None' and AE.Raised != AE.Watch) or AE.Reports != 'None') and AE.Reports != AE.Watch and not AeClearsWatch and not AnyReset and not (SanBegins and AE.Watch in {'SanitizeCompleted','SanitizeUnexpectedDealloc'})", then: AE.WatchRetained}]
 - id: NVME-AER-013
   title: 보고 전에 지워진 이벤트
   type: functional

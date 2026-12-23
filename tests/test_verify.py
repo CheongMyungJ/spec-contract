@@ -347,6 +347,16 @@ def test_decisions_and_exclusions_may_be_split_into_folders(tmp_path):
     assert {i.code for i in p.issues} >= {"decision-dup", "decision-field", "decision-ref", "entry-dup"}
 
 
+def test_text_cut_at_a_comma_is_reported(tmp_path):
+    build(tmp_path, [(D, {"when": "go", "then": "out"})])
+    root = tmp_path / "p"
+    assert "field-unknown" not in {i.code for i in Project(root).issues}
+    (root / "sources").mkdir(exist_ok=True)
+    (root / "sources/exclusions.yaml").write_text("S1: {reason: definition, note: first half, second half}\n")
+    (root / "decisions.yaml").write_text("decisions:\n- {id: D-1, topic: t, question: q, choice: yes, and more, status: s, affects: [T-1]}\n")
+    assert [i.where for i in Project(root).issues if i.code == "field-unknown"] == ["D-1", "S1"]
+
+
 def test_outputs_that_must_be_equal_do_not_need_one_witness_per_value(tmp_path):
     sig = {"a": {"t": "0..65535", "owner": "dev", "cover": "hold", "init": 0, "desc": "granted"},
            "b": {"t": "0..65535", "owner": "dev", "cover": "free", "why": "w", "desc": "reported"}, "n": {**SIGNALS["n"], "t": "0..65535"}}

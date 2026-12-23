@@ -523,12 +523,16 @@ requirements:
   type: data
   priority: must
   src: [X5.15.2.1-B]
+  derived: 원문은 0h가 포맷된 상태라는 뜻이라고 정하므로(169쪽) 진행 중인 포맷의 남은 비율을 0h로 내림하지 않는 것까지 정했다
   where: 네임스페이스가 포맷 진행률 표시를 지원하는 경우
   actor: 컨트롤러
-  shall: "`Idfy.FPI_Percent`로 그 네임스페이스의 포맷에서 남은 비율을 보고하고 진행 중인 포맷이 없으면 0h를 보고해야 한다"
+  shall: "`Idfy.FPI_Percent`로 그 네임스페이스의 포맷에서 남은 비율을 보고하되 포맷이 진행 중이면 0보다 큰 값을, 진행 중인 포맷이 없으면 0h를 보고해야 한다"
   why: 호스트는 이 값이 0h인 것을 보고 포맷이 끝나 네임스페이스를 쓸 수 있다고 판단한다
   verify: {method: test, criteria: FPI 비트 7이 1인 장치에서 포맷 중에 읽은 비트 6:0이 0보다 크고 줄어들며 Format NVM이 완료된 뒤에는 0h이다}
-  contracts: [{when: IDNS.FPI_Supported, then: Idfy.FPI_Percent == Fmt.FPI}]
+  contracts:
+  - {when: IDNS.FPI_Supported, then: Idfy.FPI_Percent == Fmt.FPI}
+  - {when: IDNS.FPI_Supported and not Fmt.InProgress, then: Idfy.FPI_Percent == 0}
+  - {when: IDNS.FPI_Supported and Fmt.InProgress, then: Idfy.FPI_Percent > 0}
 - id: NVME-IDN-050
   title: 메타데이터와 보호 정보의 지원 표시
   type: data
@@ -546,11 +550,24 @@ requirements:
   type: data
   priority: must
   src: [X5.15.2.1-A]
-  derived: 보호 정보가 꺼져 있으면 DPS 비트 3은 뜻이 없으므로(165쪽) 켜져 있을 때만 정했다
+  derived: 블록당 메타데이터가 0바이트이면 FLBAS 비트 4는 적용되지 않고 보호 정보가 꺼져 있으면 DPS 비트 3은 뜻이 없으므로(165쪽) 두 비트는 뜻이 있을 때만 정했다
   actor: 컨트롤러
-  shall: FLBAS의 형식 번호와 비트 4(이어 붙인 메타데이터)와 DPS의 보호 정보 유형을, 그리고 보호 정보가 켜져 있으면 DPS의 비트 3(처음 8바이트)도 대상 네임스페이스를 실제로 포맷한 값과 같게 보고해야 한다
+  shall: FLBAS의 형식 번호와 DPS의 보호 정보 유형을, 메타데이터가 있으면 FLBAS의 비트 4(이어 붙인 메타데이터)도, 보호 정보가 켜져 있으면 DPS의 비트 3(처음 8바이트)도 대상 네임스페이스를 실제로 포맷한 값과 같게 보고해야 한다
   why: 호스트가 실제와 다른 형식으로 전송 길이를 계산하면 메모리나 데이터가 손상된다
   verify: {method: test, criteria: Format NVM으로 형식 번호와 메타데이터 방식과 보호 정보 설정을 바꿀 때마다 다시 읽은 FLBAS와 DPS가 지정한 값과 같다}
   contracts:
-  - {then: IDNS.FLBAS_Index == NS.FormatIndex and IDNS.MetaExtended == NS.FormatExtended and IDNS.PI == NS.FormatPi}
+  - {then: IDNS.FLBAS_Index == NS.FormatIndex and IDNS.PI == NS.FormatPi}
+  - {then: "implies(IDNS.MS > 0, IDNS.MetaExtended == NS.FormatExtended)"}
   - {then: "implies(IDNS.PI != 'None', IDNS.DPS_First8 == NS.FormatPiFirst8)"}
+- id: NVME-IDN-052
+  title: LBA 형식 0의 상대 성능
+  type: data
+  priority: must
+  src: [X5.15.2.1-A]
+  derived: 데이터 크기 지수가 0인 형식은 지금 쓸 수 없어 비교할 성능이 없으므로 뺐다
+  where: LBA 형식 0을 지금 쓸 수 있는 경우
+  actor: 컨트롤러
+  shall: "`LBAF0.RP`를 큐 깊이 32의 4 KiB 읽기로 다른 LBA 형식과 비교한 LBA 형식 0의 실제 성능 등급으로 보고해야 한다"
+  why: 호스트는 포맷하기 전에 이 값을 보고 성능이 좋은 형식을 고른다
+  verify: {method: test, criteria: 지원하는 형식마다 포맷한 뒤 큐 깊이 32의 4 KiB 읽기 성능을 재면 RP가 작은 형식이 RP가 큰 형식보다 느리지 않다}
+  contracts: [{when: LBAF0.LBADS != 0, then: LBAF0.RP == Impl.Lbaf0Rank}]

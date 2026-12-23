@@ -76,7 +76,7 @@ requirements:
   title: 전원 주기에 의한 보호 해제
   type: functional
   priority: must
-  src: [X8.19-C]
+  src: [X8.19-C, X8.19-B]
   while: "`NS.WPS`가 전원 주기까지의 보호인 상태에서"
   when: 전원 주기가 일어나면
   actor: 컨트롤러
@@ -111,13 +111,13 @@ requirements:
   type: security
   priority: must
   src: [S8.19.1-04]
-  while: 명령에 지정된 네임스페이스가 쓰기 보호된 동안
-  when: 명령을 처리하면
+  while: 네임스페이스가 쓰기 보호된 동안
+  when: 그 네임스페이스를 지정했는지와 관계없이 어떤 명령이든 처리하면
   actor: 컨트롤러
   shall: 자신의 `IDC.NWPC_WP` 값과 관계없이 그 네임스페이스의 매체에 저장된 데이터를 바꾸지 않아야 한다
   why: 보호 상태는 NVM 서브시스템이 공유하므로 한 컨트롤러라도 적용하지 않으면 보호가 깨진다
   verify: {method: test, criteria: 한 컨트롤러에서 보호를 설정한 공유 네임스페이스에 연결된 다른 모든 컨트롤러로 Write를 보내면 모두 0h/20h로 끝나고 데이터가 바뀌지 않는다}
-  contracts: [{when: NamesNs and WpProtected, then: not NS.DataChanged}]
+  contracts: [{when: cmd.op != 'None' and WpProtected, then: not NS.DataChanged}]
 - id: NVME-WPR-011
   title: 보호된 네임스페이스에 허용되지 않은 명령 중단
   type: security
@@ -207,11 +207,11 @@ requirements:
   derived: Figure 494의 주 2는 보호된 네임스페이스의 Flush가 아무 효과 없이 성공하는 까닭을 보호 상태로 바꿀 때 캐시를 모두 기록했기 때문이라고 설명한다(373쪽). 보호된 동안에는 새로 쓰는 데이터도 없으므로 캐시는 계속 비어 있다. 매체도 캐시도 바뀌지 않으므로 읽히는 값도 바뀌지 않는다
   while: 네임스페이스가 쓰기 보호된 동안
   actor: 컨트롤러
-  shall: 휘발성 쓰기 캐시에만 있는 그 네임스페이스의 블록이 없게 하고, 그 네임스페이스를 지정한 명령을 처리하면서 블록에서 읽히는 데이터와 메타데이터를 바꾸지 않아야 한다
+  shall: 휘발성 쓰기 캐시에만 있는 그 네임스페이스의 블록이 없게 하고, 어떤 명령을 처리하든 그 네임스페이스의 블록에서 읽히는 데이터와 메타데이터를 바꾸지 않아야 한다
   why: 캐시에 남은 데이터가 있으면 NVME-IOC-050은 Flush가 그 데이터를 기록하라고 하고 NVME-WPR-015는 기록하지 말라고 하여 함께 지킬 수 없다
   verify: {method: test, criteria: 캐시에 데이터가 있는 네임스페이스를 001b로 바꾼 뒤 Flush 없이 전원을 끊고 다시 켜서 읽은 모든 블록이 보호 전에 완료된 쓰기의 데이터와 같다}
   contracts:
   - {when: NS.WPS != 'None', then: VWC.NsDirty == 0}
-  - {when: NamesNs and WpProtected, then: not Lba.Altered}
+  - {when: cmd.op != 'None' and WpProtected, then: not Lba.Altered}
 properties:
 - {id: NVME-WPR-P1, text: 영구 쓰기 보호된 네임스페이스는 어떤 명령이나 리셋으로도 보호가 풀리지 않는다, expr: "implies(pre(NS.WPS) == 'Permanent' and not NsCreated, NS.WPS == 'Permanent')", why: 영구 보호의 정의이다 (Figure 492)}
