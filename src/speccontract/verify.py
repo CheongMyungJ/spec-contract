@@ -75,6 +75,7 @@ class Model:
         self.p = p
         self.first = set(p.constants)
         self._assume: dict[str, list] = {}
+        self.recorded: dict[str, list] = {}         # assumptions that an earlier proof of the same component used
         self._shifted: dict = {}
         self.by_party = defaultdict(list)
         for c in p.clauses:
@@ -684,6 +685,14 @@ def _prove(m: Model, k: Component, cfg: list[Clause], advice=()) -> dict:
         # Retry under the other parties' obligations and what already held one step earlier.
         # Add only what a counterexample breaks: most assumptions have nothing to do with the question.
         active, r2, s2 = [], r, s
+        # Several sets may do, and which one a solver finds differs between machines. The recorded one comes first, so that
+        # a proof from scratch confirms the assumptions that the documents name. It is only a suggestion: it must prove the claim.
+        known = set(m.recorded.get(res["key"], ()))
+        noted = [x for x in zextra if x[0] in known]
+        if noted and {i for i, _ in noted} == known:
+            r3, s3 = decide(base + [z for _, z in noted])
+            if r3 == "unsat":
+                active, r2, s2 = noted, r3, s3
         while r2 == "sat":
             model = s2.model()
             broken = [x for x in zextra if x not in active and not z3.is_true(model.eval(x[1], model_completion=True))]
@@ -691,7 +700,7 @@ def _prove(m: Model, k: Component, cfg: list[Clause], advice=()) -> dict:
                 break
             active += broken
             r2, s2 = decide(base + [z for _, z in active])
-        if r2 == "unsat":
+        if r2 == "unsat" and active is not noted:
             marks = {f"__assume{i}": x for i, x in enumerate(active)}
             rc, sc = decide(base + [z3.Implies(z3.Bool(b), z) for b, (_, z) in marks.items()], [z3.Bool(b) for b in marks])
             if rc == "unsat":                       # otherwise keep them all; that is only less informative
@@ -1023,9 +1032,10 @@ def verify(p: Project, jobs=None, fresh=False, only=None) -> dict:
     _M = m = Model(p)
     ledger = p.root / "proof" / "ledger.json"
     old = {}
-    if ledger.exists() and not fresh:
+    if ledger.exists():
         prev = json.loads(ledger.read_text(encoding="utf-8"))
-        if prev.get("engine") == ENGINE:
+        m.recorded = {c["key"]: c["assumes"] for c in prev.get("components", []) if c.get("assumes")}
+        if prev.get("engine") == ENGINE and not fresh:
             old = {c["key"]: c for c in prev.get("components", []) if c["verdict"] in ("proved", "conditional")}
     comps: list = [None] * len(m.components)
     todo = []

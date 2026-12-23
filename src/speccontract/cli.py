@@ -7,7 +7,7 @@ import os
 import re
 import sys
 from collections import Counter
-from difflib import SequenceMatcher
+from difflib import SequenceMatcher, unified_diff
 from pathlib import Path
 
 from . import ears, render, trace, verify
@@ -80,7 +80,7 @@ def main(argv=None) -> int:
                     ("trace", "source statement coverage"), ("gate", "everything; exit 1 unless clean"),
                     ("build", "gate plus document generation")):
         s = sub.add_parser(name, help=h)
-        s.add_argument("--fresh", action="store_true", help="ignore cached proofs")
+        s.add_argument("--fresh", action="store_true", help="prove everything again; of earlier results only the lists of assumptions are tried first")
         s.add_argument("--dump-smt", metavar="DIR", help="write each decisive query as SMT-LIB (use with --fresh)")
         s.add_argument("--no-review", action="store_true", help="do not require review records")
         s.add_argument("--limit", type=int, default=40)
@@ -181,6 +181,11 @@ def main(argv=None) -> int:
                  or (root / "docs" / n).read_text(encoding="utf-8") != t]
         if stale:
             print("documents are out of date, run `specc build`:", ", ".join(stale))
+            for n in stale[:3]:
+                f = root / "docs" / n
+                have = f.read_text(encoding="utf-8").splitlines() if f.exists() else []
+                diff = [x for x in unified_diff(have, docs[n].splitlines(), "committed", "now", lineterm="", n=0) if x[:2] not in ("--", "++")]
+                print(f"  {n}:", *[x[:300] for x in diff[:12]], sep="\n    ")
             return 1
     ok = m["errors"] == 0
     print("PASS" if ok else f"FAIL ({m['errors']} errors)")

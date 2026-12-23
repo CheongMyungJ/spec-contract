@@ -1,5 +1,6 @@
 """Each check is exercised with a defect that it must find and a repair that it must accept."""
 import copy
+import json
 import random
 import re
 import shutil
@@ -124,6 +125,30 @@ def test_conditional_proof_names_the_host_obligation(tmp_path):
     assert not codes and dev["verdict"] == "conditional" and dev["assumes"] == ["T-3/C1"]
     # A recommendation to the host is not something the device may rely on.
     assert "conflict" in build(tmp_path, base + [(H, {"when": "n > 80", "then": "not go"})], extra={3: "should"})[0]
+
+
+def test_fresh_proof_confirms_the_recorded_assumptions(tmp_path):
+    # Either duty of the host is enough, so two machines may name different ones. The recorded one is tried first.
+    base = [(D, {"when": "n > 80", "then": "out"}), (D, {"when": "go", "then": "not out"}),
+            (H, {"when": "n > 80", "then": "not go"}), (H, {"when": "n > 70", "then": "not go"}), (H, {"when": "n < 10", "then": "go"})]
+    build(tmp_path, base)
+    root = tmp_path / "p"
+    ledger = root / "proof" / "ledger.json"
+
+    def again(assumes):
+        p = Project(root)
+        verify.save(p, verify.verify(p, jobs=1))
+        d = json.loads(ledger.read_text())
+        for c in d["components"]:
+            if c["party"] == "dev":
+                c.update(assumes=assumes, verdict="conditional")
+        ledger.write_text(json.dumps(d))
+        dev = [c for c in verify.verify(Project(root), jobs=1, fresh=True)["components"] if c["party"] == "dev"][0]
+        assert dev["verdict"] == "conditional" and "cached" not in dev
+        return dev["assumes"]
+    assert again(["T-3/C1"]) == ["T-3/C1"] and again(["T-4/C1"]) == ["T-4/C1"]
+    # A list that proves nothing, or names what does not exist, changes nothing.
+    assert again(["T-5/C1"]) in (["T-3/C1"], ["T-4/C1"]) and again(["T-9/C1"]) in (["T-3/C1"], ["T-4/C1"])
 
 
 def test_axioms_are_assumed_and_cannot_touch_outputs(tmp_path):
