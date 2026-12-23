@@ -1,6 +1,8 @@
 """Bidirectional traceability between source statements and requirements."""
 from __future__ import annotations
 
+import hashlib
+import json
 from collections import defaultdict
 
 from .model import Issue, Project
@@ -75,3 +77,42 @@ def reviews(p: Project) -> tuple[dict, list[Issue]]:
         else:
             ok += 1
     return {"reviewed": ok, "stale": stale, "total": len(p.reqs)}, out
+
+
+def audit_digest(p: Project, s: dict, exc: dict, fwd: dict) -> str:
+    """Identity of what a source auditor signs off: the statement, its exclusion and every requirement citing it."""
+    keep = [s.get("sha256") or s.get("lead"), exc.get(s["id"]), sorted((r, p.reqs[r].digest) for r in fwd.get(s["id"], []))]
+    return hashlib.sha256(json.dumps(keep, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:16]
+
+
+def audits(p: Project, fwd: dict) -> tuple[dict, list[Issue]]:
+    """A statement often holds several duties. An auditor lists them and names the requirements carrying each one."""
+    rec: dict = {}
+    d = p.root / "audits"
+    for f in sorted(d.glob("*.yaml")) if d.exists() else []:
+        rec.update(p._yaml(f) or {})
+    exc, out, ok = p.exclusions(), [], 0
+    inv = p.inventory().get("statements", [])
+    for s in inv:
+        sid, v = s["id"], rec.get(s["id"])
+        cites = fwd.get(sid, [])
+        if not cites and sid not in exc:
+            continue                                        # already reported as trace-missing
+        if not v:
+            out.append(Issue("error", "audit-missing", sid, "nobody checked that every duty of this statement was carried over"))
+            continue
+        if v.get("digest") != audit_digest(p, s, exc, fwd):
+            out.append(Issue("error", "audit-stale", sid, "the requirements citing it changed after the audit"))
+            continue
+        duties, before = v.get("duties") or [], len(out)
+        if v.get("verdict") != "complete":
+            out.append(Issue("error", "audit-open", sid, f"audit found: {v.get('note', '')}"))
+        for x in duties:
+            by = x.get("by") or []
+            if not by or set(by) - set(cites):
+                out.append(Issue("error", "audit-gap", sid, f"“{x.get('duty', '')}” is not carried by a requirement citing this statement ({', '.join(by) or 'none'})"))
+        idle = sorted({r for r in cites if not p.reqs[r].get("derived")} - {r for x in duties for r in x.get("by") or []})
+        if idle:
+            out.append(Issue("error", "audit-link", sid, f"cited without carrying any of its duties: {', '.join(idle)}"))
+        ok += len(out) == before
+    return {"audited": ok, "auditable": len(inv)}, out
