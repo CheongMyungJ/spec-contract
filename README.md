@@ -34,7 +34,8 @@ scripts/specc -C examples/fan explain FAN-001   # 같은 출력을 다루는 계
 |---|---|
 | 충돌 | 허용된 모든 입력에 대해, 적용되는 의무를 모두 만족하는 출력이 있는가 |
 | 누락 | 모든 상황에서 출력이 결정되는가 |
-| 헛된 계약 | 조건이 실제로 생길 수 있고, 의무가 위반될 수 있는가 |
+| 회피 없음 | "그 행동을 안 하면 된다"로 빠져나가지 않고, 상대가 고를 수 있는 모든 적법한 행동에 대해 성립하는가 |
+| 헛된 계약 | 다른 계약을 모두 지키면서도 조건이 생길 수 있고, 의무가 위반될 수 있는가 |
 | 주체와 순서 | 자기가 제어하지 못하는 값이나 아직 모르는 값에 의무를 지지 않는가 |
 | 조건부 증명 | 다른 주체의 의무에 기대어야만 성립한다면 어떤 의무인가 |
 | 성질 | 여러 단계를 거쳐도 핵심 의도가 깨지지 않는가 (귀납법) |
@@ -47,6 +48,9 @@ scripts/specc -C examples/fan explain FAN-001   # 같은 출력을 다루는 계
 - [skills/spec](skills/spec/SKILL.md): 대화 흐름 · [파일 형식과 계약 언어](skills/spec/references/format.md)
 - [agents](agents): 역번역 검토자, 누락 탐색자
 - [src/speccontract](src/speccontract): 검증 엔진과 문서 생성기
+- [projects/nvme-1.4c](projects/nvme-1.4c/docs/README.md): NVMe Base Specification 1.4c의 규범 문장 전체를 요청문으로 보고 정제한 Spec
 - [examples/fan](examples/fan/docs/README.md): 임베디드 예제 · [examples/account](examples/account/docs/README.md): 일반 소프트웨어 예제
+
+증명은 증인(입력에 대한 식으로 쓴 출력)을 모아 한정자 없는 질의로 바꾼 뒤 Z3로 판정하고, 같은 질의를 cvc5에 다시 묻습니다. `specc -C <폴더> check --fresh --dump-smt <폴더>`로 판정에 쓴 질의를 SMT-LIB 파일로 받아 다른 도구로 재확인할 수 있습니다.
 
 개발할 때는 `pip install -e '.[dev]'` 후 `pytest`를 실행합니다.
