@@ -379,3 +379,12 @@ def test_permitted_code_may_replace_the_recommended_one(tmp_path):
     assert not build(tmp_path, a)[0]
     a[1][1]["when"] = "n > 10"
     assert "conflict" in build(tmp_path, a)[0]
+
+
+def test_a_duty_for_those_who_ignore_a_recommendation_is_not_vacuous(tmp_path):
+    sig = {"opt": {"t": "bool", "owner": "config", "desc": "an option"}}
+    cs = [(D, {"then": "not opt"}), (D, {"when": "opt", "then": "out"}), (D, {"when": "opt and go", "then": "not out"})]
+    assert "vacuous" not in build(tmp_path, cs[:2], signals=sig, extra={1: "should"})[0]
+    assert "vacuous" in build(tmp_path, cs[:2], signals=sig)[0]
+    codes, iss, _ = build(tmp_path, cs, signals=sig, extra={1: "should"})
+    assert "needs-advice" in {i.code for i in iss}
