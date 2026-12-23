@@ -250,7 +250,7 @@ class Witness:
     terms where an input defeats them. When no input is left that defeats them, the claim is proved, whatever the way
     they were found. When an input admits no output at all, it is a counterexample.
     """
-    ROUNDS, SECONDS = 400, 60.0
+    ROUNDS, SECONDS = 400, 300.0             # only a limit: the slowest question needs 75 s, on a slower machine more
 
     def __init__(self, env: Z3Env, outs: list, clauses: list[Clause], signals: dict, zc: dict):
         self.env, self.outs, self.clauses = env, outs, clauses

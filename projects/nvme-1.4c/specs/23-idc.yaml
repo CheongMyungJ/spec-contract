@@ -817,6 +817,20 @@ requirements:
   verify: {method: test, criteria: 네임스페이스를 더 만들 수 없을 때까지 만든 수가 MNAN과 같거나 MNAN이 0h이면 NN을 넘지 않는다}
   contracts:
   - {then: "implies(IDC.MNAN == 0, Subsys.MaxNsCount <= IDC.NN) and implies(IDC.MNAN != 0, IDC.MNAN == Subsys.MaxNsCount)"}
+- id: NVME-IDC-085
+  title: 이전 개정판이 보고하는 개정판과 유형
+  type: data
+  priority: must
+  src: [X5.15.2.2-I]
+  derived: 원문은 VER이 VS 레지스터의 값이고(173쪽) CNTRLTYPE이 컨트롤러의 유형이라고(176쪽) 버전과 관계없이 적는다. 낮은 버전에 허용하는 것은 0h로 보고하지 않는 것뿐이다
+  where: "`IDC.VER`이나 `IDC.CNTRLTYPE`을 0h가 아닌 값으로 보고하는 경우"
+  actor: 컨트롤러
+  shall: 따르는 규격의 버전과 관계없이 0h가 아닌 필드마다 각각 `VS.Value`와 실제 유형인 `Impl.CtrlType`을 보고해야 한다
+  why: 호스트가 틀린 개정판이나 유형을 믿으면 지원하지 않는 기능을 쓰려고 한다
+  verify: {method: test, criteria: VS가 00010100h인 장치에서 바이트 83:80이 0이 아니면 VS와 같다. VS가 00010300h인 장치에서 바이트 111이 0h가 아니면 장치 설명서의 유형과 같다}
+  contracts:
+  - {when: IDC.VER != 0, then: IDC.VER == VS.Value}
+  - {when: IDC.CNTRLTYPE != 'NotReported', then: IDC.CNTRLTYPE == Impl.CtrlType}
 - id: NVME-IDC-079
   title: 동시 처리 명령 수의 보고
   type: data

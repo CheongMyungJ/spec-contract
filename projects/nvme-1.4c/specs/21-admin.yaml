@@ -399,13 +399,13 @@ requirements:
   type: functional
   priority: must
   src: [X5.11-A]
-  derived: 원문은 새로 놓은 이미지를 활성화하지 않는다고만 한다. 다음 리셋에서 활성화하는 것은 CA 001b의 동작이므로 새 활성화 대기도 만들지 않는 것으로 적었다. 앞선 명령이 이미 걸어 둔 활성화 대기는 이 명령이 바꾸지 않는다
-  when: 리셋과 겹치지 않은 단계에서 `cmd.CA`가 000b인 Firmware Commit이 성공하면
+  derived: 원문은 새로 놓은 이미지를 활성화하지 않는다고만 한다. 다음 리셋에서 활성화하는 것은 CA 001b의 동작이므로 새 활성화 대기도 만들지 않는 것으로 적었다. 앞선 명령이 이미 걸어 둔 활성화 대기는 이 명령이 바꾸지 않는다. 펌웨어 슬롯은 서브시스템의 모든 컨트롤러가 함께 쓰므로(111쪽) 다른 컨트롤러의 커밋이나 리셋이 바꾸는 단계는 뺐다
+  when: 리셋과 겹치지 않고 같은 NVM 서브시스템의 다른 컨트롤러의 Firmware Commit이나 리셋이 펌웨어에 영향을 주지도 않은(`FwPeerActs`) 단계에서 `cmd.CA`가 000b인 Firmware Commit이 성공하면
   actor: 컨트롤러
   shall: 실행 중인 이미지와 활성화 대기 상태를 그대로 두어야 한다
   why: 호스트가 슬롯을 채워 두고 활성화할 시점을 따로 고를 수 있다
   verify: {method: test, criteria: 활성화 대기가 없는 장치에서 CA 000b로 새 이미지를 커밋한 뒤 Controller Reset을 해도 FR 필드가 이전 리비전이다}
-  contracts: [{when: cmd.op == 'FwCommit' and cmd.CA == 0 and Done and not AnyReset, then: FwRunsSame and stable(Fw.Pending) and stable(Fw.PendingSlot), invariant: true}]
+  contracts: [{when: cmd.op == 'FwCommit' and cmd.CA == 0 and Done and not AnyReset and not FwPeerActs, then: FwRunsSame and stable(Fw.Pending) and stable(Fw.PendingSlot), invariant: true}]
 - id: NVME-ADM-025
   title: Conventional Reset 전의 펌웨어 유지
   type: functional

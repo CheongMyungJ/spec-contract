@@ -604,3 +604,15 @@ requirements:
   - {when: StEnds and LOG.SelfTest_NsidValid, then: LOG.SelfTest_NsidTrue}
   - {when: StEnds and LOG.SelfTest_SctValid, then: LOG.SelfTest_SctTrue}
   - {when: StEnds and LOG.SelfTest_ScValid, then: LOG.SelfTest_ScTrue}
+- id: NVME-LOG-049
+  title: 함께 쓰는 슬롯의 리비전 보고
+  type: data
+  priority: must
+  src: [X5.11-B, X5.14.1.3-A]
+  derived: 원문은 필드가 슬롯에 내려받은 펌웨어의 리비전을 담는다고 적고(125쪽) 모든 컨트롤러가 슬롯을 함께 쓴다고 적는다(111쪽). 두 설명을 합치면 어느 컨트롤러로 커밋한 이미지이든 같은 리비전을 보고해야 한다
+  when: 살펴보는 슬롯이 지원하는 슬롯(번호가 `IDC.FRMW_Slots` 이하)이고 유효한 펌웨어 리비전이 있으면
+  actor: 컨트롤러
+  shall: 이미지를 어느 컨트롤러가 커밋했는지와 관계없이 `LOG.FwSlot_FRS`로 그 슬롯에 지금 들어 있는 이미지의 리비전인 `FW.SlotRev`를 보고해야 한다
+  why: 호스트는 이 로그를 보고 활성화할 슬롯을 고른다
+  verify: {method: test, criteria: 컨트롤러가 둘인 NVM 서브시스템에서 한쪽에 CA 000b로 슬롯 2에 커밋한 뒤 두 컨트롤러에서 읽은 로그 03h의 FRS2가 모두 새 이미지의 리비전이다}
+  contracts: [{when: LOG.FwSlot_Idx <= IDC.FRMW_Slots and FW.SlotValid, then: LOG.FwSlot_FRS == FW.SlotRev}]

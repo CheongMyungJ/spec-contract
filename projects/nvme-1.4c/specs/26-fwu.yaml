@@ -82,15 +82,15 @@ requirements:
   type: safety
   priority: must
   src: [S8.1-06, X5.11.1-A]
-  derived: 유효하지 않은 이미지를 활성화하지도 다음 리셋에 활성화하도록 예약하지도 않게 한 것이다. 중단한 명령이 앞선 명령의 활성화 대기를 취소한다는 내용은 원문에 없으므로 그 대기도 그대로 두게 했다
+  derived: 유효하지 않은 이미지를 활성화하지도 다음 리셋에 활성화하도록 예약하지도 않게 한 것이다. 중단한 명령이 앞선 명령의 활성화 대기를 취소한다는 내용은 원문에 없으므로 그 대기도 그대로 두게 했다. 펌웨어 슬롯은 서브시스템의 모든 컨트롤러가 함께 쓰므로(111쪽) 다른 컨트롤러의 커밋이나 리셋이 바꾸는 단계는 뺐다
   if: 슬롯에 이미 있는 이미지를 활성화하도록 요청하는 Firmware Commit(`cmd.CA`가 2이거나, 새로 내려받은 이미지 없이 `cmd.CA`가 3)을 받았고 지정한 슬롯의 이미지가 유효하지 않으면
   actor: 컨트롤러
-  shall: 실행 중인 이미지와 이미 걸려 있던 활성화 대기를 그대로 두고 명령을 `InvalidFwImage` 상태로 중단해야 한다
+  shall: 명령을 `InvalidFwImage` 상태로 중단하고, 같은 단계에 다른 컨트롤러의 Firmware Commit이나 리셋이 펌웨어에 영향을 주지 않았으면(`FwPeerActs`) 실행 중인 이미지와 이미 걸려 있던 활성화 대기를 그대로 두어야 한다
   why: 검증하지 않은 이미지를 실행하면 컨트롤러가 동작하지 않을 수 있다
   verify: {method: test, criteria: 비어 있는 슬롯을 CA 011b로 커밋하면 1h/07h로 끝나고 FR 필드가 바뀌지 않는다}
   contracts:
   - {when: cmd.op == 'FwCommit' and (cmd.CA == 2 or (cmd.CA == 3 and Fw.Downloads == 0)) and not Fw.SlotImageValid, raises: InvalidFwImage}
-  - {when: cmd.op == 'FwCommit' and (cmd.CA == 2 or (cmd.CA == 3 and Fw.Downloads == 0)) and not Fw.SlotImageValid, then: FwRunsSame and stable(Fw.Pending) and stable(Fw.PendingSlot), invariant: true}
+  - {when: cmd.op == 'FwCommit' and (cmd.CA == 2 or (cmd.CA == 3 and Fw.Downloads == 0)) and not Fw.SlotImageValid and not FwPeerActs, then: FwRunsSame and stable(Fw.Pending) and stable(Fw.PendingSlot), invariant: true}
 - id: NVME-FWU-010
   title: Controller Level Reset이 필요한 이미지의 상태 코드
   type: interface
@@ -188,15 +188,15 @@ requirements:
   title: 이미지 적재 실패 때의 복귀
   type: safety
   priority: must
-  src: [S8.1-10]
-  derived: 되돌아갈 이미지를 312쪽은 가장 최근에 활성화한 슬롯에 있는 이미지로, 99쪽의 Firmware Image Load Error 설명은 그 전에 활성화되어 있던 이미지로 적는다. 둘은 그 슬롯이 덮어써졌을 때만 다르므로 그때는 둘 다 허용했다
-  if: 새 펌웨어 이미지를 읽어 들여 실행하는 데 실패하면
+  src: [S8.1-10, X5.11-B]
+  derived: 되돌아갈 이미지를 312쪽은 가장 최근에 활성화한 슬롯에 있는 이미지로, 99쪽의 Firmware Image Load Error 설명은 그 전에 활성화되어 있던 이미지로 적는다. 둘은 그 슬롯이 덮어써졌을 때만 다르므로 그때는 둘 다 허용했다. 같은 이미지가 모든 컨트롤러에 적용되므로(111쪽) 다른 컨트롤러가 하던 활성화의 실패에도 같은 의무를 두었다
+  if: 이 컨트롤러가 새 펌웨어 이미지를 읽어 들여 실행하는 데 실패하거나, 이 컨트롤러의 명령 처리와 레지스터 접근과 리셋이 겹치지 않는 단계에서 같은 NVM 서브시스템의 다른 컨트롤러가 활성화할 이미지를 읽어 들이는 데 실패하면
   actor: 컨트롤러
   shall: 가장 최근에 활성화한 슬롯의 이미지(그 슬롯이 덮어써졌으면 그 전에 실행하던 이미지도 됨) 또는 슬롯 1의 읽기 전용 기본 이미지로 실행을 되돌려야 한다
   why: 손상된 이미지 때문에 컨트롤러가 응답하지 않게 되는 것을 막는다
-  verify: {method: test, criteria: 적재에 실패하도록 만든 이미지로 리셋한 뒤 FR 필드가 이전 리비전이거나 읽기 전용 슬롯 1의 리비전이다}
+  verify: {method: test, criteria: 적재에 실패하도록 만든 이미지로 리셋한 뒤 FR 필드가 이전 리비전이거나 읽기 전용 슬롯 1의 리비전이다. 컨트롤러가 둘이면 리셋하지 않은 쪽의 FR 필드도 이 가운데 하나이다}
   contracts:
-  - {when: FwLoadFailed, then: stable(Fw.RunningSlot) or (IDC.FRMW_Slot1RO and Fw.RunningSlot == 1 and Fw.RunsSlotImage)}
+  - {when: FwLoadFailed or (PeerStep and Fw.PeerLoadFails), then: stable(Fw.RunningSlot) or (IDC.FRMW_Slot1RO and Fw.RunningSlot == 1 and Fw.RunsSlotImage)}
 - id: NVME-FWU-017
   title: 이미지 적재 실패의 통지
   type: reliability
@@ -267,7 +267,7 @@ requirements:
   type: functional
   priority: must
   src: [X5.11-B]
-  derived: 원문은 의무를 나타내는 말 없이 모든 컨트롤러가 펌웨어 슬롯을 함께 쓰고 같은 이미지가 모든 컨트롤러에 적용된다고 적는다(111쪽). 이 컨트롤러만 이전 이미지를 실행하면 이 설명과 어긋나므로 의무로 옮겼다. 모델은 한 단계에 사건 하나를 다루므로 이 컨트롤러의 명령 처리나 레지스터 접근이나 리셋과 겹치지 않는 단계로 한정했다
+  derived: 원문은 의무를 나타내는 말 없이 모든 컨트롤러가 펌웨어 슬롯을 함께 쓰고 같은 이미지가 모든 컨트롤러에 적용된다고 적는다(111쪽). 이 컨트롤러만 이전 이미지를 실행하면 이 설명과 어긋나므로 의무로 옮겼고 바꾸는 때는 활성화한 때와 같게 해석했다(D-G19). 모델은 한 단계에 사건 하나를 다루므로 이 컨트롤러의 명령 처리나 레지스터 접근이나 리셋과 겹치지 않는 단계로 한정했다
   while: 이 컨트롤러의 명령 처리와 레지스터 접근과 리셋이 겹치지 않는 동안
   when: 같은 NVM 서브시스템의 다른 컨트롤러가 Firmware Commit을 처리하여 이미지를 리셋 없이 활성화하는 데 성공하면
   actor: 컨트롤러
@@ -290,19 +290,49 @@ requirements:
   verify: {method: test, criteria: 컨트롤러가 둘인 NVM 서브시스템에서 한쪽에 CA 001b로 커밋한 뒤 다른 쪽의 Controller Reset을 하면 다른 쪽의 FR 필드가 새 리비전이다}
   contracts:
   - {when: PeerStep and Fw.PeerPending != 'None', then: Fw.Pending == Fw.PeerPending and Fw.PendingSlot == Fw.PeerSlot}
+- id: NVME-FWU-028
+  title: 리셋 없는 활성화의 통지
+  type: functional
+  priority: must
+  src: [X8.1-D]
+  derived: 원문은 의무를 나타내는 말 없이 활성화를 시작하면 영향을 받는 컨트롤러가 이벤트를 보낸다고 적는다(311쪽). 모델은 한 단계에 새 이벤트 하나를 다루므로 다른 이벤트의 원인과 겹치지 않는 단계로 한정했고, 이미지를 읽어 들이는 데 실패한 단계에서는 Firmware Image Load Error가 대신 발생한다. 리셋으로 활성화하는 절차에는 원문이 이 통지를 적지 않으므로 다른 컨트롤러의 리셋으로 활성화된 경우는 넣지 않았다
+  where: 펌웨어 활성화 통지(`FEAT.AsyncEventCfg_FwActivationStarting`)가 이 단계 전에 켜져 있는 경우
+  while: 다른 비동기 이벤트의 원인(`AeOtherCause`)이 겹치지 않는 동안
+  when: 이 컨트롤러가 처리한 `cmd.CA`가 011b인 Firmware Commit이 성공하거나, 이 컨트롤러의 명령 처리와 레지스터 접근과 리셋이 겹치지 않는 단계에서 같은 NVM 서브시스템의 다른 컨트롤러가 리셋 없는 활성화에 성공하면
+  actor: 컨트롤러
+  shall: Firmware Activation Starting 비동기 이벤트를 발생시켜야 한다
+  why: 활성화하는 동안 명령 처리가 멈추므로 호스트가 이 이벤트를 보고 시간 초과로 오해하지 않고 기다린다
+  verify: {method: test, criteria: 통지를 켠 두 컨트롤러 가운데 한쪽에 CA 011b를 보내 성공하면 두 컨트롤러에 남아 있던 Asynchronous Event Request가 모두 알림 01h로 완료된다}
+  contracts:
+  - {when: pre(FEAT.AsyncEventCfg_FwActivationStarting) and not AeOtherCause and ((FwActivatesNow and Done) or (PeerStep and Fw.PeerActivates)), then: AE.Raised == 'FwActivationStarting'}
+- id: NVME-FWU-029
+  title: 다른 컨트롤러의 리셋으로 활성화된 이미지의 적용
+  type: functional
+  priority: must
+  src: [X5.11-B]
+  derived: 원문은 같은 이미지가 모든 컨트롤러에 적용되고(111쪽) FR 필드가 NVM 서브시스템의 활성 리비전이라고 적는다(172쪽). 한 컨트롤러만 리셋되어 새 이미지를 실행할 때 나머지 컨트롤러가 언제 바꾸는지는 원문에 없어 같은 때로 해석했다(D-G19). 적용했거나 읽어 들이는 데 실패한 활성화를 다음 리셋에서 되풀이하지 않도록 대기도 함께 풀게 했다
+  while: 이 컨트롤러의 명령 처리와 레지스터 접근과 리셋이 겹치지 않는 동안
+  when: 활성화를 기다리던 이미지에 필요한 리셋이 같은 NVM 서브시스템의 다른 컨트롤러에만 일어나면
+  actor: 컨트롤러
+  shall: "`Fw.Pending`을 `None`으로 되돌리고, 다른 컨트롤러가 이미지를 읽어 들이는 데 실패하지 않았으면 `Fw.PendingSlot`의 이미지로 실행을 바꾸어야 한다"
+  why: 한쪽만 새 펌웨어를 실행하면 함께 쓰는 매체와 로그를 두 컨트롤러가 서로 다르게 다룰 수 있다
+  verify: {method: test, criteria: 컨트롤러가 둘인 NVM 서브시스템에서 CA 001b로 커밋하고 한쪽에만 Controller Reset을 하면 두 컨트롤러의 FR 필드가 모두 새 리비전이다}
+  contracts:
+  - {when: PeerStep and Fw.PeerApplies, then: Fw.Pending == 'None'}
+  - {when: PeerStep and Fw.PeerApplies and not Fw.PeerLoadFails, then: Fw.RunningSlot == pre(Fw.PendingSlot) and Fw.RunsSlotImage}
 - id: NVME-FWU-021
   title: 시간 초과로 거부한 이미지의 미적용
   type: functional
   priority: must
   src: [X8.1-C]
-  derived: 원문은 이 상태로 끝나면 리셋으로 활성화하는 명령을 다시 보내야 이미지가 활성화된다고 하므로(312쪽) 이 명령은 새 활성화 대기를 만들지 않는다. 앞선 명령의 활성화 대기를 취소한다는 내용도 원문에 없으므로 그대로 두게 했다
-  when: Firmware Commit을 `FwNeedsMaxTime` 상태로 완료하면
+  derived: 원문은 이 상태로 끝나면 리셋으로 활성화하는 명령을 다시 보내야 이미지가 활성화된다고 하므로(312쪽) 이 명령은 새 활성화 대기를 만들지 않는다. 앞선 명령의 활성화 대기를 취소한다는 내용도 원문에 없으므로 그대로 두게 했다. 펌웨어 슬롯은 서브시스템의 모든 컨트롤러가 함께 쓰므로(111쪽) 다른 컨트롤러의 커밋이나 리셋이 바꾸는 단계는 뺐다
+  when: 같은 NVM 서브시스템의 다른 컨트롤러의 Firmware Commit이나 리셋이 펌웨어에 영향을 주지 않은(`FwPeerActs`) 단계에서 Firmware Commit을 `FwNeedsMaxTime` 상태로 완료하면
   actor: 컨트롤러
   shall: 실행 중인 이미지와 이미 걸려 있던 활성화 대기를 그대로 두어야 한다
   why: 리셋을 요구하는 다른 세 상태와 달리 호스트가 리셋으로 활성화하는 Firmware Commit을 다시 보내야 이미지가 적용된다
   verify: {method: test, criteria: 1h/12h로 끝난 뒤 NVM Subsystem Reset을 해도 FR 필드가 이전 리비전이고 CA 001b나 010b로 다시 커밋한 뒤 리셋하면 새 리비전이다}
   contracts:
-  - {when: cmd.op == 'FwCommit' and cqe.status == 'FwNeedsMaxTime', then: FwRunsSame and stable(Fw.Pending) and stable(Fw.PendingSlot), invariant: true}
+  - {when: cmd.op == 'FwCommit' and cqe.status == 'FwNeedsMaxTime' and not FwPeerActs, then: FwRunsSame and stable(Fw.Pending) and stable(Fw.PendingSlot), invariant: true}
 - id: NVME-FWU-022
   title: 조건을 갖춘 저장된 이미지 활성화의 성공
   type: functional
@@ -321,11 +351,11 @@ requirements:
   type: data
   priority: must
   src: [X5.15.2.2-I]
-  derived: 실행 중인 펌웨어의 리비전은 실행하는 이미지가 바뀔 때에만 달라진다. 실행 중인 슬롯의 이미지를 바꾸어 둔 경우와 새 이미지를 읽어 들이지 못해 이전 이미지로 돌아가는 경우는 리셋이나 적재 실패를 거치므로 뺐다
-  while: 리셋이 없고, 이 컨트롤러나 같은 NVM 서브시스템의 다른 컨트롤러가 처리한 Firmware Commit이 이미지를 바로 활성화하는 데 성공하지도, 새 이미지의 적재에 실패하지도 않은 동안
+  derived: 실행 중인 펌웨어의 리비전은 실행하는 이미지가 바뀔 때에만 달라진다. 실행 중인 슬롯의 이미지를 바꾸어 둔 경우와 새 이미지를 읽어 들이지 못해 이전 이미지로 돌아가는 경우는 리셋이나 적재 실패를 거치므로 뺐다. 같은 이미지가 서브시스템의 모든 컨트롤러에 적용되므로(111쪽) 다른 컨트롤러가 이미지를 활성화하는 단계도 뺐다
+  while: 이 컨트롤러에 리셋이 없고, 활성화를 기다리던 이미지에 필요한 리셋이 같은 NVM 서브시스템의 다른 컨트롤러에 일어나지도 않았으며, 이 컨트롤러와 다른 컨트롤러 가운데 어느 쪽도 이미지를 리셋 없이 활성화하는 데 성공하거나 활성화할 이미지를 읽어 들이는 데 실패하지 않은 동안
   actor: 컨트롤러
   shall: "실행 중인 이미지와 `Fw.ActiveRev`를 그대로 유지해야 한다"
   why: 호스트는 리비전이 바뀐 것을 보고 새 펌웨어가 실행되었다고 판단한다
   verify: {method: test, criteria: 새 이미지를 내려받고 CA 000b로 커밋한 앞뒤로 읽은 FR 필드가 같다}
   contracts:
-  - {when: not AnyReset and not Fw.ActivatesNew and not Fw.PeerActivates and not FwLoadFailed, then: FwRunsSame and stable(Fw.ActiveRev)}
+  - {when: not AnyReset and not Fw.ActivatesNew and not Fw.PeerActivates and not Fw.PeerApplies and not Fw.PeerLoadFails and not FwLoadFailed, then: FwRunsSame and stable(Fw.ActiveRev)}
