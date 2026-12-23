@@ -124,12 +124,13 @@ requirements:
 - id: NVME-LOG-011
   title: 빈 자리가 있는 오류 로그의 항목 추가
   type: functional
-  priority: must
-  src: [X5.14.1.1-A]
+  priority: should
+  src: [S5.14.1.1-01]
+  derived: 원문은 로그가 가득 찼을 때에만 가장 오래된 항목을 버리라고 권고하므로 빈 자리가 있으면 버릴 항목이 없다고 읽었다. 같은 절의 Error Count 설명이 잃어버린 항목이 있을 수 있음을 인정하므로 의무가 아니라 권고로 정했다
   while: Error Information 로그에 빈 항목이 있는 동안
   when: 리셋이 없는 단계에서 새 오류 항목이 생기면
   actor: 컨트롤러
-  shall: 기존 항목을 버리지 않고 새 항목을 더해야 한다
+  shall: 기존 항목을 버리지 않고 새 항목을 더하는 것이 권고된다
   why: 항목마다 고유한 오류를 나타내므로 자리가 있는데 버리면 오류 정보가 사라진다
   verify: {method: test, criteria: 빈 로그에서 오류 두 개를 만들면 Error Count가 0h가 아닌 항목이 두 개이다}
   contracts: [{when: Err.NewEntry and not AnyReset and pre(LOG.Error_Entries) <= IDC.ELPE, then: LOG.Error_Entries == pre(LOG.Error_Entries) + 1 and LOG.Error_Drops == 'None'}]
@@ -142,8 +143,8 @@ requirements:
   when: 새 오류 항목이 생기면
   actor: 컨트롤러
   shall: "`LOG.Error_Count`를 직전 값보다 1 큰 값으로 기록해야 한다"
-  why: 이 값이 오류마다 고유한 번호이고 전원이 꺼져도 이어진다
-  verify: {method: test, criteria: 첫 오류의 Error Count가 1h이고 전원을 껐다 켠 뒤 만든 오류의 값이 그 전 값보다 1 크다}
+  why: 이 값이 오류마다 고유한 번호이다
+  verify: {method: test, criteria: 오류를 세 번 만들면 새 항목의 Error Count가 그 전 항목의 값보다 매번 1 크다}
   contracts: [{when: Err.NewEntry and pre(LOG.Error_Count) != 0xFFFFFFFF, then: LOG.Error_Count == pre(LOG.Error_Count) + 1}]
 - id: NVME-LOG-013
   title: 오류 번호의 되돌아가기
@@ -157,6 +158,29 @@ requirements:
   why: 0h는 유효하지 않은 항목을 뜻하므로 되돌아갈 때 건너뛰어야 한다
   verify: {method: test, criteria: 내부 카운터를 FFFFFFFFh로 맞춘 뒤 만든 오류의 Error Count가 1h이다}
   contracts: [{when: Err.NewEntry and pre(LOG.Error_Count) == 0xFFFFFFFF, then: LOG.Error_Count == 1}]
+- id: NVME-LOG-042
+  title: 오류 번호의 시작 값
+  type: data
+  priority: must
+  src: [X5.14.1.1-A]
+  while: 지금까지 기록한 오류 항목이 없는 상태에서
+  when: 첫 오류 항목이 생기면
+  actor: 컨트롤러
+  shall: "`LOG.Error_Count`를 1h로 기록해야 한다"
+  why: 0h는 유효하지 않은 항목을 뜻해 첫 오류의 번호로 쓸 수 없다
+  verify: {method: test, criteria: 오류를 기록한 적이 없는 새 장치에서 만든 첫 오류의 Error Count가 1h이다}
+  contracts: [{when: Err.NewEntry and pre(LOG.Error_Count) == 0, then: LOG.Error_Count == 1}]
+- id: NVME-LOG-043
+  title: 오류 번호의 전원 차단 뒤 유지
+  type: reliability
+  priority: must
+  src: [X5.14.1.1-A]
+  when: 새 오류 항목 없이 전원이 꺼졌다가 다시 들어오면
+  actor: 컨트롤러
+  shall: "`LOG.Error_Count`를 전원이 꺼지기 전의 값으로 유지해야 한다"
+  why: 전원을 켤 때마다 처음부터 세면 서로 다른 오류가 같은 번호를 갖는다
+  verify: {method: test, criteria: Error Count가 5h인 오류를 만들고 전원을 껐다 켠 뒤 만든 오류의 Error Count가 6h이다}
+  contracts: [{when: Power.Cycle and not Err.NewEntry, then: stable(LOG.Error_Count)}]
 - id: NVME-LOG-014
   title: 리셋 때의 오류 로그 비우기
   type: functional
@@ -208,14 +232,14 @@ requirements:
   src: [S5.14.1.1-08]
   if: 전송 계층과 관련된 새 오류 항목이 생기면
   actor: 컨트롤러
-  shall: "`LOG.Error_TRTYPE`을 RDMA는 1h, Fibre Channel은 2h, TCP는 3h, 호스트 내부 전송은 FEh로 설정해야 한다"
-  why: 호스트가 전송 계층별 추가 정보를 해석하려면 종류를 알아야 한다
-  verify: {method: test, criteria: TCP 전송에서 만든 헤더 오류의 항목에서 바이트 29가 3h이다}
+  shall: "`LOG.Error_TRTYPE`을 그 전송 계층의 값(RDMA 1h, Fibre Channel 2h, TCP 3h, 호스트 내부 전송 FEh)이나 전송 종류를 나타내지 않음을 뜻하는 0h로 설정해야 한다"
+  why: 종류를 틀리게 적으면 호스트가 전송 계층별 추가 정보를 잘못 해석한다
+  verify: {method: test, criteria: TCP 전송에서 만든 헤더 오류의 항목에서 바이트 29가 3h나 0h이고 다른 값이 아니다}
   contracts:
-  - {when: Err.NewEntry and Err.Transport == 'RDMA', then: LOG.Error_TRTYPE == 1}
-  - {when: Err.NewEntry and Err.Transport == 'FC', then: LOG.Error_TRTYPE == 2}
-  - {when: Err.NewEntry and Err.Transport == 'TCP', then: LOG.Error_TRTYPE == 3}
-  - {when: Err.NewEntry and Err.Transport == 'Loopback', then: LOG.Error_TRTYPE == 0xFE}
+  - {when: Err.NewEntry and Err.Transport == 'RDMA', then: "LOG.Error_TRTYPE in {0, 1}"}
+  - {when: Err.NewEntry and Err.Transport == 'FC', then: "LOG.Error_TRTYPE in {0, 2}"}
+  - {when: Err.NewEntry and Err.Transport == 'TCP', then: "LOG.Error_TRTYPE in {0, 3}"}
+  - {when: Err.NewEntry and Err.Transport == 'Loopback', then: "LOG.Error_TRTYPE in {0, 0xFE}"}
 - id: NVME-LOG-019
   title: 컨트롤러 SMART 로그를 요청하는 NSID
   type: interface
@@ -268,13 +292,13 @@ requirements:
   type: performance
   priority: must
   src: [S5.14.1.2-05]
-  when: 절전 상태가 아닌 전원 인가 시간이 1시간 늘 때마다 추정한 수명 사용률이 254퍼센트 이하이면
+  when: 절전 상태가 아닌 전원 인가 시간이 1시간 늘면
   actor: 컨트롤러
-  shall: "`LOG.Smart_PercentUsed`를 그 시점의 추정값으로 한 번 갱신해야 한다"
+  shall: "`LOG.Smart_PercentUsed`를 그 시점에 추정한 수명 사용률과 255 중 작은 값으로 한 번 갱신해야 한다"
   why: 호스트가 한 시간 단위로 수명 소모를 추적할 수 있다
-  verify: {method: test, criteria: 1시간 간격으로 읽은 값이 그 시점의 내부 추정값과 같고 두 경계 사이에는 값이 바뀌지 않는다}
+  verify: {method: test, criteria: 1시간 간격으로 읽은 값이 그 시점의 내부 추정값과 같거나 추정값이 254를 넘으면 255이고 두 경계 사이에는 값이 바뀌지 않는다}
   contracts:
-  - {when: T.PohTick and Life.UsedPct <= 254, then: LOG.Smart_PercentUsed == Life.UsedPct}
+  - {when: T.PohTick, then: "LOG.Smart_PercentUsed == min(Life.UsedPct, 255)"}
   - {when: not T.PohTick, then: stable(LOG.Smart_PercentUsed)}
 - id: NVME-LOG-024
   title: Endurance Group 경고의 요약
@@ -295,23 +319,28 @@ requirements:
   type: data
   priority: must
   src: [S5.14.1.2-07, S5.14.1.2-08]
-  when: Compare, Read, Verify 명령이 성공으로 완료되면
+  when: Compare, Read, Verify 명령을 처리하면
   actor: 컨트롤러
-  shall: 읽은 논리 블록의 양을 512바이트 단위로 환산해 Data Units Read 집계에 더해야 한다
+  shall: 명령이 성공했는지와 관계없이 읽은 논리 블록의 양을 512바이트 단위로 환산해 Data Units Read 집계에 더해야 한다
   why: 논리 블록 크기가 다른 장치끼리도 읽기 양을 같은 단위로 비교할 수 있다
-  verify: {method: test, criteria: 4096바이트 블록을 8개 읽은 Read 명령 하나가 집계를 64만큼 늘리고 Compare와 Verify도 같은 양을 늘린다}
-  contracts: [{when: "cmd.op in {'Compare','Read','Verify'} and Done", then: LOG.Smart_ReadAdded == (cmd.NLB + 1) * pow2(IDNS.LBADS - 9)}]
+  verify: {method: test, criteria: 4096바이트 블록을 8개 읽은 Read 명령 하나가 집계를 64만큼 늘리고 Compare와 Verify도 같은 양을 늘린다. 8개를 모두 읽고 비교 결과가 달라 실패한 Compare도 64만큼 늘린다}
+  contracts:
+  - {when: "cmd.op in {'Compare','Read','Verify'} and Done", then: LOG.Smart_ReadAdded == (cmd.NLB + 1) * pow2(IDNS.LBADS - 9)}
+  - {when: "cmd.op in {'Compare','Read'} and not Done", then: LOG.Smart_ReadAdded == IO.NlbRead * pow2(IDNS.LBADS - 9)}
+  - {when: cmd.op == 'Verify' and not Done, then: LOG.Smart_ReadAdded == Vfy.CheckedBlocks * pow2(IDNS.LBADS - 9)}
 - id: NVME-LOG-026
   title: 쓴 데이터 양의 집계
   type: data
   priority: must
   src: [S5.14.1.2-09, S5.14.1.2-10]
-  when: Write 명령이 성공으로 완료되면
+  when: Write 명령을 처리하면
   actor: 컨트롤러
-  shall: 쓴 논리 블록의 양을 512바이트 단위로 환산해 Data Units Written 집계에 더해야 한다
+  shall: 명령이 성공했는지와 관계없이 쓴 논리 블록의 양을 512바이트 단위로 환산해 Data Units Written 집계에 더해야 한다
   why: 논리 블록 크기가 다른 장치끼리도 쓰기 양을 같은 단위로 비교할 수 있다
-  verify: {method: test, criteria: 4096바이트 블록을 8개 쓴 Write 명령 하나가 집계를 64만큼 늘린다}
-  contracts: [{when: cmd.op == 'Write' and Done, then: LOG.Smart_WriteAdded == (cmd.NLB + 1) * pow2(IDNS.LBADS - 9)}]
+  verify: {method: test, criteria: 4096바이트 블록을 8개 쓴 Write 명령 하나가 집계를 64만큼 늘리고 3개를 쓴 뒤 오류로 끝난 Write는 24만큼 늘린다}
+  contracts:
+  - {when: cmd.op == 'Write' and Done, then: LOG.Smart_WriteAdded == (cmd.NLB + 1) * pow2(IDNS.LBADS - 9)}
+  - {when: cmd.op == 'Write' and not Done, then: LOG.Smart_WriteAdded == IO.NlbWritten * pow2(IDNS.LBADS - 9)}
 - id: NVME-LOG-027
   title: 데이터를 보내지 않는 쓰기 명령의 집계 제외
   type: data
@@ -331,12 +360,14 @@ requirements:
   where: Thermal Management Temperature 전환 횟수와 누적 시간 필드를 구현한 경우
   when: 누적 값이 FFFFFFFFh에 이르지 않으면
   actor: 컨트롤러
-  shall: 두 온도 각각의 전환 횟수에 새 전환을, 누적 시간에 열 관리 동작을 한 초를 더해야 한다
-  why: 호스트가 열 때문에 성능이 떨어진 빈도와 시간을 알 수 있다
-  verify: {method: test, criteria: TMT1을 넘는 전환을 3번 일으켜 총 10초를 보내면 바이트 219:216이 3만큼 늘고 바이트 227:224가 10만큼 는다}
+  shall: 호스트 제어 열 관리 기능이 TMT1 때문에 성능 영향을 줄이며 한 동작과 TMT2 때문에 성능 영향과 관계없이 한 동작을 나누어 그 동작으로 전환한 횟수와 동작을 한 초만 해당 필드에 더해야 한다
+  why: 호스트가 설정한 두 온도 때문에 성능이 떨어진 빈도와 시간을 자체 보호 동작과 섞이지 않은 값으로 알 수 있다
+  verify: {method: test, criteria: TMT1을 넘는 전환을 3번 일으켜 총 10초를 보내면 바이트 219:216이 3만큼 늘고 바이트 227:224가 10만큼 는다. 두 온도를 0으로 끈 채 자체 보호 동작을 일으키면 네 필드가 모두 그대로이다}
   contracts:
   - {when: Impl.TmtCounters and Therm.Tmt1Starts and pre(LOG.Smart_Tmt1Count) < 0xFFFFFFFF, then: LOG.Smart_Tmt1Count == pre(LOG.Smart_Tmt1Count) + 1}
   - {when: Impl.TmtCounters and Therm.Tmt2Starts and pre(LOG.Smart_Tmt2Count) < 0xFFFFFFFF, then: LOG.Smart_Tmt2Count == pre(LOG.Smart_Tmt2Count) + 1}
+  - {when: Impl.TmtCounters and not Therm.Tmt1Starts, then: stable(LOG.Smart_Tmt1Count)}
+  - {when: Impl.TmtCounters and not Therm.Tmt2Starts, then: stable(LOG.Smart_Tmt2Count)}
   - {when: Impl.TmtCounters and pre(LOG.Smart_Tmt1Time) + Therm.Tmt1Secs < 0xFFFFFFFF, then: LOG.Smart_Tmt1Time == pre(LOG.Smart_Tmt1Time) + Therm.Tmt1Secs}
   - {when: Impl.TmtCounters and pre(LOG.Smart_Tmt2Time) + Therm.Tmt2Secs < 0xFFFFFFFF, then: LOG.Smart_Tmt2Time == pre(LOG.Smart_Tmt2Time) + Therm.Tmt2Secs}
 - id: NVME-LOG-029
@@ -382,25 +413,26 @@ requirements:
   type: data
   priority: must
   src: [S5.14.1.4-01]
-  if: 로그를 마지막으로 읽은 뒤 속성이 바뀐 네임스페이스가 1,024개보다 많으면
+  if: 로그를 마지막으로 읽은 뒤 정보가 바뀌었거나 추가되었거나 삭제된 연결된 네임스페이스가 1,024개보다 많으면
   actor: 컨트롤러
   shall: 첫 번째 항목을 FFFFFFFFh로, 나머지 항목을 모두 0h로 설정해야 한다
   why: 일부만 담긴 목록을 전체 목록으로 오해하지 않고 모든 네임스페이스를 다시 조사하게 한다
   verify: {method: test, criteria: 1,024개가 바뀌면 목록이 그대로 나오고 1,025개가 바뀌면 첫 항목이 FFFFFFFFh이고 바이트 4~4095가 모두 0h이다}
-  contracts: [{when: NsChg.Count > 1024, then: LOG.ChangedNs_First == 0xFFFFFFFF and LOG.ChangedNs_RestUsed == 0}]
+  contracts: [{when: NsChg.Count > 1024, then: LOG.ChangedNs_Entry == (0xFFFFFFFF if LOG.ChangedNs_Idx == 1 else 0)}]
 - id: NVME-LOG-033
-  title: 네임스페이스 변경 목록의 항목 수
+  title: 네임스페이스 변경 목록의 내용
   type: data
   priority: must
   src: [X5.14.1.4-A]
-  when: 로그를 마지막으로 읽은 뒤 속성이 바뀐 네임스페이스가 1,024개 이하이면
+  derived: 남는 항목을 0h로 두는 것은 이 로그가 쓰는 Namespace List 형식(90쪽)에서 왔다
+  when: 로그를 마지막으로 읽은 뒤 정보가 바뀌었거나 추가되었거나 삭제된 연결된 네임스페이스가 1,024개 이하이면
   actor: 컨트롤러
-  shall: 바뀐 네임스페이스마다 항목 하나씩을 첫 번째 항목부터 채워야 한다
+  shall: 그 네임스페이스들의 NSID만 첫 번째 항목부터 빈 항목 없이 하나씩 담고 남는 항목을 0h로 두어야 한다
   why: 호스트가 다시 조사할 네임스페이스를 빠뜨리지 않는다
-  verify: {method: test, criteria: 바뀐 것이 없으면 모든 항목이 0h이고 3개가 바뀌면 0h가 아닌 항목이 정확히 3개이다}
+  verify: {method: test, criteria: "바뀐 것이 없으면 모든 항목이 0h이다. NSID 2의 정보를 바꾸고 5를 추가하고 7을 삭제하면 1~3번째 항목이 2, 5, 7을 하나씩 담고 4번째부터 모두 0h이다"}
   contracts:
-  - {when: NsChg.Count == 0, then: LOG.ChangedNs_First == 0 and LOG.ChangedNs_RestUsed == 0}
-  - {when: 1 <= NsChg.Count and NsChg.Count <= 1024, then: LOG.ChangedNs_First != 0 and LOG.ChangedNs_First != 0xFFFFFFFF and LOG.ChangedNs_RestUsed == NsChg.Count - 1}
+  - {when: NsChg.Count <= 1024, then: LOG.ChangedNs_HasNs == NsChg.Listable}
+  - {when: NsChg.Count <= 1024, then: LOG.ChangedNs_Entry != 0xFFFFFFFF and (LOG.ChangedNs_Entry != 0) == (LOG.ChangedNs_Idx <= NsChg.Count)}
 - id: NVME-LOG-034
   title: 명령 제출과 실행 제한의 준수
   type: interface
@@ -464,6 +496,18 @@ requirements:
   contracts:
   - {when: LOG.SelfTest_Idx > LOG.SelfTest_Results, then: LOG.SelfTest_Result == 0xF}
   - {when: LOG.SelfTest_Idx <= LOG.SelfTest_Results, then: LOG.SelfTest_Result != 0xF}
+- id: NVME-LOG-041
+  title: 쓰이지 않은 자체 시험 결과 구조의 무시
+  type: interface
+  priority: must
+  src: [S5.14.1.6-01]
+  derived: 원문이 쓰이지 않은 구조의 다른 필드를 무시된다고만 적어 그 필드를 읽는 호스트의 의무로 읽었다
+  while: 결과 구조의 `LOG.SelfTest_Result`가 Fh인 상태에서
+  actor: 호스트
+  shall: 그 구조의 다른 모든 필드를 사용하지 않아야 한다
+  why: 시험 결과가 없는 구조의 값은 의미가 정해져 있지 않다
+  verify: {method: test, criteria: 상태가 Fh이고 나머지 바이트가 임의의 값인 구조를 해석한 도구의 출력에 그 구조의 시간이나 오류 위치가 나오지 않는다}
+  contracts: [{when: pre(LOG.SelfTest_Result) == 0xF, then: not Host.UsesResultRest}]
 - id: NVME-LOG-039
   title: 자체 시험 종료 표시 전의 결과 기록
   type: functional

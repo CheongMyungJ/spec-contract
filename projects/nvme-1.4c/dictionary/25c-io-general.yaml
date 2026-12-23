@@ -73,6 +73,7 @@ signals:
   cmd.SqCqid: {t: 0..65535, owner: env, desc: 이 명령이 제출된 제출 큐를 생성할 때 연결한 완료 큐의 번호}
   # -- 6.7 Dataset Management
   cmd.AD: {t: bool, owner: host, desc: Dataset Management의 Attribute - Deallocate 비트, ref: Figure 369}
+  cmd.WritesMedia: {t: bool, owner: host, desc: 이 명령이 요청한 동작이 명령에 지정된 네임스페이스의 매체를 바꾸려 함}
   cmd.IDW: {t: bool, owner: host, desc: Dataset Management의 Integral Dataset for Write 비트, ref: Figure 369}
   cmd.IDR: {t: bool, owner: host, desc: Dataset Management의 Integral Dataset for Read 비트, ref: Figure 369}
   cmd.RangeSW: {t: bool, owner: host, desc: 임의로 고른 범위의 Sequential Write Range 속성, ref: Figure 371}
@@ -130,3 +131,4 @@ axioms:
   - {id: AX-HITSLBA, expr: "implies(IoHasLba and Lba.IsDealloc, cmd.HitsDealloc)", desc: 범위 안의 관찰 대상 LBA가 할당 해제된 블록이면 명령의 범위에 할당 해제된 블록이 있는 것이다}
   - {id: AX-DLFEAT, expr: "implies(IDNS.DLFEAT_ReadValue == 'Zeroes', Impl.DeallocZeroes) and implies(IDNS.DLFEAT_ReadValue == 'Ones', not Impl.DeallocZeroes)", desc: DLFEAT가 알리는 값은 구현이 지원하는 동작과 맞는다}
   - {id: AX-WZDEALLOC, expr: "implies(Lba.WzLast and Lba.IsDealloc, Impl.DeallocZeroes)", desc: 0h로 읽게 할 수 없는 네임스페이스에서는 Write Zeroes가 블록을 할당 해제하지 않았다 (NVME-IOD-029)}
+  - {id: AX-ADWRITES, expr: "implies(cmd.op == 'DSM' and cmd.AD, cmd.WritesMedia)", desc: 할당 해제를 요청하는 Dataset Management 명령은 매체를 바꾸려는 명령이다}

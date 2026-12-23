@@ -176,7 +176,7 @@ requirements:
   actor: 컨트롤러
   shall: "`LOG.TelCtrl_Gen`을 직전 값보다 1 큰 값으로 바꾸어야 한다"
   why: 호스트가 읽는 도중 데이터가 교체되었는지 이 번호로 확인한다
-  verify: {method: test, criteria: 캡처를 한 번 일으킬 때마다 바이트 383이 1씩 늘고 전원 주기 뒤에도 이어진다}
+  verify: {method: test, criteria: 캡처를 한 번 일으킬 때마다 바이트 383이 1씩 는다}
   contracts: [{when: LOG.TelCtrl_Captures and pre(LOG.TelCtrl_Gen) != 0xFF, then: LOG.TelCtrl_Gen == pre(LOG.TelCtrl_Gen) + 1}]
 - id: NVME-LGA-017
   title: 컨트롤러 캡처 번호의 되돌아가기
@@ -190,6 +190,17 @@ requirements:
   why: 1바이트 필드가 최댓값에 머물면 데이터가 교체되어도 번호가 바뀌지 않는다
   verify: {method: test, criteria: 내부 값을 FFh로 맞춘 뒤 캡처를 한 번 일으키면 바이트 383이 0h이다}
   contracts: [{when: LOG.TelCtrl_Captures and pre(LOG.TelCtrl_Gen) == 0xFF, then: LOG.TelCtrl_Gen == 0}]
+- id: NVME-LGA-037
+  title: 컨트롤러 캡처 번호의 전원 주기 유지
+  type: reliability
+  priority: must
+  src: [X5.14.1.8-A]
+  when: 컨트롤러의 새 캡처 없이 전원이 꺼졌다가 다시 들어오면
+  actor: 컨트롤러
+  shall: "`LOG.TelCtrl_Gen`을 전원이 꺼지기 전의 값으로 유지해야 한다"
+  why: 전원을 켤 때 번호가 처음으로 돌아가면 호스트가 이미 가져간 캡처와 새 캡처를 구별하지 못한다
+  verify: {method: test, criteria: 바이트 383이 7h인 상태에서 새 캡처 없이 전원을 껐다 켜면 바이트 383이 7h이다}
+  contracts: [{when: Power.Cycle and not LOG.TelCtrl_Captures, then: stable(LOG.TelCtrl_Gen)}]
 - id: NVME-LGA-018
   title: 모든 Endurance Group에 공통인 경고
   type: data
@@ -231,13 +242,13 @@ requirements:
   type: performance
   priority: must
   src: [S5.14.1.9-04]
-  when: 절전 상태가 아닌 전원 인가 시간이 1시간 늘 때마다 추정한 그룹 수명 사용률이 254퍼센트 이하이면
+  when: 절전 상태가 아닌 전원 인가 시간이 1시간 늘면
   actor: 컨트롤러
-  shall: "`LOG.EG_PercentUsed`를 그 시점의 추정값으로 한 번 갱신해야 한다"
+  shall: "`LOG.EG_PercentUsed`를 그 시점에 추정한 그룹 수명 사용률과 255 중 작은 값으로 한 번 갱신해야 한다"
   why: 호스트가 한 시간 단위로 그룹의 수명 소모를 추적할 수 있다
-  verify: {method: test, criteria: 1시간 간격으로 읽은 값이 그 시점의 내부 추정값과 같고 두 경계 사이에는 값이 바뀌지 않는다}
+  verify: {method: test, criteria: 1시간 간격으로 읽은 값이 그 시점의 내부 추정값과 같거나 추정값이 254를 넘으면 255이고 두 경계 사이에는 값이 바뀌지 않는다}
   contracts:
-  - {when: T.PohTick and Life.GroupUsedPct <= 254, then: LOG.EG_PercentUsed == Life.GroupUsedPct}
+  - {when: T.PohTick, then: "LOG.EG_PercentUsed == min(Life.GroupUsedPct, 255)"}
   - {when: not T.PohTick, then: stable(LOG.EG_PercentUsed)}
 - id: NVME-LGA-022
   title: 예측 지연 이벤트 목록의 순서
@@ -304,7 +315,7 @@ requirements:
   shall: 모든 ANA Group Descriptor를 Namespace Identifier 없이 Number of NSID Values가 0h인 상태로 돌려주어야 한다
   why: 호스트가 네임스페이스가 많은 장치에서도 그룹 상태만 짧게 읽을 수 있다
   verify: {method: test, criteria: 네임스페이스가 3개 연결된 그룹의 설명자가 32바이트이고 바이트 7:4가 0h이다}
-  contracts: [{when: ReadsAna and cmd.RGO, then: LOG.ANA_Desc_NumNsid == 0 and LOG.ANA_Desc_Listed == 0}]
+  contracts: [{when: ReadsAna and cmd.RGO, then: LOG.ANA_Desc_NumNsid == 0 and LOG.ANA_Desc_Listed == 0 and not LOG.ANA_Desc_HasNs}]
 - id: NVME-LGA-028
   title: 네임스페이스를 포함한 ANA 로그
   type: functional
@@ -312,10 +323,12 @@ requirements:
   src: [S5.14.1.12-06]
   when: RGO가 0인 ANA 로그 요청을 처리하면
   actor: 컨트롤러
-  shall: ANA Group Descriptor마다 그 그룹에 속한 연결된 네임스페이스의 식별자를 모두 담고 그 수를 Number of NSID Values에 표시해야 한다
+  shall: ANA Group Descriptor마다 그 그룹에 속한 연결된 네임스페이스의 식별자만 빠짐없이 담고 그 수를 Number of NSID Values에 표시해야 한다
   why: 호스트가 네임스페이스마다 접근 상태를 알 수 있다
   verify: {method: test, criteria: 그룹에 속한 네임스페이스 5개 중 3개만 연결된 컨트롤러의 설명자에서 바이트 7:4가 3이고 연결된 3개의 NSID만 나온다}
-  contracts: [{when: ReadsAna and not cmd.RGO, then: LOG.ANA_Desc_Listed == ANA.GroupMembers and LOG.ANA_Desc_NumNsid == ANA.GroupMembers}]
+  contracts:
+  - {when: ReadsAna and not cmd.RGO, then: LOG.ANA_Desc_HasNs == ANA.NsInGroup}
+  - {when: ReadsAna and not cmd.RGO and ANA.GroupMembers >= 1, then: LOG.ANA_Desc_Listed == ANA.GroupMembers and LOG.ANA_Desc_NumNsid == ANA.GroupMembers}
 - id: NVME-LGA-029
   title: ANA 로그 변경 번호의 증가와 초기화
   type: data
@@ -347,10 +360,12 @@ requirements:
   priority: must
   src: [S5.14.1.12-08]
   actor: 컨트롤러
-  shall: 연결된 네임스페이스가 하나 이상 있는 ANA Group마다 설명자를 하나씩만 담아야 한다
+  shall: 연결된 네임스페이스가 하나 이상 있는 ANA Group마다 그 그룹의 설명자를 하나씩만 담고 Number of ANA Group Descriptors에 그 수를 표시해야 한다
   why: 호스트가 접근할 네임스페이스가 있는 모든 그룹의 상태를 빠짐없이 한 번씩 얻는다
-  verify: {method: test, criteria: 연결된 네임스페이스가 그룹 2와 5에만 있으면 설명자가 정확히 두 개이고 마지막 네임스페이스를 떼어 낸 그룹의 설명자는 사라진다}
-  contracts: [{then: LOG.ANA_NumDesc == ANA.GroupsWithNs}]
+  verify: {method: test, criteria: 연결된 네임스페이스가 그룹 2와 5에만 있으면 ANA Group ID가 2인 설명자와 5인 설명자가 하나씩만 있고 바이트 9:8이 2이다. 마지막 네임스페이스를 떼어 낸 그룹의 설명자는 사라진다}
+  contracts:
+  - {then: LOG.ANA_GroupDescs == (1 if ANA.GroupMembers >= 1 else 0)}
+  - {then: LOG.ANA_NumDesc == ANA.GroupsWithNs}
 - id: NVME-LGA-032
   title: ANA Group Descriptor 안의 NSID 순서
   type: data

@@ -21,15 +21,16 @@ requirements:
   type: data
   priority: must
   src: [S6.11-01]
-  where: "`FCAP.ResvPersist_Saveable`이 1인 경우"
+  derived: 5.21.1.28절은 이 기능을 저장할 수 없게 두도록 권고한다. 이 요구사항은 권고를 따르지 않고 저장할 수 있게 만든 컨트롤러에 적용한다
+  where: 컨트롤러가 Reservation Persistence 기능의 값을 저장할 수 있게 구현한 경우
   when: "`cmd.CPTPL`로 유지 상태의 변경을 요청한 Reservation Register 명령이 성공하면"
   actor: 컨트롤러
   shall: 요청한 값을 Reservation Persistence 기능의 현재 값과 저장 값에 모두 적용해야 한다
   why: 저장 값만 남는 리셋 뒤에 유지 상태가 되돌아가면 호스트가 약속받은 예약을 잃는다
   verify: {method: test, criteria: CPTPL 11b로 등록하면 Get Features의 현재 값과 저장 값에서 PTPL이 모두 1이고 10b로 등록하면 모두 0이다}
   contracts:
-  - {when: cmd.op == 'ResvRegister' and Done and FCAP.ResvPersist_Saveable and cmd.CPTPL == 'Set', then: FEAT.ResvPersist_PTPL and FSAV.ResvPersist_PTPL}
-  - {when: cmd.op == 'ResvRegister' and Done and FCAP.ResvPersist_Saveable and cmd.CPTPL == 'Clear', then: not FEAT.ResvPersist_PTPL and not FSAV.ResvPersist_PTPL}
+  - {when: cmd.op == 'ResvRegister' and Done and Impl.PtplSaved and cmd.CPTPL == 'Set', then: FEAT.ResvPersist_PTPL and FSAV.ResvPersist_PTPL}
+  - {when: cmd.op == 'ResvRegister' and Done and Impl.PtplSaved and cmd.CPTPL == 'Clear', then: not FEAT.ResvPersist_PTPL and not FSAV.ResvPersist_PTPL}
 - id: NVME-IOD-003
   title: 현재 키를 무시하는 등록 해제와 교체의 성공
   type: functional
@@ -90,7 +91,7 @@ requirements:
   actor: 컨트롤러
   shall: 명령을 `HostIdInconsistent` 상태로 중단해야 한다
   why: 형식이 다르면 자료 구조에 식별자를 담을 수 없거나 잘못된 위치에서 읽게 된다
-  verify: {method: test, criteria: 64비트 식별자를 설정한 뒤 EDS 1은 0h/24h로 끝나고 EDS 0은 성공한다. 128비트 식별자를 설정한 뒤에는 반대이다}
+  verify: {method: test, criteria: 64비트 식별자를 설정한 뒤 EDS 1은 0h/18h로 끝나고 EDS 0은 성공한다. 128비트 식별자를 설정한 뒤에는 반대이다}
   contracts:
   - {when: cmd.op == 'ResvReport' and HID.Form == 'Bits64' and cmd.EDS, raises: HostIdInconsistent}
   - {when: cmd.op == 'ResvReport' and HID.Form == 'Bits128' and not cmd.EDS, raises: HostIdInconsistent}
@@ -102,12 +103,11 @@ requirements:
   derived: Figure 394는 GEN을 올리는 사건을 등록 명령과 예약 제거와 선점이 어느 컨트롤러에서든 성공하는 것으로 정한다
   when: 등록 명령이나 예약 제거나 선점이 네임스페이스에 연결된 어느 컨트롤러에서든 성공하면
   actor: 컨트롤러
-  shall: "`Resv.GEN`을 1만큼 늘리되 FFFFFFFFh이었으면 0h로 바꾸어야 한다"
+  shall: 성공한 명령마다 `Resv.GEN`을 1만큼 늘리되 FFFFFFFFh 다음은 0h가 되게 해야 한다
   why: 호스트는 두 번 읽은 GEN을 비교해 그사이 예약 상태가 바뀌었는지 안다
   verify: {method: test, criteria: 다른 컨트롤러에서 등록하면 Reservation Report의 GEN이 1 는다. GEN이 FFFFFFFFh인 상태를 주입하고 등록하면 0h가 된다}
   contracts:
-  - {when: CountsGen and pre(Resv.GEN) != 0xFFFFFFFF, then: Resv.GEN == pre(Resv.GEN) + 1}
-  - {when: CountsGen and pre(Resv.GEN) == 0xFFFFFFFF, then: Resv.GEN == 0}
+  - {when: GenSteps > 0, then: Resv.GEN == (pre(Resv.GEN) + GenSteps) % 0x100000000}
 - id: NVME-IOD-009
   title: 등록 컨트롤러 항목의 컨트롤러 번호
   type: data
@@ -175,7 +175,7 @@ requirements:
   actor: 컨트롤러
   shall: 읽거나 무결성을 검사한 모든 데이터를 SMART / Health 로그의 Data Units Read 집계에 더해야 한다
   why: 호스트로 보내지 않은 읽기도 매체에 부담을 주므로 읽기량에 포함한다
-  verify: {method: test, criteria: 4KiB 블록 250,000개를 Verify하면 Data Units Read가 2,000 는다. 단위는 512바이트 1,000개이다}
+  verify: {method: test, criteria: "4KiB 블록 250,000개를 Verify하면 Data Units Read가 2,000 는다. 단위는 512바이트 1,000개이다"}
   contracts:
   - {when: cmd.op == 'Verify', then: LOG.Smart_ReadAdded == Vfy.CheckedBlocks * pow2(IDNS.LBADS - 9)}
   - {when: cmd.op == 'Verify' and Done, then: Vfy.CheckedBlocks == cmd.NLB + 1}
@@ -226,7 +226,7 @@ requirements:
   actor: 컨트롤러
   shall: 명령을 `NsWriteProtected` 상태로 중단해야 한다
   why: 쓰기 보호는 부팅 이미지처럼 바뀌면 안 되는 데이터를 지킨다
-  verify: {method: test, criteria: 쓰기 보호 상태 세 가지마다 세 명령이 모두 1h/20h로 끝나고 지정한 블록의 데이터가 그대로이다}
+  verify: {method: test, criteria: 쓰기 보호 상태 세 가지마다 세 명령이 모두 0h/20h로 끝나고 지정한 블록의 데이터가 그대로이다}
   contracts:
   - {when: "WritesLba and cmd.NsidKind == 'Active' and pre(NS.WPS) != 'None'", raises: NsWriteProtected}
 - id: NVME-IOD-018
@@ -320,7 +320,7 @@ requirements:
   actor: 컨트롤러
   shall: 지정한 모든 블록을 할당 해제하는 것이 권고된다
   why: 0만 담은 블록의 매체 공간을 다른 데이터에 쓸 수 있다
-  verify: {method: test, criteria: DLFEAT가 09h이고 THINP가 1인 네임스페이스에 쓴 1,000블록에 DEAC 1로 Write Zeroes를 하면 NUSE가 1,000 준다}
+  verify: {method: test, criteria: "DLFEAT가 09h이고 THINP가 1인 네임스페이스에 쓴 1,000블록에 DEAC 1로 Write Zeroes를 하면 NUSE가 1,000 준다"}
   contracts:
   - {when: WzOnLba and WzDeallocForm and IDNS.DLFEAT_WzDealloc, then: Lba.Deallocs}
 - id: NVME-IOD-025

@@ -26,7 +26,7 @@ types:
   HwErrCode:
     desc: NVM Subsystem Hardware Error 이벤트의 코드 (Figure 224)
     values: {Correctable: 01h PCIe 정정 가능 오류, NonFatal: 02h PCIe 정정 불가 비치명 오류, Fatal: 03h PCIe 정정 불가 치명 오류, LinkStatus: 04h PCIe Link Status 변경, LinkInactive: 05h PCIe Link가 활성이 아님, SmartWarning: 06h SMART Critical Warning, GroupWarning: 07h Endurance Group Critical Warning, UnsafeShutdown: 08h Unsafe Shutdown, FatalStatus: 09h CSTS.CFS 설정, DataIntegrity: 0Ah 매체와 데이터 무결성 오류 상태}
-  PelVendor: {desc: 공급사 고유 이벤트를 정의한 공급사, values: {Selected: 명령의 UUID Index가 가리키는 공급사, Manufacturer: NVM 서브시스템 제조사, Other: 그 밖의 공급사}}
+  PelVendor: {desc: 공급사 고유 이벤트를 정의한 공급사, values: {None: 공급사 고유 이벤트가 아님, Selected: 명령의 UUID Index가 가리키는 공급사, Manufacturer: NVM 서브시스템 제조사, Other: 그 밖의 공급사}}
   LbaScan: {desc: 호스트가 LBA Status Information 로그를 다 읽고 정한 조사 범위, values: {None: 이 단계에서 정하지 않음, Nothing: 조사하지 않음, Listed: 로그의 설명자가 가리키는 범위, AllAttached: 연결된 모든 네임스페이스의 전체 LBA 범위}}
   Atype: {desc: Get LBA Status의 동작 종류 (ATYPE), values: {Scan: 10h 스캔을 하고 추적 목록에 없는 LBA와 있는 LBA를 돌려줌, TrackedOnly: 11h 추적 목록에 있는 LBA만 돌려줌, Reserved: 그 밖의 값}}
 signals:
@@ -70,7 +70,8 @@ signals:
   # -- 0Dh 보고 맥락
   cmd.PelAct: {t: PelAct, owner: host, desc: Persistent Event Log 요청의 Action 필드, ref: Figure 214}
   LOG.PEL_Ctx: {t: bool, owner: ctrl, cover: free, init: false, desc: 컨트롤러에 Persistent Event Log의 보고 맥락이 있음, ref: 5.14.1.13, why: 리셋이나 공급사가 정한 시간 뒤에 맥락이 남는지는 구현이 정한다}
-  PEL.CtxExpired: {t: bool, owner: env, desc: 맥락을 만든 뒤 공급사가 정한 유지 시간이 지남}
+  PEL.CtxAge: {t: 0..0xFFFFFFFFFFFF, unit: ms, owner: env, desc: 보고 맥락을 만든 뒤 지난 시간}
+  PEL.CtxReadTime: {t: 0..0xFFFFFFFFFFFF, unit: ms, owner: env, desc: 보고 맥락의 로그 데이터를 여러 명령으로 끝까지 가져가는 데 필요한 시간. 공급사가 정하는 유지 시간의 하한}
   PEL.NowLength: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: env, desc: 이 단계까지 기록된 이벤트로 만들 로그 데이터의 전체 길이 (머리글 포함)}
   PEL.NowSet: {t: 0..0xFFFFFFFF, owner: env, desc: 이 단계에서 보고할 이벤트의 모음을 대표하는 값 (모음이 다르면 값도 다름)}
   PEL.NowTime: {t: 0..0xFFFFFFFFFFFF, unit: ms, owner: env, desc: 이 단계에서 Timestamp 기능의 형식으로 읽은 시각, ref: Figure 304}
@@ -111,7 +112,7 @@ signals:
   LOG.PEL_Ns_ANAGRPID: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: Change Namespace 이벤트의 ANAGRPID, ref: Figure 226, why: ANA를 지원할 때의 값은 명령이나 네임스페이스에 따라 달라진다}
   Fmt.ParamsValid: {t: bool, owner: env, desc: 처리 중인 Format NVM 명령의 파라미터가 모든 검사를 통과함}
   Fmt.ModifiesMedia: {t: bool, owner: ctrl, cover: free, desc: 이 단계에서 Format NVM 작업이 NVM의 내용을 바꾸기 시작함, why: 작업을 시작하는 시점은 구현이 정한다}
-  LOG.PEL_FmtStartMade: {t: bool, owner: ctrl, cover: free, desc: 처리 중인 Format NVM 명령의 Format NVM Start 이벤트가 로그에 기록되어 있음, why: 기록하는 정확한 시점은 구현이 정한다}
+  LOG.PEL_FmtStartMade: {t: bool, owner: ctrl, cover: free, desc: 처리 중인 Format NVM 명령의 Format NVM Start 이벤트가 로그에 기록되어 있음, why: 검사를 통과한 뒤 기록하는 정확한 시점은 구현이 정한다}
   Fmt.Modified: {t: bool, owner: env, desc: 이 단계에서 완료되는 Format NVM 명령이 NVM의 내용을 바꿈}
   Fmt.AllNs: {t: bool, owner: env, desc: 완료된 Format NVM 명령이 모든 네임스페이스를 포맷함}
   Fmt.CqePosted: {t: bool, owner: env, desc: 살펴보는 이벤트와 관련된 Format NVM 명령의 완료 큐 항목이 게시됨}
@@ -122,10 +123,14 @@ signals:
   PEL.FidLogged: {t: bool, owner: env, desc: 명령의 기능 식별자가 Persistent Event Log에 기록하도록 지원되는 기능임}
   PEL.FeatureChanged: {t: bool, owner: env, desc: 명령의 기능 설정이 이전과 다른 값으로 바뀜}
   PEL.SfLastDword: {t: 10..15, owner: env, desc: 기록하는 Set Features 명령에서 예약되지 않은 마지막 Command Dword의 번호}
+  PEL.SfIdx: {t: 10..15, owner: env, desc: 기록하는 Set Features 명령에서 살펴보는 Command Dword의 번호 (임의로 고른 하나)}
+  PEL.SfCmdDword: {t: 0..0xFFFFFFFF, owner: env, desc: 기록하는 Set Features 명령에서 살펴보는 Command Dword의 값}
+  LOG.PEL_SF_Dword: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: Set Feature 이벤트의 Command Dwords 필드에서 살펴보는 번호의 자리에 적은 값, ref: Figure 231, why: Set Feature 이벤트를 기록하지 않는 단계에서는 의미가 없다}
   LOG.PEL_SF_DwordCount: {t: 0..7, owner: ctrl, cover: free, desc: Set Feature 이벤트의 Dword Count, ref: Figure 231, why: Set Feature 이벤트를 기록하지 않는 단계에서는 의미가 없다}
   cmd.UIDX: {t: 0..127, owner: host, desc: 명령의 UUID Index 필드. 0이면 UUID를 지정하지 않음, ref: Figure 502}
-  PEL.EvVendor: {t: PelVendor, owner: env, desc: 살펴보는 이벤트 항목이 공급사 고유 이벤트일 때 이벤트를 정의한 공급사}
-  LOG.PEL_EvReported: {t: bool, owner: ctrl, cover: free, desc: 살펴보는 이벤트 항목이 명령에 돌려주는 로그 데이터에 들어 있음, why: 요청과 저장된 이벤트에 따라 달라진다}
+  PEL.EvVendor: {t: PelVendor, owner: env, desc: 살펴보는 이벤트 항목이 공급사 고유 이벤트이면 그 이벤트를 정의한 공급사}
+  PEL.EvBeforeCtx: {t: bool, owner: env, desc: 살펴보는 이벤트 항목이 지금 있는 보고 맥락을 만들기 전에 일어난 것임}
+  LOG.PEL_EvReported: {t: bool, owner: ctrl, cover: free, desc: 살펴보는 이벤트 항목이 보고 맥락의 로그 데이터에 들어 있음, why: 요청과 저장된 이벤트에 따라 달라진다}
   PEL.VsSameType: {t: bool, owner: env, desc: 살펴보는 두 공급사 고유 이벤트가 같은 유형의 이벤트를 나타냄 (임의로 고른 한 쌍)}
   LOG.PEL_Vs_CodeA: {t: 0..65535, owner: ctrl, cover: free, desc: 살펴보는 두 공급사 고유 이벤트 중 첫 번째의 Vendor Specific Event Code, ref: Figure 235, why: 코드는 공급사가 정한다}
   LOG.PEL_Vs_CodeB: {t: 0..65535, owner: ctrl, cover: free, desc: 살펴보는 두 공급사 고유 이벤트 중 두 번째의 Vendor Specific Event Code, ref: Figure 235, why: 코드는 공급사가 정한다}
@@ -147,16 +152,18 @@ signals:
   LOG.LbaSt_NLRD: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: 살펴보는 네임스페이스 요소의 NLRD (범위 서술자의 수). FFFFFFFFh는 위치 정보 없음, ref: Figure 238, why: 의심되는 논리 블록의 분포에 달렸다}
   LOG.LbaSt_RATYPE: {t: Atype, owner: ctrl, cover: free, desc: 살펴보는 네임스페이스 요소의 Recommended Action Type, ref: Figure 238, why: 권장 방법은 구현이 정한다}
   LOG.LbaSt_RNLB: {t: 0..0xFFFFFFFF, unit: blocks, owner: ctrl, cover: free, desc: 살펴보는 범위 서술자의 Range Number of Logical Blocks (0부터 세는 값), ref: Figure 239, why: 최댓값을 돌려주는 것은 권고이다}
-  LOG.LbaSt_Retired: {t: bool, owner: ctrl, cover: hold, init: false, desc: 살펴보는 네임스페이스 요소가 호스트의 로그 해제로 끝나 새 부품 고장 전에는 다시 보고되지 않는 상태임}
+  LOG.LbaSt_Retired: {t: bool, owner: ctrl, cover: free, init: false, desc: 컨트롤러가 호스트의 로그 해제로 살펴보는 네임스페이스 요소의 보고를 멈춘 상태임, why: 추가 부품 고장이 생긴 뒤 다시 보고할지는 구현이 정한다}
   cmd.ATYPE: {t: Atype, owner: host, desc: Get LBA Status가 요청한 동작, ref: Figure 347}
   Host.LbaFromLog: {t: bool, owner: host, desc: 이 Get LBA Status 명령이 로그의 살펴보는 네임스페이스 요소에 있는 범위를 조사하려고 보낸 것임}
   Host.LbaLogCurrent: {t: bool, owner: env, desc: 호스트가 가장 최근에 읽은 LBA Status Information 로그가 현재 로그의 내용과 같음}
   Host.LbaScanPlan: {t: LbaScan, owner: host, desc: 호스트가 이 단계에서 정한 조사 범위}
   Host.LbaElementDone: {t: bool, owner: host, desc: 호스트가 이 단계에서 살펴보는 네임스페이스 요소의 조사를 마침}
-  Host.LbaRangesScanned: {t: 0..0xFFFFFFFF, owner: host, desc: 살펴보는 네임스페이스 요소에서 호스트가 Get LBA Status로 조사한 범위 서술자의 수}
+  LbaSt.DescIdx: {t: 0..0xFFFFFFFE, owner: env, desc: 살펴보는 네임스페이스 요소에서 살펴보는 범위 서술자의 번호. 0부터 셈 (임의로 고른 하나)}
+  Host.LbaDescScanned: {t: bool, owner: host, desc: 호스트가 살펴보는 범위 서술자가 가리키는 LBA 범위 전체를 Get LBA Status 명령으로 조사함}
   Host.LbaWholeNsScanned: {t: bool, owner: host, desc: 호스트가 살펴보는 요소의 네임스페이스에 있는 모든 LBA를 조사함}
   Host.LbaAlerted: {t: bool, owner: env, desc: 호스트가 LBA Status Information Alert 이벤트를 받고 아직 해제하지 않음}
   Host.LbaLogAllRead: {t: bool, owner: env, desc: 호스트가 이 명령 전까지 로그 0Eh 전체를 읽음}
+  Host.LsiReadDue: {t: bool, owner: host, init: false, desc: 호스트가 로그 0Eh 전체를 RAE가 1인 명령으로 읽는 일을 남겨 두고 있음}
   # -- 0Fh Endurance Group Event Aggregate
   LOG.EgEvent_Num: {t: 0..65535, owner: ctrl, cover: free, desc: Endurance Group Event Aggregate 로그의 Number of Entries, ref: Figure 240, why: 이벤트가 남아 있는 Endurance Group의 수에 따라 달라진다}
   LOG.EgEvent_Idx: {t: 1..65535, owner: env, desc: 살펴보는 이웃한 두 항목 중 앞의 것의 순번 (임의로 고른 하나)}
@@ -176,6 +183,9 @@ signals:
   LOG.San_SSTAT: {t: SanLog, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 Sanitize Status 로그의 SSTAT 비트 2:0이 보고하는 상태, ref: Figure 242, why: 다른 상황의 값은 8.15절이 정한다}
   LOG.San_Passes: {t: 0..31, owner: ctrl, cover: free, init: 0, desc: Sanitize Status 로그의 SSTAT 비트 7:3 (끝난 덮어쓰기 횟수), ref: Figure 242, why: 덮어쓰기의 진행에 따라 달라진다}
   LOG.San_SCDW10: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, init: 0, desc: Sanitize Status 로그의 SCDW10 (가장 최근 작업을 시작한 명령의 Command Dword 10), ref: Figure 242, why: 새 작업을 시작한 명령에 따라 달라진다}
+  cmd.CDW10: {t: 0..0xFFFFFFFF, owner: host, desc: 명령의 Command Dword 10 전체 값, ref: Figure 106}
+  LOG.San_GDE: {t: bool, owner: ctrl, cover: free, desc: Sanitize Status 로그의 Global Data Erased 비트, ref: Figure 242, why: 성공 뒤에 쓰기가 일어나면 0이 되는 조건은 Figure 242가 정한다}
+  San.DataWritten: {t: bool, owner: ctrl, cover: free, desc: 가장 최근에 성공한 Sanitize 작업 뒤로 (한 번도 하지 않았으면 제조된 뒤로) NVM 서브시스템에서 네임스페이스의 논리 블록이 쓰이거나 PMR이 활성화된 적이 있음, ref: Figure 242, why: Write가 아닌 명령이 논리 블록을 쓴 것인지는 명령과 구현에 달렸다}
   LOG.San_SPROG: {t: 0..65535, owner: ctrl, cover: free, desc: Sanitize Status 로그의 SPROG (진행률의 분자. 분모는 65536), ref: Figure 242, why: 진행 중의 값은 작업의 진행에 따라 달라진다}
   LOG.San_ProgBase: {t: 0..0xFFFFFFFFFFFF, unit: s, owner: ctrl, cover: free, desc: SPROG를 계산할 때 100퍼센트로 본 작업 시간, why: 진행률을 추정하는 방법은 구현이 정한다}
   San.EraseTime: {t: 0..0xFFFFFFFF, unit: s, owner: env, desc: 진행 중인 Sanitize 작업에서 데이터를 지우는 데 걸리는 전체 시간}
@@ -197,6 +207,7 @@ defs:
   HwErrLogged: {expr: "HwErr.Detected and HwErr.CodeSupported and PEL.Kind == 'HwError' and PelDue", desc: 감지된 하드웨어 오류를 Persistent Event Log에 기록해야 하는 상황}
   SmartWarningByte: {expr: "(1 if LOG.Smart_SpareLow else 0) + (2 if LOG.Smart_TempOut else 0) + (4 if LOG.Smart_Degraded else 0) + (8 if LOG.Smart_ReadOnly else 0) + (16 if LOG.Smart_BackupFailed else 0) + (32 if LOG.Smart_PmrDegraded else 0)", desc: SMART 로그의 Critical Warning 필드 값}
   GroupWarningByte: {expr: "(1 if LOG.EG_SpareLow else 0) + (4 if LOG.EG_Degraded else 0) + (8 if LOG.EG_ReadOnly else 0)", desc: 살펴보는 Endurance Group의 Critical Warning 필드 값}
-  SanLogMatches: {expr: "(LOG.San_SSTAT == 'InProgress') == (San.State == 'InProgress') and (LOG.San_SSTAT == 'Failed') == (San.State in {'FailedRestricted','FailedUnrestricted'}) and LOG.San_SSTAT != 'Reserved'", desc: Sanitize Status 로그의 SSTAT가 NVM 서브시스템의 실제 Sanitize 상태와 일치함}
-  SanLogConsistent: {expr: SanLogMatches and (LOG.San_SCDW10 % 8 == 3 or LOG.San_Passes == 0), desc: Sanitize Status 로그가 실제 상태와 맞고 덮어쓰기가 아닌 작업의 덮어쓰기 횟수가 0임}
+  SanLogMatches: {expr: "(LOG.San_SSTAT == 'InProgress') == (San.State == 'InProgress') and implies(San.State in {'FailedRestricted','FailedUnrestricted'}, LOG.San_SSTAT == 'Failed') and LOG.San_SSTAT != 'Reserved'", desc: Sanitize Status 로그의 SSTAT가 진행 중이거나 실패한 실제 Sanitize 상태와 일치하고 예약된 값이 아님}
+  SanLogConsistent: {expr: SanLogMatches and (LOG.San_SCDW10 % 8 == 3 or LOG.San_Passes == 0) and LOG.San_GDE == (not San.DataWritten), desc: Sanitize Status 로그의 SSTAT와 덮어쓰기 횟수와 Global Data Erased 비트가 실제 상태와 맞음}
+  SanTimesValid: {expr: "(LOG.San_EstOverwrite in {San.TimeOverwrite, 0xFFFFFFFF} or IDC.SANICAP_NODMMAS == 'Modified' or not IDC.SANICAP_Overwrite) and (LOG.San_EstBlockErase in {San.TimeBlockErase, 0xFFFFFFFF} or IDC.SANICAP_NODMMAS == 'Modified' or not IDC.SANICAP_Block) and (LOG.San_EstCryptoErase in {San.TimeCryptoErase, 0xFFFFFFFF} or IDC.SANICAP_NODMMAS == 'Modified' or not IDC.SANICAP_Crypto) and (LOG.San_EstOverwriteND in {San.TimeOverwrite + San.TimeExtra, 0xFFFFFFFF} or IDC.SANICAP_NODMMAS != 'Modified' or not IDC.SANICAP_Overwrite) and (LOG.San_EstBlockEraseND in {San.TimeBlockErase + San.TimeExtra, 0xFFFFFFFF} or IDC.SANICAP_NODMMAS != 'Modified' or not IDC.SANICAP_Block) and (LOG.San_EstCryptoEraseND in {San.TimeCryptoErase + San.TimeExtra, 0xFFFFFFFF} or IDC.SANICAP_NODMMAS != 'Modified' or not IDC.SANICAP_Crypto)", desc: 지원하는 방식의 예상 시간 필드가 실제 시간이거나 보고하지 않음을 뜻하는 FFFFFFFFh임}
   AnySanitizeType: {expr: IDC.SANICAP_Crypto or IDC.SANICAP_Block or IDC.SANICAP_Overwrite, desc: SANICAP 비트 2:0이 0이 아님}

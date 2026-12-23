@@ -35,12 +35,15 @@ signals:
   cmd.RGO: {t: bool, owner: host, desc: ANA 로그 요청의 Return Groups Only 비트, ref: Figure 211}
   ANA.GroupsWithNs: {t: 0..65535, owner: env, desc: 이 컨트롤러에 연결된 네임스페이스가 하나 이상 있는 ANA Group의 수}
   LOG.ANA_NumDesc: {t: 0..65535, owner: ctrl, cover: total, desc: ANA 로그의 Number of ANA Group Descriptors, ref: Figure 212}
+  LOG.ANA_GroupDescs: {t: 0..65535, owner: ctrl, cover: total, desc: ANA 로그에 담긴 설명자 가운데 ANA Group ID가 살펴보는 ANA Group의 것인 설명자의 수, ref: Figure 212}
   LOG.ANA_DescIdx: {t: 0..65535, owner: env, desc: 살펴보는 이웃한 두 ANA Group Descriptor 중 앞의 것의 번호. 0부터 셈 (임의로 고른 하나)}
   LOG.ANA_GroupCur: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: 살펴보는 두 설명자 중 앞의 것의 ANA Group ID, ref: Figure 213, why: 네임스페이스가 속한 그룹에 따라 달라진다}
   LOG.ANA_GroupNext: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: 살펴보는 두 설명자 중 뒤의 것의 ANA Group ID, ref: Figure 213, why: 네임스페이스가 속한 그룹에 따라 달라진다}
-  ANA.GroupMembers: {t: 1..0xFFFFFFFE, owner: env, desc: 살펴보는 ANA Group에 속하면서 이 컨트롤러에 연결된 네임스페이스의 수}
+  ANA.GroupMembers: {t: 0..0xFFFFFFFE, owner: env, desc: 살펴보는 ANA Group에 속하면서 이 컨트롤러에 연결된 네임스페이스의 수 (임의로 고른 그룹 하나)}
+  ANA.NsInGroup: {t: bool, owner: env, desc: 살펴보는 네임스페이스가 이 컨트롤러에 연결되어 있고 살펴보는 ANA Group에 속함 (임의로 고른 하나)}
   LOG.ANA_Desc_NumNsid: {t: 0..0xFFFFFFFE, owner: ctrl, cover: free, desc: 살펴보는 ANA Group Descriptor의 Number of NSID Values, ref: Figure 213, why: ANA 로그를 요청받지 않은 단계에서는 의미가 없다}
   LOG.ANA_Desc_Listed: {t: 0..0xFFFFFFFE, owner: ctrl, cover: free, desc: 살펴보는 ANA Group Descriptor에 실제로 담긴 Namespace Identifier의 수, ref: Figure 213, why: ANA 로그를 요청받지 않은 단계에서는 의미가 없다}
+  LOG.ANA_Desc_HasNs: {t: bool, owner: ctrl, cover: free, desc: 살펴보는 네임스페이스의 NSID가 살펴보는 ANA Group의 설명자에 담겨 있음, ref: Figure 213, why: ANA 로그를 요청받지 않은 단계에서는 의미가 없다}
   LOG.ANA_NsidIdx: {t: 0..0xFFFFFFFE, owner: env, desc: 살펴보는 설명자 안에서 이웃한 두 Namespace Identifier 중 앞의 것의 번호. 0부터 셈 (임의로 고른 하나)}
   LOG.ANA_NsidCur: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: 살펴보는 두 Namespace Identifier 중 앞의 값, ref: Figure 213, why: 연결된 네임스페이스에 따라 달라진다}
   LOG.ANA_NsidNext: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: 살펴보는 두 Namespace Identifier 중 뒤의 값, ref: Figure 213, why: 연결된 네임스페이스에 따라 달라진다}
@@ -62,3 +65,5 @@ defs:
   ReadsAna: {expr: ReadsLog and cmd.LID == 'ANA', desc: ANA 로그를 요청하는 Get Log Page 명령}
 axioms:
   - {id: AX-PWR, expr: "implies(Power.Cycle, Rst.Ext == 'Subsystem')", desc: NVM 서브시스템에 주 전원이 들어오면 NVM Subsystem Reset이 일어난다 (7.3.1절)}
+  - {id: AX-ANAGRP, expr: "implies(ANA.GroupMembers >= 1, ANA.GroupsWithNs >= 1)", desc: 살펴보는 ANA Group에 연결된 네임스페이스가 있으면 그런 그룹의 수는 1 이상이다}
+  - {id: AX-ANANS, expr: "implies(ANA.NsInGroup, ANA.GroupMembers >= 1)", desc: 살펴보는 네임스페이스가 그룹의 구성원이면 구성원의 수는 1 이상이다}

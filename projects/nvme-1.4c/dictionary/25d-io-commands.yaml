@@ -14,7 +14,7 @@ signals:
   cmd.CPTPL: {t: Cptpl, owner: host, desc: Reservation Register가 요청한 전원 차단 후 유지 상태의 변경, ref: Figure 386}
   cmd.EDS: {t: bool, owner: host, desc: Reservation Report의 Extended Data Structure 비트. 1이면 128비트 식별자를 담는 확장 자료 구조를 요청함, ref: Figure 393}
   HID.Form: {t: HidForm, owner: env, desc: 이 명령을 처리하기 전에 이 컨트롤러에 지정되어 있던 Host Identifier의 형식, ref: 5.21.1.26}
-  FCAP.ResvPersist_Saveable: {t: bool, owner: cfg, desc: Reservation Persistence 기능의 값을 저장할 수 있음}
+  Impl.PtplSaved: {t: bool, owner: cfg, desc: 컨트롤러가 Reservation Persistence 기능의 PTPL 값을 저장할 수 있게 구현함, ref: 5.21.1.28}
   FEAT.ResvPersist_PTPL: {t: bool, owner: ctrl, cover: free, desc: 대상 네임스페이스의 예약과 등록이 전원 차단 뒤에도 유지됨 (PTPL 상태), ref: Figure 324, why: 예약 명령을 처리하지 않는 단계의 변화는 5.21.1.28절과 8.8절이 정한다}
   FSAV.ResvPersist_PTPL: {t: bool, owner: ctrl, cover: free, desc: 대상 네임스페이스의 Reservation Persistence 기능에 저장된 PTPL 값, why: 예약 명령을 처리하지 않는 단계의 변화는 7.8절이 정한다}
   Resv.GEN: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 Reservation Report가 GEN 필드로 돌려줄 값, ref: Figure 394, why: 전원 차단 뒤의 값은 규격이 정하지 않는다}
@@ -43,12 +43,11 @@ signals:
   Lba.WzLbat: {t: 0..0xFFFF, owner: env, desc: 관찰 대상 LBA를 마지막으로 기록한 Write Zeroes의 LBAT 필드, ref: Figure 417}
   Lba.WzRefTag: {t: 0..0xFFFFFFFF, owner: env, desc: 관찰 대상 LBA를 마지막으로 기록한 Write Zeroes의 ILBRT 필드로 8.3.2절에 따라 계산한 그 블록의 참조 태그, ref: Figure 416}
 defs:
-  CountsGen: {expr: "Resv.PeerCounts or (Done and (cmd.op == 'ResvRegister' or (cmd.op == 'ResvRelease' and cmd.RRELA == 'Clear') or (cmd.op == 'ResvAcquire' and cmd.RACQA in {'Preempt','PreemptAbort'})))", desc: 대상 네임스페이스의 GEN을 올리는 예약 명령이 이 컨트롤러나 다른 컨트롤러에서 성공함 (Figure 394)}
+  OwnGenCount: {expr: "Done and (cmd.op == 'ResvRegister' or (cmd.op == 'ResvRelease' and cmd.RRELA == 'Clear') or (cmd.op == 'ResvAcquire' and cmd.RACQA in {'Preempt','PreemptAbort'}))", desc: 이 컨트롤러가 이 단계에서 GEN을 올리는 예약 명령을 성공으로 완료함 (Figure 394)}
+  GenSteps: {expr: (1 if OwnGenCount else 0) + (1 if Resv.PeerCounts else 0), desc: 이 단계에서 이 컨트롤러와 다른 컨트롤러가 성공으로 완료한 GEN을 올리는 예약 명령의 수}
   RptEntryOut: {expr: cmd.op == 'ResvReport' and cmd.NsidKind == 'Active' and Done and Rpt.Entry, desc: 성공한 Reservation Report가 살펴보는 항목을 돌려줌}
   VerifyRan: {expr: "cmd.op == 'Verify' and cqe.status in {'Success','UnrecoveredRead','GuardCheck','AppTagCheck','RefTagCheck'}", desc: Verify가 매체의 블록을 검사하고 끝남}
   WritesLba: {expr: "cmd.op in {'Write','WriteUncorrectable','WriteZeroes'}", desc: 지정한 블록의 내용을 바꾸는 I/O 명령}
   WzOnLba: {expr: cmd.op == 'WriteZeroes' and Done and IoHasLba, desc: 성공한 Write Zeroes의 범위에 관찰 대상 LBA가 있음}
   WzDeallocForm: {expr: cmd.DEAC and Impl.DeallocZeroes, desc: Write Zeroes가 할당 해제를 요청했고 네임스페이스가 할당 해제된 블록을 0h로 읽게 할 수 있음}
   ReadsWz: {expr: cmd.op == 'Read' and Done and IoHasLba and Lba.WzLast, desc: 성공한 Read의 범위에 마지막으로 Write Zeroes가 기록한 관찰 대상 LBA가 있음}
-axioms:
-  - {id: AX-PEERGEN, expr: "implies(Resv.PeerCounts, cmd.op == 'None')", desc: 다른 컨트롤러의 예약 명령 완료는 이 컨트롤러의 명령 처리와 구분되는 단계이다}
