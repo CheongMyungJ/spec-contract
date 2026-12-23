@@ -1,0 +1,71 @@
+spec: ACC-LOGIN
+title: 로그인과 계정 잠금
+status: active
+purpose: 연속 실패 횟수에 따른 로그인 응답과 잠금 해제를 정합니다.
+requirements:
+  - id: ACC-001
+    title: 잠긴 계정의 로그인 거부
+    type: security
+    priority: must
+    src: [REQ-1]
+    while: 관리자 해제 요청이 없고 직전 상태에서 `IsLocked`가 참인 동안
+    when: 사용자가 로그인을 요청하면
+    actor: 인증 서비스
+    shall: 비밀번호 일치 여부와 관계없이 `Locked`로 응답하고 `Failures`를 유지해야 한다
+    why: 잠금 이후의 추측 시도를 막는다
+    verify: {method: test, criteria: 잠긴 계정에 올바른 비밀번호를 보내도 거부된다}
+    contracts:
+      - {when: Login and pre(IsLocked) and not AdminUnlock, then: Result == 'Locked' and stable(Failures)}
+  - id: ACC-002
+    title: 실패 횟수 증가
+    type: security
+    priority: must
+    src: [REQ-1]
+    while: 관리자 해제 요청이 없고 직전 상태에서 `IsLocked`가 거짓인 동안
+    when: 일치하지 않는 비밀번호로 로그인을 요청하면
+    actor: 인증 서비스
+    shall: "`BadPassword`로 응답하고 `Failures`를 1 늘려야 한다"
+    why: 연속 실패를 세어 잠금 시점을 정한다
+    verify: {method: test, criteria: 틀린 비밀번호마다 횟수가 1씩 늘어난다}
+    contracts:
+      - {when: Login and not PasswordOk and not pre(IsLocked) and not AdminUnlock, then: Result == 'BadPassword' and Failures == pre(Failures) + 1}
+  - id: ACC-003
+    title: 성공 시 횟수 초기화
+    type: functional
+    priority: must
+    src: [REQ-1]
+    while: 관리자 해제 요청이 없고 직전 상태에서 `IsLocked`가 거짓인 동안
+    when: 일치하는 비밀번호로 로그인을 요청하면
+    actor: 인증 서비스
+    shall: "`Ok`로 응답하고 `Failures`를 0으로 되돌려야 한다"
+    why: 연속 실패만 세기 위해서이다
+    verify: {method: test, criteria: 성공 직후 횟수가 0이다}
+    contracts:
+      - {when: Login and PasswordOk and not pre(IsLocked) and not AdminUnlock, then: Result == 'Ok' and Failures == 0}
+  - id: ACC-004
+    title: 관리자 잠금 해제
+    type: security
+    priority: must
+    src: [REQ-1]
+    when: 관리자가 잠금 해제를 요청하면
+    actor: 인증 서비스
+    shall: 같은 시점의 로그인 요청보다 먼저 처리해 `Failures`를 0으로 되돌려야 한다
+    why: 잠금을 푸는 유일한 방법이다
+    verify: {method: test, criteria: 해제 요청 후 횟수가 0이다}
+    contracts: [{when: AdminUnlock, then: Failures == 0}]
+  - id: ACC-005
+    title: 응답이 없는 경우
+    type: interface
+    priority: must
+    src: [REQ-1]
+    derived: 해제 요청과 로그인 요청이 겹칠 때의 응답이 빠져 있어 보완했다
+    if: 로그인 요청이 없거나 관리자 해제 요청과 겹치면
+    actor: 인증 서비스
+    shall: "`Result`를 `None`으로 두어 다시 요청하게 해야 한다"
+    why: 해제와 로그인이 동시에 처리되어 결과가 갈리는 것을 막는다
+    verify: {method: test, criteria: 해제와 겹친 로그인 요청에는 성공이나 실패로 응답하지 않는다}
+    contracts: [{when: not Login or AdminUnlock, then: Result == 'None'}]
+properties:
+  - {id: ACC-P1, text: 관리자 해제 없이는 잠긴 계정이 풀리지 않는다, expr: "implies(pre(IsLocked) and not AdminUnlock, IsLocked)", why: 요청의 핵심 의도}
+  - {id: ACC-P2, text: 잠긴 계정은 로그인에 성공하지 못한다, expr: "implies(pre(IsLocked), Result != 'Ok')", why: 요청의 핵심 의도}
+  - {id: ACC-P3, text: 실패 횟수는 허용 횟수를 넘지 않는다, expr: Failures <= MaxFail, why: 횟수 범위 확인}

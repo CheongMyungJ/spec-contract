@@ -1,0 +1,52 @@
+# spec-contract
+
+사람이 쓴 요청문을 **증명된 Spec**으로 바꾸는 Claude Code 플러그인과 검증 도구(`specc`)입니다.
+
+1. 요청문을 SWE.1 수준의 요구사항으로 나누고 EARS 문형으로 정리합니다.
+2. 각 요구사항을 조건과 보장으로 된 계약 식으로 옮깁니다.
+3. 저장소에 쌓인 모든 Spec을 합쳐 충돌, 누락, 헛된 조건이 없음을 두 솔버(Z3, cvc5)로 증명합니다.
+4. 요구사항, 계약, 증명 결과, 추적표를 담은 문서를 만듭니다.
+
+충돌이나 빈틈을 찾으면 추측하지 않고 구체적인 반례를 들어 사람에게 묻습니다.
+
+## 사용하기
+
+Claude Code에서 설치합니다. 비공개 저장소이므로 GitHub 로그인이 되어 있어야 합니다. Python 3.10 이상이 필요하고, 솔버는 처음 실행할 때 자동으로 설치됩니다.
+
+```
+/plugin marketplace add CheongMyungJ/spec-contract
+/plugin install spec-contract@spec-contract
+/spec-contract:spec 온도가 한계를 넘으면 팬을 켜고 배터리가 10% 미만이면 꺼 줘
+```
+
+명령줄에서 직접 쓸 수도 있습니다.
+
+```
+scripts/specc -C examples/fan check             # 바뀐 부분만 증명
+scripts/specc -C examples/fan build             # 전체 검사와 문서 생성
+scripts/specc -C examples/fan gate --fresh      # CI용: 저장된 결과 없이 모두 다시 증명
+scripts/specc -C examples/fan explain FAN-001   # 같은 출력을 다루는 계약 보기
+```
+
+## 무엇을 증명하나
+
+| 검사 | 뜻 |
+|---|---|
+| 충돌 | 허용된 모든 입력에 대해, 적용되는 의무를 모두 만족하는 출력이 있는가 |
+| 누락 | 모든 상황에서 출력이 결정되는가 |
+| 헛된 계약 | 조건이 실제로 생길 수 있고, 의무가 위반될 수 있는가 |
+| 주체와 순서 | 자기가 제어하지 못하는 값이나 아직 모르는 값에 의무를 지지 않는가 |
+| 조건부 증명 | 다른 주체의 의무에 기대어야만 성립한다면 어떤 의무인가 |
+| 성질 | 여러 단계를 거쳐도 핵심 의도가 깨지지 않는가 (귀납법) |
+| 추적성 | 원문의 모든 문장이 요구사항이나 사유 있는 제외로 처리됐는가 |
+
+**증명하지 못하는 것:** 계약이 사람의 의도와 같은지는 역번역 검토와 사람의 승인으로 확인합니다. 아무도 언급하지 않은 상황도 증명 범위 밖입니다.
+
+## 구성
+
+- [skills/spec](skills/spec/SKILL.md): 대화 흐름 · [파일 형식과 계약 언어](skills/spec/references/format.md)
+- [agents](agents): 역번역 검토자, 누락 탐색자
+- [src/speccontract](src/speccontract): 검증 엔진과 문서 생성기
+- [examples/fan](examples/fan/docs/README.md): 임베디드 예제 · [examples/account](examples/account/docs/README.md): 일반 소프트웨어 예제
+
+개발할 때는 `pip install -e '.[dev]'` 후 `pytest`를 실행합니다.

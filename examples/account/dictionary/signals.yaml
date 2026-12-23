@@ -1,0 +1,11 @@
+types:
+  LoginResult: {desc: 로그인 응답, values: {None: 응답 없음, Ok: 로그인 성공, BadPassword: 비밀번호 불일치, Locked: 계정 잠김}}
+signals:
+  MaxFail: {t: 3..10, owner: config, desc: 잠금까지 허용하는 연속 실패 횟수}
+  Login: {t: bool, owner: user, desc: 사용자가 로그인을 요청함}
+  PasswordOk: {t: bool, owner: user, desc: 제출한 비밀번호가 저장된 값과 일치함}
+  AdminUnlock: {t: bool, owner: user, desc: 관리자가 잠금 해제를 요청함}
+  Failures: {t: 0..10, owner: service, cover: hold, init: 0, desc: 연속 로그인 실패 횟수}
+  Result: {t: LoginResult, owner: service, cover: total, init: None, desc: 이번 요청에 대한 응답}
+defs:
+  IsLocked: {expr: Failures >= MaxFail, desc: 연속 실패가 허용 횟수에 도달해 계정이 잠긴 상태}

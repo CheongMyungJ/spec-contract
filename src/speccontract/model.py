@@ -1,0 +1,351 @@
+"""Loads a spec project: dictionary, specs, source inventory, exclusions."""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Optional
+
+import yaml
+
+from .expr import BOOL, FALSE, TRUE, E, ExprError, Parser, Ty, conj, conjuncts, disj, neg
+
+Loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+CLAUSES = ("where", "while", "when", "if")
+TYPES = {"functional", "interface", "data", "performance", "constraint", "safety", "security", "reliability"}
+PRIORITIES = {"must", "should", "may"}
+METHODS = {"test", "analysis", "inspection", "demonstration"}
+STATUSES = {"draft", "active", "superseded"}
+
+
+@dataclass
+class Issue:
+    level: str          # error | warn | info
+    code: str
+    where: str
+    msg: str
+
+    def __str__(self):
+        return f"{self.level.upper():5} {self.code:<18} {self.where}: {self.msg}"
+
+
+@dataclass
+class Signal:
+    name: str
+    ty: Ty
+    owner: str
+    desc: str
+    cover: str = ""                 # total | hold | default | free
+    default: Optional[E] = None
+    why: str = ""
+    ref: str = ""
+    init: object = None
+    distinct_from: tuple = ()
+
+
+@dataclass
+class Clause:
+    """One conjunct of one contract: in every step, guard => then."""
+    id: str
+    req: str
+    party: str
+    guard: E
+    then: E
+    kind: str                       # contract | raise | frame | may
+    strength: str = "must"
+    counts: bool = True             # counts towards completeness of the outputs it constrains
+
+
+@dataclass
+class Requirement:
+    id: str
+    spec: str
+    raw: dict
+    clauses: list = field(default_factory=list)
+
+    def get(self, k, default=None):
+        v = self.raw.get(k, default)
+        return default if v is None else v
+
+    @property
+    def text(self) -> str:
+        from .ears import sentence
+        return sentence(self.raw)
+
+    @property
+    def digest(self) -> str:
+        """Identity of what a reviewer signs off: wording plus contracts."""
+        keep = {k: self.raw.get(k) for k in (*CLAUSES, "actor", "shall", "contracts", "noncontract", "priority")}
+        return hashlib.sha256(json.dumps(keep, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+
+
+@dataclass
+class Spec:
+    id: str
+    title: str
+    status: str
+    path: Path
+    raw: dict
+    reqs: list = field(default_factory=list)
+
+
+def _tuple(v) -> tuple:
+    return () if v is None else (v,) if isinstance(v, str) else tuple(v)
+
+
+class Project:
+    def __init__(self, root):
+        self.root = Path(root)
+        self.issues: list[Issue] = []
+        self.cfg = self._yaml(self.root / "project.yaml") or {}
+        self.order: list[str] = list(self.cfg.get("order", ["config", "input", "output"]))
+        self.constants = set(self.cfg.get("constant_owners", self.order[:1]))
+        self.actors = {k: list(_tuple(v)) for k, v in (self.cfg.get("actors") or {}).items()}
+        self.units = set(self.cfg.get("units") or [])
+        self.arbiter = self.cfg.get("arbiter")
+        self.types: dict[str, dict] = {}
+        self.signals: dict[str, Signal] = {}
+        self.defs: dict[str, dict] = {}
+        self.glossary: dict[str, str] = {}
+        self.specs: list[Spec] = []
+        self.reqs: dict[str, Requirement] = {}
+        self.clauses: list[Clause] = []
+        self.properties: list[dict] = []
+        self._load_dictionary()
+        self.parser = Parser(self._lookup, self.is_constant, self.units)
+        self._check_dictionary()
+        self._load_specs()
+        self._raise_groups()
+        self._frames()
+
+    # -- helpers ----------------------------------------------------------
+    def err(self, code, where, msg, level="error"):
+        self.issues.append(Issue(level, code, str(where), msg))
+
+    def _yaml(self, path: Path):
+        try:
+            return yaml.load(path.read_text(encoding="utf-8"), Loader)
+        except FileNotFoundError:
+            self.err("file-missing", path.name, "file not found")
+        except yaml.YAMLError as x:
+            self.err("yaml", path.name, str(x).replace("\n", " "))
+        return None
+
+    def is_constant(self, name: str) -> bool:
+        s = self.signals.get(name)
+        return s is not None and s.owner in self.constants
+
+    def _lookup(self, name: str):
+        if name in self.signals:
+            return "signal", self.signals[name].ty
+        if name in self.defs:
+            return "def", self.defs[name]["expr"]
+        return None
+
+    # -- dictionary -------------------------------------------------------
+    def _type(self, name, t, unit) -> Ty:
+        if t == "bool":
+            return BOOL
+        if isinstance(t, list):
+            return Ty("enum", values=tuple(map(str, t)))
+        if t in self.types:
+            return Ty("enum", values=tuple(self.types[t]["values"]), name=t)
+        m = re.fullmatch(r"\s*(-?\w+)\s*\.\.\s*(-?\w+)\s*", str(t))
+        if m:
+            lo, hi = int(m[1], 0), int(m[2], 0)
+            if lo <= hi:
+                if unit and unit not in self.units:
+                    self.err("unit-unknown", name, f"unit `{unit}` is not declared in project.yaml")
+                return Ty("int", lo, hi, unit=unit)
+        self.err("signal-type", name, f"unknown type `{t}`")
+        return BOOL
+
+    def _load_dictionary(self):
+        files = sorted((self.root / "dictionary").glob("*.yaml"))
+        docs = [(f, self._yaml(f) or {}) for f in files]
+        for f, d in docs:
+            for n, t in (d.get("types") or {}).items():
+                if n in self.types:
+                    self.err("type-dup", n, f"declared again in {f.name}")
+                vals = t.get("values") or {}
+                self.types[n] = {**t, "values": vals if isinstance(vals, dict) else {str(v): "" for v in vals}}
+            for n, x in (d.get("defs") or {}).items():
+                if n in self.defs:
+                    self.err("def-dup", n, f"declared again in {f.name}")
+                self.defs[n] = x if isinstance(x, dict) else {"expr": x, "desc": ""}
+            for n, x in (d.get("glossary") or {}).items():
+                if n in self.glossary and self.glossary[n] != x:
+                    self.err("glossary-dup", n, f"two different definitions ({f.name})")
+                self.glossary[n] = x
+        for f, d in docs:
+            for n, s in (d.get("signals") or {}).items():
+                if n in self.signals or n in self.defs:
+                    self.err("signal-dup", n, f"declared again in {f.name}")
+                    continue
+                self.signals[n] = Signal(
+                    n, self._type(n, s.get("t", "bool"), s.get("unit")), s.get("owner", ""), s.get("desc", ""),
+                    s.get("cover", ""), None, s.get("why", ""), s.get("ref", ""), s.get("init"),
+                    _tuple(s.get("distinct_from")))
+
+    def _check_dictionary(self):
+        for n, s in self.signals.items():
+            if s.owner not in self.order:
+                self.err("signal-owner", n, f"owner `{s.owner}` is not one of {self.order}")
+            if not s.desc:
+                self.err("signal-desc", n, "no description")
+            if s.owner == self.order[-1]:
+                m = re.fullmatch(r"default\s*=\s*(.+)", str(s.cover))
+                if m:
+                    try:
+                        lit = m[1] if s.ty.kind != "enum" else repr(m[1].strip("'\""))
+                        s.default = self.parser.parse(f"{n} == {lit}")
+                        s.cover = "default"
+                    except ExprError as x:
+                        self.err("signal-default", n, str(x))
+                elif s.cover not in ("total", "hold", "free"):
+                    self.err("signal-cover", n, "an output needs `cover`: total | hold | default=<value> | free")
+                if s.cover == "free" and not s.why:
+                    self.err("signal-cover", n, "`cover: free` needs `why`")
+        for n, d in self.defs.items():
+            try:
+                self.parser.parse(n)
+            except ExprError as x:
+                self.err("def-expr", n, str(x))
+            if not d.get("desc"):
+                self.err("def-desc", n, "no description")
+
+    # -- specs ------------------------------------------------------------
+    def _load_specs(self):
+        for f in sorted((self.root / "specs").glob("**/*.yaml")):
+            d = self._yaml(f)
+            if not d:
+                continue
+            sp = Spec(d.get("spec", f.stem), d.get("title", ""), d.get("status", "draft"), f, d)
+            if any(o.id == sp.id for o in self.specs):
+                self.err("spec-dup", sp.id, f"declared again in {f.name}")
+            if sp.status not in STATUSES:
+                self.err("spec-status", sp.id, f"status `{sp.status}` is not one of {sorted(STATUSES)}")
+            self.specs.append(sp)
+        gone = {t for s in self.specs if s.status == "active" for t in _tuple(s.raw.get("supersedes"))}
+        for s in self.specs:
+            if s.id in gone and s.status == "active":
+                self.err("spec-superseded", s.id, "superseded by an active spec but still marked active")
+        for g in gone - {s.id for s in self.specs}:
+            self.err("spec-supersedes", g, "superseded spec does not exist")
+        for sp in self.specs:
+            for raw in sp.raw.get("requirements") or []:
+                r = Requirement(str(raw.get("id", "?")), sp.id, raw)
+                if r.id in self.reqs:
+                    self.err("req-dup", r.id, "requirement id used twice")
+                sp.reqs.append(r)
+                if sp.status == "superseded":
+                    continue
+                self.reqs[r.id] = r
+                self._contracts(r)
+            if sp.status != "superseded":
+                for p in sp.raw.get("properties") or []:
+                    try:
+                        self.properties.append({**p, "spec": sp.id, "e": self.parser.parse_bool(p["expr"])})
+                    except (ExprError, KeyError) as x:
+                        self.err("property", p.get("id", sp.id), str(x))
+
+    def party_of(self, e: E, guard: E) -> Optional[str]:
+        now = {self.signals[n].owner for n, pre in e.vars() if not pre}
+        return max(now, key=self.order.index) if now else None
+
+    def _contracts(self, r: Requirement):
+        owners = self.actors.get(r.get("actor", ""), [])
+        for i, c in enumerate(r.get("contracts", []), 1):
+            cid = f"{r.id}/C{i}"
+            try:
+                guard = self.parser.parse_bool(c.get("when", True))
+                forms = [k for k in ("then", "raises", "may") if k in c]
+                if len(forms) != 1:
+                    raise ExprError("a contract needs exactly one of then / raises / may")
+                kind = {"then": "contract", "raises": "raise", "may": "may"}[forms[0]]
+                if kind == "raise":
+                    sig = c.get("on", self.arbiter)
+                    if sig not in self.signals:
+                        raise ExprError("`raises` needs `on` or a project-wide `arbiter` status signal")
+                    parts = [self.parser.parse_bool(f"{sig} == {c['raises']!r}")]
+                else:
+                    e = self.parser.parse_bool(c[forms[0]])
+                    parts = conjuncts(e) if kind == "contract" else [e]
+            except ExprError as x:
+                self.err("contract-expr", cid, str(x))
+                continue
+            for j, then in enumerate(parts, 1):
+                party = self.party_of(then, guard)
+                sid = cid if len(parts) == 1 else f"{cid}.{j}"
+                if party is None:
+                    self.err("contract-no-output", sid, "the obligation does not constrain any current value")
+                    continue
+                if owners and party not in owners:
+                    self.err("contract-owner", sid,
+                             f"obliges `{party}` signals, but the actor `{r.get('actor')}` controls {owners}")
+                late = sorted(n for n, pre in guard.vars() | then.vars()
+                              if not pre and self.order.index(self.signals[n].owner) > self.order.index(party))
+                if late:
+                    self.err("contract-causality", sid,
+                             f"`{party}` cannot react in the same step to later signals {late}; use pre()")
+                r.clauses.append(Clause(sid, r.id, party, guard, then, kind, r.get("priority", "must"),
+                                        not c.get("invariant", False)))
+        self.clauses += r.clauses
+
+    def _raise_groups(self):
+        """`raises` means: when several error conditions hold, any one of their codes may be reported."""
+        groups: dict = {}
+        for c in self.clauses:
+            if c.kind == "raise":
+                key = next(n for n, pre in c.then.vars() if not pre)
+                groups.setdefault(key, []).append(c)
+        for cs in groups.values():
+            by_code: dict[E, list[E]] = {}
+            for c in cs:
+                by_code.setdefault(c.then, []).append(c.guard)
+            options = disj([conj([disj(gs), code]) for code, gs in by_code.items()])
+            for c in cs:
+                c.code, c.then = c.then, options
+
+    def _frames(self):
+        """Adds the declared behaviour of outputs in steps where no contract speaks about them."""
+        writers: dict[str, list[E]] = {}
+        for c in self.clauses:
+            if c.counts and c.kind in ("contract", "raise"):
+                for n, pre in c.then.vars():
+                    if not pre and self.signals[n].owner == c.party:
+                        writers.setdefault(n, []).append(c.guard)
+        self.writers = writers
+        for n, s in self.signals.items():
+            if s.owner != self.order[-1] or s.cover not in ("hold", "default"):
+                continue
+            idle = neg(disj(dict.fromkeys(writers.get(n, []))))
+            if idle == FALSE:
+                continue
+            v = E("var", (n, False), s.ty)
+            then = s.default if s.cover == "default" else E("eq", (v, E("var", (n, True), s.ty)), BOOL)
+            if then is not None:
+                self.clauses.append(Clause(f"~{s.cover}:{n}", "", s.owner, idle, then, "frame"))
+
+    # -- sources ----------------------------------------------------------
+    def inventory(self) -> dict:
+        """Source statements: extracted from a document (inventory.json) or typed by people (requests.yaml)."""
+        p = self.root / "sources" / "inventory.json"
+        inv = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"statements": []}
+        q = self.root / "sources" / "requests.yaml"
+        if q.exists():
+            for i, x in (self._yaml(q) or {}).items():
+                inv["statements"].append({"id": i, "section": "request", "page": x.get("date", ""), "kw": "request",
+                                          "lead": x.get("text", "")})
+        return inv
+
+    def exclusions(self) -> dict:
+        p = self.root / "sources" / "exclusions.yaml"
+        return (self._yaml(p) or {}) if p.exists() else {}
+
+    def decisions(self) -> list:
+        p = self.root / "decisions.yaml"
+        return ((self._yaml(p) or {}).get("decisions") or []) if p.exists() else []

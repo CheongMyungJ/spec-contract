@@ -1,0 +1,566 @@
+"""Proof obligations over the whole contract model.
+
+Parties act in a fixed order inside a step (for example config, host, controller).
+For a party, the obligations are *realizable* when
+
+    for every input (earlier parties, constants, previous step)
+    there is an output satisfying every active contract.
+
+That is stronger than plain satisfiability, which a set of conditional contracts
+passes trivially. Contracts that share outputs form a component; components are
+independent and are proved separately, which also gives incremental checking.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import multiprocessing as mp
+import os
+import time
+from collections import defaultdict
+from pathlib import Path
+
+import z3
+
+from . import __version__
+from .expr import BOOL, TRUE, E, ExprError, Z3Env, evaluate, shift_pre, show
+from .model import Clause, Issue, Project
+
+ENGINE = f"specc-{__version__}/3"
+TIMEOUT_MS = 60_000
+MAX_CONFLICTS = 25
+
+
+# -- second solver ----------------------------------------------------------
+def cvc5_check(smt2: str, timeout_ms=TIMEOUT_MS) -> str:
+    import cvc5
+    s = cvc5.Solver(cvc5.TermManager())
+    s.setOption("tlimit-per", str(timeout_ms))
+    s.setLogic("ALL")
+    p = cvc5.InputParser(s)
+    p.setStringInput(cvc5.InputLanguage.SMT_LIB_2_6, smt2, "query")
+    sm, last = p.getSymbolManager(), ""
+    while True:
+        cmd = p.nextCommand()
+        if cmd.isNull():
+            return last or "unknown"
+        if cmd.getCommandName() == "set-logic":
+            continue
+        r = str(cmd.invoke(s, sm)).strip()
+        if r in ("sat", "unsat", "unknown"):
+            last = r
+        elif r.startswith("(error"):
+            raise RuntimeError(r)
+
+
+def _solver(asserts, timeout=TIMEOUT_MS):
+    s = z3.Solver()
+    s.set("timeout", timeout)
+    s.add(*asserts)
+    return s
+
+
+# -- components -------------------------------------------------------------
+class Component:
+    def __init__(self, party: str, outs: list[str], clauses: list[Clause]):
+        self.party, self.outs, self.clauses = party, sorted(outs), clauses
+
+    @property
+    def name(self):
+        return f"{self.party}:{self.outs[0]}" + (f"+{len(self.outs) - 1}" if len(self.outs) > 1 else "")
+
+
+def _names(e: E):
+    return {n for n, _ in e.vars()}
+
+
+class Model:
+    def __init__(self, p: Project):
+        self.p = p
+        self.first = set(p.constants)
+        self._assume: dict[str, list] = {}
+        self._shifted: dict = {}
+        self.by_party = defaultdict(list)
+        for c in p.clauses:
+            if c.kind != "may":
+                self.by_party[c.party].append(c)
+        self.config = [c for o in p.order if o in self.first for c in self.by_party[o]]
+        self.components = [k for o in p.order for k in self._components(o)]
+
+    def own(self, e: E, party: str):
+        return {n for n, pre in e.vars() if not pre and self.p.signals[n].owner == party}
+
+    def _components(self, party):
+        parent: dict[str, str] = {}
+
+        def find(x):
+            while parent.setdefault(x, x) != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+        cs = self.by_party[party]
+        for c in cs:
+            vs = sorted(self.own(c.guard, party) | self.own(c.then, party))
+            for v in vs[1:]:
+                parent[find(v)] = find(vs[0])
+            find(vs[0])
+        groups = defaultdict(list)
+        for c in cs:
+            groups[find(min(self.own(c.then, party)))].append(c)
+        outs = defaultdict(list)
+        for v in list(parent):
+            outs[find(v)].append(v)
+        return [Component(party, outs[k], g) for k, g in sorted(groups.items())]
+
+    def cone(self, seed: set, pool: list[Clause], rounds=50) -> list[Clause]:
+        """Clauses of `pool` that can influence the seed variables."""
+        seen, picked, rest = set(seed), [], list(pool)
+        for _ in range(rounds):
+            hit = [c for c in rest if (_names(c.guard) | _names(c.then)) & seen]
+            if not hit:
+                break
+            picked += hit
+            ids = {id(c) for c in hit}
+            rest = [c for c in rest if id(c) not in ids]
+            for c in hit:
+                seen |= _names(c.guard) | _names(c.then)
+        return picked
+
+    def constants_for(self, k: Component) -> list[Clause]:
+        """Clauses about constants that the component depends on. Always assumed; proved satisfiable on their own."""
+        return [] if k.party in self.first else self.cone(self._seed(k), self.config)
+
+    @staticmethod
+    def _seed(k):
+        return set().union(*[_names(c.guard) | _names(c.then) for c in k.clauses])
+
+    def assumptions(self, k: Component) -> list[tuple[str, E]]:
+        """Obligations of the parties that act earlier, and what already held one step before."""
+        if k.name in self._assume:
+            return self._assume[k.name]
+        seed, p, extra = self._seed(k), self.p, []
+        for o in p.order:
+            if o in self.first:
+                continue
+            earlier = p.order.index(o) < p.order.index(k.party)
+            for c in self.cone(seed, self.by_party[o], rounds=2):
+                e = _imp(c)
+                if c.strength != "must":
+                    continue
+                if earlier and c.kind != "frame":
+                    extra.append((c.id, e))
+                if not any(pre for _, pre in e.vars()):
+                    extra.append((f"{c.id}@pre", shift_pre(e, p.is_constant, self._shifted)))
+        self._assume[k.name] = extra
+        return extra
+
+    def key(self, k: Component, full=False) -> str:
+        """Identity of a proof. The assumptions matter only to proofs that used them (`full`)."""
+        cfg, extra = self.constants_for(k), self.assumptions(k) if full else []
+        h = hashlib.sha256(ENGINE.encode())
+        names = set()
+        for c in sorted(k.clauses + cfg, key=lambda c: c.id):
+            names |= _names(c.guard) | _names(c.then)
+            # `then` of a raise is derived from the whole group; its own code identifies it.
+            h.update(f"{c.id}|{c.strength}|{c.kind}|{show(c.guard)}|{show(getattr(c, 'code', c.then))}\n".encode())
+        for i, e in sorted(extra, key=lambda t: t[0]):
+            names |= _names(e)
+            h.update(f"{i}|{show(e)}\n".encode())
+        for n in sorted(names):
+            s = self.p.signals[n]
+            h.update(f"{n}|{s.ty}|{s.owner}|{s.cover}\n".encode())
+        return h.hexdigest()[:24]
+
+
+def _imp(c: Clause) -> E:
+    return E("or", (E("not", (c.guard,), BOOL), c.then), BOOL) if c.guard != TRUE else c.then
+
+
+def _label(k):
+    return f"pre({k[0]})" if k[1] else k[0]
+
+
+# -- component proof --------------------------------------------------------
+def prove_component(m: Model, k: Component) -> dict:
+    t0 = time.time()
+    p = m.p
+    cfg = m.constants_for(k)
+    env = Z3Env()
+    outs = {(n, False) for n in k.outs}
+    zc = {c.id: (env(c.guard), env(c.then)) for c in k.clauses}
+    zcfg = [env(_imp(c)) for c in cfg]
+    for n in k.outs:
+        env.var(n, False, p.signals[n].ty)
+    ins = [x for x in env.consts if x not in outs]
+    dom_in, dom_out = env.domain(ins), env.domain(outs)
+    out_consts = [env.consts[o][0] for o in sorted(outs)]
+    body = z3.And(*dom_out, *[z3.Implies(g, t) for g, t in zc.values()])
+    nobody = z3.ForAll(out_consts, z3.Not(body)) if out_consts else z3.Not(body)
+    res = {"key": m.key(k), "name": k.name, "party": k.party, "outputs": k.outs,
+           "clauses": [c.id for c in k.clauses], "conflicts": [], "assumes": [], "solvers": {}, "findings": []}
+
+    base = dom_in + zcfg
+    used_extra: list[str] = []
+
+    def decide(asserts):
+        s = _solver(asserts)
+        r = str(s.check())
+        return r, s
+
+    verdict = "proved"
+    r, s = decide(base + [nobody])
+    zextra = []
+    if r == "sat":
+        zextra = [(i, env(e)) for i, e in m.assumptions(k)]
+        ins = [x for x in env.consts if x not in outs]
+        base = dom_in = env.domain(ins)
+        base = base + zcfg
+    if zextra:
+        # Retry under the other parties' obligations and what already held one step earlier.
+        s2 = z3.Solver()
+        s2.set("timeout", TIMEOUT_MS)
+        s2.add(*base, nobody)
+        marks = {}
+        for i, (cid, z) in enumerate(zextra):
+            b = z3.Bool(f"__assume{i}")
+            marks[str(b)] = cid
+            s2.add(z3.Implies(b, z))
+        r2 = str(s2.check(*[z3.Bool(n) for n in marks]))
+        if r2 == "unsat":
+            verdict = "conditional"
+            res["full_key"] = m.key(k, True)
+            used_extra = sorted(marks[str(b)] for b in s2.unsat_core())
+            pick = [z for cid, z in zextra if cid in set(used_extra)]
+            r, s = decide(base + pick + [nobody])
+        elif r2 == "sat":
+            r, s = decide(base + [z for _, z in zextra] + [nobody])
+    if r == "unsat":
+        res["solvers"]["z3"] = "unsat"
+        smt = s.to_smt2()
+        if os.environ.get("SPECC_DUMP"):            # lets a third party re-run the decisive query
+            d = Path(os.environ["SPECC_DUMP"])
+            d.mkdir(parents=True, exist_ok=True)
+            (d / f"{res['key']}.smt2").write_text(smt, encoding="utf-8")
+        try:
+            res["solvers"]["cvc5"] = cvc5_check(smt)
+        except Exception as x:                      # reported, never treated as agreement
+            res["solvers"]["cvc5"] = f"error: {str(x)[:120]}"
+        if res["solvers"]["cvc5"] == "sat":
+            verdict = "solver-disagreement"
+        res["assumes"] = used_extra
+        _replay(m, k, env, zc, dom_in + zcfg + [z for c, z in zextra if c in set(used_extra)] + dom_out, res)
+    elif r == "sat":
+        verdict = "conflict"
+        block = []
+        ctx = base + [z for _, z in zextra]
+        while r == "sat" and len(res["conflicts"]) < MAX_CONFLICTS:
+            core, wit = _explain(k, env, zc, dom_out, s.model(), ins)
+            res["conflicts"].append({"clauses": core, "witness": wit})
+            real = [zc[c][0] for c in core if c in zc]
+            if not real:
+                break
+            block.append(z3.Not(z3.And(*real)))
+            r, s = decide(ctx + block + [nobody])
+    else:
+        verdict = "unknown"
+    res["verdict"] = verdict
+    _clause_checks(m, k, env, zc, base, dom_out, res)
+    res["seconds"] = round(time.time() - t0, 2)
+    return res
+
+
+def _explain(k, env, zc, dom_out, model, ins):
+    fixed = {x: env.value(model, x) for x in ins}
+    s = z3.Solver()
+    s.set("core.minimize", True)
+    s.add(*dom_out)
+    for x, v in fixed.items():
+        c, ty = env.consts[x]
+        s.add(c == (z3.BoolVal(v) if ty.kind == "bool" else ty.values.index(v) if ty.kind == "enum" else v))
+    for cid, (g, t) in zc.items():
+        s.assert_and_track(z3.Implies(g, t), cid)
+    s.check()
+    core = sorted(str(c) for c in s.unsat_core())
+    by_id = {c.id: c for c in k.clauses}
+    rel = set().union(set(), *[by_id[c].guard.vars() | by_id[c].then.vars() for c in core if c in by_id])
+    return core, {_label(x): v for x, v in sorted(fixed.items()) if x in rel}
+
+
+def _replay(m, k, env, zc, asserts, res, samples=3):
+    """Checks solver-chosen behaviours with the independent concrete evaluator."""
+    s = _solver(asserts + [z3.Implies(g, t) for g, t in zc.values()], 20_000)
+    bad = 0
+    for i in range(samples):
+        c = k.clauses[(i * 7919) % len(k.clauses)]
+        s.push()
+        s.add(zc[c.id][0])
+        if s.check() == z3.sat:
+            model = s.model()
+            look = lambda n, pre: env.value(model, (n, pre))
+            bad += sum(not evaluate(_imp(x), look) for x in k.clauses)
+        s.pop()
+    res["replay"] = {"samples": samples, "mismatches": bad}
+    if bad:
+        res["findings"].append({"level": "error", "code": "translator-mismatch", "clause": k.name,
+                                "msg": "a solver model violates a contract when evaluated directly"})
+
+
+def _clause_checks(m, k, env, zc, base, dom_out, res):
+    def add(level, code, clause, msg):
+        res["findings"].append({"level": level, "code": code, "clause": clause, "msg": msg})
+    ctx = base + dom_out
+    s = _solver(ctx, 20_000)
+    real = [c for c in k.clauses if c.kind != "frame"]
+    for c in real:
+        g, t = zc[c.id]
+        r = s.check(g)
+        if r != z3.sat:
+            add("error", "vacuous" if r == z3.unsat else "vacuity-unknown", c.id, "the condition can never hold")
+            continue
+        if c.kind == "raise":
+            continue
+        r = s.check(g, z3.Not(t))
+        if r == z3.unsat:
+            add("error", "tautology", c.id, "the obligation can never be violated, so it requires nothing")
+    # Redundancy: is a contract already implied by the rest of its component?
+    if len(real) > 1 and res["verdict"] in ("proved", "conditional"):
+        s = _solver(ctx, 20_000)
+        lits = {}
+        for c in k.clauses:
+            b = z3.Bool(f"__on:{c.id}")
+            lits[c.id] = b
+            s.add(z3.Implies(b, z3.Implies(*zc[c.id])))
+        for c in real:
+            if c.kind == "raise":
+                continue
+            g, t = zc[c.id]
+            if s.check(g, z3.Not(t), *[b for i, b in lits.items() if i != c.id]) == z3.unsat:
+                by = sorted(str(x)[5:].strip("|") for x in s.unsat_core() if str(x).strip("|").startswith("__on:"))
+                add("info", "implied", c.id, "already follows from " + (", ".join(by) or "the domains"))
+    seen: dict = {}
+    for c in real:
+        sig = (show(c.guard), show(getattr(c, "code", c.then)))
+        if sig in seen and seen[sig].req != c.req:
+            add("error", "duplicate", c.id, f"identical to {seen[sig].id}; merge the requirements")
+        seen.setdefault(sig, c)
+    # Completeness: an output declared `total` must be determined in every legal situation.
+    for n in k.outs:
+        sig = m.p.signals[n]
+        if sig.cover != "total":
+            continue
+        ws = m.p.writers.get(n, [])
+        s = _solver(ctx + [z3.Implies(*x) for x in zc.values()] + [z3.Not(env(g)) for g in ws], 20_000)
+        r = s.check()
+        if r == z3.sat:
+            model = s.model()
+            names = set().union(set(), *[g.vars() for g in ws])
+            wit = {_label(x): env.value(model, x) for x in sorted(names)}
+            add("error", "incomplete", n, f"no requirement determines this output when {_fmt(wit)}")
+        elif r != z3.unsat:
+            add("error", "incomplete-unknown", n, "completeness could not be decided")
+
+
+def _fmt(w: dict) -> str:
+    return ", ".join(f"{a}={str(b).lower() if isinstance(b, bool) else b}" for a, b in w.items()) or "(always)"
+
+
+# -- permissions ------------------------------------------------------------
+def prove_permission(m: Model, c: Clause) -> dict:
+    """A permission is honoured when no obligation of its party rules it out everywhere."""
+    pool = [x for x in m.p.clauses if x.kind != "may" and x.party in (c.party, *m.first)]
+    cone = m.cone(_names(c.guard) | _names(c.then), pool, rounds=3)
+    env = Z3Env()
+    zs = [env(c.guard), env(c.then)] + [env(_imp(x)) for x in cone]
+    r = str(_solver(env.domain() + zs).check())
+    return {"id": c.id, "verdict": {"sat": "proved", "unsat": "blocked"}.get(r, "unknown")}
+
+
+# -- multi-step properties ----------------------------------------------------
+def prove_property(m: Model, prop: dict, kmax=4) -> dict:
+    p, e = m.p, prop["e"]
+    pool = [c for c in p.clauses if c.kind != "may" and c.strength == "must"]
+    cone = m.cone(_names(e), pool)
+    has_pre = any(pre for _, pre in e.vars())
+    out = {"id": prop["id"], "spec": prop["spec"], "contracts": len(cone), "solvers": {}}
+
+    def step(i):
+        return lambda n, pre: n if p.is_constant(n) else f"{n}#{i - 1 if pre else i}"
+
+    def unroll(k, first_free):
+        envs = [Z3Env(rename=step(i)) for i in range(k + 1)]
+        asserts = []
+        for i in range(1, k + 1):
+            asserts += [envs[i](_imp(c)) for c in cone]
+        for c in cone:
+            if c.party in m.first:
+                asserts.append(envs[0](_imp(c)))
+        if not first_free:
+            for n, s in p.signals.items():
+                if s.init is not None and any(n in _names(c.guard) | _names(c.then) for c in cone) or \
+                        (s.init is not None and n in _names(e)):
+                    v = E("const", (s.init,), s.ty)
+                    asserts.append(envs[0](E("eq", (E("var", (n, False), s.ty), v), BOOL)))
+        return envs, asserts
+
+    def close(envs):
+        return [d for v in envs for d in v.domain()]
+
+    lo = 1 if has_pre else 0
+    for k in range(1, kmax + 1):
+        envs, a = unroll(k, False)
+        bad = z3.Or(*[z3.Not(envs[i](e)) for i in range(lo, k + 1)])
+        s = _solver(a + [bad] + close(envs))
+        r = str(s.check())
+        if r != "unsat":
+            out["verdict"] = "violated" if r == "sat" else "unknown"
+            if r == "sat":
+                out["trace"] = _trace(p, envs, s.model(), e)
+            return out
+        base = s.to_smt2()
+        envs, a = unroll(k, True)
+        hyp = [envs[i](e) for i in range(lo, k)]
+        goal = z3.Not(envs[k](e))
+        s = _solver(a + hyp + [goal] + close(envs))
+        r = str(s.check())
+        if r == "unsat":
+            out.update(verdict="proved", k=k)
+            out["solvers"] = {"z3": "unsat"}
+            rs = {cvc5_check(base), cvc5_check(s.to_smt2())}
+            out["solvers"]["cvc5"] = "unsat" if rs == {"unsat"} else "/".join(sorted(rs))
+            if "sat" in rs:
+                out["verdict"] = "solver-disagreement"
+            return out
+        if r == "sat":
+            out["induction_gap"] = _trace(p, envs, s.model(), e)
+    out["verdict"] = "not-inductive"
+    return out
+
+
+def _trace(p, envs, model, e):
+    names = {n for n, _ in e.vars()}
+    rows = []
+    for i, env in enumerate(envs):
+        rows.append({f"{n}": env.value(model, (n, False)) for n, pre in sorted(env.consts) if not pre and
+                     (n in names or i == len(envs) - 1)})
+    return rows
+
+
+# -- whole project ------------------------------------------------------------
+_M: Model | None = None
+
+
+def _work(job):
+    kind, i = job
+    try:
+        if kind == "c":
+            return kind, i, prove_component(_M, _M.components[i])
+        if kind == "m":
+            return kind, i, prove_permission(_M, [c for c in _M.p.clauses if c.kind == "may"][i])
+        return kind, i, prove_property(_M, _M.p.properties[i])
+    except Exception as x:
+        return kind, i, {"verdict": "engine-error", "error": f"{type(x).__name__}: {x}"}
+
+
+def structural(p: Project) -> list[Issue]:
+    """Checks that need no solver."""
+    out = []
+    used = set()
+    for c in p.clauses:
+        if c.kind != "frame":
+            used |= _names(c.guard) | _names(c.then)
+    for q in p.properties:
+        used |= _names(q["e"])
+    for n, s in p.signals.items():
+        if n not in used:
+            out.append(Issue("error", "signal-unused", n, "declared but no contract uses it"))
+        elif s.owner == p.order[-1] and n not in p.writers and s.cover != "free":
+            out.append(Issue("error", "output-unspecified", n, "used in conditions but nothing determines it"))
+    return out
+
+
+def verify(p: Project, jobs=None, fresh=False, only=None) -> dict:
+    global _M
+    _M = m = Model(p)
+    ledger = p.root / "proof" / "ledger.json"
+    old = {}
+    if ledger.exists() and not fresh:
+        prev = json.loads(ledger.read_text(encoding="utf-8"))
+        if prev.get("engine") == ENGINE:
+            old = {c["key"]: c for c in prev.get("components", []) if c["verdict"] in ("proved", "conditional")}
+    comps: list = [None] * len(m.components)
+    todo = []
+    for i, k in enumerate(m.components):
+        hit = old.get(m.key(k))
+        if hit and (hit["verdict"] == "proved" or hit["full_key"] == m.key(k, True)):
+            comps[i] = {**hit, "cached": True}
+        else:
+            todo.append(("c", i))
+    n_reused = len(comps) - len(todo)
+    mays = [c for c in p.clauses if c.kind == "may"]
+    todo += [("m", i) for i in range(len(mays))] + [("p", i) for i in range(len(p.properties))]
+    # Largest components first, so the last worker is not left with the longest job.
+    todo.sort(key=lambda j: -len(m.components[j[1]].clauses) if j[0] == "c" else 0)
+    perms, props = [None] * len(mays), [None] * len(p.properties)
+    jobs = jobs or max(1, (os.cpu_count() or 2) - 1)
+    t0 = time.time()
+
+    def put(r):
+        kind, i, v = r
+        if v["verdict"] == "engine-error":
+            v.setdefault("name", str(i))
+        {"c": comps, "m": perms, "p": props}[kind][i] = v
+    if len(todo) > 8 and jobs > 1:
+        with mp.get_context("fork").Pool(jobs) as pool:
+            for r in pool.imap_unordered(_work, todo, chunksize=1):
+                put(r)
+    else:
+        for j in todo:
+            put(_work(j))
+    return {"engine": ENGINE, "z3": z3.get_version_string(), "cvc5": _cvc5_version(), "components": comps,
+            "permissions": perms, "properties": props, "reused": n_reused, "seconds": round(time.time() - t0, 1)}
+
+
+def _cvc5_version():
+    try:
+        import cvc5
+        return cvc5.__version__
+    except Exception:
+        return "missing"
+
+
+def issues(res: dict) -> list[Issue]:
+    out = []
+    for c in res["components"]:
+        nm = c.get("name", "?")
+        v = c["verdict"]
+        if v == "conflict":
+            for x in c["conflicts"]:
+                out.append(Issue("error", "conflict", " + ".join(x["clauses"]),
+                                 f"cannot all be met when {_fmt(x['witness'])}"))
+        elif v in ("unknown", "engine-error", "solver-disagreement"):
+            out.append(Issue("error", f"unproved-{v}", nm, c.get("error", "no proof")))
+        elif c["solvers"].get("cvc5") != "unsat":
+            out.append(Issue("warn", "single-solver", nm, f"cvc5 answered {c['solvers'].get('cvc5')}"))
+        for f in c.get("findings", []):
+            out.append(Issue(f["level"], f["code"], f["clause"], f["msg"]))
+    for c in res["permissions"]:
+        if c["verdict"] != "proved":
+            out.append(Issue("error", f"permission-{c['verdict']}", c.get("id", "?"),
+                             "other obligations never allow this"))
+    for c in res["properties"]:
+        if c["verdict"] != "proved":
+            out.append(Issue("error", f"property-{c['verdict']}", c.get("id", "?"),
+                             json.dumps(c.get("trace") or c.get("induction_gap") or c.get("error", ""),
+                                        ensure_ascii=False)[:600]))
+        elif c["solvers"].get("cvc5") != "unsat":
+            out.append(Issue("warn", "single-solver", c["id"], f"cvc5 answered {c['solvers'].get('cvc5')}"))
+    return out
+
+
+def save(p: Project, res: dict):
+    d = p.root / "proof"
+    d.mkdir(exist_ok=True)
+    clean = {**res, "components": [{k: v for k, v in c.items() if k not in ("cached", "seconds")}
+                                   for c in sorted(res["components"], key=lambda c: c.get("name", ""))]}
+    clean.pop("seconds"), clean.pop("reused")
+    (d / "ledger.json").write_text(json.dumps(clean, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")

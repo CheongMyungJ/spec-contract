@@ -1,0 +1,225 @@
+"""specc command line."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from collections import Counter
+from difflib import SequenceMatcher
+from pathlib import Path
+
+from . import ears, render, trace, verify
+from .expr import show
+from .model import Project
+
+
+def similar(p: Project) -> list[tuple[str, str, float]]:
+    """Names that may denote the same thing. The solver cannot notice that, a person must."""
+    norm = lambda n: n.lower().replace("_", "").replace(".", "")
+    names, out = sorted(p.signals), []
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            sa, sb = p.signals[a], p.signals[b]
+            if b in sa.distinct_from or a in sb.distinct_from:
+                continue
+            if sa.ty.kind != sb.ty.kind or (sa.owner in p.constants) != (sb.owner in p.constants):
+                continue
+            na, nb = norm(a), norm(b)
+            r = SequenceMatcher(None, na, nb).ratio()
+            same_desc = SequenceMatcher(None, sa.desc, sb.desc).ratio()
+            if na == nb or (r > .9 and same_desc > .75) or same_desc > .95:
+                out.append((a, b, round(max(r, same_desc), 2)))
+    return out
+
+
+def gate(p: Project, a) -> tuple[dict, list, dict, dict]:
+    res = verify.verify(p, jobs=a.jobs, fresh=a.fresh)
+    tr, ti = trace.analyse(p)
+    rv, ri = trace.reviews(p)
+    iss = list(p.issues) + ears.lint(p) + verify.structural(p) + verify.issues(res) + ti
+    from .model import Issue
+    iss += [Issue("error", "signal-similar", f"{x} / {y}", "may be the same signal; merge or set `distinct_from`")
+            for x, y, _ in similar(p)]
+    if not getattr(a, "no_review", False):
+        iss += ri
+    return res, iss, tr, rv
+
+
+def report(iss, limit=40, quiet_info=True):
+    order = {"error": 0, "warn": 1, "info": 2}
+    shown = sorted((i for i in iss if not (quiet_info and i.level == "info")), key=lambda i: (order[i.level], i.code))
+    for i in shown[:limit]:
+        print(i)
+    if len(shown) > limit:
+        print(f"... {len(shown) - limit} more")
+        for (lv, code), n in Counter((i.level, i.code) for i in shown).most_common():
+            print(f"  {lv:5} {code}: {n}")
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="specc", description=__doc__)
+    ap.add_argument("-C", "--project", default=".", help="project folder (contains project.yaml)")
+    ap.add_argument("--jobs", type=int)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name, h in (("lint", "wording, attributes, types and units"), ("check", "prove the contracts"),
+                    ("trace", "source statement coverage"), ("gate", "everything; exit 1 unless clean"),
+                    ("build", "gate plus document generation")):
+        s = sub.add_parser(name, help=h)
+        s.add_argument("--fresh", action="store_true", help="ignore cached proofs")
+        s.add_argument("--dump-smt", metavar="DIR", help="write each decisive query as SMT-LIB (use with --fresh)")
+        s.add_argument("--no-review", action="store_true", help="do not require review records")
+        s.add_argument("--limit", type=int, default=40)
+        s.add_argument("--info", action="store_true")
+        s.add_argument("--verify-docs", action="store_true", help="fail if committed documents are out of date")
+    s = sub.add_parser("explain", help="show a requirement, its contracts and everything sharing their outputs")
+    s.add_argument("id")
+    sub.add_parser("similar", help="signals that may be the same thing")
+    s = sub.add_parser("digest", help="print id, digest for review records")
+    s.add_argument("ids", nargs="*")
+    s = sub.add_parser("pack", help="contracts without their sentences, for a blind back-translation review")
+    s.add_argument("ids", nargs="*")
+    s = sub.add_parser("record", help="store review results and bind them to the current content")
+    s.add_argument("file", help="YAML: {REQ-ID: {verdict: match|mismatch, back: text, note: text}}")
+    s.add_argument("--by", required=True, help="who reviewed")
+    s = sub.add_parser("init", help="create an empty project")
+    a = ap.parse_args(argv)
+    root = Path(a.project)
+    if getattr(a, "dump_smt", None):
+        os.environ["SPECC_DUMP"] = a.dump_smt
+    if a.cmd == "init":
+        return init(root)
+    p = Project(root)
+    if a.cmd == "similar":
+        for x in similar(p):
+            print(*x)
+        return 0
+    if a.cmd == "digest":
+        for i in a.ids or p.reqs:
+            print(i, p.reqs[i].digest)
+        return 0
+    if a.cmd == "pack":
+        print(pack(p, a.ids))
+        return 0
+    if a.cmd == "record":
+        return record(p, Path(a.file), a.by)
+    if a.cmd == "explain":
+        return explain(p, a.id)
+    if a.cmd == "lint":
+        iss = list(p.issues) + ears.lint(p) + verify.structural(p)
+        report(iss, a.limit, not a.info)
+        return int(any(i.level == "error" for i in iss))
+    if a.cmd == "trace":
+        tr, iss = trace.analyse(p)
+        report(iss, a.limit)
+        print({k: v for k, v in tr.items() if k != "forward"})
+        return int(bool(iss))
+    if a.cmd == "check":
+        res = verify.verify(p, jobs=a.jobs, fresh=a.fresh)
+        iss = list(p.issues) + verify.structural(p) + verify.issues(res)
+        report(iss, a.limit, not a.info)
+        verify.save(p, res)
+        print(f"{len(res['components'])} components, {res['reused']} reused, {res['seconds']}s")
+        return int(any(i.level == "error" for i in iss))
+    res, iss, tr, rv = gate(p, a)
+    report(iss, a.limit, not a.info)
+    m = render.metrics(p, res, tr, rv, iss)
+    print(json.dumps(m, ensure_ascii=False))
+    docs = render.render(p, res, tr, rv, iss)
+    if a.cmd == "build":
+        verify.save(p, res)
+        out = root / "docs"
+        (out / "specs").mkdir(parents=True, exist_ok=True)
+        for f in (out / "specs").glob("*.md"):
+            if f"specs/{f.name}" not in docs:
+                f.unlink()
+        for name, text in docs.items():
+            (out / name).write_text(text, encoding="utf-8")
+    elif a.verify_docs:
+        stale = [n for n, t in docs.items() if not (root / "docs" / n).exists()
+                 or (root / "docs" / n).read_text(encoding="utf-8") != t]
+        if stale:
+            print("documents are out of date, run `specc build`:", ", ".join(stale))
+            return 1
+    ok = m["errors"] == 0
+    print("PASS" if ok else f"FAIL ({m['errors']} errors)")
+    return int(not ok)
+
+
+def explain(p: Project, rid: str) -> int:
+    r = p.reqs.get(rid)
+    if not r:
+        print(f"unknown requirement {rid}")
+        return 1
+    print(ears.sentence(r.raw), "\n")
+    m = verify.Model(p)
+    for c in r.clauses:
+        print(f"{c.id}: {show(c.guard)}  =>  {show(getattr(c, 'code', c.then))}")
+        for k in m.components:
+            if any(x.id == c.id for x in k.clauses):
+                near = [x.id for x in k.clauses if x.req != rid]
+                print(f"   shares outputs {k.outs[:8]} with {len(near)} other clauses: {', '.join(near[:20])}")
+    return 0
+
+
+def pack(p: Project, ids) -> str:
+    """What a blind reviewer sees: formulas and the dictionary, never the requirement sentence."""
+    out, names = [], set()
+    unknown = [i for i in ids if i not in p.reqs]
+    if unknown:
+        raise SystemExit("unknown requirements: " + ", ".join(unknown))
+    for rid in ids or [i for i, r in p.reqs.items() if r.raw.get("contracts")]:
+        r = p.reqs[rid]
+        out.append(f"{rid} (actor: {r.get('actor')}, priority: {r.get('priority')})")
+        for c in r.get("contracts", []):
+            body = f"then {c['then']}" if "then" in c else f"may {c['may']}" if "may" in c else \
+                f"report {c.get('on', p.arbiter)} = {c['raises']}"
+            out.append(f"  when {c.get('when', True)}\n    {body}")
+        for c in r.clauses:
+            names |= {n for n, _ in c.guard.vars() | getattr(c, "code", c.then).vars()}
+    text = "\n".join(out)
+    defs = [f"  {n} := {d['expr']}  -- {d.get('desc', '')}" for n, d in p.defs.items() if n in text]
+    sigs = [f"  {n}: {p.signals[n].ty.show()} (set by {p.signals[n].owner}) -- {p.signals[n].desc}" for n in sorted(names)]
+    return "CONTRACTS\n" + text + "\n\nDEFINITIONS\n" + "\n".join(defs) + "\n\nSIGNALS\n" + "\n".join(sigs)
+
+
+def record(p: Project, file: Path, by: str) -> int:
+    import yaml
+    new = yaml.safe_load(file.read_text(encoding="utf-8")) or {}
+    bad = [i for i in new if i not in p.reqs]
+    if bad:
+        print("unknown requirements:", ", ".join(bad))
+        return 1
+    by_spec: dict[str, dict] = {}
+    for rid, v in new.items():
+        by_spec.setdefault(p.reqs[rid].spec, {})[rid] = {
+            "digest": p.reqs[rid].digest, "verdict": v.get("verdict", "mismatch"), "by": by,
+            **{k: v[k] for k in ("back", "note") if v.get(k)}}
+    (p.root / "reviews").mkdir(exist_ok=True)
+    for sid, rows in by_spec.items():
+        f = p.root / "reviews" / f"{sid}.yaml"
+        old = yaml.safe_load(f.read_text(encoding="utf-8")) if f.exists() else {}
+        merged = {k: v for k, v in {**(old or {}), **rows}.items() if k in p.reqs}
+        f.write_text(yaml.safe_dump(dict(sorted(merged.items())), allow_unicode=True, sort_keys=False, width=200), encoding="utf-8")
+    print(f"recorded {len(new)} reviews")
+    return 0
+
+
+def init(root: Path) -> int:
+    if (root / "project.yaml").exists():
+        print("project.yaml already exists")
+        return 1
+    for d in ("dictionary", "specs", "sources", "reviews"):
+        (root / d).mkdir(parents=True, exist_ok=True)
+    (root / "project.yaml").write_text(
+        "id: MYPROJ\ntitle: 프로젝트 이름\n"
+        "# 한 단계 안에서 값이 정해지는 순서. 뒤쪽 주체는 앞쪽 주체의 현재 값에 반응할 수 있다.\n"
+        "order: [config, input, system]\nconstant_owners: [config]\n"
+        "actors: {시스템: [config, system], 사용자: [input]}\nunits: [ms]\n", encoding="utf-8")
+    (root / "dictionary" / "signals.yaml").write_text("signals: {}\n", encoding="utf-8")
+    print(f"created {root}/project.yaml")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

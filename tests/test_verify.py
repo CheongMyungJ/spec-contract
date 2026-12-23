@@ -1,0 +1,207 @@
+"""Each check is exercised with a defect that it must find and a repair that it must accept."""
+import copy
+import re
+import shutil
+from pathlib import Path
+
+import pytest
+import yaml
+
+from speccontract import cli, ears, trace, verify
+from speccontract.model import Project
+
+ROOT = Path(__file__).parent.parent
+BASE = {"order": ["config", "host", "dev"], "constant_owners": ["config"], "actors": {"Dev": ["config", "dev"], "Host": ["host"]},
+        "units": ["ms"], "arbiter": "st"}
+SIGNALS = {
+    "cap": {"t": "0..10", "owner": "config", "desc": "capability"},
+    "go": {"t": "bool", "owner": "host", "desc": "start request"},
+    "n": {"t": "0..100", "owner": "host", "desc": "size"},
+    "out": {"t": "bool", "owner": "dev", "cover": "hold", "init": False, "desc": "running"},
+    "lvl": {"t": "0..20", "owner": "dev", "cover": "hold", "init": 0, "desc": "level"},
+    "st": {"t": ["Ok", "Big", "Odd"], "owner": "dev", "cover": "total", "desc": "status"},
+}
+
+
+def build(tmp_path, contracts, props=(), signals=None, actors=None, extra=None):
+    """contracts: list of (actor, contract dict); returns (error codes, all issues, result)."""
+    root = tmp_path / "p"
+    shutil.rmtree(root, ignore_errors=True)
+    for d in ("dictionary", "specs"):
+        (root / d).mkdir(parents=True)
+    (root / "project.yaml").write_text(yaml.safe_dump(BASE))
+    sig = {**copy.deepcopy(SIGNALS), **(signals or {})}
+    text = yaml.safe_dump([c for _, c in contracts] + [dict(p) for p in props])
+    sig = {k: v for k, v in sig.items() if re.search(rf"\b{k}\b", text) or (signals and k in signals)}
+    (root / "dictionary" / "d.yaml").write_text(yaml.safe_dump({"signals": sig}))
+    reqs = [{"id": f"T-{i}", "actor": a, "priority": (extra or {}).get(i, "must"), "contracts": [c]} for i, (a, c) in enumerate(contracts, 1)]
+    (root / "specs" / "s.yaml").write_text(yaml.safe_dump({"spec": "S", "status": "active", "requirements": reqs, "properties": list(props)}))
+    p = Project(root)
+    r = verify.verify(p, jobs=1)
+    iss = p.issues + verify.structural(p) + verify.issues(r)
+    return {i.code for i in iss if i.level == "error"}, iss, r
+
+
+D, H = "Dev", "Host"
+
+
+def test_conflict_needs_realizability_not_satisfiability(tmp_path):
+    codes, iss, _ = build(tmp_path, [(D, {"when": "n > 80", "then": "out"}), (D, {"when": "go", "then": "not out"})])
+    assert codes == {"conflict"}
+    assert "T-1/C1 + T-2/C1" in {i.where for i in iss}
+    assert not build(tmp_path, [(D, {"when": "n > 80 and not go", "then": "out"}), (D, {"when": "go", "then": "not out"})])[0]
+
+
+def test_three_way_conflict_without_pairwise_conflict(tmp_path):
+    three = [(D, {"when": "go", "then": "lvl >= 5 or out"}), (D, {"when": "n > 50", "then": "lvl < 5"}), (D, {"when": "n > 60", "then": "not out"})]
+    codes, iss, r = build(tmp_path, three)
+    assert codes == {"conflict"}
+    assert r["components"][0]["conflicts"][0]["clauses"] == ["T-1/C1", "T-2/C1", "T-3/C1"]
+    assert not build(tmp_path, three[:2])[0]
+
+
+def test_all_independent_conflicts_are_listed(tmp_path):
+    _, _, r = build(tmp_path, [(D, {"when": "n == 1", "then": "out"}), (D, {"when": "n <= 2", "then": "not out"}), (D, {"when": "n == 2", "then": "out"})])
+    assert sum(len(c["conflicts"]) for c in r["components"]) == 2
+
+
+def test_incomplete_total_output(tmp_path):
+    a = [(D, {"when": "n > 50", "then": "st == 'Big'"}), (D, {"when": "n < 50", "then": "st == 'Ok'"})]
+    codes, iss, _ = build(tmp_path, a)
+    assert codes == {"incomplete"} and any("n=50" in i.msg for i in iss)
+    a[1][1]["when"] = "n <= 50"
+    assert not build(tmp_path, a)[0]
+
+
+def test_vacuous_tautology_duplicate_unused(tmp_path):
+    assert "vacuous" in build(tmp_path, [(D, {"when": "n > 90 and n < 10", "then": "out"}), (D, {"when": "go", "then": "out"})])[0]
+    assert "tautology" in build(tmp_path, [(D, {"when": "go", "then": "lvl >= 0"})])[0]
+    assert "duplicate" in build(tmp_path, [(D, {"when": "go", "then": "out"}), (D, {"when": "go", "then": "out"})])[0]
+    assert "signal-unused" in build(tmp_path, [(D, {"when": "go", "then": "out"})], signals={"spare": {"t": "bool", "owner": "host", "desc": "x"}})[0]
+
+
+def test_implied_contract_is_reported(tmp_path):
+    codes, iss, _ = build(tmp_path, [(D, {"when": "n > 10", "then": "out"}), (D, {"when": "n > 20", "then": "out"})])
+    assert not codes and [i.where for i in iss if i.code == "implied"] == ["T-2/C1"]
+
+
+def test_actor_and_causality(tmp_path):
+    assert "contract-owner" in build(tmp_path, [(H, {"when": "go", "then": "out"})])[0]
+    assert "contract-causality" in build(tmp_path, [(H, {"when": "out", "then": "not go"})])[0]
+    assert not build(tmp_path, [(H, {"when": "pre(out)", "then": "not go"}), (D, {"when": "go", "then": "out"})])[0]
+
+
+def test_conditional_proof_names_the_host_obligation(tmp_path):
+    base = [(D, {"when": "n > 80", "then": "out"}), (D, {"when": "go", "then": "not out"})]
+    codes, _, r = build(tmp_path, base + [(H, {"when": "n > 80", "then": "not go"})])
+    dev = [c for c in r["components"] if c["party"] == "dev"][0]
+    assert not codes and dev["verdict"] == "conditional" and dev["assumes"] == ["T-3/C1"]
+    # A recommendation to the host is not something the device may rely on.
+    assert "conflict" in build(tmp_path, base + [(H, {"when": "n > 80", "then": "not go"})], extra={3: "should"})[0]
+
+
+def test_error_arbitration(tmp_path):
+    a = [(D, {"when": "n > 50", "raises": "Big"}), (D, {"when": "n % 2 == 1", "raises": "Odd"}), (D, {"when": "n <= 50 and n % 2 == 0", "then": "st == 'Ok'"})]
+    assert not build(tmp_path, a)[0]
+    a[2][1]["when"] = "n <= 60 and n % 2 == 0"
+    assert "conflict" in build(tmp_path, a)[0]
+
+
+def test_permission(tmp_path):
+    a = [(D, {"when": "go", "then": "out"}), (D, {"when": "go", "may": "not out"})]
+    assert "permission-blocked" in build(tmp_path, a)[0]
+    a[1][1]["when"] = "n > 5"
+    assert not build(tmp_path, a)[0]
+
+
+def test_properties(tmp_path):
+    a = [(D, {"when": "go", "then": "lvl == min(pre(lvl) + 1, 10)"}), (D, {"when": "not go", "then": "lvl == 0"})]
+    ok = {"id": "P1", "expr": "lvl <= 10"}
+    assert not build(tmp_path, a, [ok])[0]
+    assert "property-violated" in build(tmp_path, a, [{"id": "P1", "expr": "lvl <= 1"}])[0]
+
+
+def test_property_that_needs_deeper_induction(tmp_path):
+    a = [(D, {"then": "out == (not pre(out))"}), (D, {"when": "pre(out)", "then": "lvl == pre(lvl)"}), (D, {"when": "not pre(out)", "then": "lvl == 3"})]
+    codes, iss, r = build(tmp_path, a, [{"id": "P1", "expr": "implies(not out, lvl == 3 or lvl == 0)"}])
+    assert not codes and r["properties"][0]["k"] >= 2
+
+
+def test_second_solver_agrees_and_replay_is_clean(tmp_path):
+    _, _, r = build(tmp_path, [(D, {"when": "n > 50", "then": "lvl == n // 10"}), (D, {"when": "n <= 50", "then": "lvl == n % 7"})])
+    for c in r["components"]:
+        assert c["solvers"] == {"z3": "unsat", "cvc5": "unsat"} and c["replay"]["mismatches"] == 0
+
+
+@pytest.mark.parametrize("name", ["fan", "account"])
+def test_examples_pass(name):
+    assert cli.main(["-C", str(ROOT / "examples" / name), "--jobs", "1", "gate", "--fresh", "--no-review", "--verify-docs"]) == 0
+
+
+def test_conflict_fixture_fails():
+    assert cli.main(["-C", str(ROOT / "tests/fixtures/fan_conflict"), "--jobs", "1", "gate", "--fresh", "--no-review"]) == 1
+
+
+MUTANTS = [
+    ("while: 온도 센서가 유효한 값을 보고하는 동안\n    when: \"`Temp`가 `TempLimit`보다", "while: 온도 센서가 유효한 값을 보고하는 동안\n    when: \"`Temp`가 `TempLimit`보다", None),
+    ("Temp <= TempLimit - 10, then: not Fan", "Temp <= TempLimit + 10, then: not Fan", "conflict"),
+    ("SensorOk and Service, then: not Fault", "Service, then: not Fault", "conflict"),
+    ("DebounceTime + DriveTime <= 100", "DebounceTime + DriveTime <= 900", "tautology"),
+    ("not SensorOk, then: Fan", "not SensorOk, then: Temp > 3", "contract-owner"),
+    ("DebounceTime + DriveTime <= 100", "DebounceTime + Batt <= 100", "contract-expr"),
+    ("켜야 한다", "적절히 켜야 한다", "vague"),
+    ("켜야 한다", "켠다", "ears-modal"),
+    ("src: [REQ-3]", "src: [REQ-9]", "trace-missing"),
+]
+
+
+@pytest.mark.parametrize("old,new,code", MUTANTS)
+def test_injected_defects_are_caught(tmp_path, old, new, code):
+    root = tmp_path / "fan"
+    shutil.copytree(ROOT / "examples/fan", root, ignore=shutil.ignore_patterns("proof", "docs"))
+    f = root / "specs/fan.yaml"
+    text = f.read_text()
+    assert old in text
+    f.write_text(text.replace(old, new, 1))
+    p = Project(root)
+    r = verify.verify(p, jobs=1)
+    codes = {i.code for i in p.issues + ears.lint(p) + verify.structural(p) + verify.issues(r) + trace.analyse(p)[1] if i.level == "error"}
+    assert (code in codes) if code else not codes
+
+
+def test_cache_reuses_only_unchanged_components(tmp_path):
+    root = tmp_path / "fan"
+    shutil.copytree(ROOT / "examples/fan", root, ignore=shutil.ignore_patterns("proof", "docs"))
+    p = Project(root)
+    verify.save(p, verify.verify(p, jobs=1))
+    assert verify.verify(Project(root), jobs=1)["reused"] == 3
+    f = root / "specs/fan.yaml"
+    f.write_text(f.read_text().replace("Batt < 10", "Batt < 20"))
+    assert verify.verify(Project(root), jobs=1)["reused"] == 2
+
+
+def test_superseded_spec_is_ignored(tmp_path):
+    root = tmp_path / "fan"
+    shutil.copytree(ROOT / "examples/fan", root, ignore=shutil.ignore_patterns("proof", "docs"))
+    new = yaml.safe_load((root / "specs/fan.yaml").read_text())
+    new.update(spec="FAN-CTRL-2", supersedes=["FAN-CTRL"])
+    for r in new["requirements"]:
+        r["id"] = r["id"].replace("FAN-", "FAN2-")
+    (root / "specs/fan2.yaml").write_text(yaml.safe_dump(new, allow_unicode=True))
+    assert "spec-superseded" in {i.code for i in Project(root).issues}
+    f = root / "specs/fan.yaml"
+    f.write_text(f.read_text().replace("status: active", "status: superseded"))
+    p = Project(root)
+    assert not p.issues and len(p.reqs) == 7
+
+
+def test_review_is_bound_to_content(tmp_path):
+    root = tmp_path / "fan"
+    shutil.copytree(ROOT / "examples/fan", root, ignore=shutil.ignore_patterns("proof", "docs", "reviews"))
+    p = Project(root)
+    (root / "reviews").mkdir()
+    (root / "reviews/r.yaml").write_text(yaml.safe_dump({i: {"digest": r.digest, "verdict": "match"} for i, r in p.reqs.items()}))
+    assert not trace.reviews(p)[1]
+    f = root / "specs/fan.yaml"
+    f.write_text(f.read_text().replace("Batt < 10", "Batt < 20"))
+    assert [i.code for i in trace.reviews(Project(root))[1]] == ["review-stale"]

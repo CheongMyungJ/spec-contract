@@ -1,0 +1,37 @@
+spec: FAN-CTRL
+title: 팬 구동
+status: active
+requirements:
+  - id: FAN-001
+    title: 과열 시 팬 구동
+    type: functional
+    priority: must
+    while: 온도 센서가 유효한 값을 보고하는 동안
+    when: "`Temp`가 `TempLimit`를 초과하면"
+    actor: 팬 제어기
+    shall: 팬을 켜야 한다
+    why: 과열로 인한 손상을 막는다
+    verify: {method: test, criteria: 한계보다 1도 높은 온도를 입력하고 팬 출력이 켜지는지 확인한다}
+    contracts: [{when: SensorOk and Temp > TempLimit, then: Fan}]
+  - id: FAN-002
+    title: 저전력 시 팬 정지
+    type: functional
+    priority: must
+    when: "`Batt`가 10 미만이면"
+    actor: 팬 제어기
+    shall: 팬을 꺼야 한다
+    why: 남은 전력을 보존한다
+    verify: {method: test, criteria: 잔량 9에서 팬 출력이 꺼지는지 확인한다}
+    contracts: [{when: Batt < 10, then: not Fan}]
+  - id: FAN-003
+    title: 센서 고장 기록
+    type: safety
+    priority: must
+    if: 온도 센서가 유효한 값을 보고하지 않으면
+    actor: 팬 제어기
+    shall: 센서 고장을 기록해야 한다
+    why: 고장 진단에 사용한다
+    verify: {method: test, criteria: 센서 무효 입력 후 고장 기록이 참인지 확인한다}
+    contracts: [{when: not SensorOk, then: Fault}]
+properties:
+  - {id: FAN-P1, text: 한번 기록된 고장은 지워지지 않는다, expr: "implies(pre(Fault), Fault)", why: 진단 이력 보존}
