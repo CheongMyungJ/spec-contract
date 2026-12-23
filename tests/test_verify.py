@@ -301,3 +301,11 @@ def test_outputs_that_must_be_equal_do_not_need_one_witness_per_value(tmp_path):
     cs = [(D, {"when": "go", "then": "a == b"}), (D, {"when": "cap > 3", "then": "a >= 2 or out"}), (D, {"when": "go and n > 7", "then": "a != n"})]
     codes, _, r = build(tmp_path, cs, signals=sig)
     assert not codes and all(c["solvers"] == {"z3": "unsat", "cvc5": "unsat"} for c in r["components"])
+
+
+def test_error_condition_on_a_current_output_is_circular_and_does_not_disturb_other_errors(tmp_path):
+    ok = [(D, {"when": "n > 50", "raises": "Big"}), (D, {"when": "n <= 50", "then": "st == 'Ok'"}), (D, {"when": "go", "then": "lvl == n % 20"})]
+    assert not build(tmp_path, ok)[0]
+    bad = ok + [(D, {"when": "lvl > 3 and n > 50", "raises": "Odd"})]
+    assert build(tmp_path, bad)[0] == {"raise-circular"}
+    assert not build(tmp_path, ok + [(D, {"when": "pre(lvl) > 3 and n > 50", "raises": "Odd"})])[0]

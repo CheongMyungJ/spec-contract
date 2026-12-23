@@ -27,7 +27,7 @@ from . import second
 from .expr import BOOL, TRUE, E, ExprError, Z3Env, evaluate, shift_pre, show
 from .model import Clause, Issue, Project
 
-ENGINE = f"specc-{__version__}/11"
+ENGINE = f"specc-{__version__}/12"
 TIMEOUT_MS = 30_000
 MAX_CONFLICTS = 25
 
@@ -94,7 +94,7 @@ class Model:
         cs = self.by_party[party]
         root = {}
         for c in cs:
-            own = self.own(c.guard, party) | self.own(c.then, party)
+            own = {self.p.arbiter} if c.kind == "raise" else self.own(c.guard, party) | self.own(c.then, party)
             acts = self._acts(own)
             vs = sorted(own - acts or acts)
             if own == acts:
@@ -636,6 +636,11 @@ def structural(p: Project) -> list[Issue]:
     for c in p.clauses:
         if c.kind not in ("frame", "axiom"):
             used |= _names(c.guard) | _names(c.then)
+        if c.kind == "raise":
+            late = sorted(n for n, pre in c.guard.vars() if not pre and p.signals[n].owner == c.party and n != p.arbiter)
+            if late:
+                out.append(Issue("error", "raise-circular", c.id, f"an error condition cannot depend on what this party outputs in the same step: "
+                                 f"{', '.join(late)}; use pre(), or a `defs` formula over the inputs"))
     for q in p.properties:
         used |= _names(q["e"])
     for n, s in p.signals.items():
