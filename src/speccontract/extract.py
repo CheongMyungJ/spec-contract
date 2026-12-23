@@ -12,7 +12,7 @@ import subprocess
 from collections import defaultdict
 from pathlib import Path
 
-KEYWORDS = [("shall", r"\bshall\b"), ("should", r"\bshould\b"), ("must", r"\bmust\b"),
+KEYWORDS = [("shall", r"\b[Ss]hall\b"), ("should", r"\b[Ss]hould\b"), ("must", r"\b[Mm]ust\b"),
             ("mandatory", r"\bmandatory\b|\b(?:is|are) required\b|\brequired to\b"),
             ("prohibited", r"\bprohibited\b|\bnot (?:permitted|allowed)\b")]
 BULLET = re.compile(r"^(?:[•o▪–]|\(?[a-z0-9]{1,3}[.)]|[ivx]+[.)])(?:\s+|$)")
@@ -58,8 +58,8 @@ def _sentences(text):
     return parts + ([buf] if buf else [])
 
 
-def _items(lay, no, lead, header):
-    """List items printed after `lead`, taken from the layout text where bullets keep their words."""
+def _items(lay, no, lead, header, nth=1):
+    """List items printed after the nth `lead` of the page, taken from the layout text where bullets keep their words."""
     lines = [l for p in (no, no + 1) if p <= len(lay) for l in lay[p - 1].split("\n")
              if not re.search(header, l) and not re.fullmatch(r"\s*\d{1,3}\s*", l)]
     tail = " ".join(norm(lead).split()[-4:])
@@ -67,8 +67,9 @@ def _items(lay, no, lead, header):
     for i, l in enumerate(lines):
         acc = (acc + " " + norm(l)).strip()[-400:]
         if tail and acc.endswith(tail):
-            start = i + 1
-            break
+            start, nth, acc = i + 1, nth - 1, ""            # the last one seen, if there are fewer than expected
+            if not nth:
+                break
     if start is None:
         return []
     items, indent = [], 0
@@ -122,7 +123,7 @@ def extract(pdf: Path, first: int, last: int, header: str) -> list[dict]:
         return next((h for i, h in reversed(rows) if i <= after), prev)
 
     ch = _chunks(raw, first, last, header)
-    out, seen_n = [], defaultdict(int)
+    out, seen_n, leads = [], defaultdict(int), defaultdict(int)
     i = 0
     while i < len(ch):
         no, text = ch[i]
@@ -133,7 +134,9 @@ def extract(pdf: Path, first: int, last: int, header: str) -> list[dict]:
                 continue
             if j == len(ss) - 1 and s.endswith(":"):
                 # "... shall:" governs the list that follows, so the items belong to the statement.
-                s += "".join("\n  - " + x for x in _items(lay, no, s, header))
+                key = (no, " ".join(norm(s).split()[-4:]))
+                leads[key] += 1
+                s += "".join("\n  - " + x for x in _items(lay, no, s, header, leads[key]))
             sec, title = section(no, s)
             seen_n[sec] += 1
             out.append({"id": f"S{sec}-{seen_n[sec]:02d}", "section": sec, "title": title, "page": no, "kw": kw, "items": s.count("\n  - "),
@@ -152,6 +155,20 @@ def _follows(cur: str, new: str, in_toc: bool) -> bool:
     return b > a and (b[0] in (a[0], a[0] + 1) or b[0] == 1000)
 
 
+def uncovered(pdf: Path, first: int, last: int, header: str, st: list[dict]) -> list[str]:
+    """Keyword occurrences whose neighbouring words appear in no statement: table cells, or a gap of the extractor."""
+    bag = " # ".join(norm(s["text"]) for s in st)
+    rx = re.compile("|".join(r for _, r in KEYWORDS), re.I)
+    out = []
+    for no, page in enumerate(_pages(pdf, False)[first - 1:last], first):
+        text = " ".join(l for l in page.split("\n") if not re.search(header, l) and l.strip() != str(no))
+        for m in rx.finditer(text):
+            a, b, k = norm(text[max(0, m.start() - 60):m.start()]).split()[-3:], norm(text[m.end():m.end() + 60]).split()[:3], norm(m[0])
+            if not any(" ".join(w) in bag for w in (a + [k], [k] + b) if len(w) == 4):
+                out.append(f"p.{no} [{m[0]}] " + re.sub(r"\s+", " ", text[max(0, m.start() - 90):m.end() + 90]).strip())
+    return out
+
+
 def run(root: Path, pdf: Path, first: int, last: int, header: str) -> dict:
     st = extract(pdf, first, last, header)
     (root / "sources").mkdir(exist_ok=True)
@@ -162,4 +179,7 @@ def run(root: Path, pdf: Path, first: int, last: int, header: str) -> dict:
         json.dumps({**doc, "statements": []}, ensure_ascii=False, indent=1)[:-2].rsplit("[]", 1)[0] + "[\n  " +
         ",\n  ".join(json.dumps(s, ensure_ascii=False) for s in doc["statements"]) + "\n ]\n}\n", encoding="utf-8")
     (root / "private" / "statements.json").write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
-    return {"statements": len(st), "sections": len({s["section"] for s in st})}
+    rest = uncovered(pdf, first, last, header, st)
+    (root / "private" / "uncovered.txt").write_text("\n".join(rest) + "\n", encoding="utf-8")
+    return {"statements": len(st), "sections": len({s["section"] for s in st}), "keywords_outside_statements": len(rest),
+            "see": "private/uncovered.txt"}
