@@ -331,3 +331,15 @@ def test_source_audit_demands_a_carrier_for_every_duty(tmp_path):
     f = next((root / "specs").glob("*.yaml"))
     f.write_text(f.read_text(encoding="utf-8").replace("100ms 이하로", "90ms 이하로"), encoding="utf-8")
     assert "audit-stale REQ-3" in codes()
+
+
+def test_blind_review_pack_shows_nested_definitions_but_no_sentence(tmp_path):
+    for d in ("dictionary", "specs"):
+        (tmp_path / d).mkdir()
+    (tmp_path / "project.yaml").write_text(yaml.safe_dump(BASE))
+    defs = {"Busy": {"expr": "Hot and go", "desc": "b"}, "Hot": {"expr": "n > 3", "desc": "h"}, "Cold": {"expr": "n < 1", "desc": "c"}}
+    (tmp_path / "dictionary/d.yaml").write_text(yaml.safe_dump({"signals": {k: SIGNALS[k] for k in ("go", "n", "out")}, "defs": defs}))
+    req = {"id": "T-1", "actor": D, "priority": "must", "title": "SECRET-T", "shall": "SECRET-S", "contracts": [{"when": "Busy", "then": "out"}]}
+    (tmp_path / "specs/s.yaml").write_text(yaml.safe_dump({"spec": "S", "status": "active", "requirements": [req]}))
+    text = cli.pack(Project(tmp_path), [])
+    assert "Busy := Hot and go" in text and "Hot := n > 3" in text and "Cold" not in text and "SECRET" not in text

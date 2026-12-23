@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from collections import Counter
 from difflib import SequenceMatcher
@@ -206,7 +207,13 @@ def pack(p: Project, ids) -> str:
         for c in r.clauses:
             names |= {n for n, _ in c.guard.vars() | getattr(c, "code", c.then).vars()}
     text = "\n".join(out)
-    defs = [f"  {n} := {d['expr']}  -- {d.get('desc', '')}" for n, d in p.defs.items() if n in text]
+    used, todo = set(), [text]
+    while todo:                                             # definitions may use other definitions
+        words = set(re.findall(r"[A-Za-z_][\w.]*", todo.pop()))
+        for n in (words & set(p.defs)) - used:
+            used.add(n)
+            todo.append(str(p.defs[n]["expr"]))
+    defs = [f"  {n} := {d['expr']}  -- {d.get('desc', '')}" for n, d in p.defs.items() if n in used]
     sigs = [f"  {n}: {p.signals[n].ty.show()} (set by {p.signals[n].owner}) -- {p.signals[n].desc}" for n in sorted(names)]
     rule = {"hold": "keeps its previous value", "default": "takes its default", "free": "is up to the implementation"}
     idle = [f"  {n} {rule[p.signals[n].cover]}" + (f": {show(p.signals[n].default)}" if p.signals[n].default else "")
