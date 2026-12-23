@@ -96,43 +96,43 @@ requirements:
   type: interface
   priority: must
   src: [S8.1-07, X5.11.1-A]
-  derived: Sanitize 작업 중의 Firmware Commit은 NVME-SNC-003에 따라 Sanitize In Progress 상태로 중단해야 한다(363쪽). 이 상태로 끝내면 이미지가 다음 리셋을 기다리게 되어 작업 중에 새 펌웨어가 실행될 수 있으므로 그 경우를 뺐다
-  while: Sanitize 작업이 진행 중이 아닌 동안
+  derived: Sanitize 작업이 진행 중이면 NVME-SNC-003에 따라 Sanitize In Progress 상태로, 실패한 뒤 복구되지 않았으면 NVME-SNC-008에 따라 Sanitize Failed 상태로 Firmware Commit을 중단해야 한다(363쪽, 364쪽). 이 상태로 끝내면 허용되지 않은 명령이 새 펌웨어의 활성화를 걸어 두게 되므로 두 경우를 뺐다
+  while: Sanitize 작업이 진행 중이 아니고, 실패한 뒤 아직 복구되지 않은 상태도 아닌 동안
   if: 리셋 없이 활성화하도록 요청받은 이미지가 Controller Level Reset으로만 활성화되면
   actor: 컨트롤러
   shall: Firmware Commit을 `FwNeedsCtrlReset` 상태로 완료해야 한다
   why: 호스트가 어떤 리셋을 해야 하는지 알 수 있다
   verify: {method: test, criteria: 리셋이 필요한 이미지를 CA 011b로 커밋하면 1h/11h로 끝난다}
   contracts:
-  - {when: FwActivatesNow and Fw.Needs == 'CtrlReset' and pre(San.State) != 'InProgress', raises: FwNeedsCtrlReset}
+  - {when: FwActivatesNow and Fw.Needs == 'CtrlReset' and pre(San.State) == 'Idle', raises: FwNeedsCtrlReset}
 - id: NVME-FWU-011
   title: NVM Subsystem Reset이 필요한 이미지의 상태 코드
   type: interface
   priority: must
   src: [S8.1-08, X5.11.1-A]
-  derived: Sanitize 작업 중의 Firmware Commit은 NVME-SNC-003에 따라 Sanitize In Progress 상태로 중단해야 한다(363쪽). 이 상태로 끝내면 이미지가 다음 리셋을 기다리게 되어 작업 중에 새 펌웨어가 실행될 수 있으므로 그 경우를 뺐다. Figure 179는 이 상태를 커밋은 성공했고 활성화에 그 리셋이 필요한 경우로 정의하며 Commit Action을 가리지 않는다(112쪽). 8.1절의 리셋을 쓰는 절차도 필요한 리셋을 이 상태로 알리게 한다(311쪽)
-  while: Sanitize 작업이 진행 중이 아닌 동안
+  derived: Sanitize 작업이 진행 중이면 NVME-SNC-003에 따라 Sanitize In Progress 상태로, 실패한 뒤 복구되지 않았으면 NVME-SNC-008에 따라 Sanitize Failed 상태로 Firmware Commit을 중단해야 한다(363쪽, 364쪽). 이 상태로 끝내면 허용되지 않은 명령이 새 펌웨어의 활성화를 걸어 두게 되므로 두 경우를 뺐다. Figure 179는 이 상태를 커밋은 성공했고 활성화에 그 리셋이 필요한 경우로 정의하며 Commit Action을 가리지 않는다(112쪽). 8.1절의 리셋을 쓰는 절차도 필요한 리셋을 이 상태로 알리게 한다(311쪽)
+  while: Sanitize 작업이 진행 중이 아니고, 실패한 뒤 아직 복구되지 않은 상태도 아닌 동안
   if: 활성화하도록 요청받은 이미지(`cmd.CA`가 1이나 2나 3)가 NVM Subsystem Reset으로만 활성화되면
   actor: 컨트롤러
   shall: Firmware Commit을 `FwNeedsSubsysReset` 상태로 완료해야 한다
   why: 더 좁은 범위의 리셋으로는 활성화되지 않음을 호스트가 알 수 있다
   verify: {method: test, criteria: NVM Subsystem Reset이 필요한 이미지를 CA 011b로 커밋하면 1h/10h로 끝난다}
   contracts:
-  - {when: "cmd.op == 'FwCommit' and cmd.CA in {1, 2, 3} and Fw.Needs == 'Subsystem' and pre(San.State) != 'InProgress'", raises: FwNeedsSubsysReset}
+  - {when: "cmd.op == 'FwCommit' and cmd.CA in {1, 2, 3} and Fw.Needs == 'Subsystem' and pre(San.State) == 'Idle'", raises: FwNeedsSubsysReset}
 - id: NVME-FWU-012
   title: Conventional Reset이 필요한 이미지의 상태 코드
   type: interface
   priority: must
   src: [S8.1-09, X5.11.1-A]
-  derived: Sanitize 작업 중의 Firmware Commit은 NVME-SNC-003에 따라 Sanitize In Progress 상태로 중단해야 한다(363쪽). 이 상태로 끝내면 이미지가 다음 리셋을 기다리게 되어 작업 중에 새 펌웨어가 실행될 수 있으므로 그 경우를 뺐다. Figure 179는 이 상태를 커밋은 성공했고 활성화에 그 리셋이 필요한 경우로 정의하며 Commit Action을 가리지 않는다(112쪽). 8.1절의 리셋을 쓰는 절차도 필요한 리셋을 이 상태로 알리게 한다(311쪽)
-  while: Sanitize 작업이 진행 중이 아닌 동안
+  derived: Sanitize 작업이 진행 중이면 NVME-SNC-003에 따라 Sanitize In Progress 상태로, 실패한 뒤 복구되지 않았으면 NVME-SNC-008에 따라 Sanitize Failed 상태로 Firmware Commit을 중단해야 한다(363쪽, 364쪽). 이 상태로 끝내면 허용되지 않은 명령이 새 펌웨어의 활성화를 걸어 두게 되므로 두 경우를 뺐다. Figure 179는 이 상태를 커밋은 성공했고 활성화에 그 리셋이 필요한 경우로 정의하며 Commit Action을 가리지 않는다(112쪽). 8.1절의 리셋을 쓰는 절차도 필요한 리셋을 이 상태로 알리게 한다(311쪽)
+  while: Sanitize 작업이 진행 중이 아니고, 실패한 뒤 아직 복구되지 않은 상태도 아닌 동안
   if: 활성화하도록 요청받은 이미지(`cmd.CA`가 1이나 2나 3)가 Conventional Reset으로만 활성화되면
   actor: 컨트롤러
   shall: Firmware Commit을 `FwNeedsConvReset` 상태로 완료해야 한다
   why: Controller Reset이나 Function Level Reset으로는 활성화되지 않음을 호스트가 알 수 있다
   verify: {method: test, criteria: Conventional Reset이 필요한 이미지를 CA 011b로 커밋하면 1h/0Bh로 끝난다}
   contracts:
-  - {when: "cmd.op == 'FwCommit' and cmd.CA in {1, 2, 3} and Fw.Needs == 'Conventional' and pre(San.State) != 'InProgress'", raises: FwNeedsConvReset}
+  - {when: "cmd.op == 'FwCommit' and cmd.CA in {1, 2, 3} and Fw.Needs == 'Conventional' and pre(San.State) == 'Idle'", raises: FwNeedsConvReset}
 - id: NVME-FWU-013
   title: 활성화 대기 상태의 기록
   type: functional

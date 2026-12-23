@@ -291,14 +291,14 @@ requirements:
   type: safety
   priority: must
   src: [S5.9.1-02]
-  derived: Sanitize 작업 중의 Firmware Commit은 NVME-SNC-003에 따라 Sanitize In Progress 상태로 중단해야 한다(363쪽). 이 상태로 끝내면 이미지가 다음 리셋을 기다리게 되어 작업 중에 새 펌웨어가 실행될 수 있으므로 그 경우를 뺐다
-  while: Sanitize 작업이 진행 중이 아닌 동안
+  derived: Sanitize 작업이 진행 중이면 NVME-SNC-003에 따라 Sanitize In Progress 상태로, 실패한 뒤 복구되지 않았으면 NVME-SNC-008에 따라 Sanitize Failed 상태로 Firmware Commit을 중단해야 한다(363쪽, 364쪽). 이 상태로 끝내면 허용되지 않은 명령이 새 펌웨어의 활성화를 걸어 두게 되므로 두 경우를 뺐다
+  while: Sanitize 작업이 진행 중이 아니고, 실패한 뒤 아직 복구되지 않은 상태도 아닌 동안
   if: 활성화하면 호스트가 예상하지 못하는 동작 변화가 생기는 이미지에 대해 `cmd.CA`가 3(011b)인 Firmware Commit을 받으면
   actor: 컨트롤러
   shall: 명령을 `FwNeedsConvReset` 상태로 중단해야 한다
   why: 호스트가 다시 초기화하지 않은 채로 UUID List 같은 정보가 바뀌면 이후의 명령이 다른 뜻으로 처리된다
   verify: {method: test, criteria: UUID List의 순서가 바뀐 이미지를 CA 011b로 커밋하면 1h/0Bh로 끝나고 실행 중인 리비전이 그대로이다}
-  contracts: [{when: cmd.op == 'FwCommit' and cmd.CA == 3 and Fw.ChangesBehavior and pre(San.State) != 'InProgress', raises: FwNeedsConvReset}]
+  contracts: [{when: cmd.op == 'FwCommit' and cmd.CA == 3 and Fw.ChangesBehavior and pre(San.State) == 'Idle', raises: FwNeedsConvReset}]
 - id: NVME-ADM-021
   title: 커밋이 다루는 부트 파티션
   type: functional
