@@ -1,7 +1,7 @@
 spec: NVME-AER
 title: 비동기 이벤트 요청과 처리
 status: active
-purpose: Asynchronous Event Request 명령의 접수와 완료, 이벤트를 간직하고 가리는 규칙, 이벤트를 보내지 않는 조건, 호스트의 처리 순서를 정합니다 (5.2, 7.7).
+purpose: Asynchronous Event Request 명령의 접수와 완료, 완료 항목의 내용, 이벤트를 간직하고 가리는 규칙, 이벤트를 보내지 않는 조건, 호스트의 처리 순서를 정합니다 (5.2, 7.7).
 requirements:
 - id: NVME-AER-001
   title: 남아 있는 이벤트 요청의 수
@@ -54,13 +54,72 @@ requirements:
   type: functional
   priority: should
   src: [S5.2-01]
+  derived: 지금 받아들이는 요청 하나만 있고 간직해 둔 이벤트가 있으면 그 요청은 간직한 이벤트의 응답으로 쓰이므로(NVME-AER-011) 제외했다
   while: 완료되지 않은 `AER` 명령이 있거나 지금 받아들이는 중이고 그 이벤트 유형이 가려지지 않은 동안
   when: 보고가 켜진 이벤트가 발생하면
   actor: 컨트롤러
-  shall: 남아 있는 요청 하나를 완료하여 이벤트를 보고하는 것이 권고된다
+  shall: 남아 있는 요청 하나를 완료하여 발생한 그 이벤트를 보고하는 것이 권고된다
   why: 호스트가 주기적으로 로그를 읽지 않아도 상태 변화를 알 수 있다
   verify: {method: test, criteria: 요청을 하나 보낸 뒤 온도 임계값을 현재 온도 아래로 낮추면 온도 이벤트가 보고된다}
-  contracts: [{when: AeRaisedHere and AE.Enabled and pre(AE.Blocking) == 'None' and (AerRoom or AerAccepted) and not AnyReset, then: AE.Reports != 'None'}]
+  contracts: [{when: AE.Raised == AE.Watch and AeOn and pre(AE.Blocking) == 'None' and (AerRoom or (AerAccepted and not pre(AE.WatchRetained) and AE.OtherRetained == 'None')) and not AnyReset, then: AE.Reports == AE.Watch}]
+- id: NVME-AER-027
+  title: 완료 항목의 이벤트 유형
+  type: data
+  priority: must
+  src: [X5.2-E]
+  when: 이벤트를 보고하면
+  actor: 컨트롤러
+  shall: 완료 항목 Dword 0의 비트 2~0에 이벤트의 유형 번호를 넣어야 한다
+  why: 호스트는 유형을 알아야 정보 필드를 어느 표로 해석할지 정한다
+  verify: {method: test, criteria: 오류와 SMART와 알림과 NVM Command Set 고유와 공급사 고유 이벤트를 일으키면 비트 2~0이 각각 0과 1과 2와 6과 7이다}
+  contracts:
+  - {when: "AE.Reports in {'InvalidRegister','InvalidDoorbell','DiagFailure','PersistentInternal','TransientInternal','FwLoadError'}", then: cqe.AeType == 0}
+  - {when: "AE.Reports in {'Reliability','TempThreshold','SpareBelow'}", then: cqe.AeType == 1}
+  - {when: "AE.Reports in {'NsAttrChanged','FwActivationStarting','TelemetryChanged','AnaChange','PredLatEvent','LbaStatusAlert','EnduranceEvent'}", then: cqe.AeType == 2}
+  - {when: "AE.Reports in {'ResvLogAvail','SanitizeCompleted','SanitizeUnexpectedDealloc'}", then: cqe.AeType == 6}
+  - {when: AE.Reports == 'VendorEvent', then: cqe.AeType == 7}
+- id: NVME-AER-028
+  title: 완료 항목의 이벤트 정보
+  type: data
+  priority: must
+  src: [X5.2-E]
+  derived: 공급사 고유 이벤트의 정보 값은 공급사가 정하므로 제외했다
+  when: 규격이 정의한 이벤트를 보고하면
+  actor: 컨트롤러
+  shall: 완료 항목 Dword 0의 비트 15~8에 유형별 표가 그 이벤트에 정한 값을 넣어야 한다
+  why: 같은 유형 안에서 어떤 일이 생겼는지를 이 값만이 구별한다
+  verify: {method: test, criteria: Figure 147~150에 있는 19개 이벤트를 하나씩 일으키면 비트 15~8이 표의 값과 모두 같다}
+  contracts:
+  - {when: "AE.Reports in {'InvalidRegister','Reliability','NsAttrChanged','ResvLogAvail'}", then: cqe.AeInfo == 0}
+  - {when: "AE.Reports in {'InvalidDoorbell','TempThreshold','FwActivationStarting','SanitizeCompleted'}", then: cqe.AeInfo == 1}
+  - {when: "AE.Reports in {'DiagFailure','SpareBelow','TelemetryChanged','SanitizeUnexpectedDealloc'}", then: cqe.AeInfo == 2}
+  - {when: "AE.Reports in {'PersistentInternal','AnaChange'}", then: cqe.AeInfo == 3}
+  - {when: "AE.Reports in {'TransientInternal','PredLatEvent'}", then: cqe.AeInfo == 4}
+  - {when: "AE.Reports in {'FwLoadError','LbaStatusAlert'}", then: cqe.AeInfo == 5}
+  - {when: AE.Reports == 'EnduranceEvent', then: cqe.AeInfo == 6}
+- id: NVME-AER-029
+  title: 완료 항목의 로그 식별자
+  type: data
+  priority: must
+  src: [X5.2-E]
+  when: 이벤트를 보고하면
+  actor: 컨트롤러
+  shall: 완료 항목 Dword 0의 비트 23~16에 그 이벤트를 지우려면 읽어야 하는 로그의 식별자를 넣어야 한다
+  why: 호스트가 엉뚱한 로그를 읽으면 이벤트가 지워지지 않아 같은 유형이 계속 가려진다
+  verify: {method: test, criteria: 보고된 식별자의 로그를 RAE 0으로 읽으면 이벤트마다 같은 유형의 다음 이벤트가 다시 보고된다}
+  contracts:
+  - {when: "AE.Reports in {'InvalidRegister','InvalidDoorbell','DiagFailure','PersistentInternal','TransientInternal','FwLoadError'}", then: cqe.AeLid == 'Error'}
+  - {when: "AE.Reports in {'Reliability','TempThreshold','SpareBelow'}", then: cqe.AeLid == 'Smart'}
+  - {when: AE.Reports == 'NsAttrChanged', then: cqe.AeLid == 'ChangedNs'}
+  - {when: AE.Reports == 'FwActivationStarting', then: cqe.AeLid == 'FwSlot'}
+  - {when: AE.Reports == 'TelemetryChanged', then: cqe.AeLid == 'TelemetryCtrl'}
+  - {when: AE.Reports == 'AnaChange', then: cqe.AeLid == 'ANA'}
+  - {when: AE.Reports == 'PredLatEvent', then: cqe.AeLid == 'PredLatEvent'}
+  - {when: AE.Reports == 'LbaStatusAlert', then: cqe.AeLid == 'LbaStatus'}
+  - {when: AE.Reports == 'EnduranceEvent', then: cqe.AeLid == 'EnduranceEvent'}
+  - {when: AE.Reports == 'ResvLogAvail', then: cqe.AeLid == 'ResvNotification'}
+  - {when: "AE.Reports in {'SanitizeCompleted','SanitizeUnexpectedDealloc'}", then: cqe.AeLid == 'SanitizeStatus'}
+  - {when: AE.Reports == 'VendorEvent', then: cqe.AeLid == 'VendorLid'}
 - id: NVME-AER-006
   title: 리셋에서 이벤트 요청의 중단
   type: functional
@@ -79,10 +138,10 @@ requirements:
   src: [S5.2-02]
   when: Controller Level Reset이 일어나면
   actor: 컨트롤러
-  shall: 남아 있던 `AER` 명령에 대한 완료 큐 항목을 게시하지 않는 것이 권고된다
+  shall: 남아 있던 `AER` 명령에 대한 완료 큐 항목을 상태 코드와 관계없이 하나도 게시하지 않는 것이 권고된다
   why: 호스트가 리셋 과정에서 큐 메모리를 회수했을 수 있다
   verify: {method: test, criteria: 요청 4개를 남긴 채 CC.EN을 지우면 Admin 완료 큐 메모리에 새 항목이 쓰이지 않는다}
-  contracts: [{when: AnyReset, then: AE.Reports == 'None'}]
+  contracts: [{when: AnyReset, then: AER.CqesPosted == 0 and AE.Reports == 'None'}]
 - id: NVME-AER-008
   title: 뜻하지 않은 할당 해제 이벤트의 지원
   type: functional
@@ -99,6 +158,7 @@ requirements:
   type: interface
   priority: should
   src: [S5.2-04]
+  derived: 원문(97쪽)은 일시적인 변화와 지속되는 변화에 모두 적용하며 목적을 반복 보고를 피하는 것으로 적었다. 상태가 이미 풀렸으면 되풀이될 보고가 없고 7.7절은 그때 보고를 다시 켜라고 하므로(NVME-AER-023) 상태가 남아 있는 동안으로 한정했다
   while: 보고된 이벤트를 일으킨 상태가 그대로 남아 있는 동안
   when: "`AER` 명령을 다시 제출하면"
   actor: 호스트
@@ -107,54 +167,58 @@ requirements:
   verify: {method: test, criteria: 온도가 임계값을 넘은 채로 10분을 두어도 온도 이벤트가 한 번만 처리된다}
   contracts: [{when: cmd.op == 'AER' and AE.CondPersists and AE.WatchInLog, then: Host.ThresholdMoved or not Host.WatchEnabled}]
 - id: NVME-AER-010
-  title: 보고할 요청이 없는 이벤트의 보관
+  title: 보고할 요청이 없는 이벤트의 간직
   type: functional
   priority: should
   src: [S5.2-05]
+  derived: 이미 간직한 것과 응답이 같은 이벤트는 하나로 합쳐도 되므로(98쪽) 간직한 상태가 그대로 이어진다. 가려진 유형의 이벤트는 97쪽에 따라 보고 대상이 아니므로 제외했다
   while: 완료되지 않은 `AER` 명령이 없고 그 이벤트 유형이 가려지지 않은 동안
   when: 보고가 켜진 이벤트가 발생하면
   actor: 컨트롤러
-  shall: 같은 유형으로 보관 중인 이벤트가 없을 때 그 이벤트 정보를 `AE.Retained`에 보관하는 것이 권고된다
+  shall: 그 이벤트의 정보를 간직해 두는 것이 권고된다
   why: 호스트가 다음 요청을 보내기 전에 생긴 이벤트를 잃지 않는다
   verify: {method: test, criteria: 요청이 없는 상태에서 온도 이벤트를 일으킨 뒤 요청을 보내면 바로 온도 이벤트로 완료된다}
-  contracts: [{when: AeRaisedHere and AE.Enabled and not AerRoom and cmd.op != 'AER' and not AnyReset and pre(AE.Blocking) == 'None' and pre(AE.Retained) == 'None', then: AE.Retained == AE.Raised}]
+  contracts: [{when: AE.Raised == AE.Watch and AeOn and not AerRoom and cmd.op != 'AER' and not AnyReset and pre(AE.Blocking) == 'None', then: AE.WatchRetained}]
 - id: NVME-AER-011
-  title: 보관한 이벤트의 사용
+  title: 간직한 이벤트의 사용
   type: functional
   priority: should
   src: [S5.2-05]
-  while: 보관 중인 이벤트가 있는 동안
+  derived: 간직한 이벤트가 여럿일 때 무엇부터 보고할지는 원문에 없으므로 순서는 정하지 않았다. LBA Status Information Alert를 보내는 시점은 5.21.1.21절의 보고 간격과 발생 조건이 따로 정하므로 제외했다
+  while: 간직해 둔 이벤트가 있고 그 유형이 가려지지 않은 동안
   when: 다음 `AER` 명령을 받아들이면
   actor: 컨트롤러
-  shall: 보관한 이벤트로 응답하고 그 이벤트의 보관을 끝내는 것이 권고된다
-  why: 보관한 정보는 다음 요청의 응답으로 쓰기 위한 것이며 한 번만 보고한다
-  verify: {method: test, criteria: 보관된 온도 이벤트가 있을 때 요청 두 개를 보내면 첫 요청만 온도 이벤트로 완료된다}
+  shall: 간직해 둔 이벤트 가운데 하나로 응답하고 그 이벤트의 간직을 끝내는 것이 권고된다
+  why: 간직한 정보는 다음 요청의 응답으로 쓰기 위한 것이며 한 번만 보고한다
+  verify: {method: test, criteria: 간직된 온도 이벤트가 있을 때 요청 두 개를 보내면 첫 요청만 온도 이벤트로 완료된다}
   contracts:
-  - {when: AerAccepted and pre(AE.Retained) != 'None', then: AE.Reports != 'None'}
-  - {when: AerAccepted and AeReportsHere and pre(AE.Retained) != 'None', then: AE.Reports == pre(AE.Retained) and AE.Retained == 'None'}
+  - {when: AerAccepted and pre(AE.WatchRetained) and pre(AE.Blocking) == 'None' and AeOn and AE.Watch != 'LbaStatusAlert', then: AE.Reports == AE.Watch or (AE.OtherRetained != 'None' and AE.Reports == AE.OtherRetained)}
+  - {when: AE.Reports == AE.Watch and pre(AE.WatchRetained) and not AnyReset, then: not AE.WatchRetained}
 - id: NVME-AER-012
-  title: 유형이 다른 이벤트의 함께 보관
+  title: 서로 다른 이벤트의 함께 간직
   type: functional
   priority: should
   src: [S5.2-06]
-  while: 어떤 유형의 이벤트를 보관하고 있는 동안
-  if: 다른 유형의 이벤트가 발생하거나 보고되면
+  derived: 원문은 유형이 다른 이벤트만 말한다. 같은 유형을 하나로 합쳐도 되는 것은 응답이 같을 때뿐이므로(98쪽) 응답이 다른 같은 유형의 이벤트에도 적용했다
+  while: 어떤 이벤트를 간직하고 있는 동안
+  if: 유형이 다르거나 응답이 다른 이벤트가 발생하거나 보고되면
   actor: 컨트롤러
-  shall: 보관하던 이벤트를 버리지 않고 이후의 `AER` 명령을 위해 그대로 두는 것이 권고된다
-  why: 유형이 다른 이벤트는 서로 다른 로그를 가리키므로 하나로 합칠 수 없다
+  shall: 간직하던 이벤트를 버리지 않고 이후의 `AER` 명령을 위해 그대로 두는 것이 권고된다
+  why: 서로 다른 이벤트는 읽어야 할 로그나 원인이 다르므로 하나로 합칠 수 없다
   verify: {method: test, criteria: 요청 없이 오류 이벤트와 온도 이벤트를 차례로 일으킨 뒤 요청 두 개를 보내면 두 이벤트가 하나씩 보고된다}
-  contracts: [{when: "pre(AE.Retained) != 'None' and (AE.Raised != 'None' or AE.Reports != 'None') and not AeRaisedHere and not AeReportsHere and not AeClearsRetained and not AnyReset", then: stable(AE.Retained)}]
+  contracts: [{when: "pre(AE.WatchRetained) and (AE.Raised != 'None' or AE.Reports != 'None') and AE.Reports != AE.Watch and not AeClearsWatch and not AnyReset", then: AE.WatchRetained}]
 - id: NVME-AER-013
   title: 보고 전에 지워진 이벤트
   type: functional
   priority: must
   src: [X5.2-C, X7.3.2-A]
-  when: 보관한 이벤트의 로그를 `cmd.RAE`가 0인 Get Log Page로 읽거나 Controller Level Reset이 일어나면
+  derived: 로그를 읽는 단계에 같은 이벤트가 새로 생기면 읽은 내용에 들어 있지 않은 새 이벤트로 보아 제외했다
+  when: 간직한 이벤트의 로그를 `cmd.RAE`가 0인 Get Log Page로 읽거나 Controller Level Reset이 일어나면
   actor: 컨트롤러
-  shall: 그 이벤트의 보관을 끝내 이후에 보고하지 않아야 한다
+  shall: 그 이벤트의 간직을 끝내 이후에 보고하지 않아야 한다
   why: 호스트가 이미 로그로 확인한 상태를 뒤늦게 다시 알리지 않는다
   verify: {method: test, criteria: 요청 없이 온도 이벤트를 일으키고 SMART 로그를 읽은 뒤 요청을 보내면 완료되지 않고 남는다}
-  contracts: [{when: AeClearsRetained or AnyReset, then: AE.Retained == 'None'}]
+  contracts: [{when: AeClearsWatch or AnyReset, then: not AE.WatchRetained}]
 - id: NVME-AER-014
   title: 보고한 유형을 가리는 기간
   type: functional

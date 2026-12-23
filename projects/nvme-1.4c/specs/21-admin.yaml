@@ -8,12 +8,11 @@ requirements:
   type: performance
   priority: should
   src: [S5-01]
-  while: I/O 큐가 가득 차 있거나 처리가 막혀 있는 동안
   actor: 컨트롤러
-  shall: Admin 명령을 I/O 큐의 상태 때문에 늦추거나 멈추지 않는 것이 권고된다
+  shall: I/O 큐가 가득 찼거나 처리가 막혔다는 것과 같은 I/O 큐의 상태를 이유로 Admin 명령의 처리를 늦추지 않는 것이 권고된다
   why: 막힌 I/O 큐를 풀려면 Delete I/O Submission Queue 같은 Admin 명령이 먼저 처리되어야 한다
   verify: {method: test, criteria: I/O 완료 큐를 가득 채운 상태에서 보낸 Delete I/O Submission Queue의 완료 시간이 큐가 비어 있을 때와 측정 오차 안에서 같다}
-  noncontract: 늦춘 것으로 볼 기준 시간을 규격이 정하지 않아 한 단계의 값으로 쓸 수 있는 조건이 없다
+  contracts: [{then: Ctrl.AdminHeldByIoq == 0}]
 - id: NVME-ADM-002
   title: opcode가 정한 데이터 전송 방향
   type: interface
@@ -29,13 +28,13 @@ requirements:
   - {when: IsAdmin and cmd.OPC % 4 == 1, then: "Xfer.Dir in {'None','ToCtrl'}"}
   - {when: IsAdmin and cmd.OPC % 4 == 2, then: "Xfer.Dir in {'None','FromCtrl'}"}
 - id: NVME-ADM-003
-  title: 공급사 고유 명령의 opcode 규칙
+  title: Admin 공급사 고유 명령의 opcode 규칙
   type: interface
   priority: must
   src: [S5-04, S5-06]
-  derived: 규격이 정의한 명령의 opcode는 이미 이 규칙에 맞게 정해져 있으므로 구현이 정할 수 있는 공급사 고유 명령을 대상으로 적었다
+  derived: 5장은 Admin 명령의 opcode를 정하고 규격이 정의한 명령의 opcode는 이미 이 규칙에 맞는다. 그래서 구현이 정할 수 있는 Admin 공급사 고유 명령(Figure 141의 C0h~FFh)을 대상으로 적었다
   actor: 컨트롤러
-  shall: 공급사 고유 명령의 opcode 비트 1~0을 데이터를 전송하지 않으면 00b로, 호스트에서 컨트롤러로 전송하면 01b로, 반대 방향이면 10b로, 양방향이면 11b로 정해야 한다
+  shall: Admin 공급사 고유 명령(C0h~FFh)의 opcode 비트 1~0을 데이터를 전송하지 않으면 00b로, 호스트에서 컨트롤러로 전송하면 01b로, 반대 방향이면 10b로, 양방향이면 11b로 정해야 한다
   why: 호스트가 뜻을 모르는 명령이라도 opcode만으로 버퍼를 준비할 수 있어야 한다
   verify: {method: inspection, criteria: 공급사 고유 명령 목록에서 opcode 하위 2비트와 문서에 적힌 전송 방향이 모두 일치한다}
   contracts:
@@ -112,10 +111,10 @@ requirements:
   type: constraint
   priority: must
   src: [S5.7-02]
-  derived: 원문은 부등식이 성립하게 하라고만 하고 방법은 정하지 않는다. 부등식의 값은 버퍼를 설정할 때와 큐를 할당할 때만 바뀌므로 두 시점의 조건으로 나누었다. 양변을 항목 크기로 나누어 큐의 수로 비교하며 뜻은 같다
+  derived: 원문은 부등식이 성립하게 하라고만 하고 방법은 정하지 않는다. 부등식의 값은 버퍼를 설정할 때와 큐를 할당할 때만 바뀌므로 두 시점의 조건으로 나누었다. 양변을 항목 크기로 나누어 큐의 수로 비교하며 뜻은 같다. 부등식의 왼쪽은 할당된 큐가 없어도 항목 하나의 크기이므로 항목 하나가 페이지보다 큰 구성에서는 큐를 할당하기 전에도 명령이 성공할 수 없다
   when: Doorbell Buffer Config 명령이 성공하거나 버퍼가 설정된 상태에서 I/O 큐의 수를 할당하면
   actor: 컨트롤러
-  shall: 할당된 제출 큐 수와 완료 큐 수 가운데 큰 값에 항목 크기인 2^(2+DSTRD)바이트를 곱한 크기가 메모리 페이지 하나를 넘지 않게 해야 한다
+  shall: 할당된 제출 큐 수와 완료 큐 수 가운데 큰 값(할당 전에는 1)에 항목 크기인 2^(2+DSTRD)바이트를 곱한 크기가 메모리 페이지 하나를 넘지 않게 해야 한다
   why: 버퍼는 한 페이지뿐이므로 큐가 많으면 뒤쪽 큐의 항목이 버퍼 밖에 놓인다
   verify: {method: test, criteria: CC.MPS가 0이고 CAP.DSTRD가 4인 장치에서 큐를 65개 할당한 뒤의 Doorbell Buffer Config는 성공하지 않고 64개에서는 성공하며 버퍼를 먼저 설정하면 65개 이상 할당되지 않는다}
   contracts:
@@ -212,6 +211,68 @@ requirements:
   why: 한 번에 시험 하나만 실행된다. 진행 중의 범위가 컨트롤러인지 NVM 서브시스템인지는 DSTO의 비트 0이 정한다
   verify: {method: test, criteria: 긴 시험이 진행 중일 때 STC 1h와 2h로 보낸 명령이 1h/1Dh로 끝나고 진행 중이던 시험은 계속된다}
   contracts: [{when: "cmd.op == 'SelfTest' and cmd.STC in {1, 2} and pre(St.State) != 'Idle'", raises: SelfTestInProgress}]
+- id: NVME-ADM-076
+  title: 시작한 자체 시험의 현재 동작 표시
+  type: interface
+  priority: must
+  src: [X5.8-A]
+  when: 리셋과 겹치지 않은 단계에서 Device Self-test 명령으로 짧은 시험이나 긴 시험을 시작하면
+  actor: 컨트롤러
+  shall: "`LOG.SelfTest_CurOp`를 시작한 시험의 종류로 바꾸어야 한다"
+  why: 호스트가 로그만 읽어 어떤 시험이 진행 중인지 알 수 있다
+  verify: {method: test, criteria: STC 1h의 명령이 완료된 직후 읽은 로그 06h의 현재 동작이 1h이고 STC 2h의 명령 뒤에는 2h이다}
+  contracts:
+  - {when: StartsSt and cmd.STC == 1 and not AnyReset, then: LOG.SelfTest_CurOp == 'Short'}
+  - {when: StartsSt and cmd.STC == 2 and not AnyReset, then: LOG.SelfTest_CurOp == 'Extended'}
+- id: NVME-ADM-046
+  title: 자체 시험 중단 요청의 성공
+  type: functional
+  priority: must
+  src: [X5.8-A]
+  derived: Figure 169는 시험이 진행 중인 행과 아닌 행에서 모두 중단 요청을 성공으로 끝내라고 하므로 하나의 요구사항으로 묶었다. NSID가 잘못된 경우 같은 다른 오류의 처리는 조건에서 뺐다
+  if: 중단(STC Fh)을 요청한 Device Self-test 명령에 다른 오류가 없으면
+  actor: 컨트롤러
+  shall: 자체 시험이 진행 중인지와 관계없이 명령을 `Success` 상태로 완료해야 한다
+  why: 시험이 막 끝난 순간에 보낸 중단 요청을 호스트가 오류로 처리하지 않아도 된다
+  verify: {method: test, criteria: 긴 시험이 진행 중일 때와 시험이 없을 때 STC Fh로 보낸 명령이 모두 0h/00h로 끝난다}
+  contracts: [{when: cmd.op == 'SelfTest' and cmd.STC == 15 and cmd.OtherwiseOk, raises: Success}]
+- id: NVME-ADM-047
+  title: 중단한 자체 시험의 결과 기록
+  type: functional
+  priority: must
+  src: [X5.8-A]
+  derived: Figure 169의 순서는 시험 중단과 결과 기록과 현재 동작의 0h 설정과 성공 완료이다. 시험의 중단은 NVME-DST-012가, 결과를 기록하기 전에 현재 동작을 0h로 바꾸지 않는 순서는 NVME-LOG-039가, 0h로 바꾸는 것은 NVME-ADM-075가 정하므로 여기서는 완료 전의 결과 기록만 정했다
+  while: 자체 시험이 진행 중인 동안
+  when: 중단(STC Fh)을 요청한 Device Self-test 명령을 성공으로 완료하면
+  actor: 컨트롤러
+  shall: 완료하기 전에 중단한 시험의 결과를 Device Self-test 로그의 가장 최근 결과 구조에 만들어 두어야 한다
+  why: 호스트가 명령의 완료를 본 뒤 바로 로그를 읽어 중단된 시험의 결과를 확인할 수 있다
+  verify: {method: test, criteria: 긴 시험 중에 보낸 STC Fh가 완료된 직후 읽은 로그 06h의 가장 최근 결과가 명령에 의한 중단(1h)이고 현재 동작이 0h이다}
+  contracts: [{when: cmd.op == 'SelfTest' and cmd.STC == 15 and pre(St.State) != 'Idle' and Done, then: LOG.SelfTest_ResultMade}]
+- id: NVME-ADM-075
+  title: 시험이 끝난 뒤의 현재 동작 표시
+  type: interface
+  priority: must
+  src: [X5.8-A]
+  derived: Figure 169는 중단한 시험의 결과를 기록한 다음에 현재 동작을 0h로 바꾸게 한다. 이 순서를 지키도록 결과가 이미 기록된 다음 단계의 값으로 적었다. 시험이 끝나는 다른 경우에도 0h는 진행 중인 시험이 없다는 뜻이므로 원인을 가리지 않았다
+  while: 진행 중인 자체 시험이 없고 가장 최근 시험의 결과가 로그에 기록되어 있으며 새 시험을 요청받지 않은 동안
+  actor: 컨트롤러
+  shall: "`LOG.SelfTest_CurOp`를 시험 없음인 `Idle`로 두어야 한다"
+  why: 0h로 돌아오지 않으면 호스트가 끝난 시험을 계속 기다린다
+  verify: {method: test, criteria: 긴 시험 중에 보낸 STC Fh가 완료된 뒤 읽은 로그 06h의 현재 동작이 0h이다}
+  contracts: [{when: pre(St.State) == 'Idle' and pre(LOG.SelfTest_ResultMade) and not (cmd.op == 'SelfTest' and cmd.STC != 15), then: LOG.SelfTest_CurOp == 'Idle'}]
+- id: NVME-ADM-048
+  title: 진행 중인 시험이 없는 중단 요청
+  type: functional
+  priority: must
+  src: [X5.8-A]
+  while: 자체 시험이 진행 중이 아닌 상태에서
+  when: 중단(STC Fh)을 요청한 Device Self-test 명령을 처리하면
+  actor: 컨트롤러
+  shall: Device Self-test 로그를 바꾸지 않아야 한다
+  why: 실행하지 않은 시험의 결과가 기록되면 이전 시험의 결과가 밀려나고 이력을 잘못 해석하게 된다
+  verify: {method: test, criteria: 시험이 없을 때 STC Fh를 보내기 전과 뒤에 읽은 로그 06h의 564바이트가 모두 같다}
+  contracts: [{when: cmd.op == 'SelfTest' and cmd.STC == 15 and pre(St.State) == 'Idle', then: not St.LogChanged}]
 - id: NVME-ADM-019
   title: 보호된 네임스페이스의 Directive Receive
   type: security
@@ -224,6 +285,17 @@ requirements:
   why: 쓸 수 없는 네임스페이스에 쓰기용 자원을 묶어 두지 않는다
   verify: {method: test, criteria: 쓰기 보호 상태에서 Streams의 Allocate Resources 동작은 0h/20h로 끝나고 Return Parameters 동작은 성공한다}
   contracts: [{when: cmd.op == 'DirReceive' and cmd.DTYPE == 'Streams' and cmd.DOPER == 3 and pre(NS.WPS) != 'None', raises: NsWriteProtected}]
+- id: NVME-ADM-049
+  title: Directive Receive의 전송 크기
+  type: interface
+  priority: must
+  src: [X5.9-A]
+  when: Directive Receive 명령이 성공하면
+  actor: 컨트롤러
+  shall: "`DirRcv.ReqBytes`가 나타내는 요청 길이와 돌려줄 자료 구조의 크기 가운데 작은 쪽만큼만 전송해야 한다"
+  why: 요청한 길이를 넘게 쓰면 호스트의 다른 메모리가 손상되고 구조보다 긴 부분에는 보낼 데이터가 없다
+  verify: {method: test, criteria: 32바이트 구조를 돌려주는 동작에 NUMD 3으로 보내면 처음 16바이트만 쓰이고 NUMD 1023으로 보내면 32바이트만 쓰이며 버퍼의 나머지는 그대로이다}
+  contracts: [{when: cmd.op == 'DirReceive' and Done, then: "DirRcv.XferBytes == min(DirRcv.ReqBytes, DirRcv.StructBytes)"}]
 - id: NVME-ADM-020
   title: 동작이 예상과 달라지는 펌웨어의 즉시 활성화 거부
   type: safety
@@ -268,6 +340,55 @@ requirements:
   why: 호스트가 슬롯 구성을 모르더라도 펌웨어를 갱신할 수 있다
   verify: {method: test, criteria: 슬롯이 3개인 장치에서 FS 0으로 커밋하면 성공하고 로그에서 슬롯 1~3 가운데 하나의 리비전이 바뀐다}
   contracts: [{when: cmd.op == 'FwCommit' and cmd.CA <= 3 and cmd.FS == 0 and Done, then: Fw.CommitSlot <= IDC.FRMW_Slots}]
+- id: NVME-ADM-050
+  title: 잘못된 펌웨어 슬롯의 거부
+  type: functional
+  priority: must
+  src: [X5.11.1-A]
+  derived: Figure 179는 슬롯이 지원하는 수를 넘거나 읽기 전용일 때를 든다. 읽기 전용인 슬롯 1도 이미 들어 있는 이미지를 활성화할 수는 있으므로 슬롯의 이미지를 바꾸는 동작에서만 거부하게 했다
+  if: "`cmd.CA`가 000b~011b인 Firmware Commit이 `IDC.FRMW_Slots`보다 큰 슬롯을 지정하거나 읽기 전용인 슬롯 1의 이미지를 바꾸도록 요청하면"
+  actor: 컨트롤러
+  shall: 명령을 `InvalidFwSlot` 상태로 완료해야 한다
+  why: 없는 슬롯이나 바꿀 수 없는 슬롯에 커밋했다고 답하면 호스트가 다음 리셋에서 다른 펌웨어를 실행하게 된다
+  verify: {method: test, criteria: 슬롯이 3개이고 슬롯 1이 읽기 전용인 장치에서 FS 4로 보낸 CA 000b~011b와 FS 1로 보낸 CA 000b와 001b가 1h/06h로 끝나고 FS 1로 보낸 CA 010b는 1h/06h로 끝나지 않는다}
+  contracts:
+  - {when: cmd.op == 'FwCommit' and cmd.CA <= 3 and cmd.FS > IDC.FRMW_Slots, raises: InvalidFwSlot}
+  - {when: "cmd.op == 'FwCommit' and (cmd.CA in {0, 1} or (cmd.CA == 3 and Fw.Downloads > 0)) and cmd.FS == 1 and IDC.FRMW_Slot1RO", raises: InvalidFwSlot}
+- id: NVME-ADM-051
+  title: 내려받은 이미지로 슬롯 교체
+  type: functional
+  priority: must
+  src: [X5.11-A]
+  derived: 리셋이 필요하다는 세 상태 코드도 커밋은 성공했다는 뜻이므로(Figure 179) 성공과 같이 다루었다. CA 011b의 교체는 NVME-FWU-006이 정한다
+  when: "`cmd.CA`가 000b나 001b인 Firmware Commit의 커밋에 성공하면"
+  actor: 컨트롤러
+  shall: 사용한 슬롯에 있던 이미지를 내려받은 이미지로 바꾸어야 한다
+  why: 호스트는 커밋한 슬롯을 나중에 활성화하면 내려받은 이미지가 실행된다고 가정한다
+  verify: {method: test, criteria: CA 000b와 001b로 슬롯 2에 커밋한 뒤 Firmware Slot Information 로그의 슬롯 2 리비전이 내려받은 이미지의 리비전이다}
+  contracts: [{when: "FwCommitted and cmd.CA in {0, 1}", then: Fw.ReplacesSlot}]
+- id: NVME-ADM-074
+  title: 기존 이미지 활성화에서 슬롯 유지
+  type: functional
+  priority: must
+  src: [X5.11-A]
+  when: "`cmd.CA`가 010b인 Firmware Commit을 처리하면"
+  actor: 컨트롤러
+  shall: 슬롯에 있는 이미지를 내려받은 이미지로 바꾸지 않아야 한다
+  why: 이 동작은 이미 슬롯에 있는 이미지를 고르는 것이므로 바꾸면 호스트가 고른 이미지가 사라진다
+  verify: {method: test, criteria: 다른 이미지를 내려받은 상태에서 슬롯 2에 CA 010b를 보내도 로그의 슬롯 2 리비전이 그대로이다}
+  contracts: [{when: cmd.op == 'FwCommit' and cmd.CA == 2, then: not Fw.ReplacesSlot}]
+- id: NVME-ADM-052
+  title: 활성화 없는 커밋
+  type: functional
+  priority: must
+  src: [X5.11-A]
+  derived: 원문은 새로 놓은 이미지를 활성화하지 않는다고만 한다. 다음 리셋에서 활성화하는 것은 CA 001b의 동작이므로 새 활성화 대기도 만들지 않는 것으로 적었다. 앞선 명령이 이미 걸어 둔 활성화 대기는 이 명령이 바꾸지 않는다
+  when: 리셋과 겹치지 않은 단계에서 `cmd.CA`가 000b인 Firmware Commit이 성공하면
+  actor: 컨트롤러
+  shall: 실행 중인 이미지와 활성화 대기 상태를 그대로 두어야 한다
+  why: 호스트가 슬롯을 채워 두고 활성화할 시점을 따로 고를 수 있다
+  verify: {method: test, criteria: 활성화 대기가 없는 장치에서 CA 000b로 새 이미지를 커밋한 뒤 Controller Reset을 해도 FR 필드가 이전 리비전이다}
+  contracts: [{when: cmd.op == 'FwCommit' and cmd.CA == 0 and Done and not AnyReset, then: stable(Fw.RunningSlot) and stable(Fw.Pending) and stable(Fw.PendingSlot), invariant: true}]
 - id: NVME-ADM-024
   title: 활성화를 기다리는 이미지의 기록
   type: functional
@@ -387,17 +508,32 @@ requirements:
   why: 두 갱신이 같은 다운로드 명령을 쓰므로 조각이 섞인다
   verify: {method: test, criteria: 두 갱신을 함께 요청하면 한쪽의 Firmware Commit이 완료된 뒤에 다른 쪽의 첫 다운로드가 관찰된다}
   contracts: [{then: not (Host.UpdatesBp and Host.UpdatesFw)}]
+- id: NVME-ADM-053
+  title: 겹친 펌웨어 조각의 오류 보고
+  type: functional
+  priority: may
+  src: [X5.12-A, X5.11.1-A]
+  derived: Figure 179는 겹친 범위가 있으면 이 상태를 나타낸다고 단정하지만 5.12절 본문은 돌려줄 수 있다고 적었다. 겹침을 검사하지 않는 구현도 본문에 맞으므로 허용으로 적었다
+  if: 내려받는 조각의 dword 범위가 이미 받은 조각의 범위와 겹치거나 커밋하려는 이미지의 조각들이 서로 겹치면
+  actor: 컨트롤러
+  shall: "`FwDownload`나 Firmware Commit 명령을 `OverlappingRange` 상태로 끝낼 수 있다"
+  why: 겹친 부분에 어느 조각의 내용이 남는지 알 수 없다는 것을 호스트에 알린다
+  verify: {method: test, criteria: 범위가 겹치는 두 조각을 보내고 커밋하면 모두 성공하거나 둘째 다운로드나 커밋이 1h/14h로 끝난다}
+  contracts:
+  - {when: cmd.op == 'FwDownload' and Fw.EarlierSent and cmd.OFST <= Fw.EarlierOFST + Fw.EarlierNUMD and Fw.EarlierOFST <= cmd.OFST + cmd.NUMD, may: cqe.status == 'OverlappingRange'}
+  - {when: cmd.op == 'FwCommit' and Fw.HasOverlap, may: cqe.status == 'OverlappingRange'}
 - id: NVME-ADM-034
   title: 커밋 뒤 첫 다운로드에서 이전 조각 폐기
   type: functional
   priority: must
   src: [S5.12-04]
-  when: Firmware Commit이 완료된 뒤 첫 `FwDownload` 명령이 성공하면
+  derived: 원문은 명령을 처리하면 버리라고만 하고 성공을 조건으로 두지 않는다. 그래서 실패한 다운로드에서도 이전 조각은 버리며 이번 조각은 있을 수도 없을 수도 있다
+  when: Firmware Commit이 완료된 뒤 첫 `FwDownload` 명령을 처리하면
   actor: 컨트롤러
-  shall: 그 전에 내려받은 이미지의 남은 조각을 모두 버리고 이번에 받은 조각 하나만 가지고 있어야 한다
+  shall: 그 전에 내려받은 이미지의 남은 조각을 모두 버려 이번에 받은 조각 외에는 가지고 있지 않아야 한다
   why: 이전 이미지의 조각이 새 이미지에 섞이면 손상된 펌웨어가 커밋된다
   verify: {method: test, criteria: 조각 A와 B를 받아 커밋한 뒤 조각 C만 받아 커밋하면 A와 B의 내용이 새 이미지에 들어가지 않는다}
-  contracts: [{when: cmd.op == 'FwDownload' and Fw.Downloads == 0 and Done, then: Fw.Pieces == 1}]
+  contracts: [{when: cmd.op == 'FwDownload' and Fw.Downloads == 0, then: Fw.Pieces <= 1}]
 - id: NVME-ADM-035
   title: 커밋 전 리셋에서 내려받은 조각 폐기
   type: functional
@@ -432,6 +568,18 @@ requirements:
   why: 저장한 값이 없으면 리셋 뒤에 적용될 값은 기본값이다
   verify: {method: test, criteria: 저장한 적이 없는 기능과 저장할 수 없는 기능에 대해 SEL 010b와 001b로 읽은 값이 같다}
   contracts: [{when: IDC.ONCS_Save and IsGetF and Done and cmd.SEL == 'Saved' and (not FV.Saveable or not FV.HasSaved), then: FV.Shown == FV.Default}]
+- id: NVME-ADM-072
+  title: 저장 값 요청의 응답
+  type: functional
+  priority: must
+  src: [X5.13.1-A]
+  where: Select 필드를 지원하는 경우
+  when: 저장한 값이 있는 기능에 대해 저장 값을 요청하는 Get Features 명령이 성공하면
+  actor: 컨트롤러
+  shall: Save 비트를 1로 하여 마지막으로 성공한 Set Features가 저장한 값을 돌려주어야 한다
+  why: 호스트가 다음 리셋 뒤에 적용될 값을 미리 확인할 수 있다
+  verify: {method: test, criteria: 값 A를 SV 1로 저장하고 값 B를 SV 0으로 설정한 뒤 SEL 010b로 읽으면 A이고 SEL 000b로 읽으면 B이다}
+  contracts: [{when: IDC.ONCS_Save and IsGetF and Done and cmd.SEL == 'Saved' and FV.Saveable and FV.HasSaved, then: FV.Shown == pre(FV.Saved)}]
 - id: NVME-ADM-038
   title: 기본값 요청의 응답
   type: functional
@@ -444,6 +592,18 @@ requirements:
   why: 호스트가 현재 값을 바꾸지 않고 기본값을 확인할 수 있다
   verify: {method: test, criteria: 현재 값을 바꾼 뒤에도 SEL 001b로 읽은 값이 바꾸기 전과 같다}
   contracts: [{when: IDC.ONCS_Save and IsGetF and Done and cmd.SEL == 'Default', then: FV.Shown == FV.Default}]
+- id: NVME-ADM-073
+  title: 지원하는 기능 정보 요청의 응답
+  type: interface
+  priority: must
+  src: [X5.13.2-A]
+  where: Select 필드를 지원하는 경우
+  when: 지원하는 기능 정보(SEL 011b)를 요청하는 Get Features 명령이 성공하면
+  actor: 컨트롤러
+  shall: 완료 큐 항목 Dword 0의 비트 0과 1과 2로 기능을 저장할 수 있는지, 네임스페이스마다 적용되는지, 바꿀 수 있는지를 각각 보고해야 한다
+  why: 호스트가 Set Features를 보내 보지 않고 저장과 변경이 되는지와 NSID를 지정해야 하는지를 알 수 있다
+  verify: {method: test, criteria: "비트 0이 0인 기능에 SV 1로 보낸 Set Features는 1h/0Dh로 끝나고 비트 2가 0인 기능의 값 변경은 1h/0Eh로 끝나며 비트 1이 1인 기능은 네임스페이스마다 다른 값을 돌려준다"}
+  contracts: [{when: IDC.ONCS_Save and IsGetF and Done and cmd.SEL == 'Capabilities', then: GF.CapSaveable == FV.Saveable and GF.CapNsSpecific == FV.NsScope and GF.CapChangeable == FV.Changeable}]
 - id: NVME-ADM-039
   title: Namespace Attachment와 Management의 함께 지원
   type: functional
@@ -469,6 +629,112 @@ requirements:
   why: 데이터 구조가 4096바이트이므로 페이지 경계를 두 번 이상 넘지 않는다
   verify: {method: test, criteria: 버퍼를 페이지 중간에서 시작하게 해도 두 명령의 PRP2가 데이터 페이지의 주소이다}
   contracts: [{when: "cmd.op in {'NsAttach','NsMgmt'} and cmd.PSDT == 'PRP'", then: not cmd.PRP2_IsList}]
+- id: NVME-ADM-054
+  title: 컨트롤러 연결과 분리의 결과
+  type: functional
+  priority: must
+  src: [X5.19-B]
+  derived: 5.19.1절은 오류를 만난 뒤의 항목을 처리하지 않는다고만 하고 앞선 항목의 결과를 되돌리라고 하지 않는다. 그래서 뒤쪽 항목에서 실패한 명령에서도 앞선 항목의 연결과 분리는 반영되는 것으로 적었다 (D-B13)
+  when: Namespace Attachment 명령이 목록의 컨트롤러 항목 하나를 오류 없이 처리하면
+  actor: NVM 서브시스템
+  shall: 연결 동작이면 네임스페이스를 해당 컨트롤러에 연결하고 분리 동작이면 분리해야 한다
+  why: 호스트는 명령의 완료를 본 뒤 해당 컨트롤러로 네임스페이스에 접근하거나 접근이 막혔다고 가정한다
+  verify: {method: test, criteria: 컨트롤러 1과 2를 넣은 연결 명령이 성공한 뒤 두 컨트롤러의 활성 네임스페이스 목록에 모두 NSID가 있고 분리 명령이 성공한 뒤에는 모두 없다}
+  contracts:
+  - {when: AttachTurn and cmd.AttachSel == 'Attach' and not AttachEntryFails and (Done or AttachEntryStatus), then: WCt.Attached}
+  - {when: AttachTurn and cmd.AttachSel == 'Detach' and not AttachEntryFails and (Done or AttachEntryStatus), then: not WCt.Attached}
+- id: NVME-ADM-055
+  title: 리셋 뒤의 연결 상태 유지
+  type: reliability
+  priority: must
+  src: [X5.19-A]
+  when: 연결이나 분리나 삭제 명령과 겹치지 않은 단계에서 Controller Level Reset이 일어나면
+  actor: NVM 서브시스템
+  shall: 네임스페이스와 컨트롤러의 연결 상태를 그대로 유지해야 한다
+  why: 재부팅할 때마다 연결이 사라지면 운영체제가 부팅 볼륨을 찾지 못한다
+  verify: {method: test, criteria: 네임스페이스 하나를 연결하고 다른 하나를 분리한 뒤 Controller Reset과 FLR과 NVM Subsystem Reset과 전원 재인가를 차례로 해도 활성 네임스페이스 목록이 같다}
+  contracts: [{when: "AnyReset and cmd.op not in {'NsAttach','NsMgmt'}", then: stable(WCt.Attached), invariant: true}]
+- id: NVME-ADM-056
+  title: 부 컨트롤러 Offline 뒤의 연결 상태 유지
+  type: reliability
+  priority: must
+  src: [X5.19-A]
+  when: 부 컨트롤러를 Offline으로 바꾸는 Virtualization Management 명령을 처리하면
+  actor: NVM 서브시스템
+  shall: 네임스페이스와 컨트롤러의 연결 상태를 그대로 유지해야 한다
+  why: 부 컨트롤러를 다시 Online으로 바꿀 때 네임스페이스를 다시 연결하지 않아도 된다
+  verify: {method: test, criteria: 네임스페이스를 연결한 부 컨트롤러를 Offline으로 바꾸었다가 Online으로 바꾸면 활성 네임스페이스 목록이 이전과 같다}
+  contracts: [{when: cmd.op == 'VirtMgmt' and cmd.ACT == 'ScOffline', then: stable(WCt.Attached), invariant: true}]
+- id: NVME-ADM-057
+  title: 이미 연결된 컨트롤러의 연결 요청
+  type: functional
+  priority: must
+  src: [X5.19.1-A]
+  if: Namespace Attachment 명령이 이미 네임스페이스에 연결된 컨트롤러의 연결을 요청하면
+  actor: 컨트롤러
+  shall: 명령을 `NsAlreadyAttached` 상태로 완료해야 한다
+  why: 호스트가 연결 상태를 잘못 알고 있음을 다른 오류와 구분할 수 있다
+  verify: {method: test, criteria: 같은 연결 명령을 두 번 보내면 둘째 명령이 1h/18h로 끝난다}
+  contracts: [{when: AttachTurn and cmd.AttachSel == 'Attach' and pre(WCt.Attached), raises: NsAlreadyAttached}]
+- id: NVME-ADM-058
+  title: private 네임스페이스의 두 번째 연결 거부
+  type: functional
+  priority: must
+  src: [X5.19.1-A]
+  if: Namespace Attachment 명령이 다른 컨트롤러 하나에 이미 연결된 private 네임스페이스의 연결을 요청하면
+  actor: 컨트롤러
+  shall: 명령을 `NsIsPrivate` 상태로 완료해야 한다
+  why: private 네임스페이스에 두 컨트롤러가 접근하면 공유를 가정하지 않은 호스트의 데이터가 손상된다
+  verify: {method: test, criteria: NMIC 비트 0이 0인 네임스페이스를 컨트롤러 1에 연결한 뒤 컨트롤러 2에 연결하면 1h/19h로 끝나고 두 컨트롤러를 한 목록에 넣은 명령도 1h/19h로 끝난다}
+  contracts: [{when: AttachTurn and cmd.AttachSel == 'Attach' and not pre(WCt.Attached) and AttachPrivate, raises: NsIsPrivate}]
+- id: NVME-ADM-059
+  title: 연결되지 않은 컨트롤러의 분리 요청
+  type: functional
+  priority: must
+  src: [X5.19.1-A]
+  if: Namespace Attachment 명령이 네임스페이스에 연결되지 않은 컨트롤러의 분리를 요청하면
+  actor: 컨트롤러
+  shall: 명령을 `NsNotAttached` 상태로 완료해야 한다
+  why: 호스트가 다른 컨트롤러를 잘못 지정했음을 알 수 있다
+  verify: {method: test, criteria: 같은 분리 명령을 두 번 보내면 둘째 명령이 1h/1Ah로 끝난다}
+  contracts: [{when: AttachTurn and cmd.AttachSel == 'Detach' and not pre(WCt.Attached), raises: NsNotAttached}]
+- id: NVME-ADM-060
+  title: ANA 조건에 따른 연결 실패
+  type: functional
+  priority: must
+  src: [X5.19.1-A]
+  where: ANA 보고를 지원하는 경우
+  if: Namespace Attachment 명령이 ANA 조건 때문에 연결할 수 없는 컨트롤러의 연결을 요청하면
+  actor: 컨트롤러
+  shall: 명령을 `AnaAttachFailed` 상태로 완료해야 한다
+  why: 연결해도 접근할 수 없는 경로를 호스트가 쓸 수 있는 경로로 오해하지 않는다
+  verify: {method: test, criteria: ANA Persistent Loss 상태인 그룹의 네임스페이스를 그 상태를 보고하는 컨트롤러에 연결하면 1h/25h로 끝나고 활성 네임스페이스 목록에 나타나지 않는다}
+  contracts: [{when: IDC.CMIC_ANA and AttachTurn and cmd.AttachSel == 'Attach' and not pre(WCt.Attached) and WCt.AnaBlocks, raises: AnaAttachFailed}]
+- id: NVME-ADM-061
+  title: 처음 실패한 목록 항목의 보고
+  type: interface
+  priority: must
+  src: [X5.19.1-B]
+  derived: 4.11절의 배치에서 목록은 2바이트 개수로 시작하고 항목마다 2바이트를 쓰므로 0부터 센 항목 번호가 n이면 바이트 위치는 2n+2이다. 목록 형식 자체가 잘못되어 가리킬 항목이 없는 경우는 요구하지 않았다
+  if: Namespace Attachment 명령이 목록의 어느 항목에서 실패하면
+  actor: 컨트롤러
+  shall: 오류 정보 로그의 Command Specific Information 필드에 처음으로 실패한 항목의 바이트 위치를 기록해야 한다
+  why: 호스트가 어느 컨트롤러까지 처리되었는지 알아 나머지만 다시 요청할 수 있다
+  verify: {method: test, criteria: 연결되지 않은 컨트롤러 1과 이미 연결된 컨트롤러 2를 차례로 넣은 연결 명령이 1h/18h로 끝나고 오류 로그의 값이 4이다}
+  contracts:
+  - {when: AttachTurn and AttachEntryFails and AttachEntryStatus, then: LOG.Error_CSI == bytes(2 * WCt.At + 2)}
+  - {when: AttachTurn and WCt.IsAdmin and cqe.status == 'CtrlListInvalid', then: LOG.Error_CSI == bytes(2 * WCt.At + 2)}
+- id: NVME-ADM-062
+  title: 실패한 항목 뒤의 목록 항목
+  type: functional
+  priority: must
+  src: [X5.19.1-B]
+  if: Namespace Attachment 명령의 목록에서 앞선 항목의 처리가 실패하면
+  actor: NVM 서브시스템
+  shall: 그 뒤에 있는 항목의 컨트롤러를 연결하거나 분리하지 않아야 한다
+  why: 보고된 바이트 위치만으로 처리된 항목과 처리되지 않은 항목을 나눌 수 있어야 한다
+  verify: {method: test, criteria: 이미 연결된 컨트롤러 1과 연결되지 않은 컨트롤러 2를 차례로 넣은 연결 명령이 1h/18h로 끝난 뒤 컨트롤러 2의 활성 네임스페이스 목록에 NSID가 없다}
+  contracts: [{when: cmd.op == 'NsAttach' and cmd.NSID == WNS.ID and WCt.Listed and CList.EarlierFails, then: stable(WCt.Attached), invariant: true}]
 - id: NVME-ADM-041
   title: 새 네임스페이스의 번호
   type: functional
@@ -482,6 +748,71 @@ requirements:
   contracts:
   - {when: cmd.op == 'NsMgmt' and cmd.NsOp == 'Create' and Done, then: 1 <= cqe.NewNSID and cqe.NewNSID <= IDC.NN}
   - {when: cmd.op == 'NsMgmt' and cmd.NsOp == 'Create' and Done and WNS.Allocated, then: cqe.NewNSID != WNS.ID}
+- id: NVME-ADM-067
+  title: 생성한 네임스페이스의 연결 상태
+  type: functional
+  priority: must
+  src: [X5.20-C]
+  when: 네임스페이스를 생성하는 Namespace Management 명령이 성공하면
+  actor: NVM 서브시스템
+  shall: 새 네임스페이스를 어느 컨트롤러에도 연결하지 않은 상태로 두어야 한다
+  why: 어느 컨트롤러가 접근할지는 호스트가 Namespace Attachment 명령으로 정한다
+  verify: {method: test, criteria: 생성이 성공한 직후 모든 컨트롤러의 활성 네임스페이스 목록에 새 NSID가 없고 할당된 네임스페이스 목록에는 있다}
+  contracts: [{when: CreatesNs and Done and cqe.NewNSID == WNS.ID, then: not WCt.Attached}]
+- id: NVME-ADM-068
+  title: 지원하지 않는 형식의 생성 거부
+  type: functional
+  priority: must
+  src: [X5.20.1-A]
+  if: 생성 명령이 `IDNS.NLBAF`보다 큰 LBA 형식 번호나, 메타데이터가 8바이트보다 작은 형식에 보호 정보를 켜는 설정이나, 현재 구성이나 보안 상태에서 쓸 수 없는 형식을 지정하면
+  actor: 컨트롤러
+  shall: 명령을 `InvalidFormat` 상태로 완료해야 한다
+  why: 요청과 다른 형식으로 만들어진 네임스페이스에 쓰면 블록 크기와 보호 정보가 어긋난다
+  verify: {method: test, criteria: NLBAF가 1인 장치에 LBA 형식 2로 보낸 생성과 메타데이터가 없는 형식에 보호 정보 유형 1을 켠 생성이 1h/0Ah로 끝난다}
+  contracts:
+  - {when: CreatesNs and Create.LBAF > IDNS.NLBAF, raises: InvalidFormat}
+  - {when: "CreatesNs and Create.PI in {'Type1','Type2','Type3'} and Create.SelMS < 8", raises: InvalidFormat}
+  - {when: CreatesNs and Create.FmtUnusable, raises: InvalidFormat}
+- id: NVME-ADM-069
+  title: 용량이 모자란 생성의 거부
+  type: functional
+  priority: must
+  src: [X5.20.1-A]
+  if: 생성에 필요한 용량이 NVM 서브시스템에 남은 할당되지 않은 용량보다 크면
+  actor: 컨트롤러
+  shall: 명령을 `NsInsufficientCap` 상태로 완료해야 한다
+  why: 실제로 저장할 수 없는 용량을 약속하면 호스트의 쓰기가 나중에 실패한다
+  verify: {method: test, criteria: UNVMCAP보다 큰 NCAP으로 보낸 생성이 1h/15h로 끝나고 UNVMCAP이 그대로이다}
+  contracts: [{when: CreatesNs and Ns.NeededBytes > Subsys.FreeNvm, raises: NsInsufficientCap}]
+- id: NVME-ADM-070
+  title: 씬 프로비저닝을 지원하지 않는 생성의 거부
+  type: functional
+  priority: must
+  src: [X5.20.1-A]
+  derived: Figure 249는 NCAP이 NSZE보다 작은 네임스페이스를 씬 프로비저닝으로 정의하므로 생성 요청에서도 두 값을 비교하게 했다
+  where: 컨트롤러가 씬 프로비저닝을 지원하지 않는 경우
+  if: 생성 명령이 `Create.NCAP`을 `Create.NSZE`보다 작게 지정하면
+  actor: 컨트롤러
+  shall: 명령을 `ThinProvUnsupported` 상태로 완료해야 한다
+  why: 요청한 크기를 모두 할당하면 호스트가 계획한 용량보다 많이 쓰게 된다
+  verify: {method: test, criteria: 씬 프로비저닝을 지원하지 않는 장치에 NCAP이 NSZE의 절반인 생성을 보내면 1h/1Bh로 끝난다}
+  contracts: [{when: not Impl.ThinProv and CreatesNs and Create.NCAP < Create.NSZE, raises: ThinProvUnsupported}]
+- id: NVME-ADM-071
+  title: 잘못된 ANA 그룹의 생성 거부
+  type: functional
+  priority: must
+  src: [X5.20.1-A]
+  derived: Figure 266의 주석 1은 ANA를 지원하지 않는 컨트롤러가 ANAGRPID를 무시하고 0h이면 컨트롤러가 그룹을 고르도록 하므로 두 경우를 조건에서 뺐다
+  where: ANA 보고를 지원하는 경우
+  if: 생성 명령이 0이 아닌 `Create.ANAGRPID`를 지정했는데 지정을 허용하지 않거나 값이 `IDC.ANAGRPMAX`보다 크거나 그런 그룹이 없으면
+  actor: 컨트롤러
+  shall: 명령을 `AnaGroupInvalid` 상태로 완료해야 한다
+  why: 호스트가 ANAGRPID를 0h로 바꾸어 다시 시도하면 된다는 것을 알 수 있다
+  verify: {method: test, criteria: ANAGRPMAX보다 1 큰 값으로 보낸 생성과 ANACAP 비트 7이 0인 장치에 1로 보낸 생성이 1h/24h로 끝난다}
+  contracts:
+  - {when: IDC.CMIC_ANA and CreatesNs and Create.ANAGRPID != 0 and not IDC.ANACAP_GroupId, raises: AnaGroupInvalid}
+  - {when: IDC.CMIC_ANA and CreatesNs and Create.ANAGRPID > IDC.ANAGRPMAX, raises: AnaGroupInvalid}
+  - {when: IDC.CMIC_ANA and CreatesNs and Create.ANAGRPID != 0 and Create.AnaGrpMissing, raises: AnaGroupInvalid}
 - id: NVME-ADM-045
   title: 남은 NSID가 없을 때의 생성
   type: functional
@@ -520,9 +851,58 @@ requirements:
   type: security
   priority: must
   src: [S5.20.1-02]
+  derived: NSID FFFFFFFFh로 전체를 삭제할 때 보호된 네임스페이스가 섞인 경우는 8.19.1.1절이 정하므로 NVME-WPR-012가 다룬다
   if: 쓰기 보호된 네임스페이스를 지정한 삭제 동작의 Namespace Management 명령을 받으면
   actor: 컨트롤러
   shall: 명령을 `NsWriteProtected` 상태로 완료해야 한다
   why: 삭제는 보호된 데이터를 모두 없앤다
   verify: {method: test, criteria: 쓰기 보호된 NSID 2의 삭제가 0h/20h로 끝나고 네임스페이스와 데이터가 그대로이다}
   contracts: [{when: "cmd.op == 'NsMgmt' and cmd.NsOp == 'Delete' and cmd.NsidKind in {'Active','Inactive'} and pre(NS.WPS) != 'None'", raises: NsWriteProtected}]
+- id: NVME-ADM-063
+  title: 삭제 명령의 대상
+  type: functional
+  priority: must
+  src: [X5.20-B]
+  when: 삭제 동작의 Namespace Management 명령이 성공하면
+  actor: NVM 서브시스템
+  shall: "`cmd.NSID`가 지정한 네임스페이스만 삭제하고 FFFFFFFFh이면 NVM 서브시스템의 모든 네임스페이스를 삭제해야 한다"
+  why: 지정하지 않은 네임스페이스가 사라지면 데이터를 잃는다
+  verify: {method: test, criteria: 네임스페이스 1~3 가운데 NSID 2를 삭제하면 할당된 네임스페이스 목록에 1과 3만 남고 이어서 NSID FFFFFFFFh로 삭제하면 목록이 빈다}
+  contracts:
+  - {when: DeletesWatched, then: not WNS.Remains}
+  - {when: DeletesNs and not DeletesWatched and WNS.Allocated, then: WNS.Remains}
+- id: NVME-ADM-064
+  title: 삭제한 네임스페이스의 분리
+  type: functional
+  priority: must
+  src: [X5.20-B]
+  when: 삭제 동작의 Namespace Management 명령이 성공하면
+  actor: NVM 서브시스템
+  shall: 삭제한 네임스페이스를 연결되어 있던 모든 컨트롤러에서 분리해야 한다
+  why: 없어진 네임스페이스가 어느 컨트롤러에 연결된 채로 남으면 같은 NSID를 다시 만들었을 때 의도하지 않은 접근이 열린다
+  verify: {method: test, criteria: 컨트롤러 1과 2에 연결된 네임스페이스를 삭제하면 두 컨트롤러의 활성 네임스페이스 목록에서 모두 사라지고 같은 NSID로 다시 생성해도 나타나지 않는다}
+  contracts: [{when: DeletesWatched, then: not WCt.Attached}]
+- id: NVME-ADM-065
+  title: 네임스페이스가 없을 때의 전체 삭제
+  type: functional
+  priority: must
+  src: [X5.20-B]
+  while: NVM 서브시스템에 네임스페이스가 하나도 없는 상태에서
+  when: NSID가 FFFFFFFFh인 삭제 동작의 Namespace Management 명령을 받으면
+  actor: 컨트롤러
+  shall: 명령을 `Success` 상태로 완료해야 한다
+  why: 초기화 절차가 네임스페이스의 수를 먼저 확인하지 않아도 된다
+  verify: {method: test, criteria: NSID FFFFFFFFh 삭제를 연달아 두 번 보내면 둘 다 0h/00h로 끝난다}
+  contracts: [{when: cmd.op == 'NsMgmt' and cmd.NsOp == 'Delete' and cmd.NsidKind == 'Broadcast' and Subsys.NsCount == 0, raises: Success}]
+- id: NVME-ADM-066
+  title: 다른 컨트롤러가 처리한 삭제의 알림
+  type: functional
+  priority: must
+  src: [X5.20-B]
+  while: 네임스페이스 속성 통지를 켜 둔 상태에서
+  when: 이 컨트롤러에 연결되어 있던 네임스페이스를 다른 컨트롤러가 처리한 명령으로 삭제하면
+  actor: 컨트롤러
+  shall: 네임스페이스 변화를 Namespace Attribute Changed 이벤트로 알려야 한다
+  why: 삭제를 요청하지 않은 호스트는 이 알림이 없으면 없어진 네임스페이스에 계속 명령을 보낸다
+  verify: {method: test, criteria: 두 컨트롤러에 연결된 네임스페이스를 컨트롤러 1에서 삭제하면 컨트롤러 2에서 알림 00h가 보고되고 로그 04h에 NSID가 있다}
+  contracts: [{when: NsChg.Cause == 'Delete' and NsChg.ByOther and pre(FEAT.AsyncEventCfg_NsAttrChanged), then: NsChg.Notified}]

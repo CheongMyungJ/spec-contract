@@ -45,7 +45,7 @@ requirements:
   shall: 새 네임스페이스의 `NS.WPS`를 보호 안 함 상태로 두어야 한다
   why: 같은 번호를 쓰던 이전 네임스페이스의 상태가 이어지면 새 네임스페이스에 쓸 수 없다
   verify: {method: test, criteria: 생성 직후 연결한 네임스페이스에 대해 Get Features(84h)가 000b를 돌려주고 Write가 성공한다}
-  contracts: [{when: CreatesNs, then: NS.WPS == 'None'}]
+  contracts: [{when: NsCreated, then: NS.WPS == 'None'}]
 - id: NVME-WPR-005
   title: 명령에 의한 보호 상태 전이
   type: functional
@@ -197,4 +197,4 @@ requirements:
   verify: {method: test, criteria: "001b인 네임스페이스에 Read, Compare, Verify, 예약 명령 네 가지, Identify, Device Self-test, Namespace Attachment를 보내면 0h/20h로 끝나는 명령이 없다"}
   contracts: [{when: NamesNs and WpProtected and WpListed and cmd.op != 'Flush' and not (WpConditional and cmd.WritesMedia) and not AllocatesStreams, then: cqe.status != 'NsWriteProtected'}]
 properties:
-- {id: NVME-WPR-P1, text: 영구 쓰기 보호된 네임스페이스는 어떤 명령이나 리셋으로도 보호가 풀리지 않는다, expr: "implies(pre(NS.WPS) == 'Permanent' and not CreatesNs, NS.WPS == 'Permanent')", why: 영구 보호의 정의이다 (Figure 492)}
+- {id: NVME-WPR-P1, text: 영구 쓰기 보호된 네임스페이스는 어떤 명령이나 리셋으로도 보호가 풀리지 않는다, expr: "implies(pre(NS.WPS) == 'Permanent' and not NsCreated, NS.WPS == 'Permanent')", why: 영구 보호의 정의이다 (Figure 492)}

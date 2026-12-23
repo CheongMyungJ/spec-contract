@@ -21,7 +21,7 @@ signals:
   LOG.Smart_ReadOnly: {t: bool, owner: ctrl, cover: free, desc: SMART 로그의 Critical Warning 비트 3 (매체가 읽기 전용임), ref: Figure 198, why: 매체 오류로 읽기 전용이 되었을 때의 값은 5.14.1.2절이 정한다}
 defs:
   SetsWps: {expr: cmd.op == 'SetFeatures' and cmd.FID == 'NsWriteProtect', desc: 쓰기 보호 상태를 바꾸는 Set Features 명령}
-  CreatesNs: {expr: cmd.op == 'NsMgmt' and cmd.NsidKind == 'Zero' and Done, desc: 네임스페이스 생성이 성공함 (생성 명령만 NSID를 0h로 둔다)}
+  NsCreated: {expr: cmd.op == 'NsMgmt' and cmd.NsidKind == 'Zero' and Done, desc: 네임스페이스 생성이 성공함 (생성 명령만 NSID를 0h로 둔다)}
   NamesNs: {expr: "cmd.op != 'None' and cmd.NsidKind in {'Active','Inactive'}", desc: 명령이 네임스페이스 하나를 NSID로 지정함}
   WpProtected: {expr: pre(NS.WPS) != 'None', desc: 명령을 받을 때 대상 네임스페이스가 쓰기 보호되어 있음}
   WpListed: {expr: "cmd.op in {'SelfTest','DirSend','DirReceive','GetFeatures','GetLogPage','Identify','NsAttach','SecReceive','SecSend','SetFeatures','VendorAdmin','Compare','DSM','Read','ResvRegister','ResvReport','ResvAcquire','ResvRelease','VendorIO','Flush','Verify'}", desc: 쓰기 보호된 네임스페이스를 지정해도 되는 명령 (Figure 494)}

@@ -131,7 +131,8 @@ requirements:
   type: functional
   priority: should
   src: [S5.3-04, S5.4-04]
-  if: 큐를 설명하는 PRP Entry 가운데 오프셋이 0이 아닌 것이 있는 생성 명령을 받으면
+  derived: CMB 안의 연속 큐이고 CMBLOC의 CQDA가 1이면 PRP Entry 1의 정렬 조건이 dword로 완화되므로(NVME-MEM-003) 그 항목은 0이어야 하는 항목에서 뺐다
+  if: 큐를 설명하는 PRP Entry 가운데 페이지 내 오프셋이 0이어야 하는데 0이 아닌 것이 있는 생성 명령을 받으면
   actor: 컨트롤러
   shall: 명령을 `PrpOffsetInvalid` 상태로 중단하는 것이 권고된다
   why: 잘못된 위치를 큐로 쓰면 호스트 메모리가 손상된다
@@ -201,6 +202,7 @@ requirements:
   type: interface
   priority: must
   src: [S5.3-09]
+  derived: 원문은 메시지 수보다 큰 값만 금지한다. 벡터 번호는 0부터 세고 MSI-X의 TS도 0부터 세는 값이므로 메시지 수와 같은 번호에는 메시지가 없어 함께 금지했다 (D-B01)
   while: 다중 메시지 MSI나 MSI-X를 사용하는 동안
   when: I/O 완료 큐를 생성하면
   actor: 호스트
@@ -213,6 +215,7 @@ requirements:
   type: functional
   priority: should
   src: [S5.3-10]
+  derived: 원문은 메시지 수보다 클 때만 말한다. NVME-IOQ-017과 같은 이유로 메시지 수와 같은 값도 잘못된 벡터로 보았다 (D-B01)
   while: 다중 메시지 MSI나 MSI-X를 사용하는 동안
   if: "`cmd.IV`가 `Int.Messages` 이상인 완료 큐 생성 명령을 받으면"
   actor: 컨트롤러
@@ -239,10 +242,12 @@ requirements:
   src: [S7.2.5.1-01]
   when: I/O 제출 큐를 생성하면
   actor: 호스트
-  shall: "`cmd.CQID`에 이미 생성되어 있는 I/O 완료 큐의 번호를 설정해야 한다"
-  why: 완료 큐가 없으면 그 제출 큐의 명령을 완료할 곳이 없다
+  shall: "`cmd.CQID`에 이미 생성되어 있고 번호가 0이 아닌 I/O 완료 큐의 번호를 설정해야 한다"
+  why: 완료 큐가 없으면 그 제출 큐의 명령을 완료할 곳이 없다. 0은 I/O 완료를 받을 수 없는 Admin 완료 큐의 번호이다
   verify: {method: test, criteria: 초기화와 큐 재설정 기록에서 모든 제출 큐 생성보다 그 CQID의 완료 큐 생성 완료가 앞선다}
-  contracts: [{when: cmd.op == 'CreateIOSQ' and not pre(WQ.CQ), then: cmd.CQID != WQ.ID}]
+  contracts:
+  - {when: cmd.op == 'CreateIOSQ' and not pre(WQ.CQ), then: cmd.CQID != WQ.ID}
+  - {when: cmd.op == 'CreateIOSQ', then: cmd.CQID != 0}
 - id: NVME-IOQ-021
   title: 범위를 벗어난 완료 큐 번호의 처리
   type: functional
@@ -350,14 +355,16 @@ requirements:
   verify: {method: test, criteria: 명령 256개가 쌓인 큐를 삭제한 뒤 데이터 버퍼를 감시하면 삭제 완료 이후 그 버퍼에 쓰기가 없다}
   contracts: [{when: cmd.op == 'DeleteIOSQ' and Done, then: Q.Unsettled == 0}]
 - id: NVME-IOQ-030
-  title: 삭제된 제출 큐의 완료 게시 금지
+  title: 삭제된 제출 큐에 냈던 명령의 완료 게시 금지
   type: functional
   priority: must
   src: [S5.6-02]
-  while: 어떤 번호의 I/O 제출 큐가 생성되어 있지 않은 동안
+  derived: 원문은 기간을 제한하지 않으므로 같은 번호로 큐를 다시 만든 뒤에도 적용했다. 같은 번호의 큐가 있으면 `cqe.SqGen`이 지금 있는 큐의 순번과 같아야 한다
   when: 완료 큐 항목을 게시하면
   actor: 컨트롤러
-  shall: 그 번호를 `cqe.SQID`에 넣지 않아야 한다
-  why: 호스트는 삭제가 성공한 시점에 남은 명령을 이미 중단된 것으로 처리했다
-  verify: {method: test, criteria: 부하 중인 제출 큐를 삭제하고 완료 큐를 10초 동안 관찰하면 그 SQID의 항목이 나타나지 않는다}
-  contracts: [{when: cqe.status != 'None' and not pre(WQ.SQ), then: cqe.SQID != WQ.ID}]
+  shall: 그 항목이 이미 삭제된 I/O 제출 큐에 제출되었던 명령의 완료가 되지 않게 해야 한다
+  why: 호스트는 삭제가 성공한 시점에 남은 명령을 이미 중단된 것으로 처리했다. 늦은 완료는 같은 번호로 다시 만든 큐의 새 명령을 끝난 것으로 오인하게 한다
+  verify: {method: test, criteria: 부하 중인 제출 큐를 삭제하고 바로 같은 번호로 다시 만든 뒤 명령을 내지 않은 채 완료 큐를 10초 동안 관찰하면 그 SQID의 항목이 나타나지 않는다}
+  contracts:
+  - {when: cqe.status != 'None' and not pre(WQ.SQ), then: cqe.SQID != WQ.ID}
+  - {when: cqe.status != 'None' and pre(WQ.SQ) and cqe.SQID == WQ.ID, then: cqe.SqGen == WQ.Gen}

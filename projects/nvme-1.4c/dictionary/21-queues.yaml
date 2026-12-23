@@ -20,6 +20,8 @@ signals:
   IDNS.NVMSETID: {t: 0..65535, owner: cfg, desc: 대상 네임스페이스가 속한 NVM Set 번호, ref: Figure 249}
   SQ.NvmSet: {t: 0..65535, owner: env, desc: 명령이 제출된 I/O 제출 큐에 연결된 NVM Set 번호. 0이면 연결 없음}
   cqe.SQID: {t: 0..65535, owner: ctrl, cover: free, desc: 완료 큐 항목이 가리키는 제출 큐 번호, ref: Figure 124, why: 명령이 완료되지 않은 단계에서는 의미가 없다}
+  WQ.Gen: {t: 1..0xFFFFFFFF, owner: env, desc: 살펴보는 번호로 지금 있는 I/O 제출 큐가 그 번호로 몇 번째 생성된 큐인지 나타내는 순번}
+  cqe.SqGen: {t: 1..0xFFFFFFFF, owner: ctrl, cover: free, desc: 완료 큐 항목이 가리키는 명령이 제출된 I/O 제출 큐가 같은 번호로 몇 번째 생성된 큐인지 나타내는 순번, why: 명령이 완료되지 않은 단계에서는 의미가 없다}
 defs:
   DeletesQ: {expr: "cmd.op in {'DeleteIOSQ','DeleteIOCQ'}", desc: I/O 큐 삭제 명령}
   QueuesAllocated: {expr: pre(NQ.SqAllocated) if cmd.op == 'CreateIOSQ' else pre(NQ.CqAllocated), desc: 생성하려는 종류의 큐로 할당된 수}
