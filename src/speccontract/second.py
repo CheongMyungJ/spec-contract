@@ -12,7 +12,9 @@ import subprocess
 import sys
 
 PLANS = ((1.0, {}), (3.0, {"cond-var-split-quant": "agg"}), (10.0, {"decision": "internal"}), (10.0, {}),
-         (60.0, {"decision": "internal"}))       # the last one is for a busy computer; only a few queries get there
+         (45.0, {"decision": "internal", "simplification": "none"}),       # from here on only a few queries, or a busy computer
+         (60.0, {"decision": "internal", "arith-rewrite-equalities": "true"}),
+         (60.0, {"decision": "internal"}))
 _helper = None
 
 

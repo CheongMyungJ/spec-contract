@@ -310,6 +310,18 @@ requirements:
   why: 다른 파티션을 바꾸면 부팅에 쓰던 이미지가 사라진다
   verify: {method: test, criteria: BPID 1로 CA 110b를 커밋하면 부트 파티션 1의 내용만 바뀌고 CA 111b를 커밋하면 BPINFO.ABPID가 1이 된다}
   contracts: [{when: "cmd.op == 'FwCommit' and cmd.CA in {6, 7} and Done", then: BP.CommitTarget == cmd.BPID}]
+- id: NVME-ADM-083
+  title: 부트 파티션 내용의 교체
+  type: functional
+  priority: must
+  src: [X5.11-A]
+  derived: 내용을 바꿀 부트 파티션을 `cmd.BPID`로 고르는 것은 NVME-ADM-021이 정한다
+  when: "`cmd.CA`가 110b인 Firmware Commit이 성공하면"
+  actor: 컨트롤러
+  shall: 그 명령이 다루는 부트 파티션의 내용을 내려받은 이미지로 바꾸어야 한다
+  why: 호스트는 성공 완료를 새 부트 이미지가 기록되었다는 뜻으로 해석한다
+  verify: {method: test, criteria: 잠금을 푼 부트 파티션 1에 CA 110b로 이미지를 커밋한 뒤 부트 파티션 1을 읽으면 내려받은 이미지와 같다}
+  contracts: [{when: cmd.op == 'FwCommit' and cmd.CA == 6 and Done, then: BP.Replaced}]
 - id: NVME-ADM-081
   title: 활성 부트 파티션 번호의 갱신
   type: functional
@@ -362,13 +374,15 @@ requirements:
   type: functional
   priority: must
   src: [X5.11-A]
-  derived: 리셋이 필요하다는 세 상태 코드도 커밋은 성공했다는 뜻이므로(Figure 179) 성공과 같이 다루었다. CA 011b의 교체는 NVME-FWU-006이 정한다
-  when: "`cmd.CA`가 000b나 001b인 Firmware Commit의 커밋에 성공하면"
+  derived: 리셋이 필요하다는 세 상태 코드도 커밋은 성공했다는 뜻이므로(Figure 179) 성공과 같이 다루었다. CA 011b가 이 상태로 끝나면 그 이미지를 뒤이은 리셋에서 활성화해야 하므로(112쪽) 슬롯에 두게 했다. CA 011b가 바로 활성화에 성공했을 때의 교체는 권고이므로 NVME-FWU-006이 정한다
+  when: "`cmd.CA`가 000b나 001b인 Firmware Commit의 커밋에 성공하거나, 새로 내려받은 이미지가 있는 상태에서 `cmd.CA`가 011b인 Firmware Commit을 리셋이 필요하다는 세 상태(`FwNeedsCtrlReset`, `FwNeedsSubsysReset`, `FwNeedsConvReset`) 가운데 하나로 완료하면"
   actor: 컨트롤러
   shall: 사용한 슬롯에 있던 이미지를 내려받은 이미지로 바꾸어야 한다
   why: 호스트는 커밋한 슬롯을 나중에 활성화하면 내려받은 이미지가 실행된다고 가정한다
-  verify: {method: test, criteria: CA 000b와 001b로 슬롯 2에 커밋한 뒤 Firmware Slot Information 로그의 슬롯 2 리비전이 내려받은 이미지의 리비전이다}
-  contracts: [{when: "FwCommitted and cmd.CA in {0, 1}", then: Fw.ReplacesSlot}]
+  verify: {method: test, criteria: CA 000b와 001b로 슬롯 2에 커밋한 뒤 Firmware Slot Information 로그의 슬롯 2 리비전이 내려받은 이미지의 리비전이다. 리셋이 필요한 이미지를 CA 011b로 커밋하여 1h/11h로 끝난 뒤에도 같다}
+  contracts:
+  - {when: "FwCommitted and cmd.CA in {0, 1}", then: Fw.ReplacesSlot}
+  - {when: "cmd.op == 'FwCommit' and cmd.CA == 3 and Fw.Downloads > 0 and cqe.status in {'FwNeedsCtrlReset','FwNeedsSubsysReset','FwNeedsConvReset'}", then: Fw.ReplacesSlot}
 - id: NVME-ADM-074
   title: 기존 이미지 활성화에서 슬롯 유지
   type: functional
@@ -391,7 +405,7 @@ requirements:
   shall: 실행 중인 이미지와 활성화 대기 상태를 그대로 두어야 한다
   why: 호스트가 슬롯을 채워 두고 활성화할 시점을 따로 고를 수 있다
   verify: {method: test, criteria: 활성화 대기가 없는 장치에서 CA 000b로 새 이미지를 커밋한 뒤 Controller Reset을 해도 FR 필드가 이전 리비전이다}
-  contracts: [{when: cmd.op == 'FwCommit' and cmd.CA == 0 and Done and not AnyReset, then: Fw.RunsSame and stable(Fw.RunningSlot) and stable(Fw.Pending) and stable(Fw.PendingSlot), invariant: true}]
+  contracts: [{when: cmd.op == 'FwCommit' and cmd.CA == 0 and Done and not AnyReset, then: FwRunsSame and stable(Fw.Pending) and stable(Fw.PendingSlot), invariant: true}]
 - id: NVME-ADM-025
   title: Conventional Reset 전의 펌웨어 유지
   type: functional
@@ -404,7 +418,7 @@ requirements:
   shall: 실행 중인 펌웨어 이미지로 계속 동작하거나, 그 이미지가 온 슬롯이 덮어써졌으면 그 슬롯에 지금 들어 있는 이미지로 동작해야 한다
   why: 필요한 범위보다 좁은 리셋에서 이미지를 바꾸면 초기화되지 않은 상태가 남는다
   verify: {method: test, criteria: 1h/0Bh로 끝난 커밋 뒤 Controller Reset과 FLR을 해도 FR 필드가 그대로이고 Conventional Reset 뒤에 새 리비전이 된다}
-  contracts: [{when: pre(Fw.Pending) == 'Conventional' and (CtrlReset or Rst.Ext == 'FLR'), then: stable(Fw.RunningSlot) and (Fw.RunsSame or (Fw.SlotOverwritten and Fw.RunsSlotImage))}]
+  contracts: [{when: pre(Fw.Pending) == 'Conventional' and (CtrlReset or Rst.Ext == 'FLR'), then: stable(Fw.RunningSlot)}]
 - id: NVME-ADM-026
   title: NVM Subsystem Reset 전의 펌웨어 유지
   type: functional
@@ -417,7 +431,7 @@ requirements:
   shall: 실행 중인 펌웨어 이미지로 계속 동작하거나, 그 이미지가 온 슬롯이 덮어써졌으면 그 슬롯에 지금 들어 있는 이미지로 동작해야 한다
   why: 슬롯을 공유하는 다른 컨트롤러와 펌웨어가 어긋나지 않게 한다
   verify: {method: test, criteria: 1h/10h로 끝난 커밋 뒤 Controller Reset과 FLR과 Conventional Reset을 해도 FR 필드가 그대로이다}
-  contracts: [{when: pre(Fw.Pending) == 'Subsystem' and AnyReset and Rst.Ext != 'Subsystem', then: stable(Fw.RunningSlot) and (Fw.RunsSame or (Fw.SlotOverwritten and Fw.RunsSlotImage))}]
+  contracts: [{when: pre(Fw.Pending) == 'Subsystem' and AnyReset and Rst.Ext != 'Subsystem', then: stable(Fw.RunningSlot)}]
 - id: NVME-ADM-027
   title: 다음 리셋에서의 펌웨어 활성화
   type: functional

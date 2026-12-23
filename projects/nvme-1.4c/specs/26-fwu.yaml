@@ -82,14 +82,15 @@ requirements:
   type: safety
   priority: must
   src: [S8.1-06, X5.11.1-A]
+  derived: 유효하지 않은 이미지를 활성화하지도 다음 리셋에 활성화하도록 예약하지도 않게 한 것이다. 중단한 명령이 앞선 명령의 활성화 대기를 취소한다는 내용은 원문에 없으므로 그 대기도 그대로 두게 했다
   if: 슬롯에 이미 있는 이미지를 활성화하도록 요청하는 Firmware Commit(`cmd.CA`가 2이거나, 새로 내려받은 이미지 없이 `cmd.CA`가 3)을 받았고 지정한 슬롯의 이미지가 유효하지 않으면
   actor: 컨트롤러
-  shall: 그 이미지를 활성화하지도 다음 리셋에 활성화하도록 예약하지도 않고 명령을 `InvalidFwImage` 상태로 중단해야 한다
+  shall: 실행 중인 이미지와 이미 걸려 있던 활성화 대기를 그대로 두고 명령을 `InvalidFwImage` 상태로 중단해야 한다
   why: 검증하지 않은 이미지를 실행하면 컨트롤러가 동작하지 않을 수 있다
   verify: {method: test, criteria: 비어 있는 슬롯을 CA 011b로 커밋하면 1h/07h로 끝나고 FR 필드가 바뀌지 않는다}
   contracts:
   - {when: cmd.op == 'FwCommit' and (cmd.CA == 2 or (cmd.CA == 3 and Fw.Downloads == 0)) and not Fw.SlotImageValid, raises: InvalidFwImage}
-  - {when: cmd.op == 'FwCommit' and (cmd.CA == 2 or (cmd.CA == 3 and Fw.Downloads == 0)) and not Fw.SlotImageValid, then: Fw.RunsSame and stable(Fw.RunningSlot) and stable(Fw.Pending) and stable(Fw.PendingSlot), invariant: true}
+  - {when: cmd.op == 'FwCommit' and (cmd.CA == 2 or (cmd.CA == 3 and Fw.Downloads == 0)) and not Fw.SlotImageValid, then: FwRunsSame and stable(Fw.Pending) and stable(Fw.PendingSlot), invariant: true}
 - id: NVME-FWU-010
   title: Controller Level Reset이 필요한 이미지의 상태 코드
   type: interface
@@ -247,18 +248,32 @@ requirements:
   verify: {method: test, criteria: 활성화 시간이 MTFA에 100ms를 곱한 값보다 길게 만든 이미지를 CA 011b로 커밋하면 1h/12h로 끝나고 같은 값인 이미지는 1h/12h로 끝나지 않는다}
   contracts:
   - {when: FwActivatesNow and IDC.MTFA != 0 and Fw.ActivateTime > ms(100 * IDC.MTFA), raises: FwNeedsMaxTime}
+- id: NVME-FWU-025
+  title: 시간 초과 상태의 사용 제한
+  type: functional
+  priority: must
+  src: [X5.11.1-A]
+  derived: Figure 179는 이 상태를 바로 활성화하면 `IDC.MTFA`가 나타내는 시간을 넘는 경우로 정의한다(112쪽). 0h는 최대 시간을 정하지 않았다는 뜻이므로 넘을 수 없다. 이미지를 읽어 들이지 못한 것처럼 다른 까닭으로 실패한 활성화를 이 상태로 알리지 못하게 했다
+  if: Firmware Commit이 리셋 없는 활성화(`cmd.CA`가 3)를 요청하지 않았거나, `IDC.MTFA`가 0이거나, 이미지의 활성화 시간이 `IDC.MTFA`가 나타내는 시간을 넘지 않으면
+  actor: 컨트롤러
+  shall: 명령을 `FwNeedsMaxTime` 상태로 완료하지 않아야 한다
+  why: 호스트는 이 상태를 받으면 이미지가 온전하다고 보고 리셋으로 활성화하는 명령을 다시 보낸다
+  verify: {method: test, criteria: "MTFA가 0h인 장치와 활성화가 MTFA 안에 끝나는 이미지에서 CA 011b의 커밋이 1h/12h로 끝나지 않는다"}
+  contracts:
+  - {when: cmd.op == 'FwCommit' and not (FwActivatesNow and IDC.MTFA != 0 and Fw.ActivateTime > ms(100 * IDC.MTFA)), then: cqe.status != 'FwNeedsMaxTime'}
 - id: NVME-FWU-021
   title: 시간 초과로 거부한 이미지의 미적용
   type: functional
   priority: must
   src: [X8.1-C]
+  derived: 원문은 이 상태로 끝나면 리셋으로 활성화하는 명령을 다시 보내야 이미지가 활성화된다고 하므로(312쪽) 이 명령은 새 활성화 대기를 만들지 않는다. 앞선 명령의 활성화 대기를 취소한다는 내용도 원문에 없으므로 그대로 두게 했다
   when: Firmware Commit을 `FwNeedsMaxTime` 상태로 완료하면
   actor: 컨트롤러
-  shall: 실행 중인 이미지를 바꾸지 않고 다음 리셋에서 활성화할 이미지도 새로 정하지 않아야 한다
+  shall: 실행 중인 이미지와 이미 걸려 있던 활성화 대기를 그대로 두어야 한다
   why: 리셋을 요구하는 다른 세 상태와 달리 호스트가 리셋으로 활성화하는 Firmware Commit을 다시 보내야 이미지가 적용된다
   verify: {method: test, criteria: 1h/12h로 끝난 뒤 NVM Subsystem Reset을 해도 FR 필드가 이전 리비전이고 CA 001b나 010b로 다시 커밋한 뒤 리셋하면 새 리비전이다}
   contracts:
-  - {when: cmd.op == 'FwCommit' and cqe.status == 'FwNeedsMaxTime', then: Fw.RunsSame and stable(Fw.RunningSlot) and stable(Fw.Pending) and stable(Fw.PendingSlot), invariant: true}
+  - {when: cmd.op == 'FwCommit' and cqe.status == 'FwNeedsMaxTime', then: FwRunsSame and stable(Fw.Pending) and stable(Fw.PendingSlot), invariant: true}
 - id: NVME-FWU-022
   title: 조건을 갖춘 저장된 이미지 활성화의 성공
   type: functional
@@ -284,4 +299,4 @@ requirements:
   why: 호스트는 리비전이 바뀐 것을 보고 새 펌웨어가 실행되었다고 판단한다
   verify: {method: test, criteria: 새 이미지를 내려받고 CA 000b로 커밋한 앞뒤로 읽은 FR 필드가 같다}
   contracts:
-  - {when: not AnyReset and not Fw.ActivatesNew and not FwLoadFailed, then: Fw.RunsSame and stable(Fw.ActiveRev)}
+  - {when: not AnyReset and not Fw.ActivatesNew and not FwLoadFailed, then: FwRunsSame and stable(Fw.ActiveRev)}
