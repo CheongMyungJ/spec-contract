@@ -127,6 +127,8 @@ def lint(project) -> list[Issue]:
         cs = raw.get("contracts") or []
         if not cs and not raw.get("noncontract"):
             add("contract-missing", "needs contracts, or `noncontract` with the reason it is verified otherwise")
+        if cs and prio and any(isinstance(c, dict) and ("may" in c) != (prio == "may") for c in cs):
+            add("contract-modal", "a permission needs `may` contracts, and an obligation must not have them")
         if cs and raw.get("noncontract"):
             add("contract-both", "has both contracts and `noncontract`")
         if cs:
