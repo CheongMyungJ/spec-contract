@@ -1,0 +1,22 @@
+signals:
+  SQ.Slots: {t: 2..65536, owner: env, desc: 이 단계에서 다루는 제출 큐의 크기 (슬롯 수), ref: 4.1.3}
+  CQ.Slots: {t: 2..65536, owner: env, desc: 이 단계에서 다루는 완료 큐의 크기 (슬롯 수), ref: 4.1.3}
+  Host.SqAdds: {t: bool, owner: host, desc: 호스트가 이 단계에서 제출 큐에 새 항목 하나를 넣음}
+  Host.SqTail: {t: 0..65535, owner: host, init: 0, desc: 호스트가 관리하는 제출 큐의 Tail 포인터}
+  Host.SqHead: {t: 0..65535, owner: host, init: 0, desc: 호스트가 완료 큐 항목의 SQHD로 알고 있는 제출 큐의 Head 포인터, ref: Figure 124}
+  Host.CqTakes: {t: bool, owner: host, desc: 호스트가 이 단계에서 완료 큐의 항목 하나를 꺼냄}
+  Host.CqHead: {t: 0..65535, owner: host, init: 0, desc: 호스트가 관리하는 완료 큐의 Head 포인터}
+  SQ.Head: {t: 0..65535, owner: ctrl, cover: hold, init: 0, desc: 컨트롤러가 관리하는 제출 큐의 Head 포인터}
+  CQ.Tail: {t: 0..65535, owner: ctrl, cover: hold, init: 0, desc: 컨트롤러가 내부에서 관리하는 완료 큐의 Tail 포인터}
+  CQ.Posts: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 단계에서 완료 큐에 항목 하나를 게시함, why: 상태가 정해진 완료를 언제 게시할지는 구현이 정한다}
+  OtherQ.Due: {t: bool, owner: env, desc: 가득 찬 완료 큐를 쓰지 않는 다른 제출 큐에 처리할 차례가 된 명령이 있음}
+  OtherQ.Fetches: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 단계에서 그 다른 제출 큐의 명령을 처리함, why: 처리할 차례가 되기 전의 처리 시점은 중재와 구현이 정한다}
+  Q.CqCreated: {t: bool, owner: env, desc: 이 명령으로 만들 제출 큐가 사용할 완료 큐가 이미 생성되어 있음}
+  Reg.DbFaulted: {t: bool, owner: env, desc: 호스트가 다루는 Doorbell의 큐에 잘못된 Doorbell 값 오류가 보고된 뒤 그 큐를 아직 삭제하고 다시 생성하지 않음}
+defs:
+  NextSqTail: {expr: 0 if pre(Host.SqTail) + 1 >= SQ.Slots else pre(Host.SqTail) + 1, desc: 큐 끝을 넘으면 0으로 돌아가는 다음 제출 큐 Tail 위치}
+  NextSqHead: {expr: 0 if pre(SQ.Head) + 1 >= SQ.Slots else pre(SQ.Head) + 1, desc: 큐 끝을 넘으면 0으로 돌아가는 다음 제출 큐 Head 위치}
+  NextCqTail: {expr: 0 if pre(CQ.Tail) + 1 >= CQ.Slots else pre(CQ.Tail) + 1, desc: 큐 끝을 넘으면 0으로 돌아가는 다음 완료 큐 Tail 위치}
+  NextCqHead: {expr: 0 if pre(Host.CqHead) + 1 >= CQ.Slots else pre(Host.CqHead) + 1, desc: 큐 끝을 넘으면 0으로 돌아가는 다음 완료 큐 Head 위치}
+  SqFull: {expr: NextSqTail == Host.SqHead, desc: 제출 큐가 가득 참 (Head가 Tail의 바로 다음 위치임)}
+  CqFull: {expr: NextCqTail == CQ.Head, desc: 완료 큐가 가득 참 (Head가 Tail의 바로 다음 위치임)}

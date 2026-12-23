@@ -1,0 +1,31 @@
+types:
+  RoCause: {desc: 매체가 읽기 전용이 된 원인, values: {None: 읽기 전용이 아님, WriteProtection: 네임스페이스 쓰기 보호 상태만이 원인임, Fault: 매체 오류처럼 쓰기 보호가 아닌 원인이 있음}}
+  DirType: {desc: 지시어 종류 (DTYPE), values: {Identify: 00h, Streams: 01h, Other: 그 밖의 값}}
+signals:
+  Power.Cycle: {t: bool, owner: env, desc: 이 단계에서 NVM 서브시스템의 전원이 꺼졌다가 다시 들어옴, ref: 7.3.1}
+  Impl.WP: {t: bool, owner: cfg, desc: 구현이 보호 안 함과 쓰기 보호 상태를 지원함, ref: "8.19"}
+  Impl.WpUntilPC: {t: bool, owner: cfg, desc: 구현이 전원 주기까지의 쓰기 보호 상태를 지원함, ref: "8.19"}
+  Impl.WpPermanent: {t: bool, owner: cfg, desc: 구현이 영구 쓰기 보호 상태를 지원함, ref: "8.19"}
+  IDC.NWPC_UntilPC: {t: bool, owner: cfg, desc: 전원 주기까지의 쓰기 보호 상태 지원 (NWPC 비트 1), ref: Figure 251}
+  IDC.NWPC_Permanent: {t: bool, owner: cfg, desc: 영구 쓰기 보호 상태 지원 (NWPC 비트 2), ref: Figure 251}
+  Impl.FID_NsWriteProtect: {t: bool, owner: cfg, desc: Set Features와 Get Features가 기능 84h를 지원함, ref: 5.21.1.29}
+  Impl.RPMB_WpAuth: {t: bool, owner: cfg, desc: RPMB 장치 구성 블록의 쓰기 보호 인증 제어 필드를 지원함, ref: Figure 467}
+  cmd.WPS: {t: WpState, owner: host, desc: Set Features(84h)가 요청하는 쓰기 보호 상태, ref: Figure 325}
+  cmd.WritesMedia: {t: bool, owner: host, desc: 이 명령이 요청한 동작이 명령에 지정된 네임스페이스의 매체를 바꾸려 함}
+  cmd.HitsOtherWp: {t: bool, owner: env, desc: 이 명령을 실행하면 명령에 지정되지 않은 쓰기 보호된 네임스페이스가 바뀌게 됨}
+  cmd.DTYPE: {t: DirType, owner: host, desc: Directive Send와 Receive의 지시어 종류, ref: "9"}
+  cmd.DOPER: {t: 0..255, owner: host, desc: Directive Send와 Receive의 동작 번호, ref: "9"}
+  NS.DataChanged: {t: bool, owner: ctrl, cover: free, desc: 이 단계에서 대상 네임스페이스의 매체에 저장된 데이터가 바뀜, why: 보호되지 않은 네임스페이스의 데이터가 언제 바뀌는지는 이 신호로 정하지 않는다}
+  VWC.Commits: {t: bool, owner: ctrl, cover: free, desc: 이 단계에서 대상 네임스페이스의 휘발성 쓰기 캐시 내용을 비휘발성 매체에 기록함, why: 캐시를 스스로 비우는 시점은 구현이 정한다}
+  Media.RoCause: {t: RoCause, owner: env, desc: 매체가 읽기 전용이 된 원인}
+  LOG.Smart_ReadOnly: {t: bool, owner: ctrl, cover: free, desc: SMART 로그의 Critical Warning 비트 3 (매체가 읽기 전용임), ref: Figure 198, why: 매체 오류로 읽기 전용이 되었을 때의 값은 5.14.1.2절이 정한다}
+defs:
+  SetsWps: {expr: cmd.op == 'SetFeatures' and cmd.FID == 'NsWriteProtect', desc: 쓰기 보호 상태를 바꾸는 Set Features 명령}
+  CreatesNs: {expr: cmd.op == 'NsMgmt' and cmd.NsidKind == 'Zero' and Done, desc: 네임스페이스 생성이 성공함 (생성 명령만 NSID를 0h로 둔다)}
+  NamesNs: {expr: "cmd.op != 'None' and cmd.NsidKind in {'Active','Inactive'}", desc: 명령이 네임스페이스 하나를 NSID로 지정함}
+  WpProtected: {expr: pre(NS.WPS) != 'None', desc: 명령을 받을 때 대상 네임스페이스가 쓰기 보호되어 있음}
+  WpListed: {expr: "cmd.op in {'SelfTest','DirSend','DirReceive','GetFeatures','GetLogPage','Identify','NsAttach','SecReceive','SecSend','SetFeatures','VendorAdmin','Compare','DSM','Read','ResvRegister','ResvReport','ResvAcquire','ResvRelease','VendorIO','Flush','Verify'}", desc: 쓰기 보호된 네임스페이스를 지정해도 되는 명령 (Figure 494)}
+  WpConditional: {expr: "cmd.op in {'DirSend','SecReceive','SecSend','SetFeatures','VendorAdmin','DSM','VendorIO'}", desc: 매체를 바꾸지 않을 때만 허용되는 명령 (Figure 494의 주 1)}
+  AllocatesStreams: {expr: cmd.op == 'DirReceive' and cmd.DTYPE == 'Streams' and cmd.DOPER == 3, desc: 스트림 자원을 할당하는 Directive Receive (동작 03h)}
+axioms:
+  - {id: AX-PWR, expr: "implies(Power.Cycle, Rst.Ext == 'Subsystem')", desc: NVM 서브시스템에 주 전원이 들어오면 NVM Subsystem Reset이 일어난다 (7.3.1절)}

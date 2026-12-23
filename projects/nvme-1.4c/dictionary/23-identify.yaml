@@ -1,0 +1,95 @@
+types:
+  Nodmmas: {desc: Sanitize 뒤의 추가 매체 변경 표시 (SANICAP.NODMMAS), values: {NotDefined: 00b 정의하지 않음, NotModified: 01b 추가로 바꾸지 않음, Modified: 10b 추가로 바꿈, Reserved: 11b}}
+  FlushAll: {desc: NSID가 FFFFFFFFh인 Flush의 지원 표시 (VWC 비트 2:1), values: {NotIndicated: 00b 표시하지 않음, Reserved: 01b, Unsupported: 10b 지원하지 않음, Supported: 11b 지원함}}
+  Apw: {desc: 활성 전력을 잰 작업 부하 (APW), values: {NoWorkload: 000b, Workload1: 001b, Workload2: 010b, Reserved: 011b~111b}}
+  PowerScale: {desc: 활성 전력과 유휴 전력의 단위 (APS와 IPS), values: {NotReported: 00b 보고하지 않음, W0001: 01b 0.0001W, W01: 10b 0.01W, Reserved: 11b}}
+  Psdt: {desc: 데이터 전송에 PRP를 쓰는지 SGL을 쓰는지 (PSDT), values: {PRP: 00b PRP 사용, SGL: 01b SGL 사용. MPTR은 연속 버퍼의 주소, SGLMeta: 10b SGL 사용. MPTR은 기술자 하나만 있는 SGL 세그먼트의 주소, Reserved: 11b}}
+signals:
+  VS.Value: {t: 0..0xFFFFFFFF, owner: cfg, desc: VS 레지스터가 보고하는 규격 개정판 (비트 31:16은 주 번호이고 15:08은 부 번호이고 07:00은 삼차 번호. 1.4는 10400h), ref: 3.1.2}
+  # -- Identify Controller
+  IDC.VER: {t: 0..0xFFFFFFFF, owner: cfg, desc: 규격 개정판 (VER). 형식은 VS 레지스터와 같음, ref: Figure 251}
+  IDC.OAES_NsAttr: {t: bool, owner: cfg, desc: 네임스페이스 속성 변경 알림과 Changed Namespace List 로그 지원 (OAES 비트 8), ref: Figure 251}
+  IDC.OAES_AnaChange: {t: bool, owner: cfg, desc: Asymmetric Namespace Access Change Notices 이벤트 지원 (OAES 비트 11), ref: Figure 251}
+  IDC.CTRATT_NsGranularity: {t: bool, owner: cfg, desc: 네임스페이스 입도 보고 지원 (CTRATT 비트 7), ref: Figure 251}
+  IDC.CTRATT_UuidList: {t: bool, owner: cfg, desc: UUID List 보고 지원 (CTRATT 비트 9), ref: Figure 251}
+  IDC.RRLS: {t: 0..65535, owner: cfg, desc: 지원하는 Read Recovery Level의 비트 모음. 비트 n이 1이면 수준 n을 지원함, ref: Figure 251}
+  IDC.FGUID: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: cfg, desc: FRU의 전역 고유 식별자. 0이면 구현하지 않음, ref: Figure 251}
+  IDC.FRMW_NoReset: {t: bool, owner: cfg, desc: 리셋 없는 펌웨어 활성화 지원 (FRMW 비트 4), ref: Figure 251}
+  IDC.FRMW_Slots: {t: 1..7, owner: cfg, desc: 지원하는 펌웨어 슬롯의 수 (FRMW 비트 3:1), ref: Figure 251}
+  IDC.FRMW: {t: 0..255, owner: cfg, desc: 펌웨어 갱신 능력을 담은 FRMW 필드 전체 (1바이트), ref: Figure 251}
+  IDC.NPSS: {t: 0..255, owner: cfg, desc: 지원하는 전력 상태 수 (0부터 세는 값), ref: Figure 251}
+  IDC.WCTEMP: {t: 0..65535, unit: kelvin, owner: cfg, desc: 경고 온도 임계값. 0이면 보고하지 않음, ref: Figure 251}
+  IDC.CCTEMP: {t: 0..65535, unit: kelvin, owner: cfg, desc: 위험 온도 임계값. 0이면 보고하지 않음, ref: Figure 251}
+  IDC.MTFA: {t: 0..65535, owner: cfg, desc: 펌웨어 활성화 중 명령 처리를 멈추는 최대 시간 (100ms 단위). 0이면 최대 시간이 정의되지 않음, ref: Figure 251}
+  IDC.HMMIN: {t: 0..0xFFFFFFFF, owner: cfg, desc: 최소 Host Memory Buffer 크기 (4KiB 단위), ref: Figure 251}
+  IDC.TNVMCAP: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, unit: bytes, owner: cfg, desc: NVM 서브시스템의 전체 NVM 용량, ref: Figure 251}
+  IDC.UNVMCAP: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, unit: bytes, owner: cfg, desc: NVM 서브시스템에서 할당되지 않은 NVM 용량, ref: Figure 251}
+  IDC.RPMBS_Units: {t: 0..7, owner: cfg, desc: RPMB 대상의 수 (RPMBS 비트 2:0). 0이면 RPMB를 지원하지 않음, ref: Figure 251}
+  IDC.RPMBS_AccessSize: {t: 0..255, owner: cfg, desc: RPMB 접근 한 번의 최대 크기 (512바이트 단위이며 0부터 세는 값), ref: Figure 251}
+  IDC.RPMBS_TotalSize: {t: 0..255, owner: cfg, desc: RPMB 하나의 크기 (128KiB 단위이며 0부터 세는 값), ref: Figure 251}
+  IDC.EDSTT: {t: 0..65535, owner: cfg, desc: 긴 자체 시험의 공칭 시간 (1분 단위), ref: Figure 251}
+  IDC.HCTMA: {t: bool, owner: cfg, desc: 호스트 제어 열 관리 지원 (HCTMA 비트 0), ref: Figure 251}
+  IDC.SANICAP_NODMMAS: {t: Nodmmas, owner: cfg, desc: Sanitize가 성공한 뒤 컨트롤러가 매체를 추가로 바꾸는지의 표시, ref: Figure 251}
+  IDC.SANICAP_NDI: {t: bool, owner: cfg, desc: No-Deallocate 요청을 따르지 않음을 알리는 비트, ref: Figure 251}
+  IDC.ANATT: {t: 0..255, owner: cfg, desc: ANA 상태 전이의 최장 시간 (초), ref: Figure 251}
+  IDC.ANACAP_GroupId: {t: bool, owner: cfg, desc: 네임스페이스를 생성할 때 0이 아닌 ANAGRPID를 지정할 수 있음 (ANACAP 비트 7), ref: Figure 251}
+  IDC.ANAGRPMAX: {t: 0..0xFFFFFFFF, owner: cfg, desc: 유효한 ANA 그룹 번호의 최댓값, ref: Figure 251}
+  IDC.NANAGRPID: {t: 0..0xFFFFFFFF, owner: cfg, desc: 컨트롤러가 지원하는 ANA 그룹의 수, ref: Figure 251}
+  IDC.SQES_Min: {t: 0..15, owner: cfg, desc: 필수 제출 큐 항목 크기의 지수 (SQES 비트 3:0), ref: Figure 251}
+  IDC.SQES_Max: {t: 0..15, owner: cfg, desc: 최대 제출 큐 항목 크기의 지수 (SQES 비트 7:4), ref: Figure 251}
+  IDC.CQES_Min: {t: 0..15, owner: cfg, desc: 필수 완료 큐 항목 크기의 지수 (CQES 비트 3:0), ref: Figure 251}
+  IDC.CQES_Max: {t: 0..15, owner: cfg, desc: 최대 완료 큐 항목 크기의 지수 (CQES 비트 7:4), ref: Figure 251}
+  IDC.MAXCMD: {t: 0..65535, owner: cfg, desc: 큐 하나에서 한꺼번에 처리하는 명령의 최대 수. 0이면 쓰지 않는 필드, ref: Figure 251}
+  IDC.FUSES_CompareWrite: {t: bool, owner: cfg, desc: Compare and Write 결합 명령 지원 (FUSES 비트 0), ref: Figure 251}
+  IDC.FNA_FormatAll: {t: bool, owner: cfg, desc: 보안 삭제가 아닌 포맷이 모든 네임스페이스에 적용됨 (FNA 비트 0), ref: Figure 251}
+  IDC.FNA_EraseAll: {t: bool, owner: cfg, desc: 보안 삭제가 모든 네임스페이스에 적용됨 (FNA 비트 1), ref: Figure 251}
+  IDC.VWC_FlushAll: {t: FlushAll, owner: cfg, desc: NSID가 FFFFFFFFh인 Flush의 지원 표시 (VWC 비트 2:1), ref: Figure 251}
+  IDC.AWUN: {t: 0..65535, unit: blocks, owner: cfg, desc: 정상 동작 중 원자적으로 쓰는 크기 (0부터 세는 값), ref: Figure 251}
+  IDC.AWUPF: {t: 0..65535, unit: blocks, owner: cfg, desc: 전원 차단이나 오류 중에도 원자적으로 쓰는 크기 (0부터 세는 값), ref: Figure 251}
+  IDC.ACWU: {t: 0..65535, unit: blocks, owner: cfg, desc: Compare and Write가 원자적으로 쓰는 크기 (0부터 세는 값), ref: Figure 251}
+  IDC.SGLS_BitBucket: {t: bool, owner: cfg, desc: SGL Bit Bucket 서술자 지원 (SGLS 비트 16), ref: Figure 251}
+  IDC.SGLS_LargerLength: {t: bool, owner: cfg, desc: 전송할 데이터보다 긴 SGL 허용 (SGLS 비트 18), ref: Figure 251}
+  IDC.MNAN: {t: 0..0xFFFFFFFF, owner: cfg, desc: NVM 서브시스템이 지원하는 네임스페이스의 최대 수. 0이면 NN 이하라는 뜻, ref: Figure 251}
+  IDC.SUBNQN_Length: {t: 0..256, unit: bytes, owner: cfg, desc: 끝의 널 문자를 뺀 NVM Subsystem NVMe Qualified Name의 길이. 0이면 제공하지 않음, ref: Figure 251}
+  # -- 명령이나 요구사항이 가리키는 전력 상태의 디스크립터
+  PSD.APW: {t: Apw, owner: cfg, desc: 대상 전력 상태의 활성 전력을 잰 작업 부하, ref: Figure 252}
+  PSD.APS: {t: PowerScale, owner: cfg, desc: 대상 전력 상태의 활성 전력 단위, ref: Figure 252}
+  PSD.ACTP: {t: 0..65535, owner: cfg, desc: 대상 전력 상태의 활성 전력 (APS 단위). 0이면 보고하지 않음, ref: Figure 252}
+  PSD.RWL: {t: 0..31, owner: cfg, desc: 대상 전력 상태의 상대 쓰기 지연 순위, ref: Figure 252}
+  PSD.RWT: {t: 0..31, owner: cfg, desc: 대상 전력 상태의 상대 쓰기 처리량 순위, ref: Figure 252}
+  PSD.RRL: {t: 0..31, owner: cfg, desc: 대상 전력 상태의 상대 읽기 지연 순위, ref: Figure 252}
+  PSD.RRT: {t: 0..31, owner: cfg, desc: 대상 전력 상태의 상대 읽기 처리량 순위, ref: Figure 252}
+  # -- Identify Namespace
+  IDNS.NSFEAT_OPTPERF: {t: bool, owner: cfg, desc: 쓰기와 할당 해제의 권장 크기와 정렬 필드가 정의됨 (NSFEAT 비트 4), ref: Figure 249}
+  IDNS.NSFEAT_UIDREUSE: {t: bool, owner: cfg, desc: 0이 아닌 NGUID와 EUI64를 다시 쓰지 않음 (NSFEAT 비트 3), ref: Figure 249}
+  IDNS.NSFEAT_NSABP: {t: bool, owner: cfg, desc: 네임스페이스별 원자 쓰기 크기 필드가 정의됨 (NSFEAT 비트 1), ref: Figure 249}
+  IDNS.NLBAF: {t: 0..255, owner: cfg, desc: 지원하는 LBA 형식의 수 (0부터 세는 값), ref: Figure 249}
+  IDNS.MC_Extended: {t: bool, owner: cfg, desc: 데이터에 이어 붙인 메타데이터 전송 지원 (MC 비트 0), ref: Figure 249}
+  IDNS.MC_Separate: {t: bool, owner: cfg, desc: 별도 버퍼로 메타데이터 전송 지원 (MC 비트 1), ref: Figure 249}
+  IDNS.RESCAP_IEKEY: {t: bool, owner: cfg, desc: Ignore Existing Key를 1.3 이후의 정의로 씀 (RESCAP 비트 7), ref: Figure 249}
+  IDNS.FPI_Supported: {t: bool, owner: cfg, desc: 포맷 진행률 표시 지원 (FPI 비트 7), ref: Figure 249}
+  IDNS.DLFEAT_WzDealloc: {t: bool, owner: cfg, desc: Write Zeroes의 Deallocate 비트 지원 (DLFEAT 비트 3), ref: Figure 249}
+  IDNS.NAWUN: {t: 0..65535, unit: blocks, owner: cfg, desc: 네임스페이스별 정상 원자 쓰기 크기 (AWUN과 같은 표기). 0이면 AWUN과 같음, ref: Figure 249}
+  IDNS.NAWUPF: {t: 0..65535, unit: blocks, owner: cfg, desc: 네임스페이스별 전원 차단 원자 쓰기 크기 (AWUPF와 같은 표기). 0이면 AWUPF와 같음, ref: Figure 249}
+  IDNS.NACWU: {t: 0..65535, unit: blocks, owner: cfg, desc: 네임스페이스별 Compare and Write 원자 크기 (ACWU와 같은 표기). 0이면 ACWU와 같음, ref: Figure 249}
+  IDNS.NABSN: {t: 0..65535, unit: blocks, owner: cfg, desc: 정상 동작의 원자 경계 크기. 0이면 경계 없음, ref: Figure 249}
+  IDNS.NABSPF: {t: 0..65535, unit: blocks, owner: cfg, desc: 전원 차단 때의 원자 경계 크기. 0이면 경계 없음, ref: Figure 249}
+  IDNS.NABO: {t: 0..65535, unit: blocks, owner: cfg, desc: 첫 원자 경계의 시작 위치, ref: Figure 249}
+  IDNS.NOIOB: {t: 0..65535, unit: blocks, owner: cfg, desc: 최적 I/O 경계 간격. 0이면 보고하지 않음, ref: Figure 249}
+  IDNS.NPWG: {t: 0..65535, owner: cfg, desc: 권장 쓰기 크기 단위 (논리 블록 수를 0부터 센 값), ref: Figure 249}
+  IDNS.NPWA: {t: 0..65535, owner: cfg, desc: 권장 쓰기 정렬 (논리 블록 수를 0부터 센 값), ref: Figure 249}
+  IDNS.NPDG: {t: 0..65535, owner: cfg, desc: 권장 할당 해제 크기 단위 (논리 블록 수를 0부터 센 값), ref: Figure 249}
+  IDNS.NPDA: {t: 0..65535, owner: cfg, desc: 권장 할당 해제 정렬 (논리 블록 수를 0부터 센 값), ref: Figure 249}
+  IDNS.NOWS: {t: 0..65535, owner: cfg, desc: 최적 쓰기 크기 (논리 블록 수를 0부터 센 값), ref: Figure 249}
+  IDNS.NVMSETID: {t: 0..65535, owner: cfg, desc: 대상 네임스페이스가 속한 NVM Set 번호. 0이면 없음, ref: Figure 249}
+  IDNS.ENDGID: {t: 0..65535, owner: cfg, desc: 대상 네임스페이스가 속한 Endurance Group 번호. 0이면 없음, ref: Figure 249}
+  IDNS.NGUID: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: cfg, desc: 네임스페이스의 128비트 전역 고유 식별자. 0이면 없음, ref: Figure 249}
+  IDNS.EUI64: {t: 0..0xFFFFFFFFFFFFFFFF, owner: cfg, desc: 네임스페이스의 64비트 확장 고유 식별자. 0이면 없음, ref: Figure 249}
+  IDNS.UUID: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: cfg, desc: 네임스페이스의 UUID (식별 서술자 유형 3h의 값). 0이면 없음, ref: Figure 253}
+  # -- 명령 필드
+  cmd.PSDT: {t: Psdt, owner: host, desc: 명령이 데이터 위치를 나타내는 방식 (CDW0의 PSDT), ref: Figure 105}
+  cmd.XferBytes: {t: 0..0xFFFFFFFFFF, unit: bytes, owner: host, desc: 명령이 호스트가 접근할 수 있는 메모리에서 읽거나 그 메모리에 쓰게 하는 데이터의 크기. 블록에 이어 붙인 메타데이터를 포함하고 Bit Bucket으로 버리는 양은 뺀다}
+  cmd.BitBucketBytes: {t: 0..0xFFFFFFFFFF, unit: bytes, owner: host, desc: 명령의 SGL에 있는 Bit Bucket 서술자의 길이 합, ref: Figure 117}
+  cmd.SglBytes: {t: 0..0xFFFFFFFFFFFF, unit: bytes, owner: host, desc: 명령의 SGL이 나타내는 길이. Data Block과 받는 버퍼의 Bit Bucket을 더하고 보내는 버퍼의 Bit Bucket은 0으로 센다, ref: "4.4"}
+  cmd.CNTID: {t: 0..65535, owner: host, desc: Identify가 지정하는 컨트롤러 번호 (CDW10의 CNTID), ref: Figure 245}
+  cmd.NVMSETID: {t: 0..65535, owner: host, desc: 명령이 지정하는 NVM Set 번호, ref: Figure 246}

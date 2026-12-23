@@ -1,0 +1,516 @@
+spec: NVME-ADM
+title: Admin 명령
+status: active
+purpose: Admin 명령의 공통 규칙과 Abort, Doorbell Buffer Config, Device Self-test, Directive Receive, Firmware Commit, Firmware Image Download, Get Features, Namespace Attachment, Namespace Management 명령의 처리를 정합니다 (5장 도입부, 5.1, 5.7~5.13, 5.16~5.20).
+requirements:
+- id: NVME-ADM-001
+  title: I/O 큐 상태와 무관한 Admin 명령 처리
+  type: performance
+  priority: should
+  src: [S5-01]
+  while: I/O 큐가 가득 차 있거나 처리가 막혀 있는 동안
+  actor: 컨트롤러
+  shall: Admin 명령을 I/O 큐의 상태 때문에 늦추거나 멈추지 않는 것이 권고된다
+  why: 막힌 I/O 큐를 풀려면 Delete I/O Submission Queue 같은 Admin 명령이 먼저 처리되어야 한다
+  verify: {method: test, criteria: I/O 완료 큐를 가득 채운 상태에서 보낸 Delete I/O Submission Queue의 완료 시간이 큐가 비어 있을 때와 측정 오차 안에서 같다}
+  noncontract: 늦춘 것으로 볼 기준 시간을 규격이 정하지 않아 한 단계의 값으로 쓸 수 있는 조건이 없다
+- id: NVME-ADM-002
+  title: opcode가 정한 데이터 전송 방향
+  type: interface
+  priority: must
+  src: [S5-03, S5-05]
+  when: Admin 명령을 처리하면
+  actor: 컨트롤러
+  shall: 어떤 옵션에서도 데이터를 `cmd.OPC`의 비트 1~0이 나타내는 방향으로 전송하거나 전혀 전송하지 않아야 한다
+  why: 호스트와 중간 계층은 opcode만 보고 버퍼의 방향을 정한다
+  verify: {method: test, criteria: opcode 비트가 01b인 명령의 모든 옵션에서 호스트 메모리에 대한 쓰기가 없고 10b인 명령에서 데이터 버퍼에 대한 읽기가 없다}
+  contracts:
+  - {when: IsAdmin and cmd.OPC % 4 == 0, then: Xfer.Dir == 'None'}
+  - {when: IsAdmin and cmd.OPC % 4 == 1, then: "Xfer.Dir in {'None','ToCtrl'}"}
+  - {when: IsAdmin and cmd.OPC % 4 == 2, then: "Xfer.Dir in {'None','FromCtrl'}"}
+- id: NVME-ADM-003
+  title: 공급사 고유 명령의 opcode 규칙
+  type: interface
+  priority: must
+  src: [S5-04, S5-06]
+  derived: 규격이 정의한 명령의 opcode는 이미 이 규칙에 맞게 정해져 있으므로 구현이 정할 수 있는 공급사 고유 명령을 대상으로 적었다
+  actor: 컨트롤러
+  shall: 공급사 고유 명령의 opcode 비트 1~0을 데이터를 전송하지 않으면 00b로, 호스트에서 컨트롤러로 전송하면 01b로, 반대 방향이면 10b로, 양방향이면 11b로 정해야 한다
+  why: 호스트가 뜻을 모르는 명령이라도 opcode만으로 버퍼를 준비할 수 있어야 한다
+  verify: {method: inspection, criteria: 공급사 고유 명령 목록에서 opcode 하위 2비트와 문서에 적힌 전송 방향이 모두 일치한다}
+  contracts:
+  - {then: "(VCmd.OPC % 4 == 0) == (VCmd.Dir == 'None')"}
+  - {then: "(VCmd.OPC % 4 == 1) == (VCmd.Dir == 'ToCtrl')"}
+  - {then: "(VCmd.OPC % 4 == 2) == (VCmd.Dir == 'FromCtrl')"}
+- id: NVME-ADM-004
+  title: 남아 있는 Abort 명령의 수
+  type: interface
+  priority: should
+  src: [S5.1-02]
+  actor: 호스트
+  shall: 완료를 받지 않은 Abort 명령의 수를 `IDC.ACL`이 나타내는 수(0부터 세는 값이므로 1을 더한 수) 이하로 유지하는 것이 권고된다
+  why: 한도를 넘은 Abort 명령은 `AbortLimit` 상태로 끝날 수 있다
+  verify: {method: test, criteria: ACL이 3인 장치에서 명령 100개를 한꺼번에 취소해도 남아 있는 Abort 명령이 4개를 넘지 않는다}
+  contracts: [{then: Host.AbortsOut <= IDC.ACL + 1}]
+- id: NVME-ADM-005
+  title: 중단된 명령의 완료 항목
+  type: functional
+  priority: must
+  src: [S5.1.1-01]
+  when: 대상 명령을 중단한 Abort 명령의 완료 큐 항목을 게시하면
+  actor: 컨트롤러
+  shall: 그보다 앞선 단계에 대상 명령의 완료 큐 항목을 `AbortRequested` 상태로 게시해 두어야 한다
+  why: 호스트는 Abort의 완료를 보는 시점에 대상 명령의 버퍼를 회수할 수 있어야 한다
+  verify: {method: test, criteria: 중단에 성공한 Abort 1000번에서 모두 대상 명령의 0h/07h 항목이 Abort의 완료 항목보다 먼저 관찰된다}
+  contracts: [{when: cmd.op == 'Abort' and cqe.status != 'None' and Abort.TargetAborted, then: pre(Abort.TargetCqe) == 'AbortRequested'}]
+- id: NVME-ADM-006
+  title: 중단에 성공했음의 표시
+  type: interface
+  priority: must
+  src: [S5.1.1-01]
+  when: 대상 명령을 중단한 Abort 명령의 완료 큐 항목을 게시하면
+  actor: 컨트롤러
+  shall: Dword 0의 비트 0인 `cqe.AbortFailed`를 0으로 지워야 한다
+  why: 호스트가 대상 명령이 실제로 중단되었는지 구분하는 유일한 표시이다
+  verify: {method: test, criteria: 대상 명령이 0h/07h로 끝난 모든 Abort의 완료 항목에서 Dword 0의 비트 0이 0이다}
+  contracts: [{when: cmd.op == 'Abort' and cqe.status != 'None' and Abort.TargetAborted, then: not cqe.AbortFailed}]
+- id: NVME-ADM-007
+  title: 중단하지 못했음의 표시
+  type: interface
+  priority: must
+  src: [S5.1.1-02]
+  if: 어떤 이유로든 대상 명령을 중단하지 않고 Abort 명령의 완료 큐 항목을 게시하면
+  actor: 컨트롤러
+  shall: Dword 0의 비트 0인 `cqe.AbortFailed`를 1로 설정해야 한다
+  why: 호스트가 대상 명령의 완료를 계속 기다려야 하는지 알 수 있다
+  verify: {method: test, criteria: 이미 완료된 명령과 존재하지 않는 CID를 대상으로 한 Abort의 완료 항목에서 비트 0이 1이다}
+  contracts: [{when: cmd.op == 'Abort' and cqe.status != 'None' and not Abort.TargetAborted, then: cqe.AbortFailed}]
+- id: NVME-ADM-008
+  title: Doorbell 버퍼의 크기
+  type: interface
+  priority: must
+  src: [S5.7-01]
+  when: Doorbell Buffer Config 명령을 제출하면
+  actor: 호스트
+  shall: Shadow Doorbell 버퍼와 EventIdx 버퍼를 각각 `CC.MPS`가 정한 물리 메모리 페이지 하나로 준비해야 한다
+  why: 명령에는 버퍼마다 주소가 하나뿐이어서 여러 페이지를 가리킬 수 없다
+  verify: {method: test, criteria: CC.MPS가 0이면 두 버퍼가 각각 4096바이트의 연속된 물리 메모리이다}
+  contracts: [{when: cmd.op == 'DbBufConfig', then: Db.ShadowBytes == DbPageBytes and Db.EventIdxBytes == DbPageBytes}]
+- id: NVME-ADM-009
+  title: Doorbell 버퍼의 정렬
+  type: interface
+  priority: must
+  src: [S5.7-03, S5.7-04]
+  when: Doorbell Buffer Config 명령을 제출하면
+  actor: 호스트
+  shall: "`Db.PRP1`과 `Db.PRP2`를 모두 메모리 페이지의 시작 주소로 설정해야 한다"
+  why: 컨트롤러는 버퍼가 한 페이지 안에 있다고 보고 오프셋을 계산한다
+  verify: {method: test, criteria: CC.MPS가 0과 1일 때 두 주소의 하위 12비트와 13비트가 각각 모두 0이다}
+  contracts: [{when: cmd.op == 'DbBufConfig', then: Db.PRP1 % pow2(12 + CC.MPS) == 0 and Db.PRP2 % pow2(12 + CC.MPS) == 0}]
+- id: NVME-ADM-010
+  title: Doorbell 버퍼에 들어가는 큐의 수
+  type: constraint
+  priority: must
+  src: [S5.7-02]
+  derived: 부등식은 두 값이 함께 정해질 때 성립해야 하므로 버퍼를 설정하는 명령과 버퍼가 설정된 뒤 큐 수를 할당하는 명령의 두 시점에 적용했다
+  when: Doorbell Buffer Config 명령이 성공하거나 버퍼가 설정된 상태에서 큐 수를 할당하면
+  actor: 컨트롤러
+  shall: 4바이트를 `CAP.DSTRD`만큼 왼쪽으로 옮긴 값에 할당된 큐 수의 최댓값을 곱한 크기가 메모리 페이지 하나를 넘지 않게 해야 한다
+  why: 버퍼는 한 페이지뿐이므로 큐가 많으면 뒤쪽 큐의 항목이 버퍼 밖에 놓인다
+  verify: {method: test, criteria: CC.MPS가 0이고 CAP.DSTRD가 4인 장치에서 큐를 65개 할당한 뒤의 Doorbell Buffer Config가 성공하지 않고 64개에서는 성공한다}
+  contracts:
+  - {when: cmd.op == 'DbBufConfig' and Done, then: pow2(2 + CAP.DSTRD) * DbQueues <= pow2(12 + CC.MPS)}
+  - {when: pre(DbBuf.On) and cmd.op == 'SetFeatures' and cmd.FID == 'NumQueues' and Done, then: "pow2(2 + CAP.DSTRD) * max(NQ.SqAllocated, NQ.CqAllocated) <= pow2(12 + CC.MPS)", invariant: true}
+- id: NVME-ADM-011
+  title: 잘못된 Doorbell 버퍼 주소의 처리
+  type: functional
+  priority: must
+  src: [S5.7.1-01]
+  if: 두 버퍼의 주소 가운데 메모리 페이지에 정렬되지 않았거나 접근할 수 없는 메모리를 가리키는 것이 있으면
+  actor: 컨트롤러
+  shall: Doorbell Buffer Config 명령을 `InvalidField` 상태로 완료해야 한다
+  why: 잘못된 주소를 계속 읽고 쓰면 호스트의 다른 메모리가 손상된다
+  verify: {method: test, criteria: PRP1이나 PRP2에 800h를 더한 명령이 0h/02h로 끝난다}
+  contracts: [{when: cmd.op == 'DbBufConfig' and (Db.PRP1 % pow2(12 + CC.MPS) != 0 or Db.PRP2 % pow2(12 + CC.MPS) != 0 or Db.AddrUnusable), raises: InvalidField}]
+- id: NVME-ADM-012
+  title: Doorbell 버퍼 설정의 유효 기간
+  type: functional
+  priority: must
+  src: [X5.7-A]
+  when: Doorbell Buffer Config 명령이 성공하거나 Controller Level Reset이 일어나면
+  actor: 컨트롤러
+  shall: 버퍼 설정 `DbBuf.On`을 명령의 성공에서 켜고 리셋에서 꺼야 한다
+  why: 리셋 뒤에는 호스트가 버퍼 메모리를 다른 용도로 쓸 수 있다
+  verify: {method: test, criteria: 버퍼를 설정하고 리셋한 뒤 Shadow Doorbell만 바꾸어 제출하면 명령이 처리되지 않고 실제 Doorbell을 쓰면 처리된다}
+  contracts:
+  - {when: cmd.op == 'DbBufConfig' and Done, then: DbBuf.On}
+  - {when: AnyReset, then: not DbBuf.On}
+- id: NVME-ADM-013
+  title: 컨트롤러만 시험하는 자체 시험
+  type: functional
+  priority: must
+  src: [S5.8-01]
+  when: NSID가 0h인 Device Self-test 명령으로 시험을 시작하면
+  actor: 컨트롤러
+  shall: 네임스페이스를 포함하지 않고 컨트롤러만 시험해야 한다
+  why: 호스트가 매체 접근 없이 컨트롤러의 상태만 확인할 수 있다
+  verify: {method: test, criteria: NSID 0h로 시작한 짧은 시험의 결과 로그에서 NSID Valid 비트가 0이다}
+  contracts: [{when: StartsSt and cmd.NsidKind == 'Zero', then: St.Scope == 'ControllerOnly'}]
+- id: NVME-ADM-014
+  title: 네임스페이스 하나를 포함한 자체 시험
+  type: functional
+  priority: must
+  src: [S5.8-02]
+  when: 활성 네임스페이스의 NSID를 지정한 Device Self-test 명령으로 시험을 시작하면
+  actor: 컨트롤러
+  shall: "`cmd.NSID`가 지정한 네임스페이스를 시험에 포함해야 한다"
+  why: 다른 네임스페이스를 시험하면 의심되는 영역의 결함을 찾지 못한다
+  verify: {method: test, criteria: NSID 2의 매체에 결함을 주입하고 NSID 2로 시작한 긴 시험이 실패로 끝나며 실패한 NSID로 2를 보고한다}
+  contracts: [{when: StartsSt and cmd.NsidKind == 'Active', then: St.Scope == 'OneNamespace' and St.ScopeNsid == cmd.NSID}]
+- id: NVME-ADM-015
+  title: 모든 활성 네임스페이스의 자체 시험
+  type: functional
+  priority: must
+  src: [S5.8-05]
+  when: NSID가 FFFFFFFFh인 Device Self-test 명령으로 시험을 시작하면
+  actor: 컨트롤러
+  shall: 시작하는 시점에 이 컨트롤러로 접근할 수 있는 모든 활성 네임스페이스를 시험에 포함해야 한다
+  why: 호스트가 네임스페이스마다 명령을 보내지 않고 전체 상태를 확인한다
+  verify: {method: test, criteria: 활성 네임스페이스 3개 가운데 어느 하나에 결함을 주입해도 NSID FFFFFFFFh로 시작한 긴 시험이 실패로 끝난다}
+  contracts: [{when: StartsSt and cmd.NsidKind == 'Broadcast', then: St.Scope == 'AllActive'}]
+- id: NVME-ADM-016
+  title: 자체 시험의 유효하지 않은 NSID
+  type: functional
+  priority: must
+  src: [S5.8-03]
+  if: Device Self-test 명령이 유효하지 않은 NSID를 지정하면
+  actor: 컨트롤러
+  shall: 명령을 `InvalidNsOrFormat` 상태로 중단해야 한다
+  why: 존재할 수 없는 번호와 연결되지 않은 네임스페이스를 호스트가 구분할 수 있다
+  verify: {method: test, criteria: NN이 4인 장치에서 NSID 5로 보낸 명령이 0h/0Bh로 끝난다}
+  contracts: [{when: cmd.op == 'SelfTest' and cmd.NsidKind == 'Invalid', raises: InvalidNsOrFormat}]
+- id: NVME-ADM-017
+  title: 자체 시험의 비활성 NSID
+  type: functional
+  priority: must
+  src: [S5.8-04]
+  if: Device Self-test 명령이 비활성 NSID를 지정하면
+  actor: 컨트롤러
+  shall: 명령을 `InvalidField` 상태로 중단해야 한다
+  why: 연결되지 않은 네임스페이스는 이 컨트롤러가 시험할 수 없다
+  verify: {method: test, criteria: 할당만 되고 연결되지 않은 NSID와 할당되지 않은 유효한 NSID로 보낸 명령이 모두 0h/02h로 끝난다}
+  contracts: [{when: "cmd.op == 'SelfTest' and cmd.NsidKind in {'Inactive','Unallocated'}", raises: InvalidField}]
+- id: NVME-ADM-018
+  title: 진행 중인 자체 시험과 새 시험
+  type: functional
+  priority: must
+  src: [X5.8-A]
+  if: 자체 시험이 진행 중일 때 짧은 시험이나 긴 시험을 시작하는 Device Self-test 명령을 받으면
+  actor: 컨트롤러
+  shall: 새 명령을 `SelfTestInProgress` 상태로 중단해야 한다
+  why: 한 번에 시험 하나만 실행된다. 진행 중의 범위가 컨트롤러인지 NVM 서브시스템인지는 DSTO의 비트 0이 정한다
+  verify: {method: test, criteria: 긴 시험이 진행 중일 때 STC 1h와 2h로 보낸 명령이 1h/1Dh로 끝나고 진행 중이던 시험은 계속된다}
+  contracts: [{when: "cmd.op == 'SelfTest' and cmd.STC in {1, 2} and pre(St.State) != 'Idle'", raises: SelfTestInProgress}]
+- id: NVME-ADM-019
+  title: 보호된 네임스페이스의 Directive Receive
+  type: security
+  priority: must
+  src: [S5.9.1-01]
+  derived: 5.9.1절의 표는 조건 없이 금지된다고만 적고 8.19절을 가리킨다. 8.19.1.1절은 이 명령을 허용하고 스트림 자원을 할당하는 경우만 중단하라고 하므로 그 경우로 좁혔다 (D-B05)
+  if: 쓰기 보호된 네임스페이스에 대해 스트림 자원을 할당하는 Directive Receive 명령을 받으면
+  actor: 컨트롤러
+  shall: 명령을 `NsWriteProtected` 상태로 완료해야 한다
+  why: 쓸 수 없는 네임스페이스에 쓰기용 자원을 묶어 두지 않는다
+  verify: {method: test, criteria: 쓰기 보호 상태에서 Streams의 Allocate Resources 동작은 1h/20h 대신 0h/20h로 끝나고 Return Parameters 동작은 성공한다}
+  contracts: [{when: cmd.op == 'DirReceive' and cmd.DTYPE == 'Streams' and cmd.DOPER == 3 and pre(NS.WPS) != 'None', raises: NsWriteProtected}]
+- id: NVME-ADM-020
+  title: 동작이 예상과 달라지는 펌웨어의 즉시 활성화 거부
+  type: safety
+  priority: must
+  src: [S5.9.1-02]
+  if: 활성화하면 호스트가 예상하지 못하는 동작 변화가 생기는 이미지에 대해 `cmd.CA`가 3(011b)인 Firmware Commit을 받으면
+  actor: 컨트롤러
+  shall: 명령을 `FwNeedsConvReset` 상태로 중단해야 한다
+  why: 호스트가 다시 초기화하지 않은 채로 UUID List 같은 정보가 바뀌면 이후의 명령이 다른 뜻으로 처리된다
+  verify: {method: test, criteria: UUID List의 순서가 바뀐 이미지를 CA 011b로 커밋하면 1h/0Bh로 끝나고 실행 중인 리비전이 그대로이다}
+  contracts: [{when: cmd.op == 'FwCommit' and cmd.CA == 3 and Fw.ChangesBehavior, raises: FwNeedsConvReset}]
+- id: NVME-ADM-021
+  title: 커밋이 다루는 부트 파티션
+  type: functional
+  priority: must
+  src: [S5.11-01]
+  when: 부트 파티션을 교체하거나 활성으로 표시하는 Firmware Commit(`cmd.CA`가 110b 또는 111b)이 성공하면
+  actor: 컨트롤러
+  shall: "`cmd.BPID`가 지정한 부트 파티션에 동작을 적용해야 한다"
+  why: 다른 파티션을 바꾸면 부팅에 쓰던 이미지가 사라진다
+  verify: {method: test, criteria: BPID 1로 CA 110b를 커밋하면 부트 파티션 1의 내용만 바뀌고 CA 111b를 커밋하면 BPINFO.ABPID가 1이 된다}
+  contracts: [{when: "cmd.op == 'FwCommit' and cmd.CA in {6, 7} and Done", then: BP.CommitTarget == cmd.BPID}]
+- id: NVME-ADM-022
+  title: 커밋이 다루는 펌웨어 슬롯
+  type: functional
+  priority: must
+  src: [S5.11-02]
+  when: "`cmd.CA`가 000b~011b이고 `cmd.FS`가 0이 아닌 Firmware Commit을 처리하면"
+  actor: 컨트롤러
+  shall: "`cmd.FS`가 지정한 펌웨어 슬롯에 동작을 적용해야 한다"
+  why: 다른 슬롯을 쓰면 호스트가 남겨 두려던 이미지가 바뀐다
+  verify: {method: test, criteria: FS를 2로 커밋하면 Firmware Slot Information 로그에서 슬롯 2의 리비전만 바뀐다}
+  contracts: [{when: cmd.op == 'FwCommit' and cmd.CA <= 3 and cmd.FS != 0, then: Fw.CommitSlot == cmd.FS}]
+- id: NVME-ADM-023
+  title: 컨트롤러가 고르는 펌웨어 슬롯
+  type: functional
+  priority: must
+  src: [S5.11-03]
+  when: "`cmd.CA`가 000b~011b이고 `cmd.FS`가 0인 Firmware Commit이 성공하면"
+  actor: 컨트롤러
+  shall: 슬롯 1~7 가운데 자신이 지원하는 슬롯 하나를 골라 사용해야 한다
+  why: 호스트가 슬롯 구성을 모르더라도 펌웨어를 갱신할 수 있다
+  verify: {method: test, criteria: 슬롯이 3개인 장치에서 FS 0으로 커밋하면 성공하고 로그에서 슬롯 1~3 가운데 하나의 리비전이 바뀐다}
+  contracts: [{when: cmd.op == 'FwCommit' and cmd.CA <= 3 and cmd.FS == 0 and Done, then: 1 <= Fw.CommitSlot and Fw.CommitSlot <= IDC.FRMW_Slots}]
+- id: NVME-ADM-024
+  title: 활성화를 기다리는 이미지의 기록
+  type: functional
+  priority: must
+  src: [S5.11.1-01, S5.11.1-02, S5.11.1-03]
+  derived: 세 문장은 상태 코드마다 이후 어떤 리셋에서 이미지가 바뀌는지를 정한다. 상태 코드와 이후의 리셋을 잇기 위해 대기 상태를 기록하는 규칙을 따로 적었다
+  when: Firmware Commit을 `FwNeedsConvReset`이나 `FwNeedsSubsysReset`이나 `FwNeedsCtrlReset` 상태로 완료하면
+  actor: 컨트롤러
+  shall: 커밋한 슬롯과 상태 코드가 나타내는 리셋의 종류를 활성화 대기 상태로 남겨야 한다
+  why: 세 상태 코드는 모두 커밋 자체는 성공했다는 뜻이다
+  verify: {method: test, criteria: 세 상태 코드로 끝난 커밋 각각에 대해 맞는 리셋을 한 번 하면 커밋한 슬롯의 이미지가 실행된다}
+  contracts:
+  - {when: "cmd.op == 'FwCommit' and cqe.status in {'FwNeedsConvReset','FwNeedsSubsysReset','FwNeedsCtrlReset'}", then: Fw.PendingSlot == Fw.CommitSlot}
+  - {when: cmd.op == 'FwCommit' and cqe.status == 'FwNeedsConvReset', then: Fw.Pending == 'Conventional'}
+  - {when: cmd.op == 'FwCommit' and cqe.status == 'FwNeedsSubsysReset', then: Fw.Pending == 'Subsystem'}
+  - {when: cmd.op == 'FwCommit' and cqe.status == 'FwNeedsCtrlReset', then: Fw.Pending == 'CtrlReset'}
+- id: NVME-ADM-025
+  title: Conventional Reset 전의 펌웨어 유지
+  type: functional
+  priority: must
+  src: [S5.11.1-01]
+  while: Conventional Reset이 필요한 이미지가 활성화를 기다리는 동안
+  when: Function Level Reset이나 Controller Reset이 일어나면
+  actor: 컨트롤러
+  shall: 실행 중인 펌웨어 이미지로 계속 동작해야 한다
+  why: 필요한 범위보다 좁은 리셋에서 이미지를 바꾸면 초기화되지 않은 상태가 남는다
+  verify: {method: test, criteria: 1h/0Bh로 끝난 커밋 뒤 Controller Reset과 FLR을 해도 FR 필드가 그대로이고 Conventional Reset 뒤에 새 리비전이 된다}
+  contracts: [{when: pre(Fw.Pending) == 'Conventional' and (CtrlReset or Rst.Ext == 'FLR'), then: stable(Fw.RunningSlot)}]
+- id: NVME-ADM-026
+  title: NVM Subsystem Reset 전의 펌웨어 유지
+  type: functional
+  priority: must
+  src: [S5.11.1-02]
+  while: NVM Subsystem Reset이 필요한 이미지가 활성화를 기다리는 동안
+  when: NVM Subsystem Reset이 아닌 Controller Level Reset이 일어나면
+  actor: 컨트롤러
+  shall: 실행 중인 펌웨어 이미지로 계속 동작해야 한다
+  why: 슬롯을 공유하는 다른 컨트롤러와 펌웨어가 어긋나지 않게 한다
+  verify: {method: test, criteria: 1h/10h로 끝난 커밋 뒤 Controller Reset과 FLR과 Conventional Reset을 해도 FR 필드가 그대로이다}
+  contracts: [{when: pre(Fw.Pending) == 'Subsystem' and AnyReset and Rst.Ext != 'Subsystem', then: stable(Fw.RunningSlot)}]
+- id: NVME-ADM-027
+  title: 다음 리셋에서의 펌웨어 활성화
+  type: functional
+  priority: must
+  src: [S5.11.1-03]
+  while: 모든 Controller Level Reset에서 활성화할 수 있는 이미지가 활성화를 기다리는 동안
+  when: Controller Level Reset이 일어나고 이미지를 읽어 들이는 데 성공하면
+  actor: 컨트롤러
+  shall: 대기 중인 슬롯의 이미지로 실행을 바꾸어야 한다
+  why: 호스트는 리셋 한 번으로 새 펌웨어가 실행된다고 가정한다. 읽어 들이기에 실패한 경우는 8.1절이 정한다
+  verify: {method: test, criteria: 1h/11h로 끝난 커밋 뒤 CC.EN을 껐다 켜면 FR 필드가 새 리비전이다}
+  contracts: [{when: pre(Fw.Pending) == 'CtrlReset' and AnyReset and not Fw.LoadFails, then: Fw.RunningSlot == pre(Fw.PendingSlot)}]
+- id: NVME-ADM-028
+  title: 리셋이 필요하다는 상태 코드의 사용 조건
+  type: interface
+  priority: should
+  src: [S5.11.1-04]
+  if: "`cmd.CA`가 3(011b)이 아닌 Firmware Commit을 완료하면"
+  actor: 컨트롤러
+  shall: "`FwNeedsCtrlReset` 상태를 사용하지 않는 것이 권고된다"
+  why: 다음 리셋에서 활성화하는 동작은 리셋이 필요한 것이 당연하므로 성공으로 충분하다
+  verify: {method: test, criteria: CA 000b와 001b와 010b로 보낸 모든 커밋에서 1h/11h가 나오지 않는다}
+  contracts: [{when: cmd.op == 'FwCommit' and cmd.CA != 3, then: cqe.status != 'FwNeedsCtrlReset'}]
+- id: NVME-ADM-029
+  title: 활성화가 금지된 펌웨어 이미지
+  type: security
+  priority: must
+  src: [S5.11.1-05]
+  if: 컨트롤러가 공급사 고유의 이유로 활성화를 금지한 이미지를 활성화하도록 요청하는 Firmware Commit을 받으면
+  actor: 컨트롤러
+  shall: 명령을 `FwProhibited` 상태로 완료해야 한다
+  why: 이미지가 손상된 경우와 정책 때문에 막힌 경우를 호스트가 구분할 수 있다
+  verify: {method: test, criteria: 하위 리비전을 지원하지 않는 장치에 낮은 리비전을 CA 001b와 010b와 011b로 커밋하면 1h/13h로 끝난다}
+  contracts: [{when: "cmd.op == 'FwCommit' and cmd.CA in {1, 2, 3} and Fw.Prohibited", raises: FwProhibited}]
+- id: NVME-ADM-030
+  title: 겹치지 않는 펌웨어 조각
+  type: interface
+  priority: should
+  src: [S5.12-01]
+  when: 같은 이미지의 다른 조각을 이미 보낸 상태에서 `FwDownload` 명령을 제출하면
+  actor: 호스트
+  shall: 새 조각의 dword 범위를 이미 보낸 조각의 범위와 겹치지 않게 정하는 것이 권고된다
+  why: 겹친 부분의 내용이 어느 조각의 것인지 정할 수 없고 `OverlappingRange` 오류가 날 수 있다
+  verify: {method: test, criteria: 이미지 하나를 여러 조각으로 보낸 기록에서 어느 두 조각의 범위도 겹치지 않는다}
+  contracts: [{when: cmd.op == 'FwDownload' and Fw.EarlierSent, then: cmd.OFST > Fw.EarlierOFST + Fw.EarlierNUMD or cmd.OFST + cmd.NUMD < Fw.EarlierOFST}]
+- id: NVME-ADM-031
+  title: 펌웨어 조각의 단위와 정렬
+  type: interface
+  priority: should
+  src: [S5.12-01]
+  where: "`IDC.FWUG`가 0(정보 없음)이나 FFh(제한 없음)가 아닌 경우"
+  when: "`FwDownload` 명령을 제출하면"
+  actor: 호스트
+  shall: "`cmd.OFST`와 조각의 길이를 `IDC.FWUG`가 나타내는 단위의 배수로 맞추는 것이 권고된다"
+  why: 단위를 지키지 않은 조각은 `InvalidField`나 `OverlappingRange`로 거부될 수 있다
+  verify: {method: test, criteria: FWUG가 1인 장치에 보낸 모든 조각의 OFST와 길이가 1024 dword의 배수이다}
+  contracts: [{when: cmd.op == 'FwDownload' and IDC.FWUG != 0 and IDC.FWUG != 255, then: cmd.FwOfstRem == 0 and cmd.FwLenRem == 0}]
+- id: NVME-ADM-032
+  title: 부트 파티션 조각의 순서
+  type: interface
+  priority: must
+  src: [S5.12-02]
+  while: 부트 파티션을 갱신하는 동안
+  when: 같은 이미지의 다른 조각을 이미 보낸 상태에서 `FwDownload` 명령을 제출하면
+  actor: 호스트
+  shall: 새 조각이 이미 보낸 모든 조각보다 이미지의 뒤쪽에 있도록 순서대로 제출해야 한다
+  why: 부트 파티션은 크기가 커서 컨트롤러가 조각을 받는 순서대로 기록할 수 있다
+  verify: {method: test, criteria: 부트 파티션 갱신 기록에서 OFST가 항상 증가한다}
+  contracts: [{when: Host.UpdatesBp and cmd.op == 'FwDownload' and Fw.EarlierSent, then: cmd.OFST > Fw.EarlierOFST + Fw.EarlierNUMD}]
+- id: NVME-ADM-033
+  title: 부트 파티션과 펌웨어의 따로 갱신
+  type: interface
+  priority: should
+  src: [S5.12-03]
+  actor: 호스트
+  shall: 부트 파티션과 펌웨어 이미지를 동시에 갱신하지 않는 것이 권고된다
+  why: 두 갱신이 같은 다운로드 명령을 쓰므로 조각이 섞인다
+  verify: {method: test, criteria: 두 갱신을 함께 요청하면 한쪽의 Firmware Commit이 완료된 뒤에 다른 쪽의 첫 다운로드가 관찰된다}
+  contracts: [{then: not (Host.UpdatesBp and Host.UpdatesFw)}]
+- id: NVME-ADM-034
+  title: 커밋 뒤 첫 다운로드에서 이전 조각 폐기
+  type: functional
+  priority: must
+  src: [S5.12-04]
+  when: Firmware Commit이 완료된 뒤 첫 `FwDownload` 명령이 성공하면
+  actor: 컨트롤러
+  shall: 그 전에 내려받은 이미지의 남은 조각을 모두 버리고 이번에 받은 조각 하나만 가지고 있어야 한다
+  why: 이전 이미지의 조각이 새 이미지에 섞이면 손상된 펌웨어가 커밋된다
+  verify: {method: test, criteria: 조각 A와 B를 받아 커밋한 뒤 조각 C만 받아 커밋하면 A와 B의 내용이 새 이미지에 들어가지 않는다}
+  contracts: [{when: cmd.op == 'FwDownload' and Fw.Downloads == 0 and Done, then: Fw.Pieces == 1}]
+- id: NVME-ADM-035
+  title: 커밋 전 리셋에서 내려받은 조각 폐기
+  type: functional
+  priority: must
+  src: [S5.12-05]
+  when: 펌웨어 이미지를 내려받은 뒤 Firmware Commit이 완료되기 전에 리셋이 일어나면
+  actor: 컨트롤러
+  shall: 내려받은 이미지의 조각을 모두 버려야 한다
+  why: 리셋 전후의 조각이 섞인 이미지가 커밋되는 것을 막는다
+  verify: {method: test, criteria: 이미지 전체를 내려받고 Controller Reset을 한 뒤 CA 000b로 커밋하면 성공하지 않는다}
+  contracts: [{when: AnyReset and Fw.Downloads > 0, then: Fw.Pieces == 0}]
+- id: NVME-ADM-036
+  title: 이미지 첫 조각의 오프셋
+  type: interface
+  priority: must
+  src: [S5.12-07]
+  when: 펌웨어 이미지의 시작 부분에 해당하는 조각을 보내면
+  actor: 호스트
+  shall: "`cmd.OFST`를 0으로 설정해야 한다"
+  why: 컨트롤러는 오프셋을 기준으로 전체 이미지를 조립한다
+  verify: {method: test, criteria: 모든 펌웨어 갱신 기록에서 이미지의 첫 바이트를 담은 명령의 CDW11이 0이다}
+  contracts: [{when: cmd.op == 'FwDownload' and Host.PieceIsStart, then: cmd.OFST == 0}]
+- id: NVME-ADM-037
+  title: 저장 값이 없을 때 돌려주는 값
+  type: functional
+  priority: must
+  src: [S5.13-01]
+  where: Select 필드를 지원하는 경우
+  if: 저장할 수 없는 기능이거나 저장한 값이 없는 기능에 대해 저장 값을 요청하는 Get Features 명령이 성공하면
+  actor: 컨트롤러
+  shall: 기본값을 요청받은 것처럼 기능의 기본값을 돌려주어야 한다
+  why: 저장한 값이 없으면 리셋 뒤에 적용될 값은 기본값이다
+  verify: {method: test, criteria: 저장한 적이 없는 기능과 저장할 수 없는 기능에 대해 SEL 010b와 001b로 읽은 값이 같다}
+  contracts: [{when: IDC.ONCS_Save and IsGetF and Done and cmd.SEL == 'Saved' and (not FV.Saveable or not FV.HasSaved), then: FV.Shown == FV.Default}]
+- id: NVME-ADM-038
+  title: 기본값 요청의 응답
+  type: functional
+  priority: must
+  src: [X5.13-A]
+  where: Select 필드를 지원하는 경우
+  when: 기본값을 요청하는 Get Features 명령이 성공하면
+  actor: 컨트롤러
+  shall: 기능의 기본값을 돌려주어야 한다
+  why: 호스트가 현재 값을 바꾸지 않고 기본값을 확인할 수 있다
+  verify: {method: test, criteria: 현재 값을 바꾼 뒤에도 SEL 001b로 읽은 값이 바꾸기 전과 같다}
+  contracts: [{when: IDC.ONCS_Save and IsGetF and Done and cmd.SEL == 'Default', then: FV.Shown == FV.Default}]
+- id: NVME-ADM-039
+  title: Namespace Attachment와 Management의 함께 지원
+  type: functional
+  priority: must
+  src: [S5.19-01, S5.20-01]
+  derived: 두 문장이 서로 반대 방향의 조건을 정하므로 하나의 요구사항으로 묶었다
+  where: Namespace Attachment와 Namespace Management 가운데 하나를 지원하는 경우
+  actor: 컨트롤러
+  shall: 다른 하나도 지원해야 한다
+  why: 생성한 네임스페이스는 연결해야 쓸 수 있고 연결할 네임스페이스는 생성해야 생긴다
+  verify: {method: test, criteria: 두 명령에 대한 응답이 둘 다 0h/01h이거나 둘 다 0h/01h가 아니다}
+  contracts:
+  - {when: Impl.OpNsAttach, then: Impl.OpNsMgmt}
+  - {when: Impl.OpNsMgmt, then: Impl.OpNsAttach}
+- id: NVME-ADM-040
+  title: 네임스페이스 관리 명령의 데이터 포인터
+  type: interface
+  priority: must
+  src: [S5.19-02, S5.20-03]
+  when: PRP를 사용하는 Namespace Attachment나 Namespace Management 명령을 제출하면
+  actor: 호스트
+  shall: 데이터 포인터를 PRP List를 가리키지 않게 설정해야 한다
+  why: 데이터 구조가 4096바이트이므로 페이지 경계를 두 번 이상 넘지 않는다
+  verify: {method: test, criteria: 버퍼를 페이지 중간에서 시작하게 해도 두 명령의 PRP2가 데이터 페이지의 주소이다}
+  contracts: [{when: "cmd.op in {'NsAttach','NsMgmt'} and cmd.PSDT == 'PRP'", then: not cmd.PRP2_IsList}]
+- id: NVME-ADM-041
+  title: 새 네임스페이스의 번호
+  type: functional
+  priority: must
+  src: [S5.20-02]
+  when: 네임스페이스를 생성하는 Namespace Management 명령이 성공하면
+  actor: 컨트롤러
+  shall: 유효한 NSID 가운데 다른 네임스페이스에 할당되지 않은 번호를 골라 `cqe.NewNSID`로 돌려주어야 한다
+  why: 이미 쓰는 번호를 주면 두 네임스페이스를 구분할 수 없다
+  verify: {method: test, criteria: NSID 1과 3이 할당된 장치에서 생성하면 두 번호가 아니고 NN 이하인 번호가 돌아온다}
+  contracts:
+  - {when: cmd.op == 'NsMgmt' and cmd.NsOp == 'Create' and Done, then: 1 <= cqe.NewNSID and cqe.NewNSID <= IDC.NN}
+  - {when: cmd.op == 'NsMgmt' and cmd.NsOp == 'Create' and Done and WNS.Allocated, then: cqe.NewNSID != WNS.ID}
+- id: NVME-ADM-042
+  title: 생성 자료 구조의 예약 필드
+  type: interface
+  priority: must
+  src: [S5.20-04]
+  when: 네임스페이스를 생성하는 Namespace Management 명령을 제출하면
+  actor: 호스트
+  shall: 자료 구조의 예약된 필드를 0h로 설정해야 한다
+  why: 이후의 규격이 그 필드에 의미를 주었을 때 요청이 다르게 해석되지 않는다
+  verify: {method: test, criteria: 생성 명령의 데이터 버퍼에서 Figure 266이 예약으로 표시한 바이트가 모두 0이다}
+  contracts: [{when: cmd.op == 'NsMgmt' and cmd.NsOp == 'Create', then: Host.NsDataRsvd == 0}]
+- id: NVME-ADM-043
+  title: 용량 부족 오류의 필요 용량 보고
+  type: interface
+  priority: must
+  src: [S5.20.1-01]
+  if: 네임스페이스 생성이 `NsInsufficientCap` 상태로 끝나면
+  actor: 컨트롤러
+  shall: 오류 정보 로그의 Command Specific Information 필드에 생성에 필요한 할당되지 않은 용량의 합계를 바이트 단위로 기록해야 한다
+  why: 호스트가 얼마나 비워야 다시 시도할 수 있는지 알 수 있다
+  verify: {method: test, criteria: 100GiB가 남은 장치에 200GiB 네임스페이스를 요청하면 오류 로그의 값이 200GiB 이상이고 그만큼 확보한 뒤에는 생성이 성공한다}
+  contracts: [{when: cmd.op == 'NsMgmt' and cqe.status == 'NsInsufficientCap', then: LOG.Error_CSI == Ns.NeededBytes}]
+- id: NVME-ADM-044
+  title: 보호된 네임스페이스의 삭제 거부
+  type: security
+  priority: must
+  src: [S5.20.1-02]
+  if: 쓰기 보호된 네임스페이스를 지정한 삭제 동작의 Namespace Management 명령을 받으면
+  actor: 컨트롤러
+  shall: 명령을 `NsWriteProtected` 상태로 완료해야 한다
+  why: 삭제는 보호된 데이터를 모두 없앤다
+  verify: {method: test, criteria: 쓰기 보호된 NSID 2의 삭제가 0h/20h로 끝나고 네임스페이스와 데이터가 그대로이다}
+  contracts: [{when: "cmd.op == 'NsMgmt' and cmd.NsOp == 'Delete' and cmd.NsidKind in {'Active','Inactive'} and pre(NS.WPS) != 'None'", raises: NsWriteProtected}]

@@ -1,0 +1,606 @@
+spec: NVME-IDC
+title: Identify Controller 자료 구조
+status: active
+purpose: Identify Controller 자료 구조가 보고하는 능력 필드의 값, 필드 사이의 관계, 그 능력에 따르는 컨트롤러와 호스트의 의무를 정합니다 (5.15.2.2).
+requirements:
+- id: NVME-IDC-001
+  title: 제조사 OUI의 유효성
+  type: data
+  priority: must
+  src: [S5.15.2.2-01]
+  actor: 컨트롤러
+  shall: Identify Controller 자료 구조의 OUI로 IEEE Registration Authority가 할당한 식별자를 보고해야 한다
+  why: 할당받지 않은 값은 다른 제조사의 식별자와 겹칠 수 있다
+  verify: {method: inspection, criteria: 바이트 75:73의 값이 IEEE 공개 OUI 목록에 제조사 이름으로 등록되어 있다}
+  noncontract: 유효성을 정하는 기준이 장치 밖에 있는 IEEE 등록 목록이다
+- id: NVME-IDC-002
+  title: 최대 데이터 전송 크기의 준수
+  type: interface
+  priority: should
+  src: [S5.15.2.2-02]
+  where: "`IDC.MDTS`가 0이 아닌 경우"
+  when: 데이터를 전송하는 명령을 제출하면
+  actor: 호스트
+  shall: 전송 크기인 `RequestedBytes`를 `MdtsBytes` 이하로 하는 것이 권고된다
+  why: 더 큰 명령은 처리되지 않고 오류로 중단된다
+  verify: {method: test, criteria: MDTS가 5이고 MPSMIN이 0인 장치에서 1MiB 읽기 요청이 131072바이트 이하의 명령 8개로 나뉜다}
+  contracts: [{when: "IDC.MDTS != 0 and cmd.op != 'None' and cmd.Xfer != 'None'", then: RequestedBytes <= MdtsBytes}]
+- id: NVME-IDC-003
+  title: 최대 데이터 전송 크기를 넘는 명령의 중단
+  type: functional
+  priority: must
+  src: [X5.15.2.2-A]
+  where: "`IDC.MDTS`가 0이 아닌 경우"
+  if: 데이터를 전송하는 명령의 `Xfer.MdtsLength`가 `MdtsBytes`보다 크면
+  actor: 컨트롤러
+  shall: 명령을 `InvalidField` 상태로 중단해야 한다
+  why: 내부 버퍼가 받을 수 없는 전송을 시작하지 않는다
+  verify: {method: test, criteria: 한계보다 논리 블록 하나만큼 큰 Read와 Write가 0h/02h로 끝나고 한계와 같은 크기의 명령은 성공한다}
+  contracts: [{when: "IDC.MDTS != 0 and cmd.op != 'None' and cmd.Xfer != 'None' and Xfer.MdtsLength > MdtsBytes", raises: InvalidField}]
+- id: NVME-IDC-004
+  title: 전송 크기 계산의 Bit Bucket 포함
+  type: functional
+  priority: must
+  src: [S5.15.2.2-03]
+  derived: 보내는 버퍼의 Bit Bucket을 더하지 않는 부분은 같은 필드 설명의 이어지는 문장이다
+  where: SGL Bit Bucket 서술자를 지원하는 경우
+  when: 데이터를 전송하는 명령의 크기를 최대 데이터 전송 크기와 비교하면
+  actor: 컨트롤러
+  shall: "`Xfer.MdtsLength`에 호스트가 데이터를 받는 버퍼의 Bit Bucket 길이만 더해야 한다"
+  why: 읽기에서는 버려질 데이터도 매체에서 읽어야 하므로 내부 자원을 차지한다
+  verify: {method: test, criteria: 한계 크기의 Read에 Bit Bucket 512바이트를 더하면 0h/02h로 끝나고 같은 서술자를 더한 Write는 성공한다}
+  contracts: [{when: "IDC.SGLS_BitBucket and cmd.op != 'None' and cmd.Xfer != 'None'", then: Xfer.MdtsLength == RequestedBytes}]
+- id: NVME-IDC-005
+  title: 규격 개정판의 보고
+  type: data
+  priority: must
+  src: [S5.15.2.2-04]
+  derived: 같은 필드 설명은 VS 레지스터가 보고하는 값을 담는다고 정한다. VS가 1.2 이상이면 그 값은 0이 아니다
+  where: 규격 1.2 이상을 따르는 경우
+  actor: 컨트롤러
+  shall: "`IDC.VER`을 `VS.Value`와 같은 0이 아닌 값으로 보고해야 한다"
+  why: 호스트는 개정판에 따라 필드의 의미를 다르게 해석한다
+  verify: {method: test, criteria: 바이트 83:80의 값이 오프셋 08h에서 읽은 값과 같다}
+  contracts: [{when: VS.Value >= 0x10200, then: IDC.VER == VS.Value}]
+- id: NVME-IDC-006
+  title: 켜지 않은 선택 이벤트의 금지
+  type: interface
+  priority: must
+  src: [S5.15.2.2-05]
+  while: 호스트가 선택 비동기 이벤트를 켜지 않은 동안
+  actor: 컨트롤러
+  shall: 그 이벤트를 `AE.Reports`로 보고하지 않아야 한다
+  why: 이전 개정판에 맞춘 호스트는 모르는 이벤트를 처리하지 못한다
+  verify: {method: test, criteria: 리셋 직후 기능 0Bh를 설정하지 않고 네임스페이스 변경과 펌웨어 활성화와 ANA 전이를 일으키면 대기 중인 Asynchronous Event Request가 완료되지 않는다}
+  contracts:
+  - {when: not pre(FEAT.AEC_NsAttr), then: AE.Reports != 'NsAttrChanged'}
+  - {when: not pre(FEAT.AEC_FwActivation), then: AE.Reports != 'FwActivationStarting'}
+  - {when: not pre(FEAT.AEC_AnaChange), then: AE.Reports != 'AnaChange'}
+  - {when: not pre(FEAT.AEC_PredLat), then: AE.Reports != 'PredLatEvent'}
+  - {when: not pre(FEAT.AEC_LbaStatus), then: AE.Reports != 'LbaStatusAlert'}
+  - {when: not pre(FEAT.AEC_EnduranceGroup), then: AE.Reports != 'EnduranceEvent'}
+- id: NVME-IDC-007
+  title: 네임스페이스 입도 보고의 전제
+  type: data
+  priority: must
+  src: [S5.15.2.2-06]
+  where: Namespace Management 기능을 지원하지 않는 경우
+  actor: 컨트롤러
+  shall: "`IDC.CTRATT_NsGranularity`를 0으로 보고해야 한다"
+  why: 입도는 네임스페이스를 생성할 때만 쓰는 정보이다
+  verify: {method: test, criteria: OACS 비트 3이 0인 장치에서 CTRATT 비트 7이 0이다}
+  contracts: [{when: not IDC.OACS_NsMgmt, then: not IDC.CTRATT_NsGranularity}]
+- id: NVME-IDC-008
+  title: 지원하는 읽기 복구 수준의 보고
+  type: data
+  priority: must
+  src: [S5.15.2.2-07]
+  where: Read Recovery Level을 지원하는 경우
+  actor: 컨트롤러
+  shall: "`IDC.RRLS`로 실제로 제공하는 수준의 비트 모음인 `Impl.RrlMask`를 보고해야 한다"
+  why: 호스트는 이 필드에 표시된 수준만 선택할 수 있다
+  verify: {method: test, criteria: 1로 표시된 모든 수준은 기능 12h로 설정되고 0으로 표시된 수준의 설정은 오류로 끝난다}
+  contracts: [{when: IDC.CTRATT_RRL, then: IDC.RRLS == Impl.RrlMask}]
+- id: NVME-IDC-009
+  title: 필수 읽기 복구 수준
+  type: functional
+  priority: must
+  src: [S5.15.2.2-08]
+  where: Read Recovery Level을 지원하는 경우
+  actor: 컨트롤러
+  shall: 수준 4와 수준 15를 지원하여 `IDC.RRLS`의 비트 4와 비트 15를 1로 보고해야 한다
+  why: 수준 4는 기본값이고 수준 15는 가장 빨리 실패하는 동작이어서 모든 호스트가 쓸 수 있어야 한다
+  verify: {method: test, criteria: CTRATT 비트 3이 1인 장치에서 RRLS와 8010h의 비트별 곱이 8010h이다}
+  contracts: [{when: IDC.CTRATT_RRL, then: (IDC.RRLS // 16) % 2 == 1 and (IDC.RRLS // 32768) % 2 == 1}]
+- id: NVME-IDC-010
+  title: 컨트롤러 유형의 보고
+  type: data
+  priority: must
+  src: [S5.15.2.2-09]
+  where: 규격 1.4 이상을 따르는 경우
+  actor: 컨트롤러
+  shall: "`IDC.CNTRLTYPE`으로 0h가 아닌 실제 유형을 보고해야 한다"
+  why: 호스트는 유형에 따라 I/O 큐를 만들지를 정한다
+  verify: {method: test, criteria: VS가 00010400h 이상인 장치에서 바이트 111이 01h나 02h나 03h이다}
+  contracts: [{when: VS.Value >= 0x10400, then: IDC.CNTRLTYPE != 'NotReported'}]
+- id: NVME-IDC-011
+  title: FRU 식별자의 일치
+  type: data
+  priority: must
+  src: [S5.15.2.2-10]
+  actor: 컨트롤러
+  shall: "`IDC.FGUID`로 같은 FRU의 모든 컨트롤러에 공통인 `FRU.Guid`를 보고해야 한다"
+  why: 호스트는 이 값으로 어떤 컨트롤러들이 함께 교체되는지 안다
+  verify: {method: test, criteria: 한 장치의 모든 컨트롤러에서 읽은 바이트 127:112가 서로 같다}
+  contracts: [{then: IDC.FGUID == FRU.Guid}]
+- id: NVME-IDC-012
+  title: 지시어 명령의 지원
+  type: functional
+  priority: must
+  src: [S5.15.2.2-11]
+  where: Directives를 지원하는 경우
+  when: "`DirSend`나 `DirReceive` 명령을 처리하면"
+  actor: 컨트롤러
+  shall: 명령을 `InvalidOpcode` 상태로 끝내지 않아야 한다
+  why: 두 명령이 없으면 호스트가 지시어를 켜거나 상태를 읽을 수 없다
+  verify: {method: test, criteria: OACS 비트 5가 1인 장치에서 Identify 지시어의 매개변수를 읽는 Directive Receive가 성공한다}
+  contracts: [{when: "IDC.OACS_Directives and cmd.op in {'DirSend','DirReceive'}", then: cqe.status != 'InvalidOpcode'}]
+- id: NVME-IDC-013
+  title: 펌웨어 슬롯 수의 보고
+  type: data
+  priority: must
+  src: [S5.15.2.2-12]
+  actor: 컨트롤러
+  shall: "`IDC.FRMW`의 비트 3:1을 1 이상 7 이하인 펌웨어 슬롯 수로 보고해야 한다"
+  why: 실행 중인 이미지를 담는 슬롯이 적어도 하나 있어야 한다
+  verify: {method: test, criteria: 모든 장치에서 바이트 260의 비트 3:1이 000b가 아니다}
+  contracts:
+  - {then: 1 <= (IDC.FRMW // 2) % 8}
+  - {then: IDC.FRMW_Slots == (IDC.FRMW // 2) % 8}
+- id: NVME-IDC-014
+  title: 전력 상태 수의 범위
+  type: data
+  priority: must
+  src: [S5.15.2.2-13]
+  derived: 필드는 0부터 세는 값이므로 0h가 이미 전력 상태 하나를 나타낸다. 최소 하나를 지원하라는 부분은 모든 값에서 만족된다
+  actor: 컨트롤러
+  shall: 전력 상태를 하나 이상 32개 이하로 지원하여 `IDC.NPSS`를 31 이하로 보고해야 한다
+  why: 전력 상태 디스크립터의 자리가 32개뿐이다
+  verify: {method: test, criteria: 바이트 263이 31 이하이고 그 번호까지의 모든 전력 상태에 0이 아닌 최대 전력이 있다}
+  contracts: [{then: IDC.NPSS <= 31}]
+- id: NVME-IDC-015
+  title: 경고 온도에서의 냉각
+  type: reliability
+  priority: should
+  src: [S5.15.2.2-14]
+  while: "`Temp.Composite`가 0이 아닌 `IDC.WCTEMP` 이상인 동안"
+  actor: 호스트
+  shall: 온도를 경고 임계값 아래로 유지하도록 냉각을 늘리거나 작업 부하를 줄이는 것이 권고된다
+  why: 임계값을 넘은 상태가 이어지면 위험 온도에 이르러 성능과 데이터 보존을 보장하기 어렵다
+  verify: {method: test, criteria: 온도를 WCTEMP까지 올리면 플랫폼이 팬 속도를 높이거나 명령 수를 줄인 기록이 남는다}
+  contracts: [{when: IDC.WCTEMP != 0 and Temp.Composite >= IDC.WCTEMP, then: Host.CoolsDevice}]
+- id: NVME-IDC-016
+  title: 경고 온도와 위험 온도 임계값의 보고
+  type: data
+  priority: must
+  src: [S5.15.2.2-15, S5.15.2.2-16]
+  where: 규격 1.2 이상을 따르는 경우
+  actor: 컨트롤러
+  shall: "`IDC.WCTEMP`와 `IDC.CCTEMP`를 0이 아닌 값으로 보고해야 한다"
+  why: 임계값이 없으면 호스트가 과열에 대응할 시점을 정할 수 없다
+  verify: {method: test, criteria: VS가 00010200h 이상인 장치에서 바이트 267:266과 269:268이 모두 0이 아니다}
+  contracts: [{when: VS.Value >= 0x10200, then: IDC.WCTEMP != 0 and IDC.CCTEMP != 0}]
+- id: NVME-IDC-017
+  title: 펌웨어 활성화 중단 시간의 유효성
+  type: performance
+  priority: must
+  src: [S5.15.2.2-17]
+  where: 리셋 없는 펌웨어 활성화를 지원하고 `IDC.MTFA`가 0이 아닌 경우
+  actor: 컨트롤러
+  shall: 펌웨어를 활성화하느라 명령 처리를 멈추는 가장 긴 시간인 `Impl.FwPauseMax`를 MTFA가 나타내는 시간 이하로 유지해야 한다
+  why: 호스트는 이 값으로 활성화 중의 명령 제한 시간을 정한다. 0h는 최대 시간이 정의되지 않음을 뜻한다
+  verify: {method: test, criteria: 쓰기 부하 중에 즉시 활성화를 100회 반복하여 잰 가장 긴 명령 중단이 MTFA에 100ms를 곱한 값 이하이다}
+  contracts: [{when: IDC.FRMW_NoReset and IDC.MTFA != 0, then: Impl.FwPauseMax <= ms(100 * IDC.MTFA)}]
+- id: NVME-IDC-018
+  title: Host Memory Buffer 크기의 관계
+  type: data
+  priority: must
+  src: [S5.15.2.2-18]
+  actor: 컨트롤러
+  shall: "`IDC.HMPRE`를 `IDC.HMMIN` 이상으로 보고해야 한다"
+  why: 권장 크기를 할당한 호스트가 최소 크기를 만족하지 못하는 일이 없어야 한다
+  verify: {method: test, criteria: 바이트 275:272의 값이 바이트 279:276의 값보다 작지 않다}
+  contracts: [{then: IDC.HMPRE >= IDC.HMMIN}]
+- id: NVME-IDC-019
+  title: 전체 용량과 미할당 용량의 보고
+  type: data
+  priority: must
+  src: [S5.15.2.2-19, S5.15.2.2-20]
+  where: Namespace Management 기능을 지원하는 경우
+  actor: 컨트롤러
+  shall: "`IDC.TNVMCAP`과 `IDC.UNVMCAP`으로 NVM 서브시스템의 실제 전체 용량과 미할당 용량을 보고해야 한다"
+  why: 호스트가 만들 수 있는 네임스페이스의 크기를 계산하는 근거이다
+  verify: {method: test, criteria: 네임스페이스를 모두 삭제하면 UNVMCAP이 TNVMCAP에 가까워지고 하나를 생성하면 그 NVMCAP만큼 UNVMCAP이 줄어든다}
+  contracts: [{when: IDC.OACS_NsMgmt, then: IDC.TNVMCAP == Subsys.TotalNvm and IDC.UNVMCAP == Subsys.FreeNvm}]
+- id: NVME-IDC-020
+  title: 의미 없는 RPMB 크기의 무시
+  type: interface
+  priority: must
+  src: [S5.15.2.2-21, S5.15.2.2-22]
+  derived: 필드를 무시하는 쪽은 자료 구조를 읽는 호스트로 해석했다
+  where: "`IDC.RPMBS_Units`가 0인 경우"
+  actor: 호스트
+  shall: "`IDC.RPMBS_AccessSize`와 `IDC.RPMBS_TotalSize`를 RPMB의 크기로 사용하지 않아야 한다"
+  why: 0부터 세는 값이라 필드가 0h여도 한 단위로 잘못 해석하게 된다
+  verify: {method: test, criteria: 바이트 312의 비트 2:0이 0인 장치에서 호스트가 두 크기 필드의 값과 관계없이 RPMB가 없다고 표시한다}
+  contracts: [{when: IDC.RPMBS_Units == 0, then: Host.RpmbAccessBytes == 0 and Host.RpmbTotalBytes == 0}]
+- id: NVME-IDC-021
+  title: 모든 RPMB 대상의 능력 일치
+  type: data
+  priority: must
+  src: [S5.15.2.2-23]
+  where: "`IDC.RPMBS_Units`가 0이 아닌 경우"
+  actor: 컨트롤러
+  shall: 모든 RPMB 대상을 RPMBS 필드가 나타내는 크기와 접근 크기로 제공해야 한다
+  why: 필드가 하나뿐이어서 대상마다 다른 능력을 호스트에게 알릴 방법이 없다
+  verify: {method: test, criteria: 각 대상에서 마지막 512바이트의 읽기가 성공하고 그 다음 주소의 읽기가 실패하며 최대 접근 크기도 대상마다 같다}
+  contracts: [{when: IDC.RPMBS_Units != 0, then: RPMB.TargetBytes == bytes(131072 * (IDC.RPMBS_TotalSize + 1)) and RPMB.TargetAccessBytes == bytes(512 * (IDC.RPMBS_AccessSize + 1))}]
+- id: NVME-IDC-022
+  title: RPMB에 필요한 보안 명령
+  type: security
+  priority: must
+  src: [S5.15.2.2-24]
+  where: "`IDC.RPMBS_Units`가 0이 아닌 경우"
+  actor: 컨트롤러
+  shall: "`SecSend`와 `SecReceive` 명령을 지원하여 `IDC.OACS_Security`를 1로 보고해야 한다"
+  why: RPMB에는 두 명령으로만 접근할 수 있다
+  verify: {method: test, criteria: RPMB 대상이 있는 장치에서 OACS 비트 0이 1이고 보안 프로토콜 EAh의 쓰기 카운터 읽기가 성공한다}
+  contracts: [{when: IDC.RPMBS_Units != 0, then: IDC.OACS_Security}]
+- id: NVME-IDC-023
+  title: Fabrics 구현의 Keep Alive
+  type: functional
+  priority: must
+  src: [S5.15.2.2-25]
+  where: NVMe over Fabrics 구현인 경우
+  actor: 컨트롤러
+  shall: Keep Alive 기능을 지원하여 `IDC.KAS`를 0이 아닌 값으로 보고해야 한다
+  why: 네트워크로 연결된 호스트가 사라졌음을 알 다른 방법이 없다
+  verify: {method: test, criteria: Fabrics 컨트롤러에서 바이트 321:320이 0이 아니다}
+  contracts: [{when: Impl.Transport == 'Fabrics', then: IDC.KAS != 0}]
+- id: NVME-IDC-024
+  title: 호스트 제어 열 관리 기능의 지원
+  type: functional
+  priority: must
+  src: [S5.15.2.2-26]
+  where: "`IDC.HCTMA`가 1인 경우"
+  actor: 컨트롤러
+  shall: "`SetFeatures`와 `GetFeatures` 명령에서 기능 10h를 지원해야 한다"
+  why: 호스트가 열 관리 온도를 설정하는 유일한 방법이다
+  verify: {method: test, criteria: HCTMA 비트 0이 1인 장치에서 기능 10h의 Get Features와 유효한 온도의 Set Features가 성공한다}
+  contracts: [{when: IDC.HCTMA, then: Impl.FID_HCTM}]
+- id: NVME-IDC-025
+  title: 삭제 능력 필드와 Sanitize 지원
+  type: data
+  priority: must
+  src: [S5.15.2.2-27, S5.15.2.2-28]
+  derived: Sanitize를 지원하지 않으면 필드 전체가 0이어야 한다. NODMMAS와 NDI는 NVME-IDC-027이 세 종류의 비트와 함께 0으로 묶는다
+  actor: 컨트롤러
+  shall: "`Sanitize` 명령을 지원할 때에만 SANICAP을 0이 아닌 값으로 보고해야 한다"
+  why: 호스트는 이 필드로 명령의 지원 여부와 고를 수 있는 삭제 종류를 함께 판단한다
+  verify: {method: test, criteria: 바이트 331:328이 0인 장치는 Sanitize를 0h/01h로 끝내고 0이 아닌 장치는 표시된 종류의 Sanitize를 받아들인다}
+  contracts: [{then: AnySanitizeType == Impl.Sanitize}]
+- id: NVME-IDC-026
+  title: 추가 매체 변경 여부의 명시
+  type: data
+  priority: must
+  src: [S5.15.2.2-29]
+  derived: 11b는 예약된 값이므로 남는 값은 01b와 10b이다
+  where: 규격 1.4 이상을 따르고 지원하는 Sanitize 종류가 있는 경우
+  actor: 컨트롤러
+  shall: "`IDC.SANICAP_NODMMAS`를 01b 또는 10b로 보고해야 한다"
+  why: 삭제 결과를 검사하려는 호스트는 매체가 다시 바뀌는지를 알아야 한다
+  verify: {method: test, criteria: VS가 00010400h 이상이고 SANICAP 비트 2:0이 0이 아닌 장치에서 비트 31:30이 01b나 10b이다}
+  contracts: [{when: VS.Value >= 0x10400 and AnySanitizeType, then: "IDC.SANICAP_NODMMAS in {'NotModified','Modified'}"}]
+- id: NVME-IDC-027
+  title: 삭제 종류가 없을 때의 나머지 비트
+  type: data
+  priority: must
+  src: [S5.15.2.2-30, S5.15.2.2-31]
+  where: SANICAP의 비트 2:0이 모두 0인 경우
+  actor: 컨트롤러
+  shall: "`IDC.SANICAP_NODMMAS`를 00b로 보고하고 `IDC.SANICAP_NDI`를 0으로 보고해야 한다"
+  why: 지원하지 않는 명령의 부가 정보가 남으면 필드 전체가 0이라는 조건이 깨진다
+  verify: {method: test, criteria: Sanitize를 지원하지 않는 장치에서 바이트 331:328 전체가 0이다}
+  contracts: [{when: not AnySanitizeType, then: IDC.SANICAP_NODMMAS == 'NotDefined' and not IDC.SANICAP_NDI}]
+- id: NVME-IDC-028
+  title: ANA 지원 때의 0이 아닌 필드
+  type: data
+  priority: must
+  src: [S5.15.2.2-32, S5.15.2.2-35, S5.15.2.2-37]
+  where: ANA 보고를 지원하는 경우
+  actor: 컨트롤러
+  shall: "`IDC.ANATT`와 `IDC.ANAGRPMAX`와 `IDC.NANAGRPID`를 0이 아닌 값으로 보고하고 `IDC.NANAGRPID`를 `IDC.ANAGRPMAX` 이하로 보고해야 한다"
+  why: 호스트가 상태 전이를 기다릴 시간과 로그 크기를 이 값들로 계산한다
+  verify: {method: test, criteria: CMIC 비트 3이 1인 장치에서 세 필드가 모두 0이 아니고 NANAGRPID가 ANAGRPMAX를 넘지 않는다}
+  contracts:
+  - {when: IDC.CMIC_ANA, then: IDC.ANATT != 0 and IDC.ANAGRPMAX != 0}
+  - {when: IDC.CMIC_ANA, then: IDC.NANAGRPID != 0 and IDC.NANAGRPID <= IDC.ANAGRPMAX}
+- id: NVME-IDC-029
+  title: ANA 미지원 때의 0인 필드
+  type: data
+  priority: must
+  src: [S5.15.2.2-33, S5.15.2.2-36, S5.15.2.2-38]
+  where: ANA 보고를 지원하지 않는 경우
+  actor: 컨트롤러
+  shall: "`IDC.ANATT`와 `IDC.ANAGRPMAX`와 `IDC.NANAGRPID`를 모두 0h로 보고해야 한다"
+  why: 호스트가 없는 ANA 그룹의 로그를 읽으려 하지 않게 한다
+  verify: {method: test, criteria: CMIC 비트 3이 0인 장치에서 세 필드가 모두 0h이다}
+  contracts: [{when: not IDC.CMIC_ANA, then: IDC.ANATT == 0 and IDC.ANAGRPMAX == 0 and IDC.NANAGRPID == 0}]
+- id: NVME-IDC-030
+  title: ANA 그룹 지정 생성의 전제
+  type: data
+  priority: must
+  src: [S5.15.2.2-34]
+  where: "`NsMgmt` 명령을 지원하지 않는 경우"
+  actor: 컨트롤러
+  shall: "`IDC.ANACAP_GroupId`를 0으로 보고해야 한다"
+  why: 이 비트는 네임스페이스 생성 명령의 필드에 관한 능력이다
+  verify: {method: test, criteria: OACS 비트 3이 0인 장치에서 ANACAP 비트 7이 0이다}
+  contracts: [{when: not IDC.OACS_NsMgmt, then: not IDC.ANACAP_GroupId}]
+- id: NVME-IDC-031
+  title: 필수 큐 항목 크기
+  type: interface
+  priority: must
+  src: [S5.15.2.2-39, S5.15.2.2-40]
+  actor: 컨트롤러
+  shall: "`IDC.SQES_Min`을 6으로 보고하고 `IDC.CQES_Min`을 4로 보고해야 한다"
+  why: NVM 명령 집합의 제출 항목은 64바이트이고 완료 항목은 16바이트이다
+  verify: {method: test, criteria: 바이트 512의 비트 3:0이 6이고 바이트 513의 비트 3:0이 4이다}
+  contracts: [{then: IDC.SQES_Min == 6 and IDC.CQES_Min == 4}]
+- id: NVME-IDC-032
+  title: 최대 큐 항목 크기의 하한
+  type: interface
+  priority: must
+  src: [X5.15.2.2-B]
+  actor: 컨트롤러
+  shall: "`IDC.SQES_Max`를 `IDC.SQES_Min` 이상으로 보고하고 `IDC.CQES_Max`를 `IDC.CQES_Min` 이상으로 보고해야 한다"
+  why: 최댓값이 필수 크기보다 작으면 호스트가 고를 수 있는 항목 크기가 없다
+  verify: {method: test, criteria: 바이트 512와 513에서 비트 7:4의 값이 비트 3:0의 값보다 작지 않다}
+  contracts: [{then: IDC.SQES_Max >= IDC.SQES_Min and IDC.CQES_Max >= IDC.CQES_Min}]
+- id: NVME-IDC-033
+  title: Fabrics 구현의 동시 처리 명령 수
+  type: data
+  priority: must
+  src: [S5.15.2.2-41]
+  derived: 0h는 쓰지 않는 필드의 값이므로 필수인 구현은 0이 아닌 값을 보고한다
+  where: NVMe over Fabrics 구현인 경우
+  actor: 컨트롤러
+  shall: "`IDC.MAXCMD`를 0이 아닌 값으로 보고해야 한다"
+  why: Fabrics 호스트는 이 값으로 큐의 크기를 정한다
+  verify: {method: test, criteria: Fabrics 컨트롤러에서 바이트 515:514가 0이 아니다}
+  contracts: [{when: Impl.Transport == 'Fabrics', then: IDC.MAXCMD != 0}]
+- id: NVME-IDC-034
+  title: 쓰지 않는 동시 처리 명령 수
+  type: data
+  priority: must
+  src: [S5.15.2.2-42]
+  where: 컨트롤러가 동시 처리 명령 수를 보고하지 않는 경우
+  actor: 컨트롤러
+  shall: "`IDC.MAXCMD`를 0h로 보고해야 한다"
+  why: 호스트가 의미 없는 값으로 명령 수를 제한하지 않게 한다
+  verify: {method: test, criteria: 이 한계를 구현하지 않은 PCIe 장치에서 바이트 515:514가 0h이다}
+  contracts: [{when: not Impl.UsesMaxcmd, then: IDC.MAXCMD == 0}]
+- id: NVME-IDC-035
+  title: 예약 명령 네 가지의 지원
+  type: functional
+  priority: must
+  src: [S5.15.2.2-43]
+  where: 예약을 지원하는 경우
+  when: "`ResvReport`나 `ResvRegister`나 `ResvAcquire`나 `ResvRelease` 명령을 처리하면"
+  actor: 컨트롤러
+  shall: 명령을 `InvalidOpcode` 상태로 끝내지 않아야 한다
+  why: 네 명령 가운데 하나라도 없으면 호스트가 예약을 얻고 넘기고 확인하는 절차를 끝낼 수 없다
+  verify: {method: test, criteria: ONCS 비트 5가 1인 장치에서 네 명령이 모두 0h/01h가 아닌 상태로 끝난다}
+  contracts: [{when: "IDC.ONCS_Resv and CC.CSS != 'AdminOnly' and cmd.op in {'ResvReport','ResvRegister','ResvAcquire','ResvRelease'}", then: cqe.status != 'InvalidOpcode'}]
+- id: NVME-IDC-036
+  title: 결합 명령의 첫 명령
+  type: interface
+  priority: must
+  src: [S5.15.2.2-44]
+  where: Compare and Write 결합 명령을 지원하는 경우
+  when: 결합 명령의 첫 번째 명령을 제출하면
+  actor: 호스트
+  shall: "`Compare` 명령을 첫 번째에 두어야 한다"
+  why: 비교가 끝난 다음에만 쓰기를 할지 정할 수 있다
+  verify: {method: test, criteria: 호스트가 제출한 결합 명령 쌍에서 FUSE가 01b인 명령의 명령 코드가 항상 05h이다}
+  contracts: [{when: IDC.FUSES_CompareWrite and cmd.FUSE == 'First', then: cmd.op == 'Compare'}]
+- id: NVME-IDC-037
+  title: 전체 포맷 장치의 공통 형식
+  type: functional
+  priority: must
+  src: [S5.15.2.2-45]
+  where: "`IDC.FNA_FormatAll`이 1인 경우"
+  actor: 컨트롤러
+  shall: NVM 서브시스템의 모든 네임스페이스를 같은 속성으로 유지해야 한다
+  why: 포맷이 언제나 전체에 적용되므로 네임스페이스마다 다른 형식을 가질 수 없다
+  verify: {method: test, criteria: FNA 비트 0이 1인 장치에서 모든 네임스페이스의 FLBAS가 같고 한 네임스페이스를 다른 형식으로 포맷한 뒤에도 같다}
+  contracts: [{when: IDC.FNA_FormatAll, then: NS.OtherFormatIdx == NS.FormatIdx}]
+- id: NVME-IDC-038
+  title: 전체 포맷 장치의 포맷 범위
+  type: functional
+  priority: must
+  src: [S5.15.2.2-45]
+  where: "`IDC.FNA_FormatAll`이 1인 경우"
+  when: 보안 삭제를 요청하지 않은 `FormatNVM` 명령이 성공하면
+  actor: 컨트롤러
+  shall: 지정한 네임스페이스와 관계없이 NVM 서브시스템의 모든 네임스페이스를 포맷해야 한다
+  why: 호스트는 비트 0을 보고 다른 네임스페이스의 데이터도 사라짐을 예상한다
+  verify: {method: test, criteria: 네임스페이스가 둘인 장치에서 하나만 지정해 포맷하면 다른 하나의 데이터도 사라진다}
+  contracts: [{when: "IDC.FNA_FormatAll and cmd.op == 'FormatNVM' and cmd.SES == 'None' and Done", then: Fmt.OtherFormatted}]
+- id: NVME-IDC-039
+  title: 전체 Flush 지원 여부의 명시
+  type: data
+  priority: must
+  src: [S5.15.2.2-46]
+  derived: 01b는 예약된 값이므로 남는 값은 10b와 11b이다
+  where: 규격 1.4 이상을 따르는 경우
+  actor: 컨트롤러
+  shall: "`IDC.VWC_FlushAll`을 10b 또는 11b로 보고해야 한다"
+  why: 호스트가 명령 하나로 모든 네임스페이스의 캐시를 비울 수 있는지 미리 알아야 한다
+  verify: {method: test, criteria: VS가 00010400h 이상인 장치에서 바이트 525의 비트 2:1이 10b나 11b이다}
+  contracts: [{when: VS.Value >= 0x10400, then: "IDC.VWC_FlushAll in {'Unsupported','Supported'}"}]
+- id: NVME-IDC-040
+  title: 지원하지 않는 전체 Flush의 실패
+  type: functional
+  priority: must
+  src: [S5.15.2.2-47]
+  where: "`IDC.VWC_FlushAll`이 10b인 경우"
+  if: NSID가 FFFFFFFFh인 `Flush` 명령을 받으면
+  actor: 컨트롤러
+  shall: 명령을 `InvalidNsOrFormat` 상태로 실패시켜야 한다
+  why: 일부만 기록된 상태를 호스트가 모든 데이터의 보존으로 오해하지 않게 한다
+  verify: {method: test, criteria: VWC 비트 2:1이 10b인 장치에서 이 명령이 0h/0Bh로 끝난다}
+  contracts: [{when: "IDC.VWC_FlushAll == 'Unsupported' and cmd.op == 'Flush' and cmd.NsidKind == 'Broadcast'", raises: InvalidNsOrFormat}]
+- id: NVME-IDC-041
+  title: 원자 쓰기 크기의 대소 관계
+  type: data
+  priority: must
+  src: [S5.15.2.2-48]
+  actor: 컨트롤러
+  shall: "`IDC.AWUPF`를 `IDC.AWUN` 이하로 보고해야 한다"
+  why: 전원이 끊긴 때의 보장이 정상 동작 때의 보장보다 클 수 없다
+  verify: {method: test, criteria: 바이트 529:528의 값이 바이트 527:526의 값을 넘지 않는다}
+  contracts: [{then: IDC.AWUPF <= IDC.AWUN}]
+- id: NVME-IDC-042
+  title: 실패한 원자 쓰기 뒤의 데이터
+  type: reliability
+  priority: must
+  src: [S5.15.2.2-49]
+  derived: 6.4.2절은 새 데이터 전체를 돌려주는 것도 허용한다. 여기서는 두 문장을 모두 만족하는 이전 데이터를 요구한다 (D-D04)
+  if: "`IDC.AWUPF` 이하의 크기로 쓰던 명령이 실패한 뒤 같은 논리 블록을 읽는 `Read` 명령이 성공하면"
+  actor: 컨트롤러
+  shall: 실패한 쓰기보다 앞서 성공한 쓰기의 데이터를 돌려주어야 한다
+  why: 호스트가 전원 차단 뒤에도 찢어진 데이터를 만나지 않게 한다
+  verify: {method: test, criteria: AWUPF 크기의 쓰기 도중 전원을 끊는 시험을 1000회 반복하면 다시 읽은 데이터에 이전 데이터와 새 데이터가 섞인 경우가 없다}
+  contracts: [{when: "cmd.op == 'Read' and Done and Read.AfterFailedWrite and Read.FailedNlb <= IDC.AWUPF", then: Read.Origin == 'Previous'}]
+- id: NVME-IDC-043
+  title: 강한 쓰기 보호에 필요한 인증 필드
+  type: security
+  priority: must
+  src: [S5.15.2.2-50, S5.15.2.2-51]
+  where: "`IDC.NWPC_UntilPC`나 `IDC.NWPC_Permanent`가 1인 경우"
+  actor: 컨트롤러
+  shall: RPMB 장치 구성 블록의 Namespace Write Protection Authentication Control 필드를 지원해야 한다
+  why: 되돌리기 어려운 두 보호 상태로의 전환을 인증된 호스트만 허용할 수 있어야 한다
+  verify: {method: test, criteria: NWPC 비트 2:1 중 하나가 1인 장치에서 인증된 구성 블록 쓰기로 이 필드를 바꾸고 다시 읽을 수 있다}
+  contracts: [{when: IDC.NWPC_UntilPC or IDC.NWPC_Permanent, then: Impl.RPMB_WpAuth}]
+- id: NVME-IDC-044
+  title: 네임스페이스 쓰기 보호의 필수 상태
+  type: functional
+  priority: must
+  src: [S5.15.2.2-52]
+  where: "`IDC.NWPC_WP`가 1인 경우"
+  actor: 컨트롤러
+  shall: 보호 안 함 상태와 쓰기 보호 상태를 지원해야 한다
+  why: 두 상태 사이의 전환이 쓰기 보호 기능의 최소 동작이다
+  verify: {method: test, criteria: NWPC 비트 0이 1인 장치에서 기능 84h로 상태 0h와 1h를 번갈아 설정하면 쓰기가 성공과 실패를 번갈아 낸다}
+  contracts: [{when: IDC.NWPC_WP, then: Impl.WP}]
+- id: NVME-IDC-045
+  title: 네임스페이스 쓰기 보호의 선택 상태
+  type: functional
+  priority: may
+  src: [S5.15.2.2-52]
+  where: "`IDC.NWPC_WP`가 1인 경우"
+  actor: 컨트롤러
+  shall: 전원 주기까지의 쓰기 보호 상태와 영구 쓰기 보호 상태를 지원할 수 있다
+  why: 두 상태는 되돌리기 어려워 구현이 제공 여부를 고른다
+  verify: {method: inspection, criteria: 호스트 소프트웨어가 NWPC 비트 2:1이 00b인 장치에서도 비트 0의 쓰기 보호를 사용한다}
+  contracts: [{when: IDC.NWPC_WP, may: Impl.WpUntilPC and Impl.WpPermanent}]
+- id: NVME-IDC-046
+  title: 쓰기 보호 미지원 때의 선택 비트
+  type: data
+  priority: must
+  src: [S5.15.2.2-53]
+  where: "`IDC.NWPC_WP`가 0인 경우"
+  actor: 컨트롤러
+  shall: "`IDC.NWPC_UntilPC`와 `IDC.NWPC_Permanent`를 모두 0으로 보고해야 한다"
+  why: 기본 상태를 지원하지 않는 장치가 선택 상태를 지원한다고 표시하면 호스트가 잘못 설정한다
+  verify: {method: test, criteria: NWPC 비트 0이 0인 장치에서 비트 2:1이 00b이다}
+  contracts: [{when: not IDC.NWPC_WP, then: not IDC.NWPC_UntilPC and not IDC.NWPC_Permanent}]
+- id: NVME-IDC-047
+  title: Compare and Write 원자 크기의 보고
+  type: data
+  priority: must
+  src: [S5.15.2.2-54, S5.15.2.2-55]
+  actor: 컨트롤러
+  shall: "`IDC.ACWU`로 Compare and Write를 지원하면 실제로 보장하는 원자 크기를 보고하고 지원하지 않으면 0h를 보고해야 한다"
+  why: 호스트는 이 크기까지만 비교와 쓰기가 한 번에 이루어진다고 믿는다
+  verify: {method: test, criteria: FUSES 비트 0이 1인 장치에서 ACWU 크기의 결합 명령이 두 호스트의 경쟁 속에서도 원자적이고 0인 장치에서는 바이트 533:532가 0h이다}
+  contracts: [{then: "IDC.ACWU == (Impl.AcwuBlocks if IDC.FUSES_CompareWrite else 0)"}]
+- id: NVME-IDC-048
+  title: SGL 길이와 전송량의 일치
+  type: interface
+  priority: must
+  src: [S5.15.2.2-56]
+  where: "`IDC.SGLS_LargerLength`가 0인 경우"
+  when: SGL을 사용하는 명령을 제출하면
+  actor: 호스트
+  shall: SGL의 길이를 전송할 데이터의 크기와 같게 해야 한다
+  why: 이 컨트롤러는 남는 길이를 처리하지 못한다
+  verify: {method: test, criteria: SGLS 비트 18이 0인 장치로 보낸 모든 명령에서 서술자 길이의 합이 블록 수로 계산한 전송량과 같다}
+  contracts: [{when: "not IDC.SGLS_LargerLength and cmd.op != 'None' and cmd.PSDT in {'SGL','SGLMeta'}", then: cmd.SglBytes == RequestedBytes}]
+- id: NVME-IDC-049
+  title: ANA 지원 때의 최대 네임스페이스 수
+  type: data
+  priority: must
+  src: [S5.15.2.2-57]
+  where: ANA 보고를 지원하는 경우
+  actor: 컨트롤러
+  shall: "`IDC.MNAN`을 1 이상 `IDC.NN` 이하로 보고해야 한다"
+  why: 호스트는 이 값으로 ANA 로그를 담을 버퍼의 크기를 정한다
+  verify: {method: test, criteria: CMIC 비트 3이 1인 장치에서 바이트 543:540이 0이 아니고 바이트 519:516의 값을 넘지 않는다}
+  contracts: [{when: IDC.CMIC_ANA, then: 1 <= IDC.MNAN and IDC.MNAN <= IDC.NN}]
+- id: NVME-IDC-050
+  title: 서브시스템 이름의 제공
+  type: data
+  priority: must
+  src: [S5.15.2.2-58]
+  where: 규격 1.2.1 이상을 지원하는 경우
+  actor: 컨트롤러
+  shall: 길이가 1 이상인 NVM Subsystem NVMe Qualified Name을 보고해야 한다
+  why: 호스트는 이 이름으로 여러 경로의 컨트롤러가 같은 서브시스템에 속하는지 안다
+  verify: {method: test, criteria: VS가 00010201h 이상인 장치에서 바이트 1023:768이 nqn으로 시작하고 널 문자로 끝나는 UTF-8 문자열이다}
+  contracts: [{when: VS.Value >= 0x10201, then: IDC.SUBNQN_Length != 0}]
+- id: NVME-IDC-051
+  title: 활성 전력 단위의 동반 보고
+  type: data
+  priority: must
+  src: [S5.15.2.2-59]
+  derived: 작업 부하를 보고했다는 말은 `PSD.APW`가 No Workload가 아니라는 뜻으로 해석했다
+  where: 전력 상태의 `PSD.APW`가 No Workload가 아닌 경우
+  actor: 컨트롤러
+  shall: 같은 전력 상태의 `PSD.APS`를 00b가 아닌 값으로 보고해야 한다
+  why: 단위가 없으면 호스트가 활성 전력을 와트로 바꿀 수 없다
+  verify: {method: test, criteria: 지원하는 모든 전력 상태에서 비트 178:176이 0이 아니면 비트 183:182도 0이 아니다}
+  contracts: [{when: PSD.APW != 'NoWorkload', then: PSD.APS != 'NotReported'}]
+- id: NVME-IDC-052
+  title: 활성 전력의 작업 부하 표시
+  type: data
+  priority: must
+  src: [S5.15.2.2-60]
+  where: 전력 상태의 `PSD.ACTP`가 0h가 아닌 경우
+  actor: 컨트롤러
+  shall: 같은 전력 상태의 `PSD.APW`를 No Workload가 아닌 값으로 보고해야 한다
+  why: 측정에 쓴 작업 부하를 모르면 장치끼리 값을 비교할 수 없다
+  verify: {method: test, criteria: 지원하는 모든 전력 상태에서 비트 175:160이 0이 아니면 비트 178:176도 0이 아니다}
+  contracts: [{when: PSD.ACTP != 0, then: PSD.APW != 'NoWorkload'}]
+- id: NVME-IDC-053
+  title: 상대 성능 순위의 범위
+  type: data
+  priority: must
+  src: [S5.15.2.2-61, S5.15.2.2-62, S5.15.2.2-63, S5.15.2.2-64]
+  actor: 컨트롤러
+  shall: "`PSD.RWL`과 `PSD.RWT`와 `PSD.RRL`과 `PSD.RRT`를 지원하는 전력 상태의 수보다 작은 값으로 보고해야 한다"
+  why: 순위는 전력 상태끼리 비교한 값이어서 상태의 수보다 많은 단계가 있을 수 없다
+  verify: {method: test, criteria: 전력 상태가 5개인 장치에서 모든 디스크립터의 네 순위가 4 이하이다}
+  contracts: [{then: PSD.RWL <= IDC.NPSS and PSD.RWT <= IDC.NPSS and PSD.RRL <= IDC.NPSS and PSD.RRT <= IDC.NPSS}]

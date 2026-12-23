@@ -1,0 +1,40 @@
+# 비동기 이벤트 (5.2, 7.7)
+types:
+  AeKind: {desc: 비동기 이벤트 유형 (완료 큐 항목 Dword 0의 비트 2~0), values: {Error: 000b 오류, Smart: 001b SMART / Health, Notice: 010b 알림, NvmCmd: 110b NVM Command Set 고유, Vendor: 111b 공급사 고유}}
+  NsCause: {desc: 이 단계에 네임스페이스 정보가 바뀐 원인, values: {None: 바뀌지 않음, NUSE: Namespace Utilization만 바뀜, ANAGRPID: ANAGRPID 필드만 바뀜, CapacityByAna: ANA 상태 변화 때문에 NUSE와 NVMCAP만 바뀜, FPI: Format Progress Indicator만 바뀜, Attach: 네임스페이스 연결, Detach: 네임스페이스 분리, Delete: 네임스페이스 삭제, Other: 그 밖의 변화}}
+  RelCause: {desc: 신뢰성 저하로 볼 수 있는 상황의 원인, values: {None: 없음, MediaError: 많은 매체 오류, InternalError: 내부 오류, ReadOnlyFault: 매체 이상으로 읽기 전용이 됨, ReadOnlyByWp: 네임스페이스 쓰기 보호 상태가 바뀌어 읽기 전용이 됨, BackupFail: 휘발성 메모리 백업 장치 고장}}
+  AeStep: {desc: 호스트가 보고받은 이벤트를 처리하는 단계, values: {Idle: 처리 중인 이벤트 없음, Disabling: 보고를 끄는 Set Features의 완료를 기다림, Reading: 로그를 읽는 Get Log Page의 완료를 기다림, Parsed: 로그 분석을 마침}}
+  Recovery: {desc: 호스트가 보고받은 오류에 대해 고른 복구 방법, values: {None: 복구하지 않음, Retry: 명령만 다시 보냄, Reset: 컨트롤러를 리셋함}}
+signals:
+  IDC.AERL: {t: 0..255, owner: cfg, desc: 동시에 남아 있을 수 있는 Asynchronous Event Request의 최대 수 (0부터 세는 값), ref: Figure 251}
+  cmd.RAE: {t: bool, owner: host, desc: Get Log Page의 Retain Asynchronous Event 비트. 0이면 이벤트를 지움, ref: Figure 191}
+  AE.Kind: {t: AeKind, owner: cfg, desc: 살펴보는 이벤트 유형. 임의의 값이므로 이 값으로 쓴 계약은 모든 유형에서 성립한다}
+  AE.Raised: {t: AeEvent, owner: ctrl, cover: free, desc: 이 단계에서 새로 발생한 이벤트. 보고(`AE.Reports`)되기 전의 발생을 뜻함, why: 매체와 내부 상태에 따라 이벤트가 생기는 시점은 구현이 정한다}
+  AE.Enabled: {t: bool, owner: env, desc: 이 단계에 발생할 수 있는 이벤트의 보고가 켜져 있음 (Asynchronous Event Configuration 기능 또는 항상 켜져 있는 이벤트)}
+  AE.Blocking: {t: AeEvent, owner: ctrl, cover: hold, init: None, desc: 살펴보는 유형에서 이미 보고했고 호스트가 아직 지우지 않은 이벤트. None이 아니면 그 유형은 가려진 상태임}
+  AE.Retained: {t: AeEvent, owner: ctrl, cover: hold, init: None, desc: 살펴보는 유형에서 보고할 요청이 없어 간직해 둔 이벤트}
+  AE.RelCause: {t: RelCause, owner: env, desc: 이 단계에 생긴 신뢰성 관련 상황의 원인}
+  NsChg.Cause: {t: NsCause, owner: env, desc: 이 단계에 네임스페이스 정보가 바뀐 원인}
+  NsChg.Notified: {t: bool, owner: ctrl, cover: free, desc: 이 단계의 네임스페이스 변화를 Namespace Attribute Changed 이벤트로 알림, why: 알림이 꺼져 있거나 가려져 있으면 보내지 않을 수 있다}
+  Fmt.FPI: {t: 0..127, unit: percent, owner: env, desc: 네임스페이스의 Format Progress Indicator 비트 6~0 (Format에서 남은 비율), ref: Figure 249}
+  FCAP.SanitizeConfig_Supported: {t: bool, owner: cfg, desc: Sanitize Config 기능을 지원함}
+  Impl.AE_SanUnexpDealloc: {t: bool, owner: cfg, desc: 뜻하지 않은 할당 해제를 동반한 Sanitize 완료 이벤트를 지원함, ref: Figure 150}
+  Host.TimedOutOp: {t: Op, owner: host, desc: 호스트가 완료가 늦다는 이유로 실패 처리하는 명령의 종류}
+  Host.Recovery: {t: Recovery, owner: host, desc: 호스트가 보고받은 오류에 대해 고른 복구 방법}
+  Host.AeStep: {t: AeStep, owner: host, init: Idle, desc: 호스트가 보고받은 이벤트를 처리하는 단계, ref: "7.7"}
+  AE.SetDone: {t: bool, owner: env, desc: 이벤트 보고를 끄려고 보낸 Set Features의 완료를 호스트가 확인함}
+  AE.ReadDone: {t: bool, owner: env, desc: 이벤트의 로그를 읽으려고 보낸 Get Log Page의 완료를 호스트가 확인함}
+  AE.CondPersists: {t: bool, owner: env, desc: 마지막으로 보고된 이벤트를 일으킨 상태가 그대로 지속됨}
+  AE.WatchInLog: {t: bool, owner: env, desc: 살펴보는 이벤트가 이번에 읽은 로그에 보고되어 있음. 로그를 함께 쓰는 이벤트 가운데 임의의 하나를 살펴봄}
+  Host.WatchEnabled: {t: bool, owner: host, desc: 호스트가 살펴보는 이벤트의 보고를 켜 둠 (Asynchronous Event Configuration 기능의 값)}
+  Host.ThresholdMoved: {t: bool, owner: host, desc: 호스트가 보고된 상태에서 다시 이벤트가 생기지 않도록 임계값을 옮김}
+  Host.AerOut: {t: 0..256, owner: host, desc: 호스트가 제출하고 아직 완료를 받지 않은 Asynchronous Event Request의 수}
+  Host.AerGoal: {t: 1..256, owner: host, desc: 호스트가 항상 남겨 두려는 Asynchronous Event Request의 수 (7.7절의 n)}
+defs:
+  AerAccepted: {expr: "cmd.op == 'AER' and cqe.status in {'None','Success'}", desc: Asynchronous Event Request가 오류 없이 받아들여짐 (이벤트가 있으면 바로 완료되고 없으면 남는다)}
+  AerRoom: {expr: pre(AER.Outstanding) > 0, desc: 이벤트를 보고할 요청이 남아 있음}
+  AeRaisedHere: {expr: "(AE.Kind == 'Error' and AE.Raised in {'InvalidRegister','InvalidDoorbell','DiagFailure','PersistentInternal','TransientInternal','FwLoadError'}) or (AE.Kind == 'Smart' and AE.Raised in {'Reliability','TempThreshold','SpareBelow'}) or (AE.Kind == 'Notice' and AE.Raised in {'NsAttrChanged','FwActivationStarting','TelemetryChanged','AnaChange','PredLatEvent','LbaStatusAlert','EnduranceEvent'}) or (AE.Kind == 'NvmCmd' and AE.Raised in {'ResvLogAvail','SanitizeCompleted','SanitizeUnexpectedDealloc'}) or (AE.Kind == 'Vendor' and AE.Raised == 'VendorEvent')", desc: 이 단계에 발생한 이벤트가 살펴보는 유형임}
+  AeReportsHere: {expr: "(AE.Kind == 'Error' and AE.Reports in {'InvalidRegister','InvalidDoorbell','DiagFailure','PersistentInternal','TransientInternal','FwLoadError'}) or (AE.Kind == 'Smart' and AE.Reports in {'Reliability','TempThreshold','SpareBelow'}) or (AE.Kind == 'Notice' and AE.Reports in {'NsAttrChanged','FwActivationStarting','TelemetryChanged','AnaChange','PredLatEvent','LbaStatusAlert','EnduranceEvent'}) or (AE.Kind == 'NvmCmd' and AE.Reports in {'ResvLogAvail','SanitizeCompleted','SanitizeUnexpectedDealloc'}) or (AE.Kind == 'Vendor' and AE.Reports == 'VendorEvent')", desc: 이 단계에 보고한 이벤트가 살펴보는 유형임}
+  AeLogRead: {expr: cmd.op == 'GetLogPage' and Done and not cmd.RAE, desc: 이벤트를 지우는 로그 읽기가 성공함}
+  AeClearsBlocking: {expr: "AeLogRead and ((pre(AE.Blocking) in {'InvalidRegister','InvalidDoorbell','DiagFailure','PersistentInternal','TransientInternal','FwLoadError'} and cmd.LID == 'Error') or (pre(AE.Blocking) in {'Reliability','TempThreshold','SpareBelow'} and cmd.LID == 'Smart') or (pre(AE.Blocking) == 'NsAttrChanged' and cmd.LID == 'ChangedNs') or (pre(AE.Blocking) == 'FwActivationStarting' and cmd.LID == 'FwSlot') or (pre(AE.Blocking) == 'TelemetryChanged' and cmd.LID == 'TelemetryCtrl') or (pre(AE.Blocking) == 'AnaChange' and cmd.LID == 'ANA') or (pre(AE.Blocking) == 'PredLatEvent' and cmd.LID == 'PredLatEvent') or (pre(AE.Blocking) == 'LbaStatusAlert' and cmd.LID == 'LbaStatus') or (pre(AE.Blocking) == 'EnduranceEvent' and cmd.LID == 'EnduranceEvent') or (pre(AE.Blocking) == 'ResvLogAvail' and cmd.LID == 'ResvNotification') or (pre(AE.Blocking) in {'SanitizeCompleted','SanitizeUnexpectedDealloc'} and cmd.LID == 'SanitizeStatus') or (pre(AE.Blocking) == 'VendorEvent' and cmd.LID == 'VendorLid'))", desc: 유형을 가리고 있는 이벤트의 로그를 읽어 그 이벤트를 지움}
+  AeClearsRetained: {expr: "AeLogRead and ((pre(AE.Retained) in {'InvalidRegister','InvalidDoorbell','DiagFailure','PersistentInternal','TransientInternal','FwLoadError'} and cmd.LID == 'Error') or (pre(AE.Retained) in {'Reliability','TempThreshold','SpareBelow'} and cmd.LID == 'Smart') or (pre(AE.Retained) == 'NsAttrChanged' and cmd.LID == 'ChangedNs') or (pre(AE.Retained) == 'FwActivationStarting' and cmd.LID == 'FwSlot') or (pre(AE.Retained) == 'TelemetryChanged' and cmd.LID == 'TelemetryCtrl') or (pre(AE.Retained) == 'AnaChange' and cmd.LID == 'ANA') or (pre(AE.Retained) == 'PredLatEvent' and cmd.LID == 'PredLatEvent') or (pre(AE.Retained) == 'LbaStatusAlert' and cmd.LID == 'LbaStatus') or (pre(AE.Retained) == 'EnduranceEvent' and cmd.LID == 'EnduranceEvent') or (pre(AE.Retained) == 'ResvLogAvail' and cmd.LID == 'ResvNotification') or (pre(AE.Retained) in {'SanitizeCompleted','SanitizeUnexpectedDealloc'} and cmd.LID == 'SanitizeStatus') or (pre(AE.Retained) == 'VendorEvent' and cmd.LID == 'VendorLid'))", desc: 간직해 둔 이벤트의 로그를 읽어 보고하기 전에 그 이벤트를 지움}

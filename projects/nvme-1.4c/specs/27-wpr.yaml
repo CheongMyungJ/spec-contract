@@ -1,0 +1,199 @@
+spec: NVME-WPR
+title: 네임스페이스 쓰기 보호
+status: active
+purpose: 네임스페이스 쓰기 보호 상태의 전이와 유지, 그리고 보호된 네임스페이스를 향한 명령의 처리를 정합니다 (8.19). 상태 변경 명령의 접수 조건은 5.21.1.29절의 요구사항이 다룹니다.
+requirements:
+- id: NVME-WPR-001
+  title: 쓰기 보호 지원 수준 보고
+  type: data
+  priority: must
+  src: [S8.19.1-01]
+  actor: 컨트롤러
+  shall: "`IDC.NWPC_WP`, `IDC.NWPC_UntilPC`, `IDC.NWPC_Permanent`를 구현이 지원하는 쓰기 보호 상태와 같은 값으로 보고해야 한다"
+  why: 호스트가 요청할 수 있는 보호 상태를 이 필드로 판단한다
+  verify: {method: test, criteria: "NWPC의 비트 0, 1, 2가 1인 상태는 설정에 성공하고 0인 상태는 설정이 실패한다"}
+  contracts: [{then: IDC.NWPC_WP == Impl.WP and IDC.NWPC_UntilPC == Impl.WpUntilPC and IDC.NWPC_Permanent == Impl.WpPermanent}]
+- id: NVME-WPR-002
+  title: 쓰기 보호 설정 기능 지원
+  type: interface
+  priority: must
+  src: [S8.19.1-01]
+  where: 컨트롤러가 네임스페이스 쓰기 보호를 지원하는 경우
+  actor: 컨트롤러
+  shall: 기능 84h(Namespace Write Protection Config)를 지원해야 한다
+  why: 이 기능이 보호 상태를 바꾸고 읽는 유일한 수단이다
+  verify: {method: test, criteria: "NWPC 비트 0이 1인 장치에서 연결된 네임스페이스를 지정한 Get Features(84h)가 성공하고 현재 상태를 돌려준다"}
+  contracts: [{when: Impl.WP, then: Impl.FID_NsWriteProtect}]
+- id: NVME-WPR-003
+  title: 쓰기 보호 인증 제어 필드 지원
+  type: security
+  priority: must
+  src: [S8.19.1-02]
+  where: 전원 주기까지의 쓰기 보호나 영구 쓰기 보호 중 하나라도 지원하는 경우
+  actor: 컨트롤러
+  shall: RPMB 장치 구성 블록의 쓰기 보호 인증 제어 필드를 지원해야 한다
+  why: 되돌리기 어려운 두 상태로 들어가는 것을 인증된 호스트만 허락할 수 있어야 한다
+  verify: {method: test, criteria: "NWPC 비트 1이나 비트 2가 1인 장치에서 RPMB 대상 0의 구성 블록 바이트 2를 인증된 쓰기로 바꾸고 다시 읽을 수 있다"}
+  contracts: [{when: IDC.NWPC_UntilPC or IDC.NWPC_Permanent, then: Impl.RPMB_WpAuth}]
+- id: NVME-WPR-004
+  title: 새 네임스페이스의 보호 상태
+  type: functional
+  priority: must
+  src: [X8.19-A]
+  when: 네임스페이스 생성이 성공하면
+  actor: 컨트롤러
+  shall: 새 네임스페이스의 `NS.WPS`를 보호 안 함 상태로 두어야 한다
+  why: 같은 번호를 쓰던 이전 네임스페이스의 상태가 이어지면 새 네임스페이스에 쓸 수 없다
+  verify: {method: test, criteria: 생성 직후 연결한 네임스페이스에 대해 Get Features(84h)가 000b를 돌려주고 Write가 성공한다}
+  contracts: [{when: CreatesNs, then: NS.WPS == 'None'}]
+- id: NVME-WPR-005
+  title: 명령에 의한 보호 상태 전이
+  type: functional
+  priority: must
+  src: [X8.19-B]
+  while: "`NS.WPS`가 보호 안 함이거나 쓰기 보호인 상태에서"
+  when: 쓰기 보호 상태를 지정한 `SetFeatures` 명령이 성공하면
+  actor: 컨트롤러
+  shall: "`NS.WPS`를 명령이 지정한 `cmd.WPS`로 바꾸어야 한다"
+  why: 두 상태에서는 상태 기계 그림의 모든 전이가 이 명령으로 일어난다
+  verify: {method: test, criteria: 000b와 001b 각각에서 네 가지 값을 설정하고 Get Features(84h)로 읽으면 설정한 값과 같다}
+  contracts: [{when: "SetsWps and Done and pre(NS.WPS) in {'None','Protected'}", then: NS.WPS == cmd.WPS}]
+- id: NVME-WPR-006
+  title: 명령으로 벗어날 수 없는 보호 상태
+  type: security
+  priority: must
+  src: [X8.19-B]
+  while: "`NS.WPS`가 전원 주기까지의 보호이거나 영구 보호인 상태에서"
+  when: 쓰기 보호 상태를 지정한 `SetFeatures` 명령을 처리하면
+  actor: 컨트롤러
+  shall: "`NS.WPS`를 그대로 유지해야 한다"
+  why: 상태 기계 그림에는 두 상태에서 명령으로 나가는 전이가 없다
+  verify: {method: test, criteria: 010b와 011b 각각에서 000b와 001b를 설정하는 명령을 보낸 뒤에도 Get Features(84h)가 원래 값을 돌려준다}
+  contracts: [{when: "SetsWps and pre(NS.WPS) in {'UntilPowerCycle','Permanent'}", then: stable(NS.WPS)}]
+- id: NVME-WPR-007
+  title: 전원 주기에 의한 보호 해제
+  type: functional
+  priority: must
+  src: [X8.19-C]
+  while: "`NS.WPS`가 전원 주기까지의 보호인 상태에서"
+  when: 전원 주기가 일어나면
+  actor: 컨트롤러
+  shall: "`NS.WPS`를 보호 안 함 상태로 바꾸어야 한다"
+  why: 이 상태의 정의가 다음 전원 주기까지만 보호하는 것이다
+  verify: {method: test, criteria: 010b를 설정하고 전원을 껐다 켜면 Get Features(84h)가 000b를 돌려주고 Write가 성공한다}
+  contracts: [{when: Power.Cycle and pre(NS.WPS) == 'UntilPowerCycle', then: NS.WPS == 'None'}]
+- id: NVME-WPR-008
+  title: 리셋과 전원 주기를 거친 보호 상태 유지
+  type: reliability
+  priority: must
+  src: [X8.19-C]
+  when: Controller Level Reset이나 전원 주기가 일어나면
+  actor: 컨트롤러
+  shall: 전원 주기까지의 보호가 전원 주기로 풀리는 경우가 아닌 한 `NS.WPS`를 그대로 유지해야 한다
+  why: 리셋으로 보호가 풀리면 쓰기 보호를 쉽게 우회할 수 있다
+  verify: {method: test, criteria: "001b와 011b는 네 가지 리셋과 전원 주기 뒤에도 값이 같고, 010b는 전원 주기가 아닌 네 가지 리셋 뒤에 값이 같다"}
+  contracts: [{when: "AnyReset and not (Power.Cycle and pre(NS.WPS) == 'UntilPowerCycle')", then: stable(NS.WPS)}]
+- id: NVME-WPR-009
+  title: 쓰기 보호와 매체 읽기 전용 경고의 구분
+  type: data
+  priority: must
+  src: [S8.19.1-03]
+  if: 매체가 읽기 전용이 된 원인이 네임스페이스 쓰기 보호 상태의 변화뿐이면
+  actor: 컨트롤러
+  shall: SMART 로그의 Critical Warning 비트 3을 0으로 두어야 한다
+  why: 이 비트는 매체 고장을 알리는 것이어서 호스트가 정상 장치를 교체하게 된다
+  verify: {method: test, criteria: "모든 네임스페이스를 001b로 바꾸고, 010b인 네임스페이스를 전원 주기로 푸는 동안 로그 02h 바이트 0의 비트 3이 계속 0이다"}
+  contracts: [{when: Media.RoCause == 'WriteProtection', then: not LOG.Smart_ReadOnly}]
+- id: NVME-WPR-010
+  title: 모든 컨트롤러에서의 쓰기 보호 적용
+  type: security
+  priority: must
+  src: [S8.19.1-04]
+  while: 명령에 지정된 네임스페이스가 쓰기 보호된 동안
+  when: 명령을 처리하면
+  actor: 컨트롤러
+  shall: 자신의 `IDC.NWPC_WP` 값과 관계없이 그 네임스페이스의 매체에 저장된 데이터를 바꾸지 않아야 한다
+  why: 보호 상태는 NVM 서브시스템이 공유하므로 한 컨트롤러라도 적용하지 않으면 보호가 깨진다
+  verify: {method: test, criteria: 한 컨트롤러에서 보호를 설정한 공유 네임스페이스에 연결된 다른 모든 컨트롤러로 Write를 보내면 모두 0h/20h로 끝나고 데이터가 바뀌지 않는다}
+  contracts: [{when: NamesNs and WpProtected, then: not NS.DataChanged}]
+- id: NVME-WPR-011
+  title: 보호된 네임스페이스에 허용되지 않은 명령 중단
+  type: security
+  priority: must
+  src: [S8.19.1.1-04]
+  if: 쓰기 보호된 네임스페이스를 NSID로 지정한 명령이 Figure 494의 허용 목록에 없으면
+  actor: 컨트롤러
+  shall: 명령을 `NsWriteProtected` 상태로 중단해야 한다
+  why: 목록에 없는 명령은 데이터를 바꾸거나 네임스페이스 자체를 바꾼다
+  verify: {method: test, criteria: "001b인 네임스페이스에 Write, Write Zeroes, Write Uncorrectable, Format NVM, Namespace Management 삭제, Get LBA Status를 보내면 모두 0h/20h로 끝난다"}
+  contracts: [{when: NamesNs and WpProtected and not WpListed, raises: NsWriteProtected}]
+- id: NVME-WPR-012
+  title: 다른 보호된 네임스페이스를 바꾸는 명령 중단
+  type: security
+  priority: must
+  src: [S8.19.1.1-04]
+  if: NSID를 지정한 명령이 Figure 494의 허용 목록에 없고 실행하면 지정하지 않은 쓰기 보호된 네임스페이스가 바뀌게 되면
+  actor: 컨트롤러
+  shall: 명령을 `NsWriteProtected` 상태로 중단해야 한다
+  why: Format NVM처럼 한 네임스페이스를 지정해도 모든 네임스페이스에 적용되는 명령이 있다
+  verify: {method: test, criteria: FNA가 모든 네임스페이스에 적용됨을 나타내는 장치에서 네임스페이스 2만 보호하고 네임스페이스 1을 지정해 Format NVM을 보내면 0h/20h로 끝난다}
+  contracts: [{when: cmd.op != 'None' and cmd.NsidKind != 'Zero' and cmd.HitsOtherWp and not WpListed, raises: NsWriteProtected}]
+- id: NVME-WPR-013
+  title: NSID 없이 보호된 네임스페이스를 바꾸는 명령 중단
+  type: security
+  priority: must
+  src: [S8.19.1.1-04]
+  if: NSID를 지정하지 않은 명령을 실행하면 쓰기 보호된 네임스페이스가 바뀌게 되면
+  actor: 컨트롤러
+  shall: 명령을 `NsWriteProtected` 상태로 중단해야 한다
+  why: "`Sanitize`처럼 NVM 서브시스템 전체에 적용되는 명령이 보호를 우회하지 못하게 한다"
+  verify: {method: test, criteria: 네임스페이스 하나가 001b인 상태에서 보낸 Sanitize 명령이 0h/20h로 끝나고 Sanitize 작업이 시작되지 않는다}
+  contracts: [{when: cmd.op != 'None' and cmd.NsidKind == 'Zero' and cmd.HitsOtherWp and not WpListed, raises: NsWriteProtected}]
+- id: NVME-WPR-014
+  title: 허용된 명령의 매체 변경 시도 거부
+  type: security
+  priority: must
+  src: [S8.19.1.1-01]
+  derived: 원문은 상태 코드를 지정하지 않고 실패시키라고만 한다. 상태 코드 20h의 정의(4.6.1.2.1절)와 Dataset Management의 상태 코드 표(6.7.1절)에 따라 NsWriteProtected로 정했다 (D-H02)
+  if: 쓰기 보호된 네임스페이스를 지정한 `DirSend`, `SecReceive`, `SecSend`, `SetFeatures`, `DSM` 또는 공급사 고유 명령이 그 네임스페이스의 매체를 바꾸려고 하면
+  actor: 컨트롤러
+  shall: 명령을 `NsWriteProtected` 상태로 중단해야 한다
+  why: 이 명령들은 매체를 바꾸지 않는 동작에 한해서만 허용된다
+  verify: {method: test, criteria: 001b인 네임스페이스에 Deallocate 비트가 1인 Dataset Management를 보내면 0h/20h로 끝나고 비트가 0인 명령은 성공한다}
+  contracts: [{when: NamesNs and WpProtected and WpConditional and cmd.WritesMedia, raises: NsWriteProtected}]
+- id: NVME-WPR-015
+  title: 보호된 네임스페이스의 Flush
+  type: functional
+  priority: must
+  src: [S8.19.1.1-02]
+  derived: 쓰기 보호와 무관한 오류(예를 들어 비대칭 접근 상태)는 여전히 생길 수 있으므로 성공해야 한다는 의무를 쓰기 보호를 이유로 실패시키지 않는다는 조건으로 나타냈다
+  when: 쓰기 보호된 네임스페이스를 지정한 `Flush` 명령을 처리하면
+  actor: 컨트롤러
+  shall: 매체에 아무것도 기록하지 않고 쓰기 보호를 이유로 실패시키지 않으며 성공으로 완료해야 한다
+  why: 캐시 데이터는 보호 상태로 바뀔 때 이미 기록되었으므로 할 일이 없다
+  verify: {method: test, criteria: 캐시에 데이터가 있는 상태에서 001b로 바꾼 뒤 보낸 Flush가 0h/00h로 끝나고 매체 쓰기가 일어나지 않는다}
+  contracts: [{when: cmd.op == 'Flush' and NamesNs and WpProtected, then: cqe.status != 'NsWriteProtected' and not VWC.Commits}]
+- id: NVME-WPR-016
+  title: 보호된 네임스페이스의 스트림 자원 할당 거부
+  type: functional
+  priority: must
+  src: [S8.19.1.1-03]
+  if: 쓰기 보호된 네임스페이스를 지정한 `DirReceive` 명령이 스트림 자원을 할당하려고 하면
+  actor: 컨트롤러
+  shall: 명령을 `NsWriteProtected` 상태로 중단해야 한다
+  why: 쓰기를 할 수 없는 네임스페이스에 스트림 자원을 묶어 두면 다른 네임스페이스가 쓰지 못한다
+  verify: {method: test, criteria: 001b인 네임스페이스에 지시어 종류 01h와 동작 03h인 Directive Receive를 보내면 0h/20h로 끝난다}
+  contracts: [{when: NamesNs and WpProtected and AllocatesStreams, raises: NsWriteProtected}]
+- id: NVME-WPR-017
+  title: 허용된 명령의 처리
+  type: functional
+  priority: must
+  src: [X8.19.1.1-A]
+  when: 쓰기 보호된 네임스페이스를 지정한 Figure 494의 명령이 매체를 바꾸거나 스트림 자원을 할당하려는 것이 아니면
+  actor: 컨트롤러
+  shall: 쓰기 보호를 이유로 명령을 중단하지 않아야 한다
+  why: 보호된 네임스페이스도 읽기와 예약과 관리는 계속할 수 있어야 한다
+  verify: {method: test, criteria: "001b인 네임스페이스에 Read, Compare, Verify, 예약 명령 네 가지, Identify, Device Self-test, Namespace Attachment를 보내면 0h/20h로 끝나는 명령이 없다"}
+  contracts: [{when: NamesNs and WpProtected and WpListed and cmd.op != 'Flush' and not (WpConditional and cmd.WritesMedia) and not AllocatesStreams, then: cqe.status != 'NsWriteProtected'}]
+properties:
+- {id: NVME-WPR-P1, text: 영구 쓰기 보호된 네임스페이스는 어떤 명령이나 리셋으로도 보호가 풀리지 않는다, expr: "implies(pre(NS.WPS) == 'Permanent' and not CreatesNs, NS.WPS == 'Permanent')", why: 영구 보호의 정의이다 (Figure 492)}

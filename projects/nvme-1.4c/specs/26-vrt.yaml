@@ -1,0 +1,417 @@
+spec: NVME-VRT
+title: 가상화 기능
+status: active
+purpose: 주 컨트롤러와 부 컨트롤러의 구성, 가변 자원의 할당, 부 컨트롤러의 Online과 Offline 전이, SR-IOV 구성을 정합니다 (8.5절).
+requirements:
+- id: NVME-VRT-001
+  title: 부 컨트롤러 자원의 종류 통일
+  type: constraint
+  priority: must
+  src: [S8.5-01]
+  actor: NVM 서브시스템
+  shall: 부 컨트롤러 하나가 같은 종류의 자원에서 고정 자원과 가변 자원을 함께 갖지 않게 해야 한다
+  why: 섞이면 0부터 빈틈없이 이어지는 자원 번호를 유지한 채 가변 자원을 할당하고 회수할 수 없다
+  verify: {method: test, criteria: 자원을 할당하기 전후 모두 부 컨트롤러마다 고정 큐 자원과 가변 큐 자원 가운데 하나는 0이고 인터럽트 자원도 같다}
+  contracts:
+  - {then: SC.VqPrivate == 0 or SC.VqFlex == 0, invariant: true}
+  - {then: SC.ViPrivate == 0 or SC.ViFlex == 0, invariant: true}
+- id: NVME-VRT-002
+  title: 할당을 지원하는 자원의 가변 구성
+  type: constraint
+  priority: must
+  src: [S8.5-02]
+  where: 주 컨트롤러가 어떤 종류의 자원 할당을 지원한다고 보고하는 경우
+  actor: NVM 서브시스템
+  shall: 모든 부 컨트롤러에서 그 종류의 고정 자원 수를 0으로 두어야 한다
+  why: 고정 자원은 Virtualization Management 명령으로 조절할 수 없다
+  verify: {method: inspection, criteria: CRT 비트 0이 1이면 모든 부 컨트롤러의 고정 큐 자원이 0이고 비트 1이 1이면 고정 인터럽트 자원이 0이다}
+  contracts:
+  - {when: PCC.CRT_VQ, then: SC.VqPrivate == 0}
+  - {when: PCC.CRT_VI, then: SC.ViPrivate == 0}
+- id: NVME-VRT-003
+  title: Offline 상태에서만 자원 할당
+  type: functional
+  priority: must
+  src: [S8.5-03, S8.5.3-06, X5.22-A]
+  if: Online 상태인 부 컨트롤러에 자원을 할당하는 Virtualization Management를 받으면
+  actor: 컨트롤러
+  shall: 명령을 `InvalidSecCtrlState` 상태로 중단해야 한다
+  why: 사용 중인 컨트롤러의 큐와 인터럽트 수가 바뀌면 그 호스트의 동작이 깨진다
+  verify: {method: test, criteria: Online 상태에서 ACT 8h를 보내면 1h/20h로 끝나고 Offline으로 바꾼 뒤에는 성공한다}
+  contracts:
+  - {when: ScAct and cmd.ACT == 'ScAssign' and pre(SC.State) == 'Online', raises: InvalidSecCtrlState}
+- id: NVME-VRT-004
+  title: 자원 할당의 반영
+  type: functional
+  priority: must
+  src: [X5.22-A]
+  when: 부 컨트롤러에 자원을 할당하는 Virtualization Management가 성공하면
+  actor: 컨트롤러
+  shall: 요청한 종류의 가변 자원 수를 완료 큐 항목이 알린 `cqe.NRM`과 같게 해야 한다
+  why: 할당 수는 요청과 다를 수 있으므로 호스트는 완료 큐 항목의 값으로 구성을 판단한다
+  verify: {method: test, criteria: 큐 자원 4개를 요청한 명령의 Dword 0 값과 Secondary Controller List의 할당 수가 같다}
+  contracts:
+  - {when: ScAct and cmd.ACT == 'ScAssign' and cmd.RT == 'VQ' and Done, then: SC.VqFlex == cqe.NRM}
+  - {when: ScAct and cmd.ACT == 'ScAssign' and cmd.RT == 'VI' and Done, then: SC.ViFlex == cqe.NRM}
+- id: NVME-VRT-005
+  title: 지원하지 않는 자원 종류의 할당 거부
+  type: interface
+  priority: must
+  src: [X5.22-B]
+  if: 할당을 지원하지 않는 종류의 자원을 요청하는 Virtualization Management를 받으면
+  actor: 컨트롤러
+  shall: 명령을 `InvalidResourceId` 상태로 중단해야 한다
+  why: 지원하지 않는 종류의 자원은 모두 고정 자원이라 할당을 바꿀 수 없다
+  verify: {method: test, criteria: CRT 비트 1이 0인 주 컨트롤러에 RT 001b로 할당을 요청하면 1h/22h로 끝난다}
+  contracts:
+  - {when: "cmd.op == 'VirtMgmt' and cmd.ACT in {'ScAssign','PrimaryAlloc'} and (cmd.RT == 'VQ' and not PCC.CRT_VQ or cmd.RT == 'VI' and not PCC.CRT_VI)", raises: InvalidResourceId}
+- id: NVME-VRT-006
+  title: 가상화 지원의 최소 컨트롤러 구성
+  type: constraint
+  priority: must
+  src: [S8.5-04]
+  where: NVM 서브시스템이 Virtualization Enhancements를 지원하면
+  actor: NVM 서브시스템
+  shall: 주 컨트롤러를 하나 이상 두어야 한다
+  why: 자원 할당 명령을 처리하는 것은 주 컨트롤러이다
+  verify: {method: inspection, criteria: 이 기능을 지원하는 제품에서 CNS 14h에 응답하는 컨트롤러가 하나 이상 있다}
+  contracts:
+  - {when: Impl.Virt, then: Virt.Primaries >= 1}
+- id: NVME-VRT-007
+  title: 주 컨트롤러에 속한 부 컨트롤러
+  type: constraint
+  priority: must
+  src: [S8.5-04]
+  where: 컨트롤러가 주 컨트롤러인 경우
+  actor: NVM 서브시스템
+  shall: 그 컨트롤러에 속한 부 컨트롤러를 하나 이상 두어야 한다
+  why: 부 컨트롤러가 없으면 자원을 나누어 줄 대상이 없다
+  verify: {method: test, criteria: 각 주 컨트롤러가 돌려주는 Secondary Controller List의 항목 수가 1 이상이다}
+  contracts:
+  - {when: IsPrimary, then: Virt.Secondaries >= 1}
+- id: NVME-VRT-008
+  title: 가변 자원의 보유
+  type: constraint
+  priority: must
+  src: [S8.5-04]
+  where: 컨트롤러가 주 컨트롤러인 경우
+  actor: NVM 서브시스템
+  shall: 주 컨트롤러와 부 컨트롤러에 나누어 줄 가변 자원을 하나 이상 두어야 한다
+  why: 가변 자원이 없으면 할당 명령으로 바꿀 것이 없다
+  verify: {method: test, criteria: Primary Controller Capabilities의 VQFRT와 VIFRT 가운데 하나 이상이 0이 아니다}
+  contracts:
+  - {when: IsPrimary, then: PCC.VQFRT > 0 or PCC.VIFRT > 0}
+- id: NVME-VRT-009
+  title: 주 컨트롤러의 고정 큐 쌍
+  type: constraint
+  priority: must
+  src: [S8.5-04, S8.5.1-01]
+  where: 컨트롤러가 주 컨트롤러인 경우
+  actor: 컨트롤러
+  shall: 고정 자원인 큐 쌍을 두 개 이상 두어야 한다
+  why: 가변 자원을 모두 나누어 주어도 주 컨트롤러가 Admin 큐 하나와 I/O 큐 하나로 계속 동작할 수 있다
+  verify: {method: test, criteria: VQPRT가 2 이상이고 가변 자원을 모두 부 컨트롤러에 할당한 뒤에도 주 컨트롤러에서 I/O 큐 하나를 만들 수 있다}
+  contracts:
+  - {when: IsPrimary, then: PCC.VQPRT >= 2}
+- id: NVME-VRT-010
+  title: 주 컨트롤러의 능력 표시
+  type: interface
+  priority: must
+  src: [S8.5-04]
+  where: 컨트롤러가 주 컨트롤러인 경우
+  actor: 컨트롤러
+  shall: Virtualization Management, 주 컨트롤러 능력과 부 컨트롤러 목록의 조회, 네임스페이스 관리를 모두 지원한다고 표시해야 한다
+  why: 호스트는 이 표시를 보고 구성 조회와 자원 할당을 시작한다
+  verify: {method: test, criteria: OACS 비트 3과 7이 1이고 CNS 14h와 15h를 요청한 Identify가 성공한다}
+  contracts:
+  - {when: IsPrimary, then: IDC.OACS_Virt and IDC.OACS_NsMgmt and Impl.CnsVirt}
+- id: NVME-VRT-011
+  title: 주 컨트롤러의 할당 명령 처리
+  type: functional
+  priority: must
+  src: [S8.5-04]
+  where: 컨트롤러가 주 컨트롤러인 경우
+  when: Virtualization Management를 받으면
+  actor: 컨트롤러
+  shall: 명령을 `InvalidOpcode` 상태로 끝내지 않아야 한다
+  why: 이 명령이 자원을 할당하고 부 컨트롤러 상태를 바꾸는 유일한 수단이다
+  verify: {method: test, criteria: 주 컨트롤러에 opcode 1Ch를 보내면 0h/01h가 아닌 상태로 끝난다}
+  contracts:
+  - {when: IsPrimary and cmd.op == 'VirtMgmt', then: cqe.status != 'InvalidOpcode'}
+- id: NVME-VRT-012
+  title: 가변 자원을 관리하는 주 컨트롤러의 유일성
+  type: constraint
+  priority: must
+  src: [S8.5-04]
+  where: NVM 서브시스템이 Virtualization Enhancements를 지원하면
+  actor: NVM 서브시스템
+  shall: 가변 자원마다 할당하고 회수할 수 있는 주 컨트롤러를 정확히 하나로 두어야 한다
+  why: 두 주 컨트롤러가 같은 자원을 다루면 할당 기록이 서로 어긋난다
+  verify: {method: analysis, criteria: 자원 관리 설계에서 모든 가변 자원이 주 컨트롤러 하나의 관리 목록에만 있다}
+  contracts:
+  - {when: Impl.Virt, then: Flex.Managers == 1}
+- id: NVME-VRT-013
+  title: 가변 자원의 단일 할당
+  type: safety
+  priority: must
+  src: [S8.5-04]
+  where: NVM 서브시스템이 Virtualization Enhancements를 지원하면
+  actor: NVM 서브시스템
+  shall: 가변 자원 하나를 같은 시점에 두 개 이상의 컨트롤러에 할당하지 않아야 한다
+  why: 큐 자원을 공유하면 서로 다른 호스트의 명령이 섞인다
+  verify: {method: test, criteria: 남은 자원 수보다 많이 요청한 할당이 실패하고 모든 컨트롤러의 할당 수 합이 VQFRT를 넘지 않는다}
+  contracts:
+  - {when: Impl.Virt, then: Flex.Holders <= 1}
+- id: NVME-VRT-014
+  title: Physical Function 컨트롤러의 역할
+  type: constraint
+  priority: must
+  src: [S8.5-05]
+  where: NVM 서브시스템이 Virtualization Enhancements와 SR-IOV를 함께 지원하고 컨트롤러가 Physical Function에 있는 경우
+  actor: 컨트롤러
+  shall: 주 컨트롤러여야 한다
+  why: Physical Function이 Virtual Function의 자원을 관리하는 SR-IOV 구조와 맞아야 한다
+  verify: {method: inspection, criteria: 모든 Physical Function의 컨트롤러가 Primary Controller Capabilities를 돌려준다}
+  contracts:
+  - {when: Impl.Virt and Impl.SRIOV and Impl.PciFn == 'PF', then: IsPrimary}
+- id: NVME-VRT-015
+  title: Virtual Function 컨트롤러의 역할
+  type: constraint
+  priority: must
+  src: [S8.5-05]
+  where: NVM 서브시스템이 Virtualization Enhancements와 SR-IOV를 함께 지원하고 컨트롤러가 Virtual Function에 있는 경우
+  actor: 컨트롤러
+  shall: 그 Virtual Function이 딸린 Physical Function의 컨트롤러에 속한 부 컨트롤러여야 한다
+  why: 자원을 관리하는 컨트롤러와 PCI Express에서 Virtual Function을 켜고 끄는 Function이 같아야 한다
+  verify: {method: inspection, criteria: Secondary Controller List의 PCID가 각 Virtual Function이 딸린 Physical Function의 컨트롤러 번호와 같다}
+  contracts:
+  - {when: Impl.Virt and Impl.SRIOV and Impl.PciFn == 'VF', then: Impl.VirtRole == 'Secondary' and Virt.PrimaryId == Virt.PfId}
+- id: NVME-VRT-016
+  title: 인터럽트 자원의 벡터 종류 통일
+  type: constraint
+  priority: must
+  src: [S8.5.2-01, X8.5.2-A]
+  where: 주 컨트롤러가 인터럽트 자원의 할당을 지원하면
+  actor: NVM 서브시스템
+  shall: 주 컨트롤러와 모든 부 컨트롤러의 인터럽트 자원을 같은 종류인 MSI-X 벡터로 구성해야 한다
+  why: 종류가 다르면 한 컨트롤러에서 회수한 자원을 다른 컨트롤러에 할당할 수 없다. 이 판이 지원하는 종류는 MSI-X뿐이다
+  verify: {method: inspection, criteria: CRT 비트 1이 1인 제품에서 모든 컨트롤러의 할당 가능한 벡터가 MSI-X이다}
+  contracts:
+  - {when: PCC.CRT_VI, then: SC.ViType == PC.ViType and PC.ViType == 'MSIX'}
+- id: NVME-VRT-017
+  title: MSI-X 표 크기의 갱신 시점
+  type: data
+  priority: must
+  src: [S8.5.2-02]
+  while: 부 컨트롤러가 Online 상태인 동안
+  actor: 컨트롤러
+  shall: 부 컨트롤러의 MSI-X 표 크기 필드를 바꾸지 않아야 한다
+  why: 표 크기는 읽기 전용이므로 사용 중에 바뀌면 호스트가 알 수 없다
+  verify: {method: test, criteria: Online 상태에서 반복해서 읽은 MXC.TS가 일정하고 새 할당 값은 Offline 상태를 거친 뒤에만 보인다}
+  contracts:
+  - {when: SC.State == 'Online', then: SC.MsixTS == pre(SC.MsixTS)}
+- id: NVME-VRT-018
+  title: 새로 할당한 벡터의 표 항목 초기화
+  type: security
+  priority: must
+  src: [S8.5.2-03]
+  when: 부 컨트롤러에 인터럽트 자원이 새로 할당되면
+  actor: 컨트롤러
+  shall: 새로 할당된 벡터의 MSI-X 표 항목을 모두 기본값으로 되돌려야 한다
+  why: 이전 컨트롤러가 쓴 주소가 남으면 다른 호스트의 메모리로 인터럽트가 전달된다
+  verify: {method: test, criteria: 다른 부 컨트롤러가 설정했던 벡터를 회수하여 다시 할당한 뒤 읽은 표 항목이 PCI 규격의 기본값이다}
+  contracts:
+  - {when: pre(SC.ViFlex) <= SC.VecIdx and SC.VecIdx < SC.ViFlex, then: SC.VecIsDefault}
+- id: NVME-VRT-019
+  title: 주 컨트롤러의 고정 인터럽트
+  type: constraint
+  priority: must
+  src: [S8.5.2-04]
+  where: 주 컨트롤러가 인터럽트 자원의 할당을 지원하면
+  actor: 컨트롤러
+  shall: 고정 자원인 인터럽트를 하나 이상 두어야 한다
+  why: 주 컨트롤러가 항상 벡터 0으로 Admin 완료를 통지받을 수 있다
+  verify: {method: test, criteria: VIPRT가 1 이상이다}
+  contracts:
+  - {when: PCC.CRT_VI, then: PCC.VIPRT >= 1}
+- id: NVME-VRT-020
+  title: Online 상태의 최소 자원 유지
+  type: constraint
+  priority: must
+  src: [S8.5.3-01]
+  where: 주 컨트롤러가 큐 자원 또는 인터럽트 자원의 할당을 지원하면
+  actor: 컨트롤러
+  shall: 큐 자원 두 개와 인터럽트 자원 하나 가운데 지원하는 종류의 최소 수를 갖춘 부 컨트롤러만 Online 상태로 두고 나머지는 Offline 상태로 두어야 한다
+  why: 부 컨트롤러는 두 상태 가운데 하나에만 있고 Online은 호스트가 바로 사용할 수 있다는 약속이다
+  verify: {method: test, criteria: 임의의 순서로 할당과 상태 전환을 해도 큐 자원이 1개 이하이거나 인터럽트 자원이 0개인 부 컨트롤러가 Online으로 보고되지 않는다}
+  contracts:
+  - {when: PCC.CRT_VQ, then: SC.State == 'Offline' or SC.VqFlex >= 2, invariant: true}
+  - {when: PCC.CRT_VI, then: SC.State == 'Offline' or SC.ViFlex >= 1, invariant: true}
+- id: NVME-VRT-021
+  title: 최소 자원 없는 Online 요청의 거부
+  type: functional
+  priority: must
+  src: [S8.5.3-07]
+  if: 최소 자원이 할당되지 않은 부 컨트롤러를 Online으로 바꾸는 요청을 받으면
+  actor: 컨트롤러
+  shall: 명령을 `InvalidSecCtrlState` 상태로 중단해야 한다
+  why: Admin 큐나 벡터 0이 없는 컨트롤러는 초기화할 수 없다
+  verify: {method: test, criteria: 큐 자원이 0개와 1개일 때 ACT 9h가 1h/20h로 끝나고 2개이면 성공한다}
+  contracts:
+  - {when: ScAct and cmd.ACT == 'ScOnline' and not ScHasMinimum, raises: InvalidSecCtrlState}
+- id: NVME-VRT-022
+  title: Online 요청의 반영
+  type: functional
+  priority: must
+  src: [S8.5.3-01, X5.22-C]
+  when: 부 컨트롤러를 Online으로 바꾸는 요청이 성공하면
+  actor: 컨트롤러
+  shall: 그 부 컨트롤러를 Online 상태로 바꾸어야 한다
+  why: 성공 완료 뒤에 다른 호스트가 부 컨트롤러를 활성화한다
+  verify: {method: test, criteria: ACT 9h가 성공한 뒤 Secondary Controller List의 SCS 비트 0이 1이다}
+  contracts:
+  - {when: ScAct and cmd.ACT == 'ScOnline' and Done, then: SC.State == 'Online'}
+- id: NVME-VRT-023
+  title: Offline 요청의 반영
+  type: functional
+  priority: must
+  src: [S8.5.3-01, X5.22-D]
+  when: 부 컨트롤러를 Offline으로 바꾸는 요청이 성공하면
+  actor: 컨트롤러
+  shall: 그 부 컨트롤러를 Offline 상태로 바꾸고 가변 자원을 모두 회수해야 한다
+  why: 회수한 자원을 다른 컨트롤러에 다시 할당할 수 있다
+  verify: {method: test, criteria: ACT 7h가 성공한 뒤 Secondary Controller List의 SCS 비트 0과 두 자원 수가 모두 0이다}
+  contracts:
+  - {when: ScAct and cmd.ACT == 'ScOffline' and Done, then: SC.State == 'Offline' and SC.VqFlex == 0 and SC.ViFlex == 0}
+- id: NVME-VRT-024
+  title: 암묵적 Offline 전이에서 자원 회수
+  type: functional
+  priority: must
+  src: [X8.5.3-A]
+  when: 부 컨트롤러가 Online에서 Offline으로 바뀌면
+  actor: 컨트롤러
+  shall: 원인과 관계없이 그 부 컨트롤러의 가변 자원을 모두 회수해야 한다
+  why: 자원이 남아 있으면 다음 구성에서 총수를 잘못 계산한다
+  verify: {method: test, criteria: 주 컨트롤러를 리셋하여 Offline이 된 부 컨트롤러의 두 자원 수가 0으로 보고된다}
+  contracts:
+  - {when: pre(SC.State) == 'Online' and SC.State == 'Offline', then: SC.VqFlex == 0 and SC.ViFlex == 0}
+- id: NVME-VRT-025
+  title: Offline 상태의 치명적 오류 표시
+  type: interface
+  priority: must
+  src: [S8.5.3-02]
+  while: 부 컨트롤러가 Offline 상태인 동안
+  actor: 컨트롤러
+  shall: 부 컨트롤러의 CSTS.CFS를 1로 두어야 한다
+  why: 부 컨트롤러의 호스트가 사용할 수 없는 상태임을 레지스터만으로 알 수 있다
+  verify: {method: test, criteria: Offline으로 바꾼 부 컨트롤러의 CSTS를 읽으면 비트 1이 1이다}
+  contracts:
+  - {when: SC.State == 'Offline', then: SC.CFS}
+- id: NVME-VRT-026
+  title: 부 컨트롤러를 Online으로 바꾸는 절차
+  type: interface
+  priority: should
+  src: [S8.5.3-03]
+  if: 부 컨트롤러가 Offline 상태가 아니거나 최소 자원이 없거나 자원을 할당한 뒤에 리셋되지 않은 경우
+  actor: 호스트
+  shall: 그 부 컨트롤러를 Online으로 바꾸는 요청을 보내지 않는 것이 권고된다
+  why: Offline 전환, 자원 할당, 리셋, Online 전환의 순서를 지켜야 할당 결과가 부 컨트롤러의 능력 표시에 반영된다
+  verify: {method: test, criteria: 부 컨트롤러마다 ACT 7h와 8h의 완료와 리셋이 차례로 관찰된 뒤에만 ACT 9h가 관찰된다}
+  contracts:
+  - {when: pre(SC.State) == 'Online' or not ScHasMinimum or not SC.ResetSinceAssign, then: not (ScAct and cmd.ACT == 'ScOnline')}
+- id: NVME-VRT-027
+  title: Virtual Function인 부 컨트롤러의 리셋 방법
+  type: interface
+  priority: should
+  src: [S8.5.3-04]
+  where: 부 컨트롤러가 Virtual Function인 경우
+  when: 자원을 할당한 뒤 그 부 컨트롤러를 리셋하면
+  actor: 호스트
+  shall: Function Level Reset을 사용하는 것이 권고된다
+  why: Function Level Reset은 새 MSI-X 표 크기를 PCI 구성 공간까지 반영하면서 다른 Function에는 영향을 주지 않는다
+  verify: {method: test, criteria: Virtual Function인 부 컨트롤러의 구성 과정에서 관찰되는 리셋이 그 Function의 Function Level Reset뿐이다}
+  contracts:
+  - {when: SC.VfNo != 0 and Host.ScReset != 'None', then: Host.ScReset == 'FLR'}
+- id: NVME-VRT-028
+  title: 주 컨트롤러 정지에 따른 Offline 전이
+  type: safety
+  priority: must
+  src: [S8.5.3-05]
+  when: 주 컨트롤러가 비활성화되거나 Controller Level Reset을 겪으면
+  actor: 컨트롤러
+  shall: 그 주 컨트롤러에 속한 부 컨트롤러를 Offline 상태로 바꾸어야 한다
+  why: 자원을 관리하는 컨트롤러가 멈추면 부 컨트롤러의 할당을 보장할 수 없다
+  verify: {method: test, criteria: 주 컨트롤러의 CC.EN을 0으로 쓰면 부 컨트롤러의 CSTS.CFS가 1이 되고 다시 활성화한 뒤 SCS 비트 0이 0이다}
+  contracts:
+  - {when: AnyReset or not CC.EN, then: SC.State == 'Offline'}
+- id: NVME-VRT-029
+  title: SR-IOV 설정에 따른 Offline 전이
+  type: functional
+  priority: must
+  src: [S8.5.3-08]
+  where: SR-IOV를 지원하는 구현인 경우
+  if: VF Enable이 0이거나 NumVFs가 부 컨트롤러의 Virtual Function 번호보다 작으면
+  actor: 컨트롤러
+  shall: 그 부 컨트롤러를 Offline 상태로 두어야 한다
+  why: PCI Express에 나타나지 않는 Function의 컨트롤러는 호스트가 사용할 수 없다
+  verify: {method: test, criteria: NumVFs를 4에서 0으로 바꾼 뒤와 VF Enable을 0으로 지운 뒤 해당 부 컨트롤러가 모두 Offline으로 보고된다}
+  contracts:
+  - {when: Impl.SRIOV and ScVfOff, then: SC.State == 'Offline'}
+- id: NVME-VRT-030
+  title: Virtual Function 컨트롤러의 규격 준수
+  type: interface
+  priority: must
+  src: [S8.5.4-01]
+  where: Virtual Function이 NVM Express Class Code를 표시하는 경우
+  actor: 컨트롤러
+  shall: 이 규격의 컨트롤러 요구사항을 모두 만족해야 한다
+  why: 가상화하지 않은 환경의 호스트 소프트웨어가 수정 없이 동작해야 한다
+  verify: {method: test, criteria: Physical Function의 컨트롤러에 쓰는 적합성 시험 전체를 Virtual Function의 컨트롤러가 통과한다}
+  noncontract: 다른 요구사항 전체를 Virtual Function의 컨트롤러에도 적용하라는 뜻이다. 내용은 각 요구사항의 계약이 담고 있다
+- id: NVME-VRT-031
+  title: Physical Function 컨트롤러의 독립 동작
+  type: interface
+  priority: must
+  src: [S8.5.4-02]
+  where: 컨트롤러가 Physical Function에 있고 호스트가 SR-IOV를 지원하지 않거나 사용하지 않는 경우
+  actor: 컨트롤러
+  shall: SR-IOV 설정 없이 독립된 컨트롤러로 동작해야 한다
+  why: SR-IOV를 모르는 호스트에서도 장치를 사용할 수 있어야 한다
+  verify: {method: test, criteria: SR-IOV Capability를 건드리지 않는 호스트에서 초기화와 모든 적합성 시험을 통과한다}
+  noncontract: SR-IOV를 켜지 않아도 다른 요구사항 전체가 그대로 성립하라는 뜻이다. 내용은 각 요구사항의 계약이 담고 있다
+- id: NVME-VRT-032
+  title: VF BAR2의 Index/Data Pair 금지
+  type: interface
+  priority: must
+  src: [S8.5.4-03]
+  where: 컨트롤러가 Physical Function에 있는 경우
+  actor: 컨트롤러
+  shall: SR-IOV Capability의 VF BAR2로 Index/Data Pair를 제공하지 않아야 한다
+  why: Index/Data Pair는 I/O 공간을 쓰며 Virtual Function은 I/O 공간을 지원하지 않는다
+  verify: {method: inspection, criteria: VF BAR2의 비트 0이 0(메모리 공간)이고 Index/Data Pair 형식의 레지스터가 없다}
+  contracts:
+  - {when: Impl.PciFn == 'PF', then: SRIOV.VfBar2 != 'IndexData'}
+- id: NVME-VRT-033
+  title: VF BAR2와 BAR3의 64비트 공간 허용
+  type: interface
+  priority: may
+  src: [S8.5.4-04]
+  where: 컨트롤러가 Physical Function에 있는 경우
+  actor: 컨트롤러
+  shall: VF BAR2와 VF BAR3을 64비트 prefetchable 메모리 공간으로 구현할 수 있다
+  why: SR-IOV는 Virtual Function마다 분리된 주소 범위를 요구한다
+  verify: {method: inspection, criteria: 이 구성을 택한 제품에서 VF BAR2의 비트 3:1이 64비트 prefetchable을 나타낸다}
+  contracts:
+  - {when: Impl.PciFn == 'PF', may: SRIOV.VfBar23_Pref64}
+- id: NVME-VRT-034
+  title: VF BAR2와 BAR3 공간의 용도 제한
+  type: interface
+  priority: must
+  src: [S8.5.4-04]
+  where: VF BAR2와 VF BAR3을 64비트 prefetchable 메모리 공간으로 구현한 경우
+  actor: 컨트롤러
+  shall: 그 공간을 Virtual Function의 MSI-X 표와 PBA에만 사용해야 한다
+  why: 다른 레지스터가 있으면 하이퍼바이저가 MSI-X 표만 따로 보호할 수 없다
+  verify: {method: inspection, criteria: 이 공간에서 MSI-X 표와 PBA가 아닌 주소에 정의된 레지스터가 없다}
+  contracts:
+  - {when: SRIOV.VfBar23_Pref64, then: SRIOV.VfBar2 == 'MsixOnly'}

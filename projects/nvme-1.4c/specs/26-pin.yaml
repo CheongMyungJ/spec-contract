@@ -1,0 +1,103 @@
+spec: NVME-PIN
+title: 메타데이터와 보호 정보
+status: active
+purpose: 메타데이터를 전송하는 두 방식과 보호 정보의 참조 태그 검사를 정합니다 (8.2, 8.3절).
+requirements:
+- id: NVME-PIN-001
+  title: PRP를 쓰는 메타데이터 버퍼의 연속성
+  type: interface
+  priority: must
+  src: [S8.2-01]
+  when: 메타데이터를 별도 버퍼로 전송하는 명령에 PRP를 쓰면
+  actor: 호스트
+  shall: 메타데이터 버퍼를 물리적으로 연속인 한 구간으로 두어야 한다
+  why: MPTR은 주소 하나만 담으므로 떨어진 구간을 나타낼 수 없다
+  verify: {method: test, criteria: 블록 256개의 메타데이터를 PRP로 전송하는 명령에서 MPTR부터 전체 길이가 연속된 물리 주소이다}
+  contracts:
+  - {when: SepMeta and cmd.PSDT == 'PRP', then: cmd.MetaExtents <= 1}
+- id: NVME-PIN-002
+  title: SGL을 쓰는 메타데이터 버퍼의 분산 허용
+  type: interface
+  priority: may
+  src: [S8.2-02]
+  when: 메타데이터를 별도 버퍼로 전송하는 명령에 메타데이터용 SGL을 쓰면
+  actor: 호스트
+  shall: 메타데이터 버퍼를 물리적으로 떨어진 여러 구간으로 둘 수 있다
+  why: SGL은 구간마다 기술자를 두어 떨어진 메모리를 나타낼 수 있다
+  verify: {method: test, criteria: 두 구간으로 나뉜 메타데이터 버퍼를 가리키는 SGL 명령이 연속 버퍼일 때와 같은 데이터로 완료된다}
+  contracts:
+  - {when: SepMeta and cmd.PSDT == 'SGLMeta', may: cmd.MetaExtents > 1}
+- id: NVME-PIN-003
+  title: 데이터에 이어 붙이는 방식의 단일 전송
+  type: interface
+  priority: must
+  src: [S8.2-03]
+  where: 메타데이터를 논리 블록 데이터에 이어 붙이도록 네임스페이스를 포맷한 경우
+  actor: 컨트롤러
+  shall: 메타데이터를 별도 버퍼로 전송하지 않아야 한다
+  why: 한 네임스페이스에서 두 방식이 섞이면 호스트가 버퍼 크기와 배치를 계산할 수 없다
+  verify: {method: test, criteria: 확장 LBA로 포맷한 네임스페이스에서 읽기와 쓰기를 해도 MPTR이 가리키는 메모리에 접근하지 않는다}
+  contracts:
+  - {when: IDNS.MetaExtended, then: Meta.SepBytes == 0}
+- id: NVME-PIN-004
+  title: 별도 버퍼 방식의 단일 전송
+  type: interface
+  priority: must
+  src: [S8.2-03]
+  where: 메타데이터를 별도 버퍼로 전송하도록 네임스페이스를 포맷한 경우
+  actor: 컨트롤러
+  shall: 메타데이터를 논리 블록 데이터에 이어 붙여 전송하지 않아야 한다
+  why: 데이터 버퍼에 메타데이터가 섞이면 뒤따르는 블록의 데이터 위치가 어긋난다
+  verify: {method: test, criteria: 별도 버퍼로 포맷한 네임스페이스에서 블록 두 개를 읽으면 데이터 버퍼에는 두 블록의 데이터만 이어져 있다}
+  contracts:
+  - {when: not IDNS.MetaExtended, then: Meta.ExtBytes == 0}
+- id: NVME-PIN-005
+  title: 유형 1에서 첫 참조 태그의 일치
+  type: data
+  priority: must
+  src: [S8.3.2-01]
+  if: 유형 1 네임스페이스에서 참조 태그 검사를 요청한 명령의 `cmd.InitRefTag`가 `cmd.SLBA`의 하위 32비트와 다르면
+  actor: 컨트롤러
+  shall: 명령을 `InvalidPI` 상태로 완료해야 한다
+  why: 유형 1의 참조 태그는 블록 주소에서 나오므로 값이 다르면 호스트가 잘못된 위치에 접근한 것이다
+  verify: {method: test, criteria: SLBA가 1_0000_0005h인 명령은 태그가 5h이면 상태 1h/81h로 끝나지 않고 6h이면 1h/81h로 끝난다}
+  contracts:
+  - {when: ChecksRef and IDNS.PI == 'Type1' and cmd.InitRefTag != cmd.SLBA % 0x100000000, raises: InvalidPI}
+- id: NVME-PIN-006
+  title: 유형 3에서 참조 태그 비교 제외
+  type: data
+  priority: should
+  src: [S8.3.2-02]
+  if: 유형 3 네임스페이스에서 명령이 참조 태그 검사를 요청하면
+  actor: 컨트롤러
+  shall: 저장된 참조 태그를 계산한 값과 비교하지 않아 `RefTagCheck` 상태로 끝내지 않는 것이 권고된다
+  why: 유형 3의 참조 태그는 계산 규칙이 없는 응용 소유의 값이다
+  verify: {method: test, criteria: 유형 3으로 포맷하고 임의의 참조 태그로 쓴 블록을 PRCHK 비트 0을 1로 하여 읽어도 2h/84h로 끝나지 않는다}
+  contracts:
+  - {when: ChecksRef and IDNS.PI == 'Type3', then: cqe.status != 'RefTagCheck'}
+- id: NVME-PIN-007
+  title: 유형 3에서 참조 태그 검사 요청의 거부 상태
+  type: interface
+  priority: should
+  src: [S8.3.2-03]
+  where: 유형 3 네임스페이스에서 참조 태그 검사 요청을 거부하는 구성이면
+  if: 명령이 참조 태그 검사를 요청하면
+  actor: 컨트롤러
+  shall: 명령을 `InvalidPI` 상태로 중단하는 것이 권고된다
+  why: 호스트가 원인이 보호 정보 설정에 있음을 바로 알 수 있다
+  verify: {method: test, criteria: 이런 구현에서 PRCHK 비트 0을 1로 한 명령이 1h/81h로 끝난다}
+  contracts:
+  - {when: ChecksRef and IDNS.PI == 'Type3' and Impl.Type3RefAborts, raises: InvalidPI}
+- id: NVME-PIN-008
+  title: 유형 3에서 참조 태그 검사 요청의 대체 상태
+  type: interface
+  priority: may
+  src: [S8.3.2-03]
+  where: 유형 3 네임스페이스에서 참조 태그 검사 요청을 거부하는 구성이면
+  if: 명령이 참조 태그 검사를 요청하면
+  actor: 컨트롤러
+  shall: 권고된 `InvalidPI` 대신 `InvalidField` 상태로 중단할 수 있다
+  why: 전용 상태 코드를 쓰지 않던 기존 구현도 규격에 맞게 한다
+  verify: {method: test, criteria: 이런 구현에서 PRCHK 비트 0을 1로 한 명령이 1h/81h 또는 0h/02h 가운데 하나로 끝난다}
+  contracts:
+  - {when: ChecksRef and IDNS.PI == 'Type3' and Impl.Type3RefAborts, raises: InvalidField}

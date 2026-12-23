@@ -483,13 +483,13 @@ requirements:
   type: functional
   priority: must
   src: [X4.8-A]
-  while: "`PMRCTL.EN`이 1인 동안"
+  while: "`PMRCTL.EN`이 1이고 진행 중이거나 실패한 Sanitize 작업이 없는 동안"
   when: PMR이 읽기와 쓰기를 처리할 준비가 끝나면
   actor: 컨트롤러
   shall: "`PMRSTS.NRDY`를 0으로 지워야 한다"
-  why: 호스트는 이 비트가 0일 때만 PMR에 쓴 내용이 반영된다고 믿을 수 있다
+  why: 호스트는 이 비트가 0일 때만 PMR에 쓴 내용이 반영된다고 믿을 수 있다. Sanitize가 진행 중이거나 실패한 동안에는 8.15.1절이 PMR 활성화를 막는다
   verify: {method: test, criteria: EN을 켠 뒤 NRDY가 0이 된 직후 쓴 값이 전원 순환 뒤에도 읽힌다}
-  contracts: [{when: Impl.PMR and PMRCTL.EN and PMR.Settled, then: not PMRSTS.NRDY}]
+  contracts: [{when: Impl.PMR and PMRCTL.EN and PMR.Settled and pre(San.State) == 'Idle', then: not PMRSTS.NRDY}]
 - id: NVME-MEM-044
   title: PMR 시작 주소 오류 표시
   type: data

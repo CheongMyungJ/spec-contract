@@ -1,0 +1,95 @@
+types:
+  RoCause: {desc: 매체가 읽기 전용이 된 원인, values: {None: 읽기 전용이 아님, WriteProtection: 네임스페이스 쓰기 보호 상태만이 원인임, Fault: 매체 오류처럼 쓰기 보호가 아닌 원인이 있음}}
+  Nidt: {desc: 네임스페이스 식별 서술자의 유형 (NIDT), values: {None: 서술자 없음, EUI64: 01h, NGUID: 02h, UUID: 03h, Reserved: 00h 또는 04h~FFh}}
+  Transport: {desc: 구현이 따르는 NVMe 전송 방식, values: {PCIe: NVMe over PCIe, Fabrics: NVMe over Fabrics}}
+  ReadOrigin: {desc: Read가 돌려준 데이터가 어느 쓰기에서 왔는지, values: {None: Read 데이터를 돌려주지 않음, Previous: 실패한 쓰기보다 앞서 성공한 쓰기의 데이터, Failed: 실패한 쓰기의 데이터, Mixed: 둘이 섞이거나 어느 쪽도 아닌 데이터}}
+signals:
+  Impl.Transport: {t: Transport, owner: cfg, desc: 구현이 따르는 전송 방식}
+  Impl.Sanitize: {t: bool, owner: cfg, desc: 컨트롤러가 Sanitize 명령을 지원함}
+  Impl.FID_HCTM: {t: bool, owner: cfg, desc: Set Features와 Get Features가 기능 10h를 지원함, ref: 5.21.1.16}
+  Impl.UsesMaxcmd: {t: bool, owner: cfg, desc: 컨트롤러가 큐 하나에서 동시에 처리하는 명령의 최대 수를 MAXCMD로 보고함}
+  Impl.RrlMask: {t: 0..65535, owner: cfg, desc: 구현이 실제로 제공하는 Read Recovery Level의 비트 모음, ref: "8.16"}
+  Impl.AcwuBlocks: {t: 0..65535, unit: blocks, owner: cfg, desc: 구현이 모든 네임스페이스에서 Compare and Write에 보장하는 실제 원자 크기 (0부터 세는 값)}
+  Impl.FwPauseMax: {t: 0..10000000, unit: ms, owner: cfg, desc: 리셋 없이 펌웨어를 활성화할 때 구현이 명령 처리를 멈추는 가장 긴 시간}
+  Impl.WP: {t: bool, owner: cfg, desc: 구현이 보호 안 함과 쓰기 보호 상태를 지원함, ref: "8.19"}
+  Impl.WpUntilPC: {t: bool, owner: cfg, desc: 구현이 전원 주기까지의 쓰기 보호 상태를 지원함, ref: "8.19"}
+  Impl.WpPermanent: {t: bool, owner: cfg, desc: 구현이 영구 쓰기 보호 상태를 지원함, ref: "8.19"}
+  Impl.RPMB_WpAuth: {t: bool, owner: cfg, desc: RPMB 장치 구성 블록의 쓰기 보호 인증 제어 필드를 지원함, ref: Figure 467}
+  IDC.NWPC_UntilPC: {t: bool, owner: cfg, desc: 전원 주기까지의 쓰기 보호 상태 지원 (NWPC 비트 1), ref: Figure 251}
+  IDC.NWPC_Permanent: {t: bool, owner: cfg, desc: 영구 쓰기 보호 상태 지원 (NWPC 비트 2), ref: Figure 251}
+  FRU.Guid: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: cfg, desc: 컨트롤러가 들어 있는 교체 가능 부품(FRU) 하나에 정해진 전역 고유 식별자. 0이면 구현하지 않음}
+  Subsys.TotalNvm: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, unit: bytes, owner: cfg, desc: NVM 서브시스템에 실제로 있는 전체 NVM 용량}
+  Subsys.FreeNvm: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, unit: bytes, owner: cfg, desc: NVM 서브시스템에서 네임스페이스에 실제로 할당되지 않은 NVM 용량}
+  RPMB.TargetBytes: {t: 0..0xFFFFFFFF, unit: bytes, owner: cfg, desc: 지원하는 RPMB 대상 가운데 임의로 고른 하나의 크기}
+  RPMB.TargetAccessBytes: {t: 0..0xFFFFFFFF, unit: bytes, owner: cfg, desc: 임의로 고른 RPMB 대상이 접근 한 번에 받는 최대 크기}
+  # -- 구현 능력과 실제 자원
+  Impl.CnsNvmSetList: {t: bool, owner: cfg, desc: Identify의 CNS 04h (NVM Set List) 지원, ref: Figure 248}
+  Impl.CnsNsMgmtLists: {t: bool, owner: cfg, desc: Identify의 CNS 10h와 11h와 12h와 13h (할당된 네임스페이스와 컨트롤러 목록) 지원, ref: Figure 248}
+  Impl.CnsVirt: {t: bool, owner: cfg, desc: Identify의 CNS 14h와 15h (주 컨트롤러 능력과 부 컨트롤러 목록) 지원, ref: Figure 248}
+  Impl.CnsGranularity: {t: bool, owner: cfg, desc: Identify의 CNS 16h (Namespace Granularity List) 지원, ref: Figure 248}
+  Impl.CnsUuidList: {t: bool, owner: cfg, desc: Identify의 CNS 17h (UUID List) 지원, ref: Figure 248}
+  Impl.NguidUnique: {t: bool, owner: cfg, desc: 컨트롤러가 전역 고유한 128비트 식별자를 제공할 수 있음}
+  Impl.Eui64Unique: {t: bool, owner: cfg, desc: 컨트롤러가 전역 고유한 64비트 식별자를 제공할 수 있음}
+  Subsys.WzDealloc: {t: bool, owner: cfg, desc: NVM 서브시스템이 Write Zeroes의 Deallocate 비트를 지원함}
+  NS.AllocBytes: {t: 1..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, unit: bytes, owner: cfg, desc: 대상 네임스페이스에 실제로 할당된 NVM의 크기}
+  NVMSET.OptWriteSize: {t: 0..0xFFFFFFFF, unit: bytes, owner: cfg, desc: 대상 네임스페이스가 속한 NVM Set의 최적 쓰기 크기. 0이면 지정하지 않음, ref: Figure 255}
+  NVMSET.MixedFormats: {t: bool, owner: cfg, desc: NVM Set 안의 네임스페이스들이 서로 다른 LBA 형식을 써서 하나의 최적 쓰기 크기를 정할 수 없음}
+  # -- LBA 형식 표
+  LBAF.Count: {t: 1..16, owner: cfg, desc: 네임스페이스가 지원하는 LBA 형식의 수, ref: Figure 249}
+  LBAF.LastIndex: {t: 0..15, owner: cfg, desc: 지원하는 LBA 형식이 들어 있는 가장 큰 표 번호 (LBAF0~LBAF15), ref: Figure 249}
+  # -- 권장 크기 사이의 배수 관계
+  IDNS.NPWG_RemNPWA: {t: 0..65535, owner: cfg, desc: 권장 쓰기 크기 단위(NPWG+1)를 권장 쓰기 정렬(NPWA+1)로 나눈 나머지}
+  IDNS.NPDG_RemNPDA: {t: 0..65535, owner: cfg, desc: 권장 할당 해제 크기 단위(NPDG+1)를 권장 할당 해제 정렬(NPDA+1)로 나눈 나머지}
+  IDNS.NOWS_RemNPWG: {t: 0..65535, owner: cfg, desc: 최적 쓰기 크기(NOWS+1)를 권장 쓰기 크기 단위(NPWG+1)로 나눈 나머지}
+  # -- 호스트가 자료 구조에서 읽어 쓰는 값
+  cmd.BlocksToNoiob: {t: 0..65535, unit: blocks, owner: host, desc: 명령의 SLBA부터 다음 최적 I/O 경계까지 남은 논리 블록 수. SLBA가 경계 위이면 NOIOB와 같음}
+  Host.WriteGran: {t: 0..65536, unit: blocks, owner: host, desc: 호스트가 쓰기 크기를 맞추는 단위}
+  Host.WriteAlign: {t: 0..65536, unit: blocks, owner: host, desc: 호스트가 쓰기 시작 위치를 맞추는 정렬}
+  Host.DeallocGran: {t: 0..65536, unit: blocks, owner: host, desc: 호스트가 할당 해제 범위의 크기를 맞추는 단위}
+  Host.DeallocAlign: {t: 0..65536, unit: blocks, owner: host, desc: 호스트가 할당 해제 범위의 시작 위치를 맞추는 정렬}
+  Host.OptWriteSize: {t: 0..0xFFFFFFFFFFFF, unit: bytes, owner: host, desc: 호스트가 성능을 위해 목표로 삼는 쓰기 크기}
+  Host.AtomNormal: {t: 0..65535, unit: blocks, owner: host, desc: 호스트가 정상 동작 중 원자적이라고 보는 쓰기 크기 (0부터 세는 값)}
+  Host.AtomPowerFail: {t: 0..65535, unit: blocks, owner: host, desc: 호스트가 전원 차단 중에도 원자적이라고 보는 쓰기 크기 (0부터 세는 값)}
+  Host.AtomCompareWrite: {t: 0..65535, unit: blocks, owner: host, desc: 호스트가 Compare and Write에서 원자적이라고 보는 크기 (0부터 세는 값)}
+  Host.RpmbAccessBytes: {t: 0..0xFFFFFFFF, unit: bytes, owner: host, desc: 호스트가 RPMB 접근 한 번의 최대 크기로 사용하는 값. 0이면 사용하지 않음}
+  Host.RpmbTotalBytes: {t: 0..0xFFFFFFFF, unit: bytes, owner: host, desc: 호스트가 RPMB 하나의 크기로 사용하는 값. 0이면 사용하지 않음}
+  Host.CoolsDevice: {t: bool, owner: host, desc: 호스트 플랫폼이 추가 냉각이나 작업 부하 감소로 장치 온도를 낮추는 중임}
+  Temp.Composite: {t: 0..65535, unit: kelvin, owner: env, desc: 현재 Composite Temperature}
+  Read.AfterFailedWrite: {t: bool, owner: env, desc: 이 Read가 지정한 블록들에 마지막으로 보낸 쓰기 명령이 실패했고 그 쓰기의 범위가 이 블록들을 모두 덮음}
+  Read.FailedNlb: {t: 0..65535, unit: blocks, owner: env, desc: 마지막으로 실패한 쓰기 명령의 블록 수 (0부터 세는 값)}
+  # -- 컨트롤러가 이 단계에서 보고하거나 적용하는 값
+  Idfy.CNTID_Applied: {t: 0..65535, owner: ctrl, cover: free, desc: 컨트롤러가 Identify 응답을 고를 때 적용한 CNTID 값. 적용하지 않으면 0, why: Identify가 아닌 단계에서는 의미가 없다}
+  Idfy.NVMCAP: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, unit: bytes, owner: ctrl, cover: free, desc: Identify Namespace 자료 구조의 NVMCAP로 보고하는 값, ref: Figure 249, why: Namespace Management를 지원하지 않으면 필드의 지원 여부를 구현이 정한다}
+  Idfy.FPI_Percent: {t: 0..127, unit: percent, owner: ctrl, cover: free, desc: Identify Namespace 자료 구조의 FPI 비트 6:0으로 보고하는 남은 포맷 비율, ref: Figure 249, why: 포맷이 진행되는 속도는 구현이 정한다}
+  Idfy.NSATTR_WP: {t: bool, owner: ctrl, cover: total, init: false, desc: Identify Namespace 자료 구조의 NSATTR 비트 0으로 보고하는 현재 쓰기 보호 여부, ref: Figure 249}
+  Meta.InlineBytes: {t: 0..0xFFFFFFFF, unit: bytes, owner: ctrl, cover: free, desc: 이 명령에서 논리 블록 뒤에 이어 붙여 전송하는 메타데이터의 크기, why: 전송하는 크기는 8.2절과 명령의 보호 정보 설정이 정한다}
+  Meta.SeparateBytes: {t: 0..0xFFFFFFFF, unit: bytes, owner: ctrl, cover: free, desc: 이 명령에서 별도 메타데이터 버퍼로 전송하는 메타데이터의 크기, why: 전송하는 크기는 8.2절과 명령의 보호 정보 설정이 정한다}
+  NS.ANAGRPID: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: 대상 네임스페이스의 Identify Namespace가 현재 보고하는 ANA 그룹 번호, ref: Figure 249, why: 네임스페이스를 ANA 그룹에 배정하는 방법은 규격이 범위 밖이라고 밝혔다 (8.20.2절)}
+  AE.Raise_AnaChange: {t: bool, owner: ctrl, cover: default=False, desc: 이 단계에서 컨트롤러가 ANA 변경 알림(AnaChange)을 보낼 이벤트로 올림. 실제 완료는 5.2절의 규칙을 따름, ref: Figure 149}
+  NS.AttachedAny: {t: bool, owner: env, init: false, desc: 대상 네임스페이스가 NVM 서브시스템의 컨트롤러 하나 이상에 연결되어 있음}
+  Xfer.MdtsLength: {t: 0..0xFFFFFFFFFFFF, unit: bytes, owner: ctrl, cover: free, desc: 컨트롤러가 최대 데이터 전송 크기와 비교하는 명령의 전송 길이, why: 데이터를 전송하지 않는 명령에서는 비교하지 않는다}
+  Read.Origin: {t: ReadOrigin, owner: ctrl, cover: free, desc: 이 Read로 돌려준 데이터의 출처, why: 실패한 쓰기와 관계없는 읽기의 데이터는 6.9절과 6.4절이 정한다}
+  NS.FormatIdx: {t: 0..15, owner: ctrl, cover: free, desc: 대상 네임스페이스에 현재 적용된 LBA 형식 번호 (FLBAS 비트 3:0), ref: Figure 249, why: 형식은 Format NVM과 네임스페이스 생성이 바꾼다}
+  NS.OtherFormatIdx: {t: 0..15, owner: ctrl, cover: free, desc: 같은 NVM 서브시스템에서 임의로 고른 다른 네임스페이스에 현재 적용된 LBA 형식 번호, why: 형식은 Format NVM과 네임스페이스 생성이 바꾼다}
+  Fmt.OtherFormatted: {t: bool, owner: ctrl, cover: free, desc: 이 단계의 Format NVM이 명령에 지정되지 않은 네임스페이스에도 적용됨, why: Format NVM이 성공한 단계에서만 의미가 있다}
+  FEAT.AEC_NsAttr: {t: bool, owner: ctrl, cover: free, desc: 비동기 이벤트 설정 기능의 비트 8. 네임스페이스 속성 변경 알림을 켬, ref: Figure 291, why: 값을 정하는 규칙은 5.21.1.11절의 요구사항에 있다}
+  FEAT.AEC_FwActivation: {t: bool, owner: ctrl, cover: free, desc: 비동기 이벤트 설정 기능의 비트 9. 펌웨어 활성화 알림을 켬, ref: Figure 291, why: 값을 정하는 규칙은 5.21.1.11절의 요구사항에 있다}
+  FEAT.AEC_PredLat: {t: bool, owner: ctrl, cover: free, desc: 비동기 이벤트 설정 기능의 비트 12. 예측 가능 지연 이벤트 집계 로그 변경 알림을 켬, ref: Figure 291, why: 값을 정하는 규칙은 5.21.1.11절의 요구사항에 있다}
+  FEAT.AEC_LbaStatus: {t: bool, owner: ctrl, cover: free, desc: 비동기 이벤트 설정 기능의 비트 13. LBA 상태 정보 알림을 켬, ref: Figure 291, why: 값을 정하는 규칙은 5.21.1.11절의 요구사항에 있다}
+  FEAT.AEC_EnduranceGroup: {t: bool, owner: ctrl, cover: free, desc: 비동기 이벤트 설정 기능의 비트 14. Endurance Group 이벤트 집계 로그 변경 알림을 켬, ref: Figure 291, why: 값을 정하는 규칙은 5.21.1.11절의 요구사항에 있다}
+  FEAT.AEC_AnaChange: {t: bool, owner: ctrl, cover: free, desc: 호스트가 Asymmetric Namespace Access Change Notices를 켜 둠 (Asynchronous Event Configuration 비트 11), ref: Figure 291, why: 값의 변화는 5.21.1.11절이 정한다}
+  Media.RoCause: {t: RoCause, owner: env, desc: 매체가 읽기 전용이 된 원인}
+  cmd.WritesMedia: {t: bool, owner: host, desc: 이 명령이 요청한 동작이 명령에 지정된 네임스페이스의 매체를 바꾸려 함}
+defs:
+  MdtsBytes: {expr: "bytes(pow2(MdtsExp))", desc: 최대 데이터 전송 크기의 바이트 값. IDC.MDTS가 0이 아닐 때만 한계로 쓴다}
+  RequestedBytes: {expr: "cmd.XferBytes + (cmd.BitBucketBytes if cmd.Xfer == 'FromCtrl' else 0)", desc: 명령이 전송을 요청한 전체 크기. 호스트가 받는 버퍼의 Bit Bucket 길이를 더하고 보내는 버퍼의 Bit Bucket 길이는 더하지 않는다}
+  AnySanitizeType: {expr: IDC.SANICAP_Crypto or IDC.SANICAP_Block or IDC.SANICAP_Overwrite, desc: SANICAP 비트 2:0이 0이 아님}
+  CnsUsesCntid: {expr: "cmd.CNS in {'NsCtrlList','CtrlList','PrimaryCaps','SecondaryList'}", desc: CNTID 필드를 사용하는 Identify (Figure 248)}
+  CnsSupported: {expr: "cmd.CNS in {'Namespace','Controller','ActiveNsList','NsDescriptors'} or (cmd.CNS == 'NvmSetList' and Impl.CnsNvmSetList) or (cmd.CNS in {'AllocNsList','AllocNamespace','NsCtrlList','CtrlList'} and Impl.CnsNsMgmtLists) or (cmd.CNS in {'PrimaryCaps','SecondaryList'} and Impl.CnsVirt) or (cmd.CNS == 'GranularityList' and Impl.CnsGranularity) or (cmd.CNS == 'UuidList' and Impl.CnsUuidList)", desc: 요청한 CNS를 컨트롤러가 지원함}
+  MdtsExp: {expr: "min(IDC.MDTS, 40) + 12 + CAP.MPSMIN", desc: 최대 데이터 전송 크기의 지수 (바이트의 2의 거듭제곱). 40을 넘는 MDTS는 필드로 나타낼 수 있는 모든 전송보다 커서 40으로 계산한다}
+  MdtsBlocks: {expr: "blocks(0 if MdtsExp < IDNS.LBADS else pow2(max(MdtsExp - IDNS.LBADS, 0)))", desc: 최대 데이터 전송 크기를 대상 네임스페이스의 논리 블록 데이터 수로 나타낸 값. IDC.MDTS가 0이 아닐 때만 한계로 쓴다}
+  AnaHidden: {expr: "IDC.CMIC_ANA and ANA.State in {'Inaccessible','PersistentLoss'}", desc: ANA 보고를 지원하는 컨트롤러에서 대상 네임스페이스가 ANA Inaccessible 또는 Persistent Loss 상태임}
+axioms:
+  - {id: AX-CNS, expr: "(cmd.op == 'Identify') == (cmd.CNS != 'None')", desc: CNS는 Identify 명령에만 있는 필드이다}
+  - {id: AX-REM, expr: "IDNS.NPWG_RemNPWA <= IDNS.NPWA and implies(IDNS.NPWG < IDNS.NPWA, IDNS.NPWG_RemNPWA == IDNS.NPWG + 1) and IDNS.NPDG_RemNPDA <= IDNS.NPDA and implies(IDNS.NPDG < IDNS.NPDA, IDNS.NPDG_RemNPDA == IDNS.NPDG + 1) and IDNS.NOWS_RemNPWG <= IDNS.NPWG and implies(IDNS.NOWS < IDNS.NPWG, IDNS.NOWS_RemNPWG == IDNS.NOWS + 1)", desc: 나머지는 나누는 값보다 작고 나뉘는 값이 더 작으면 그 값 자체이다}
+  - {id: AX-NOIOB, expr: "implies(IDNS.NOIOB != 0, 1 <= cmd.BlocksToNoiob and cmd.BlocksToNoiob <= IDNS.NOIOB)", desc: 다음 경계까지 남은 블록 수는 1 이상이고 경계 간격 이하이다}

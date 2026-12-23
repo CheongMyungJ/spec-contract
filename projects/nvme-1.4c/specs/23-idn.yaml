@@ -1,0 +1,476 @@
+spec: NVME-IDN
+title: Identify 명령과 Identify Namespace 자료 구조
+status: active
+purpose: Identify 명령의 필드 사용 규칙과 지원하지 않는 요청의 처리, Identify Namespace 자료 구조의 필드 값과 필드 사이의 관계를 정합니다 (5.15.1, 5.15.2.1).
+requirements:
+- id: NVME-IDN-001
+  title: Identify의 PRP List 사용 금지
+  type: interface
+  priority: must
+  src: [S5.15.1-01]
+  while: 데이터 위치를 PRP로 지정한 상태에서
+  when: "`Identify` 명령을 제출하면"
+  actor: 호스트
+  shall: 데이터 포인터가 PRP List를 가리키지 않게 해야 한다
+  why: 4096바이트 버퍼는 페이지 경계를 한 번까지만 넘으므로 PRP 항목 두 개로 모두 나타낼 수 있다
+  verify: {method: test, criteria: 버퍼가 페이지 경계를 넘을 때에도 PRP2가 목록이 아닌 두 번째 데이터 페이지를 가리킨다}
+  contracts: [{when: cmd.op == 'Identify' and cmd.PSDT == 'PRP', then: cmd.ListPlace == 'None'}]
+- id: NVME-IDN-002
+  title: 쓰이지 않는 CNTID의 초기화
+  type: interface
+  priority: must
+  src: [S5.15.1-02]
+  when: CNTID를 사용하지 않는 자료 구조를 `Identify` 명령으로 요청하면
+  actor: 호스트
+  shall: "`cmd.CNTID`를 0h로 지워야 한다"
+  why: 이 필드가 예약되어 있던 이전 개정판의 컨트롤러와 호환되어야 한다
+  verify: {method: test, criteria: CNS가 12h와 13h와 14h와 15h가 아닌 모든 Identify 명령에서 CDW10 비트 31:16이 0이다}
+  contracts: [{when: cmd.op == 'Identify' and not CnsUsesCntid, then: cmd.CNTID == 0}]
+- id: NVME-IDN-003
+  title: 쓰이지 않는 CNTID의 무시
+  type: interface
+  priority: must
+  src: [S5.15.1-02]
+  when: CNTID를 사용하지 않는 자료 구조를 요청하는 `Identify` 명령을 처리하면
+  actor: 컨트롤러
+  shall: "`cmd.CNTID`의 값과 관계없이 `Idfy.CNTID_Applied`를 0으로 두어야 한다"
+  why: 호스트가 이 필드를 지우지 않았더라도 응답이 달라지면 안 된다
+  verify: {method: test, criteria: CNS 01h 명령을 CNTID 0h와 FFFFh로 한 번씩 보내면 상태와 데이터가 같다}
+  contracts: [{when: cmd.op == 'Identify' and not CnsUsesCntid, then: Idfy.CNTID_Applied == 0}]
+- id: NVME-IDN-004
+  title: CNTID 필드 지원
+  type: functional
+  priority: must
+  src: [S5.15.1-03]
+  where: Namespace Management 기능을 지원하는 경우
+  when: CNTID를 사용하는 `Identify` 명령이 성공하면
+  actor: 컨트롤러
+  shall: 명령이 지정한 `cmd.CNTID`를 응답에 적용해야 한다
+  why: 호스트가 2047개를 넘는 컨트롤러 목록을 나누어 읽으려면 시작 번호를 지정할 수 있어야 한다
+  verify: {method: test, criteria: CNS 13h에 CNTID를 목록의 두 번째 번호로 지정하면 그 번호부터 시작하는 목록이 돌아온다}
+  contracts: [{when: IDC.OACS_NsMgmt and CnsUsesCntid and Done, then: Idfy.CNTID_Applied == cmd.CNTID}]
+- id: NVME-IDN-005
+  title: 쓰이지 않는 NVMSETID의 초기화
+  type: interface
+  priority: should
+  src: [S5.15.1-04]
+  when: NVM Set List가 아닌 자료 구조를 `Identify` 명령으로 요청하면
+  actor: 호스트
+  shall: "`cmd.NVMSETID`를 0h로 지우는 것이 권고된다"
+  why: 이 필드는 CNS가 04h일 때만 의미가 있다
+  verify: {method: test, criteria: CNS가 04h가 아닌 모든 Identify 명령에서 CDW11 비트 15:00이 0이다}
+  contracts: [{when: cmd.op == 'Identify' and cmd.CNS != 'NvmSetList', then: cmd.NVMSETID == 0}]
+- id: NVME-IDN-006
+  title: 지원하지 않는 CNS의 거부
+  type: functional
+  priority: must
+  src: [S5.15.1-05]
+  if: 지원하지 않는 CNS 값을 지정한 `Identify` 명령을 받으면
+  actor: 컨트롤러
+  shall: 명령을 `InvalidField` 상태로 중단해야 한다
+  why: 호스트가 의미 없는 데이터를 유효한 자료 구조로 해석하지 않게 한다
+  verify: {method: test, criteria: 예약 값인 CNS 05h와 지원하지 않는 선택 CNS 값이 모두 0h/02h로 끝난다}
+  contracts: [{when: cmd.op == 'Identify' and not CnsSupported, raises: InvalidField}]
+- id: NVME-IDN-007
+  title: 기능 지원에 따른 필수 CNS
+  type: functional
+  priority: must
+  src: [X5.15.1-A]
+  where: Namespace Management 또는 Virtualization Management 기능을 지원하는 경우
+  actor: 컨트롤러
+  shall: 그 기능에 필요한 CNS 값을 지원해야 한다
+  why: 네임스페이스와 부 컨트롤러를 관리하는 호스트는 이 목록들로 현재 구성을 알아낸다
+  verify: {method: test, criteria: OACS 비트 3이 1인 장치에서 CNS 10h와 11h와 12h와 13h가 성공하고 비트 7이 1인 장치에서 CNS 14h와 15h가 성공한다}
+  contracts:
+  - {when: IDC.OACS_NsMgmt, then: Impl.CnsNsMgmtLists}
+  - {when: IDC.OACS_Virt, then: Impl.CnsVirt}
+- id: NVME-IDN-008
+  title: 1.0 컨트롤러에 보내는 CNS 값
+  type: interface
+  priority: should
+  src: [S5.15.1-06]
+  while: 컨트롤러가 규격 1.0을 따르는 동안
+  when: "`Identify` 명령을 제출하면"
+  actor: 호스트
+  shall: 1.0에 정의된 CNS 값인 00h와 01h만 사용하는 것이 권고된다
+  why: 1.0에서는 CNS가 한 비트 필드여서 다른 값의 결과를 알 수 없다
+  verify: {method: test, criteria: VS가 00010000h인 장치에는 CNS 00h와 01h만 전송된다}
+  contracts: [{when: VS.Value == 0x10000 and cmd.op == 'Identify', then: "cmd.CNS in {'Namespace','Controller'}"}]
+- id: NVME-IDN-009
+  title: 1.1 컨트롤러에 보내는 CNS 값
+  type: interface
+  priority: should
+  src: [S5.15.1-07]
+  derived: 이 문서는 1.1의 CNS가 두 비트 필드였다고만 적는다. 1.1 규격은 00b와 01b와 10b를 정의하고 11b를 예약했다
+  while: 컨트롤러가 규격 1.1을 따르는 동안
+  when: "`Identify` 명령을 제출하면"
+  actor: 호스트
+  shall: 1.1에 정의된 CNS 값인 00h와 01h와 02h만 사용하는 것이 권고된다
+  why: 1.1에서는 CNS가 두 비트 필드여서 그 밖의 값은 결과를 알 수 없다
+  verify: {method: test, criteria: VS가 00010100h인 장치에는 CNS 00h와 01h와 02h만 전송된다}
+  contracts: [{when: VS.Value == 0x10100 and cmd.op == 'Identify', then: "cmd.CNS in {'Namespace','Controller','ActiveNsList'}"}]
+- id: NVME-IDN-010
+  title: 공통 능력 요청의 거부
+  type: functional
+  priority: must
+  src: [S5.15.2.1-01]
+  where: Namespace Management 기능을 지원하지 않는 경우
+  if: CNS가 00h이고 NSID가 FFFFFFFFh인 `Identify` 명령을 받으면
+  actor: 컨트롤러
+  shall: 명령을 `InvalidNsOrFormat` 상태로 중단해야 한다
+  why: 모든 네임스페이스에 공통인 능력은 네임스페이스를 생성하려는 호스트에게만 의미가 있다
+  verify: {method: test, criteria: OACS 비트 3이 0인 장치에서 이 명령이 0h/0Bh로 끝난다}
+  contracts: [{when: not IDC.OACS_NsMgmt and cmd.CNS == 'Namespace' and cmd.NsidKind == 'Broadcast', raises: InvalidNsOrFormat}]
+- id: NVME-IDN-011
+  title: 권장 I/O 크기와 정렬의 사용
+  type: performance
+  priority: should
+  src: [S5.15.2.1-02]
+  where: 대상 네임스페이스의 `IDNS.NSFEAT_OPTPERF`가 1인 경우
+  actor: 호스트
+  shall: NPWG, NPWA, NPDG, NPDA, NOWS가 보고하는 값을 쓰기와 할당 해제의 크기와 정렬로 사용하는 것이 권고된다
+  why: 이 값에 맞지 않는 I/O는 내부 읽기와 다시 쓰기를 일으켜 성능과 수명을 낮춘다
+  verify: {method: test, criteria: NPWG가 7이고 NPWA가 7인 장치에서 드라이버가 알리는 쓰기 단위와 정렬이 모두 논리 블록 8개이다}
+  contracts:
+  - {when: IDNS.NSFEAT_OPTPERF, then: Host.WriteGran == blocks(IDNS.NPWG + 1) and Host.WriteAlign == blocks(IDNS.NPWA + 1)}
+  - {when: IDNS.NSFEAT_OPTPERF, then: Host.DeallocGran == blocks(IDNS.NPDG + 1) and Host.DeallocAlign == blocks(IDNS.NPDA + 1)}
+  - {when: IDNS.NSFEAT_OPTPERF, then: Host.OptWriteSize == bytes((IDNS.NOWS + 1) * pow2(IDNS.LBADS))}
+- id: NVME-IDN-012
+  title: 식별자 재사용 금지 표시의 조건
+  type: data
+  priority: must
+  src: [S5.15.2.1-03]
+  if: "`IDNS.NGUID`와 `IDNS.EUI64`가 모두 0h이면"
+  actor: 컨트롤러
+  shall: "`IDNS.NSFEAT_UIDREUSE`를 0으로 보고해야 한다"
+  why: 재사용하지 않는다고 약속할 식별자가 없다
+  verify: {method: test, criteria: 두 식별자가 모두 0인 네임스페이스에서 NSFEAT 비트 3이 0이다}
+  contracts: [{when: IDNS.NGUID == 0 and IDNS.EUI64 == 0, then: not IDNS.NSFEAT_UIDREUSE}]
+- id: NVME-IDN-013
+  title: 네임스페이스별 원자 쓰기 크기의 사용
+  type: interface
+  priority: should
+  src: [S5.15.2.1-04]
+  where: 대상 네임스페이스의 `IDNS.NSFEAT_NSABP`가 1인 경우
+  actor: 호스트
+  shall: 원자 쓰기 크기를 AWUN, AWUPF, ACWU 대신 NAWUN, NAWUPF, NACWU에서 얻는 것이 권고된다
+  why: 네임스페이스 필드가 컨트롤러 전체의 최소 보장보다 큰 크기를 알려 준다. 네임스페이스 필드의 0h는 컨트롤러 필드와 같다는 뜻이다
+  verify: {method: test, criteria: AWUN이 0이고 NAWUN이 7이면 드라이버가 알리는 원자 쓰기 크기가 논리 블록 8개이고 NAWUN이 0이면 1개이다}
+  contracts:
+  - {when: IDNS.NSFEAT_NSABP, then: "Host.AtomNormal == (IDNS.NAWUN if IDNS.NAWUN != 0 else IDC.AWUN)"}
+  - {when: IDNS.NSFEAT_NSABP, then: "Host.AtomPowerFail == (IDNS.NAWUPF if IDNS.NAWUPF != 0 else IDC.AWUPF)"}
+  - {when: IDNS.NSFEAT_NSABP, then: "Host.AtomCompareWrite == (IDNS.NACWU if IDNS.NACWU != 0 else IDC.ACWU)"}
+- id: NVME-IDN-014
+  title: 컨트롤러 공통 원자 쓰기 크기의 사용
+  type: interface
+  priority: should
+  src: [S5.15.2.1-05]
+  where: 대상 네임스페이스의 `IDNS.NSFEAT_NSABP`가 0인 경우
+  actor: 호스트
+  shall: 원자 쓰기 크기를 `IDC.AWUN`, `IDC.AWUPF`, `IDC.ACWU`에서 얻는 것이 권고된다
+  why: 이 경우 네임스페이스의 NAWUN과 NAWUPF와 NACWU는 예약된 필드여서 의미가 없다
+  verify: {method: test, criteria: NSFEAT 비트 1이 0이고 NAWUN에 0이 아닌 값이 있어도 드라이버가 알리는 원자 쓰기 크기는 AWUN과 같다}
+  contracts: [{when: not IDNS.NSFEAT_NSABP, then: Host.AtomNormal == IDC.AWUN and Host.AtomPowerFail == IDC.AWUPF and Host.AtomCompareWrite == IDC.ACWU}]
+- id: NVME-IDN-015
+  title: LBA 형식 표의 연속 배치
+  type: data
+  priority: must
+  src: [S5.15.2.1-06]
+  actor: 컨트롤러
+  shall: 지원하는 LBA 형식을 표의 0번부터 빈 번호 없이 차례로 넣어 `LBAF.LastIndex`와 `IDNS.NLBAF`가 모두 `LBAF.Count`보다 1 작아야 한다
+  why: 호스트는 0번부터 NLBAF번까지만 읽으므로 중간이 비거나 뒤에 놓인 형식은 찾지 못한다
+  verify: {method: test, criteria: 형식 5개를 지원하는 장치에서 NLBAF가 4이고 LBAF0부터 LBAF4까지만 정의되어 있다}
+  contracts: [{then: LBAF.LastIndex == LBAF.Count - 1 and IDNS.NLBAF == LBAF.Count - 1}]
+- id: NVME-IDN-016
+  title: 메타데이터의 나누어 전송 금지
+  type: interface
+  priority: must
+  src: [S5.15.2.1-07]
+  when: 메타데이터가 있는 I/O 명령의 데이터를 전송하면
+  actor: 컨트롤러
+  shall: 한 명령의 메타데이터를 논리 블록 뒤와 별도 버퍼로 나누지 않아야 한다
+  why: 호스트는 FLBAS 비트 4가 정한 한 곳에서만 메타데이터를 찾는다
+  verify: {method: test, criteria: 이어 붙이는 형식에서는 메타데이터 버퍼에 접근이 없고 별도 버퍼 형식에서는 데이터 버퍼 길이가 블록 수에 데이터 크기를 곱한 값과 같다}
+  contracts:
+  - {when: IsIO and IDNS.MetaExtended, then: Meta.SeparateBytes == 0}
+  - {when: IsIO and not IDNS.MetaExtended, then: Meta.InlineBytes == 0}
+- id: NVME-IDN-017
+  title: 기존 키 무시 방식의 개정판 표시
+  type: data
+  priority: must
+  src: [S5.15.2.1-08]
+  where: 규격 1.3 이상을 지원하는 경우
+  actor: 컨트롤러
+  shall: "`IDNS.RESCAP_IEKEY`를 1로 보고해야 한다"
+  why: 기존 키 무시 비트의 의미가 1.3에서 바뀌어 호스트가 어느 정의를 쓰는지 알아야 한다
+  verify: {method: test, criteria: VS가 00010300h 이상인 장치의 모든 네임스페이스에서 RESCAP 비트 7이 1이다}
+  contracts: [{when: VS.Value >= 0x10300, then: IDNS.RESCAP_IEKEY}]
+- id: NVME-IDN-018
+  title: 지원하지 않는 포맷 진행률의 값
+  type: data
+  priority: must
+  src: [S5.15.2.1-09]
+  where: 네임스페이스가 포맷 진행률 표시를 지원하지 않는 경우
+  actor: 컨트롤러
+  shall: "`Idfy.FPI_Percent`를 0h로 보고해야 한다"
+  why: 호스트가 의미 없는 값을 남은 비율로 표시하지 않게 한다
+  verify: {method: test, criteria: FPI 비트 7이 0인 장치에서 포맷 중에 읽은 FPI 전체가 0h이다}
+  contracts: [{when: not IDNS.FPI_Supported, then: Idfy.FPI_Percent == 0}]
+- id: NVME-IDN-019
+  title: Write Zeroes 할당 해제 지원 비트의 일치
+  type: data
+  priority: must
+  src: [S5.15.2.1-10]
+  actor: NVM 서브시스템
+  shall: 모든 네임스페이스의 `IDNS.DLFEAT_WzDealloc`를 서브시스템 하나에 정해진 `Subsys.WzDealloc`와 같은 값으로 보고해야 한다
+  why: 호스트는 한 네임스페이스에서 읽은 지원 여부를 서브시스템 전체에 적용한다
+  verify: {method: test, criteria: 할당된 모든 네임스페이스의 DLFEAT 비트 3을 읽어 비교하면 값이 하나뿐이다}
+  contracts: [{then: IDNS.DLFEAT_WzDealloc == Subsys.WzDealloc}]
+- id: NVME-IDN-020
+  title: 원자 경계 시작 위치의 범위
+  type: data
+  priority: must
+  src: [S5.15.2.1-11, S5.15.2.1-12]
+  actor: 컨트롤러
+  shall: "`IDNS.NABO`를 `IDNS.NABSN` 이하이면서 `IDNS.NABSPF` 이하인 값으로 보고해야 한다"
+  why: 첫 경계는 경계 간격 안에서 시작한다. 두 경계 크기가 모두 0h이면 같은 조건에 따라 NABO도 0h가 된다
+  verify: {method: test, criteria: 경계가 있는 네임스페이스에서 NABO가 두 필드 이하이고 두 필드가 0h인 네임스페이스에서는 NABO가 0h이다}
+  contracts: [{then: IDNS.NABO <= IDNS.NABSN and IDNS.NABO <= IDNS.NABSPF}]
+- id: NVME-IDN-021
+  title: 최적 I/O 경계의 준수
+  type: performance
+  priority: should
+  src: [S5.15.2.1-13]
+  where: 대상 네임스페이스의 `IDNS.NOIOB`가 0이 아닌 경우
+  when: "`Read`나 `Write` 명령을 제출하면"
+  actor: 호스트
+  shall: 논리 블록 범위가 다음 최적 I/O 경계를 넘지 않게 하는 것이 권고된다
+  why: 경계를 넘는 명령은 내부 자원을 둘 이상 사용하여 성능이 낮아진다
+  verify: {method: test, criteria: NOIOB가 256이면 LBA 250에서 시작하는 16블록 요청이 6블록과 10블록의 두 명령으로 나뉜다}
+  contracts: [{when: "IDNS.NOIOB != 0 and cmd.op in {'Read','Write'}", then: cmd.NLB + 1 <= cmd.BlocksToNoiob}]
+- id: NVME-IDN-022
+  title: 네임스페이스 NVM 용량의 보고
+  type: data
+  priority: must
+  src: [S5.15.2.1-14]
+  where: Namespace Management 기능을 지원하는 경우
+  while: 대상 네임스페이스가 `AnaHidden`에 해당하지 않는 동안
+  actor: 컨트롤러
+  shall: "`Idfy.NVMCAP`으로 네임스페이스에 할당된 크기인 `NS.AllocBytes`를 보고해야 한다"
+  why: 호스트는 네임스페이스를 만들거나 지울 때 실제로 드는 용량을 이 필드로 안다
+  verify: {method: test, criteria: 네임스페이스를 생성하기 전과 후의 UNVMCAP 차이가 새 네임스페이스의 NVMCAP과 같다}
+  contracts: [{when: IDC.OACS_NsMgmt and not AnaHidden, then: Idfy.NVMCAP == NS.AllocBytes}]
+- id: NVME-IDN-023
+  title: 접근할 수 없는 ANA 상태의 NVM 용량
+  type: data
+  priority: must
+  src: [S5.15.2.1-15]
+  where: ANA 보고를 지원하는 경우
+  while: 대상 네임스페이스와의 관계가 ANA Inaccessible 또는 ANA Persistent Loss 상태인 동안
+  actor: 컨트롤러
+  shall: "`Idfy.NVMCAP`을 0h로 보고해야 한다"
+  why: 이 상태의 컨트롤러는 네임스페이스의 용량 정보에 접근하지 못할 수 있다
+  verify: {method: test, criteria: 두 ANA 상태 각각에서 읽은 NVMCAP이 0h이고 ANA Optimized로 돌아오면 원래 값이다}
+  contracts: [{when: AnaHidden, then: Idfy.NVMCAP == 0}]
+- id: NVME-IDN-024
+  title: 권장 쓰기 크기 단위의 상한
+  type: performance
+  priority: should
+  src: [S5.15.2.1-16]
+  where: "`IDNS.NSFEAT_OPTPERF`가 1이고 `IDC.MDTS`가 0이 아닌 경우"
+  actor: 컨트롤러
+  shall: NPWG가 나타내는 논리 블록 수를 최대 데이터 전송 크기에 들어가는 블록 수인 `MdtsBlocks` 이하로 보고하는 것이 권고된다
+  why: 한 명령으로 보낼 수 없는 크기는 호스트가 쓰기 단위로 사용할 수 없다
+  verify: {method: test, criteria: MDTS가 5이고 MPSMIN이 0이고 LBADS가 12이면 NPWG가 31 이하이다}
+  contracts: [{when: IDNS.NSFEAT_OPTPERF and IDC.MDTS != 0, then: blocks(IDNS.NPWG + 1) <= MdtsBlocks}]
+- id: NVME-IDN-025
+  title: 권장 쓰기 크기 단위와 정렬의 관계
+  type: performance
+  priority: should
+  src: [S5.15.2.1-17]
+  where: "`IDNS.NSFEAT_OPTPERF`가 1인 경우"
+  actor: 컨트롤러
+  shall: NPWG가 나타내는 블록 수를 NPWA가 나타내는 블록 수의 배수로 보고하는 것이 권고된다
+  why: 크기 단위를 지킨 쓰기가 이어질 때 다음 쓰기의 시작 위치도 정렬을 지키게 된다
+  verify: {method: test, criteria: (NPWG+1)을 (NPWA+1)로 나눈 나머지가 0이다}
+  contracts: [{when: IDNS.NSFEAT_OPTPERF, then: IDNS.NPWG_RemNPWA == 0}]
+- id: NVME-IDN-026
+  title: 권장 할당 해제 크기 단위와 정렬의 관계
+  type: performance
+  priority: should
+  src: [S5.15.2.1-18]
+  where: "`IDNS.NSFEAT_OPTPERF`가 1인 경우"
+  actor: 컨트롤러
+  shall: NPDG가 나타내는 블록 수를 NPDA가 나타내는 블록 수의 배수로 보고하는 것이 권고된다
+  why: 크기 단위를 지킨 할당 해제 범위가 이어질 때 다음 범위의 시작 위치도 정렬을 지키게 된다
+  verify: {method: test, criteria: (NPDG+1)을 (NPDA+1)로 나눈 나머지가 0이다}
+  contracts: [{when: IDNS.NSFEAT_OPTPERF, then: IDNS.NPDG_RemNPDA == 0}]
+- id: NVME-IDN-027
+  title: 최적 쓰기 크기의 상한
+  type: performance
+  priority: should
+  src: [S5.15.2.1-19]
+  where: "`IDNS.NSFEAT_OPTPERF`가 1이고 `IDC.MDTS`가 0이 아닌 경우"
+  actor: 컨트롤러
+  shall: NOWS가 나타내는 논리 블록 수를 `MdtsBlocks` 이하로 보고하는 것이 권고된다
+  why: 한 명령으로 보낼 수 없는 크기로는 호스트가 최고 쓰기 성능을 얻을 수 없다
+  verify: {method: test, criteria: MDTS가 5이고 MPSMIN이 0이고 LBADS가 12이면 NOWS가 31 이하이다}
+  contracts: [{when: IDNS.NSFEAT_OPTPERF and IDC.MDTS != 0, then: blocks(IDNS.NOWS + 1) <= MdtsBlocks}]
+- id: NVME-IDN-028
+  title: 최적 쓰기 크기와 쓰기 단위의 관계
+  type: performance
+  priority: should
+  src: [S5.15.2.1-20]
+  where: "`IDNS.NSFEAT_OPTPERF`가 1인 경우"
+  actor: 컨트롤러
+  shall: NOWS가 나타내는 블록 수를 NPWG가 나타내는 블록 수의 배수로 보고하는 것이 권고된다
+  why: 최적 크기의 쓰기가 최소 쓰기 단위를 어기면 두 권장값을 함께 지킬 수 없다
+  verify: {method: test, criteria: (NOWS+1)을 (NPWG+1)로 나눈 나머지가 0이다}
+  contracts: [{when: IDNS.NSFEAT_OPTPERF, then: IDNS.NOWS_RemNPWG == 0}]
+- id: NVME-IDN-029
+  title: NVM Set과 최적 쓰기 크기의 일치
+  type: data
+  priority: must
+  src: [S5.15.2.1-21]
+  derived: NOWS는 논리 블록 수를 0부터 센 값이고 NVM Set의 필드는 바이트 수이며 0h이면 지정하지 않음을 뜻한다 (Figure 255). 두 값은 바이트로 바꾼 뒤 비교하고 0h인 경우는 비교할 값이 없어 제외했다 (D-D03)
+  where: 대상 네임스페이스가 NVM Set에 속하고 그 NVM Set의 `NVMSET.OptWriteSize`가 0이 아닌 경우
+  if: "`IDNS.NSFEAT_OPTPERF`가 1이면"
+  actor: 컨트롤러
+  shall: NOWS가 나타내는 크기를 `NVMSET.OptWriteSize`와 같게 보고해야 한다
+  why: 같은 매체의 최적 크기가 읽는 자료 구조에 따라 다르면 호스트가 하나를 고를 수 없다
+  verify: {method: test, criteria: NVM Set의 최적 쓰기 크기가 131072바이트이고 LBADS가 12이면 NOWS가 31이다}
+  contracts: [{when: IDNS.NVMSETID != 0 and NVMSET.OptWriteSize != 0 and IDNS.NSFEAT_OPTPERF, then: bytes((IDNS.NOWS + 1) * pow2(IDNS.LBADS)) == NVMSET.OptWriteSize}]
+- id: NVME-IDN-030
+  title: NOWS가 없을 때의 최적 쓰기 크기
+  type: performance
+  priority: should
+  src: [S5.15.2.1-22]
+  where: 대상 네임스페이스가 `NVMSET.OptWriteSize`를 지정한 NVM Set에 속하는 경우
+  if: "`IDNS.NSFEAT_OPTPERF`가 0이어서 NOWS가 지원되지 않으면"
+  actor: 호스트
+  shall: "`Host.OptWriteSize`로 `NVMSET.OptWriteSize`를 사용하는 것이 권고된다"
+  why: 네임스페이스에 값이 없어도 NVM Set의 값이 같은 매체의 최적 크기를 알려 준다
+  verify: {method: test, criteria: NSFEAT 비트 4가 0이고 NVM Set의 값이 131072바이트이면 드라이버가 알리는 최적 I/O 크기가 131072바이트이다}
+  contracts: [{when: IDNS.NVMSETID != 0 and NVMSET.OptWriteSize != 0 and not IDNS.NSFEAT_OPTPERF, then: Host.OptWriteSize == NVMSET.OptWriteSize}]
+- id: NVME-IDN-031
+  title: 유효한 ANA 그룹 번호의 보고
+  type: data
+  priority: must
+  src: [S5.15.2.1-23]
+  where: ANA 보고를 지원하는 컨트롤러에 네임스페이스가 연결된 경우
+  actor: 컨트롤러
+  shall: "`NS.ANAGRPID`를 1 이상 `IDC.ANAGRPMAX` 이하로 보고해야 한다"
+  why: 호스트는 이 번호로 ANA 로그에서 네임스페이스의 접근 상태를 찾는다
+  verify: {method: test, criteria: CMIC 비트 3이 1인 장치의 모든 활성 네임스페이스에서 ANAGRPID가 0이 아니고 ANAGRPMAX를 넘지 않는다}
+  contracts: [{when: IDC.CMIC_ANA and NS.AttachedAny, then: 1 <= NS.ANAGRPID and NS.ANAGRPID <= IDC.ANAGRPMAX}]
+- id: NVME-IDN-032
+  title: ANA 미지원 때의 그룹 번호
+  type: data
+  priority: must
+  src: [S5.15.2.1-24]
+  where: ANA 보고를 지원하지 않는 경우
+  actor: 컨트롤러
+  shall: "`NS.ANAGRPID`를 0h로 보고해야 한다"
+  why: 0h는 어떤 그룹에도 속하지 않는다는 뜻이다
+  verify: {method: test, criteria: CMIC 비트 3이 0인 장치의 모든 네임스페이스에서 ANAGRPID가 0h이다}
+  contracts: [{when: not IDC.CMIC_ANA, then: NS.ANAGRPID == 0}]
+- id: NVME-IDN-033
+  title: ANA 그룹 변경의 알림
+  type: functional
+  priority: must
+  src: [S5.15.2.1-25]
+  while: "`IDC.OAES_AnaChange`와 `FEAT.AEC_AnaChange`가 모두 1인 동안"
+  when: "`NS.ANAGRPID`가 바뀌면"
+  actor: 컨트롤러
+  shall: ANA 변경 알림(Asymmetric Namespace Access Change Notice)을 보내야 한다
+  why: 호스트가 ANA 로그를 다시 읽어 새 그룹의 접근 상태를 확인해야 한다
+  verify: {method: test, criteria: 알림을 켠 상태에서 네임스페이스를 다른 ANA 그룹으로 옮기면 이벤트 유형 2h와 정보 03h인 완료 항목이 게시되고 알림을 끈 상태에서는 게시되지 않는다}
+  contracts: [{when: changed(NS.ANAGRPID) and IDC.OAES_AnaChange and pre(FEAT.AEC_AnaChange), then: AE.Raise_AnaChange}]
+- id: NVME-IDN-034
+  title: 현재 쓰기 보호 여부의 보고
+  type: data
+  priority: must
+  src: [S5.15.2.1-26]
+  actor: 컨트롤러
+  shall: 쓰기 보호 상태나 매체 오류 가운데 어느 원인으로든 쓰기가 막혀 있는지를 `Idfy.NSATTR_WP`로 보고해야 한다
+  why: 호스트가 원인을 구별하지 않고도 읽기 전용으로 다룰지를 정할 수 있다
+  verify: {method: test, criteria: 쓰기 보호 상태를 설정하면 NSATTR 비트 0이 1이 되고 해제하면 0이 되며 매체 오류로 읽기 전용이 된 장치에서도 1이다}
+  contracts: [{then: "Idfy.NSATTR_WP == (NS.WPS != 'None' or Media.RoCause == 'Fault')"}]
+- id: NVME-IDN-035
+  title: 쓰기 보호된 네임스페이스의 쓰기 실패
+  type: safety
+  priority: must
+  src: [S5.15.2.1-26]
+  while: "`Idfy.NSATTR_WP`가 1인 동안"
+  when: 대상 네임스페이스의 매체를 바꾸는 명령을 처리하면
+  actor: 컨트롤러
+  shall: 명령을 성공으로 완료하지 않아야 한다
+  why: 쓰이지 않은 데이터를 호스트가 저장된 것으로 믿으면 데이터를 잃는다
+  verify: {method: test, criteria: 이 비트가 1인 네임스페이스에 보낸 Write와 Write Zeroes와 Write Uncorrectable이 모두 오류 상태로 끝난다}
+  contracts: [{when: Idfy.NSATTR_WP and cmd.NsidKind == 'Active' and cmd.WritesMedia, then: not Done}]
+- id: NVME-IDN-036
+  title: NVM Set 미지원 때의 번호
+  type: data
+  priority: must
+  src: [S5.15.2.1-27]
+  where: NVM Set을 지원하지 않는 경우
+  actor: 컨트롤러
+  shall: "`IDNS.NVMSETID`를 0h로 보고해야 한다"
+  why: 0h는 유효한 NVM Set 번호가 아니므로 속한 NVM Set이 없음을 나타낸다
+  verify: {method: test, criteria: CTRATT 비트 2가 0인 장치의 모든 네임스페이스에서 NVMSETID가 0h이다}
+  contracts: [{when: not IDC.CTRATT_NvmSets, then: IDNS.NVMSETID == 0}]
+- id: NVME-IDN-037
+  title: Endurance Group 미지원 때의 번호
+  type: data
+  priority: must
+  src: [S5.15.2.1-28]
+  where: Endurance Group을 지원하지 않는 경우
+  actor: 컨트롤러
+  shall: "`IDNS.ENDGID`를 0h로 보고해야 한다"
+  why: 호스트가 없는 그룹의 수명 로그를 찾지 않게 한다
+  verify: {method: test, criteria: CTRATT 비트 4가 0인 장치의 모든 네임스페이스에서 ENDGID가 0h이다}
+  contracts: [{when: not IDC.CTRATT_EndGroups, then: IDNS.ENDGID == 0}]
+- id: NVME-IDN-038
+  title: 전역 고유 식별자의 제공
+  type: data
+  priority: must
+  src: [S5.15.2.1-29, S5.15.2.1-31]
+  actor: 컨트롤러
+  shall: 네임스페이스마다 `IDNS.NGUID`, `IDNS.EUI64`, `IDNS.UUID` 가운데 하나 이상을 0이 아닌 전역 고유 값으로 제공해야 한다
+  why: NSID는 바뀔 수 있어 호스트가 여러 경로나 재부팅에 걸쳐 같은 네임스페이스를 알아보는 근거가 된다
+  verify: {method: test, criteria: 새로 생성한 네임스페이스에서 세 식별자 중 하나 이상이 0이 아니고 다른 네임스페이스의 값과 겹치지 않는다}
+  contracts: [{then: IDNS.NGUID != 0 or IDNS.EUI64 != 0 or IDNS.UUID != 0}]
+- id: NVME-IDN-039
+  title: 제공할 수 없는 NGUID의 값
+  type: data
+  priority: must
+  src: [S5.15.2.1-30]
+  where: 전역 고유한 128비트 식별자를 제공할 수 없는 경우
+  actor: 컨트롤러
+  shall: "`IDNS.NGUID`를 0h로 보고해야 한다"
+  why: 고유하지 않은 값이 있으면 호스트가 서로 다른 네임스페이스를 같은 것으로 합칠 수 있다
+  verify: {method: test, criteria: 식별자를 기록하지 않은 시제품에서 NGUID 16바이트가 모두 0이다}
+  contracts: [{when: not Impl.NguidUnique, then: IDNS.NGUID == 0}]
+- id: NVME-IDN-040
+  title: 제공할 수 없는 EUI64의 값
+  type: data
+  priority: must
+  src: [S5.15.2.1-32]
+  where: 전역 고유한 64비트 식별자를 제공할 수 없는 경우
+  actor: 컨트롤러
+  shall: "`IDNS.EUI64`를 0h로 보고해야 한다"
+  why: 고유하지 않은 값이 있으면 호스트가 서로 다른 네임스페이스를 같은 것으로 합칠 수 있다
+  verify: {method: test, criteria: 식별자를 기록하지 않은 시제품에서 EUI64 8바이트가 모두 0이다}
+  contracts: [{when: not Impl.Eui64Unique, then: IDNS.EUI64 == 0}]
+- id: NVME-IDN-041
+  title: 메타데이터 미지원 때의 크기
+  type: data
+  priority: must
+  src: [S5.15.2.1-33]
+  derived: 메타데이터를 지원하지 않는 네임스페이스는 MC 필드의 두 전송 방식을 모두 지원하지 않는 네임스페이스로 해석했다 (Figure 249의 MC)
+  where: 네임스페이스가 메타데이터 전송 방식을 하나도 지원하지 않는 경우
+  actor: 컨트롤러
+  shall: "`IDNS.MS`를 0h로 보고해야 한다"
+  why: 0이 아닌 크기를 보면 호스트가 전달할 방법이 없는 메타데이터를 준비한다
+  verify: {method: test, criteria: MC 비트 1:0이 00b인 네임스페이스의 모든 유효한 LBA 형식에서 MS가 0이다}
+  contracts: [{when: not IDNS.MC_Extended and not IDNS.MC_Separate, then: IDNS.MS == 0}]

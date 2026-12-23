@@ -1,0 +1,112 @@
+types:
+  ErrTransport: {desc: 오류와 관련된 전송 계층, values: {None: 전송 계층과 관계없는 오류, RDMA: RDMA 전송, FC: Fibre Channel 전송, TCP: TCP 전송, Loopback: 호스트 내부 전송}}
+  ErrDrop: {desc: 새 오류 항목을 넣으면서 버린 항목, values: {None: 버린 항목 없음, Oldest: 가장 오래된 항목, Other: 가장 오래된 것이 아닌 항목}}
+  RoCause: {desc: 매체가 읽기 전용이 된 원인, values: {None: 읽기 전용이 아님, WriteProtection: 네임스페이스 쓰기 보호 상태만이 원인임, Fault: 매체 오류처럼 쓰기 보호가 아닌 원인이 있음}}
+  Cse: {desc: 명령 제출과 실행의 제한 (CSE), values: {None: 000b 제한 없음, SameNs: 001b 같은 네임스페이스에 다른 명령이 없어야 함, AnyNs: 010b 어떤 네임스페이스에도 다른 명령이 없어야 함}}
+signals:
+  # -- Get Log Page 명령 필드 (Figure 190~194)
+  cmd.NUMD: {t: 0..0xFFFFFFFF, unit: dwords, owner: host, desc: Get Log Page가 요청한 dword 수 (NUMDU와 NUMDL을 이은 0부터 세는 값), ref: Figure 190}
+  cmd.LPO: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: host, desc: 로그 페이지에서 읽기 시작할 바이트 위치 (LPOU와 LPOL을 이은 값), ref: Figure 192}
+  cmd.RAE: {t: bool, owner: host, desc: 로그를 읽은 뒤에도 비동기 이벤트를 유지하라는 비트 (Retain Asynchronous Event), ref: Figure 190}
+  cmd.LSI: {t: 0..65535, owner: host, desc: 로그가 요구하는 식별자 (Log Specific Identifier), ref: Figure 191}
+  # -- Identify Controller의 로그 관련 능력
+  IDC.ELPE: {t: 0..255, owner: cfg, desc: 저장하는 오류 항목의 최대 수 (0부터 세는 값), ref: Figure 251}
+  IDC.LPA_SmartPerNs: {t: bool, owner: cfg, desc: SMART 로그를 네임스페이스별로 지원함 (LPA 비트 0), ref: Figure 251}
+  IDC.LPA_CmdEffects: {t: bool, owner: cfg, desc: Commands Supported and Effects 로그를 지원함 (LPA 비트 1), ref: Figure 251}
+  IDC.LPA_Extended: {t: bool, owner: cfg, desc: 32비트 dword 수와 로그 페이지 오프셋을 지원함 (LPA 비트 2), ref: Figure 251}
+  IDC.LPA_Telemetry: {t: bool, owner: cfg, desc: 두 Telemetry 로그를 지원함 (LPA 비트 3), ref: Figure 251}
+  IDC.LPA_PersistentEvent: {t: bool, owner: cfg, desc: Persistent Event Log를 지원함 (LPA 비트 4), ref: Figure 251}
+  IDC.NSETIDMAX: {t: 0..65535, owner: cfg, desc: 유효한 NVM Set Identifier의 최댓값, ref: Figure 251}
+  IDC.ENDGIDMAX: {t: 0..65535, owner: cfg, desc: 유효한 Endurance Group Identifier의 최댓값, ref: Figure 251}
+  IDC.FRMW_Slots: {t: 1..7, owner: cfg, desc: 지원하는 펌웨어 슬롯의 수 (FRMW 비트 3:1), ref: Figure 251}
+  Impl.LID_Error: {t: bool, owner: cfg, desc: Get Log Page가 로그 01h를 지원함}
+  Impl.LID_Smart: {t: bool, owner: cfg, desc: Get Log Page가 로그 02h를 지원함}
+  Impl.LID_FwSlot: {t: bool, owner: cfg, desc: Get Log Page가 로그 03h를 지원함}
+  Impl.LID_ChangedNs: {t: bool, owner: cfg, desc: Get Log Page가 로그 04h를 지원함}
+  Impl.LID_SelfTest: {t: bool, owner: cfg, desc: Get Log Page가 로그 06h를 지원함}
+  Impl.LID_EnduranceGroup: {t: bool, owner: cfg, desc: Get Log Page가 로그 09h를 지원함}
+  Impl.LID_PredLatPerSet: {t: bool, owner: cfg, desc: Get Log Page가 로그 0Ah를 지원함}
+  Impl.LID_PredLatEvent: {t: bool, owner: cfg, desc: Get Log Page가 로그 0Bh를 지원함}
+  Impl.LID_ANA: {t: bool, owner: cfg, desc: Get Log Page가 로그 0Ch를 지원함}
+  Impl.LID_LbaStatus: {t: bool, owner: cfg, desc: Get Log Page가 로그 0Eh를 지원함}
+  Impl.LID_EnduranceEvent: {t: bool, owner: cfg, desc: Get Log Page가 로그 0Fh를 지원함}
+  Impl.LID_Discovery: {t: bool, owner: cfg, desc: Get Log Page가 로그 70h를 지원함}
+  Impl.LID_ResvNotification: {t: bool, owner: cfg, desc: Get Log Page가 로그 80h를 지원함}
+  Impl.LID_SanitizeStatus: {t: bool, owner: cfg, desc: Get Log Page가 로그 81h를 지원함}
+  Impl.LID_Vendor: {t: bool, owner: cfg, desc: Get Log Page가 이 명령이 요청할 공급사 고유 로그를 지원함}
+  # -- 로그 전송
+  LOG.VarSize: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: env, desc: 요청된 로그가 크기가 고정되지 않은 종류일 때 그 로그의 현재 크기}
+  LOG.StartOffset: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: ctrl, cover: free, desc: 컨트롤러가 로그 페이지에서 데이터를 돌려주기 시작한 바이트 위치, why: 로그 데이터를 돌려주지 않는 단계에서는 의미가 없다}
+  # -- 01h Error Information
+  Err.NewEntry: {t: bool, owner: env, desc: 이 단계에서 Error Information 로그에 기록할 새 오류가 생김}
+  Err.CmdSpecific: {t: bool, owner: env, desc: 새 오류가 특정 명령 하나와 관련됨}
+  Err.CmdSQID: {t: 0..65535, owner: env, desc: 새 오류와 관련된 명령의 제출 큐 번호}
+  Err.CmdCID: {t: 0..65535, owner: env, desc: 새 오류와 관련된 명령의 Command Identifier}
+  Err.Transport: {t: ErrTransport, owner: env, desc: 새 오류와 관련된 전송 계층}
+  LOG.Error_Entries: {t: 0..256, owner: ctrl, cover: hold, init: 0, desc: Error Information 로그에 들어 있는 유효한 항목의 수}
+  LOG.Error_Drops: {t: ErrDrop, owner: ctrl, cover: default=None, desc: 이 단계에서 컨트롤러가 Error Information 로그에서 밀어낸 항목}
+  LOG.Error_Count: {t: 0..0xFFFFFFFF, owner: ctrl, cover: hold, init: 0, desc: 가장 최근 오류 항목의 Error Count. 필드는 64비트이지만 FFFFFFFFh 다음에 1h로 돌아가므로 이 범위만 쓰인다, ref: Figure 197}
+  LOG.Error_SQID: {t: 0..65535, owner: ctrl, cover: hold, init: 0, desc: 가장 최근 오류 항목의 Submission Queue ID, ref: Figure 197}
+  LOG.Error_CID: {t: 0..65535, owner: ctrl, cover: hold, init: 0, desc: 가장 최근 오류 항목의 Command ID, ref: Figure 197}
+  LOG.Error_PEL: {t: 0..65535, owner: ctrl, cover: free, desc: 가장 최근 오류 항목의 Parameter Error Location, ref: Figure 197, why: 명령과 관련된 오류에서는 파라미터 위치를 해당될 때만 적도록 되어 있어 구현이 정한다}
+  LOG.Error_TRTYPE: {t: 0..255, owner: ctrl, cover: hold, init: 0, desc: 가장 최근 오류 항목의 Transport Type, ref: Figure 197}
+  # -- 02h SMART / Health Information
+  Media.RoCause: {t: RoCause, owner: env, desc: 매체가 읽기 전용이 된 원인}
+  LOG.Smart_ReadOnly: {t: bool, owner: ctrl, cover: free, desc: SMART 로그의 Critical Warning 비트 3 (매체가 읽기 전용임), ref: Figure 198, why: 매체 오류로 읽기 전용이 되었을 때의 값은 5.14.1.2절이 정한다}
+  LOG.Smart_SpareLow: {t: bool, owner: ctrl, cover: free, desc: SMART 로그의 Critical Warning 비트 0 (여분 용량이 임계값 아래임), ref: Figure 198, why: 여분 용량을 판단하는 방법은 구현이 정한다}
+  LOG.Smart_Degraded: {t: bool, owner: ctrl, cover: free, desc: SMART 로그의 Critical Warning 비트 2 (신뢰성이 떨어짐), ref: Figure 198, why: 신뢰성 저하를 판단하는 방법은 구현이 정한다}
+  LOG.Smart_EGCW_SpareLow: {t: bool, owner: ctrl, cover: free, desc: SMART 로그의 Endurance Group Critical Warning Summary 비트 0, ref: Figure 198, why: 경고가 있는 Endurance Group이 없을 때의 값을 정한 의무 문장이 없다}
+  LOG.Smart_EGCW_Degraded: {t: bool, owner: ctrl, cover: free, desc: SMART 로그의 Endurance Group Critical Warning Summary 비트 2, ref: Figure 198, why: 경고가 있는 Endurance Group이 없을 때의 값을 정한 의무 문장이 없다}
+  LOG.Smart_EGCW_ReadOnly: {t: bool, owner: ctrl, cover: free, desc: SMART 로그의 Endurance Group Critical Warning Summary 비트 3, ref: Figure 198, why: 경고가 있는 Endurance Group이 없을 때의 값을 정한 의무 문장이 없다}
+  Impl.EndGroups: {t: 0..65535, owner: cfg, desc: NVM 서브시스템에 있는 Endurance Group의 수}
+  LOG.EG_NumSpareLow: {t: 0..65535, owner: ctrl, cover: free, desc: Endurance Group Information 로그의 Critical Warning 비트 0이 1인 Endurance Group의 수, ref: Figure 208, why: 그룹마다 매체 상태에 따라 달라진다}
+  LOG.EG_NumDegraded: {t: 0..65535, owner: ctrl, cover: free, desc: Endurance Group Information 로그의 Critical Warning 비트 2가 1인 Endurance Group의 수, ref: Figure 208, why: 그룹마다 매체 상태에 따라 달라진다}
+  LOG.EG_NumReadOnly: {t: 0..65535, owner: ctrl, cover: free, desc: Endurance Group Information 로그의 Critical Warning 비트 3이 1인 Endurance Group의 수, ref: Figure 208, why: 그룹마다 매체 상태에 따라 달라진다}
+  T.PohTick: {t: bool, owner: env, desc: 이 단계에서 컨트롤러가 절전 상태가 아닌 전원 인가 시간이 1시간 단위 경계를 넘음}
+  Life.UsedPct: {t: 0..1000000, unit: percent, owner: env, desc: 공급사 방식으로 추정한 NVM 서브시스템 수명 사용률}
+  LOG.Smart_PercentUsed: {t: 0..255, unit: percent, owner: ctrl, cover: hold, init: 0, desc: SMART 로그의 Percentage Used, ref: Figure 198}
+  LOG.Smart_ReadAdded: {t: 0..0xFFFFFFFFFFFF, unit: blocks, owner: ctrl, cover: free, desc: 이 단계에서 SMART 로그의 Data Units Read 집계에 더한 양 (512바이트 단위의 수), ref: Figure 198, why: 오류로 끝난 명령이 이미 전송한 양을 셀지는 규격이 정하지 않는다}
+  LOG.Smart_WriteAdded: {t: 0..0xFFFFFFFFFFFF, unit: blocks, owner: ctrl, cover: free, desc: 이 단계에서 SMART 로그의 Data Units Written 집계에 더한 양 (512바이트 단위의 수), ref: Figure 198, why: 오류로 끝난 명령이 이미 전송한 양을 셀지는 규격이 정하지 않는다}
+  Impl.TmtCounters: {t: bool, owner: cfg, desc: SMART 로그의 Thermal Management Temperature 전환 횟수와 누적 시간 필드를 구현함}
+  Therm.Tmt1Starts: {t: bool, owner: env, desc: 이 단계에서 Composite Temperature가 TMT1을 넘어 성능 영향을 줄이는 열 관리 동작으로 전환함, ref: 8.4.5}
+  Therm.Tmt2Starts: {t: bool, owner: env, desc: 이 단계에서 Composite Temperature가 TMT2를 넘어 성능 영향과 관계없는 열 관리 동작으로 전환함, ref: 8.4.5}
+  Therm.Tmt1Secs: {t: 0..0xFFFFFFFF, unit: s, owner: env, desc: 이 단계 동안 TMT1 때문에 열 관리 동작을 한 시간, ref: 8.4.5}
+  Therm.Tmt2Secs: {t: 0..0xFFFFFFFF, unit: s, owner: env, desc: 이 단계 동안 TMT2 때문에 열 관리 동작을 한 시간, ref: 8.4.5}
+  LOG.Smart_Tmt1Count: {t: 0..0xFFFFFFFF, owner: ctrl, cover: hold, init: 0, desc: SMART 로그의 Thermal Management Temperature 1 Transition Count, ref: Figure 198}
+  LOG.Smart_Tmt2Count: {t: 0..0xFFFFFFFF, owner: ctrl, cover: hold, init: 0, desc: SMART 로그의 Thermal Management Temperature 2 Transition Count, ref: Figure 198}
+  LOG.Smart_Tmt1Time: {t: 0..0xFFFFFFFF, unit: s, owner: ctrl, cover: hold, init: 0, desc: SMART 로그의 Total Time For Thermal Management Temperature 1, ref: Figure 198}
+  LOG.Smart_Tmt2Time: {t: 0..0xFFFFFFFF, unit: s, owner: ctrl, cover: hold, init: 0, desc: SMART 로그의 Total Time For Thermal Management Temperature 2, ref: Figure 198}
+  # -- 03h Firmware Slot, 04h Changed Namespace List
+  LOG.FwSlot_Idx: {t: 1..7, owner: env, desc: 살펴보는 펌웨어 슬롯 번호 (임의로 고른 하나)}
+  FW.SlotValid: {t: bool, owner: env, desc: 살펴보는 펌웨어 슬롯에 유효한 펌웨어 리비전이 있음}
+  LOG.FwSlot_FRS: {t: 0..0xFFFFFFFFFFFFFFFF, owner: ctrl, cover: free, desc: 살펴보는 슬롯의 Firmware Revision for Slot 필드 (8바이트), ref: Figure 200, why: 유효한 펌웨어의 리비전 문자열은 공급사가 정한다}
+  NsChg.Count: {t: 0..0xFFFFFFFF, owner: env, desc: Changed Namespace List를 마지막으로 읽은 뒤 속성이 바뀐 네임스페이스의 수}
+  LOG.ChangedNs_First: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: Changed Namespace List의 첫 번째 항목, ref: 5.14.1.4, why: 목록이 넘치지 않을 때는 바뀐 네임스페이스에 따라 달라진다}
+  LOG.ChangedNs_RestUsed: {t: 0..1023, owner: ctrl, cover: total, desc: Changed Namespace List의 두 번째 항목부터 0h가 아닌 항목의 수, ref: 5.14.1.4}
+  # -- 05h Commands Supported and Effects
+  Op.Supported: {t: bool, owner: env, desc: 살펴보는 opcode의 명령을 컨트롤러가 지원함 (임의로 고른 하나)}
+  LOG.CmdEffects_CSUPP: {t: bool, owner: ctrl, cover: total, desc: 살펴보는 opcode의 Command Supported 비트, ref: Figure 202}
+  LOG.CmdEffects_LBCC: {t: bool, owner: ctrl, cover: free, desc: 살펴보는 opcode의 Logical Block Content Change 비트, ref: Figure 202, why: 지원하는 명령의 영향은 구현이 정한다}
+  LOG.CmdEffects_NCC: {t: bool, owner: ctrl, cover: free, desc: 살펴보는 opcode의 Namespace Capability Change 비트, ref: Figure 202, why: 지원하는 명령의 영향은 구현이 정한다}
+  LOG.CmdEffects_NIC: {t: bool, owner: ctrl, cover: free, desc: 살펴보는 opcode의 Namespace Inventory Change 비트, ref: Figure 202, why: 지원하는 명령의 영향은 구현이 정한다}
+  LOG.CmdEffects_CCC: {t: bool, owner: ctrl, cover: free, desc: 살펴보는 opcode의 Controller Capability Change 비트, ref: Figure 202, why: 지원하는 명령의 영향은 구현이 정한다}
+  LOG.CmdEffects_CSE: {t: Cse, owner: ctrl, cover: free, desc: 살펴보는 opcode의 Command Submission and Execution 필드, ref: Figure 202, why: 지원하는 명령의 제한은 구현이 정한다}
+  LOG.CmdEffects_UUID: {t: bool, owner: ctrl, cover: free, desc: 살펴보는 opcode의 UUID Selection Supported 비트, ref: Figure 202, why: 지원하는 명령의 UUID 선택 여부는 구현이 정한다}
+  cmd.CSE: {t: Cse, owner: env, desc: Commands Supported and Effects 로그가 이 명령의 opcode에 대해 알려 주는 제한, ref: Figure 202}
+  Host.OutSameNs: {t: 0..65535, owner: env, desc: 이 명령이 향하는 네임스페이스를 대상으로 하는 완료되지 않은 다른 명령의 수}
+  Host.OutAnyNs: {t: 0..65535, owner: env, desc: 네임스페이스를 대상으로 하는 완료되지 않은 다른 명령의 수}
+  Host.ExclSameNs: {t: bool, owner: env, desc: 이 명령이 향하는 네임스페이스에 CSE가 001b인 명령이 아직 완료되지 않음}
+  Host.ExclAnyNs: {t: bool, owner: env, desc: CSE가 010b인 명령이 아직 완료되지 않음}
+  # -- 06h Device Self-test
+  LOG.SelfTest_Idx: {t: 1..20, owner: env, desc: 살펴보는 Self-test Result Data Structure의 순번. 1이 가장 최근 (임의로 고른 하나)}
+  LOG.SelfTest_Results: {t: 0..0xFFFFFFFF, owner: env, desc: 지금까지 완료되거나 중단된 자체 시험의 수}
+  LOG.SelfTest_Result: {t: 0..15, owner: ctrl, cover: free, desc: 살펴보는 결과 구조의 Device Self-test Status 비트 3:0, ref: Figure 204, why: 시험 결과에 따라 달라진다}
+  LOG.SelfTest_CurOp: {t: StState, owner: ctrl, cover: free, desc: Device Self-test 로그의 Current Device Self-Test Operation 필드, ref: Figure 203, why: 시험이 시작되고 끝나는 시점은 이 신호로 정하지 않는다}
+  LOG.SelfTest_ResultMade: {t: bool, owner: ctrl, cover: free, desc: 가장 최근에 시작한 자체 시험의 결과 구조가 로그에 만들어져 있음, ref: Figure 203, why: 시험이 끝나는 시점은 이 신호로 정하지 않는다}
+  Host.UsesSegNum: {t: bool, owner: host, desc: 호스트가 살펴보는 결과 구조의 Segment Number 필드를 사용함}
+defs:
+  ReadsLog: {expr: cmd.op == 'GetLogPage', desc: Get Log Page 명령}
+  LidSupported: {expr: "(cmd.LID == 'Error' and Impl.LID_Error) or (cmd.LID == 'Smart' and Impl.LID_Smart) or (cmd.LID == 'FwSlot' and Impl.LID_FwSlot) or (cmd.LID == 'ChangedNs' and Impl.LID_ChangedNs) or (cmd.LID == 'CmdEffects' and IDC.LPA_CmdEffects) or (cmd.LID == 'SelfTest' and Impl.LID_SelfTest) or (cmd.LID in {'TelemetryHost','TelemetryCtrl'} and IDC.LPA_Telemetry) or (cmd.LID == 'EnduranceGroup' and Impl.LID_EnduranceGroup) or (cmd.LID == 'PredLatPerSet' and Impl.LID_PredLatPerSet) or (cmd.LID == 'PredLatEvent' and Impl.LID_PredLatEvent) or (cmd.LID == 'ANA' and Impl.LID_ANA) or (cmd.LID == 'PersistentEvent' and IDC.LPA_PersistentEvent) or (cmd.LID == 'LbaStatus' and Impl.LID_LbaStatus) or (cmd.LID == 'EnduranceEvent' and Impl.LID_EnduranceEvent) or (cmd.LID == 'Discovery' and Impl.LID_Discovery) or (cmd.LID == 'ResvNotification' and Impl.LID_ResvNotification) or (cmd.LID == 'SanitizeStatus' and Impl.LID_SanitizeStatus) or (cmd.LID == 'VendorLid' and Impl.LID_Vendor)", desc: 요청한 로그 페이지 식별자를 컨트롤러가 지원함}
+  LogSize: {expr: "bytes(64 * (IDC.ELPE + 1)) if cmd.LID == 'Error' else (512 if cmd.LID in {'Smart','FwSlot','EnduranceGroup','PredLatPerSet','SanitizeStatus'} else (4096 if cmd.LID in {'ChangedNs','CmdEffects'} else (564 if cmd.LID == 'SelfTest' else (64 if cmd.LID == 'ResvNotification' else LOG.VarSize))))", desc: 요청한 로그 페이지의 크기. 규격이 크기를 정한 로그는 그 값이고 나머지는 현재 크기}
+  LogIsGlobal: {expr: "cmd.LID in {'Error','FwSlot','ChangedNs','CmdEffects','SelfTest','TelemetryHost','TelemetryCtrl','EnduranceGroup','PredLatPerSet','PredLatEvent','ANA','PersistentEvent','LbaStatus','EnduranceEvent','ResvNotification','SanitizeStatus'}", desc: 범위가 NVM 서브시스템이나 컨트롤러뿐인 로그 (Figure 195와 196)}
+  NsidNamesOne: {expr: cmd.NSID != 0 and cmd.NSID != 0xFFFFFFFF, desc: NSID가 0h도 FFFFFFFFh도 아님}

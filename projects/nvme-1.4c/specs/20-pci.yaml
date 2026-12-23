@@ -1,0 +1,390 @@
+spec: NVME-PCI
+title: PCI Express 레지스터
+status: active
+purpose: NVMe over PCIe 컨트롤러의 PCI 헤더, 전원 관리, MSI와 MSI-X, PCI Express Capability 레지스터가 가져야 하는 값과 그에 따른 버스 동작을 정합니다 (2장).
+requirements:
+- id: NVME-PCI-001
+  title: 패리티 오류 응답
+  type: functional
+  priority: must
+  src: [S2.1.2-01]
+  while: "`CMD.PEE`가 1인 동안"
+  when: 데이터 패리티 오류를 감지하면
+  actor: 컨트롤러
+  shall: "PERR#을 발생시켜야 한다"
+  why: 손상된 데이터를 받은 사실을 버스의 다른 쪽이 알 수 있어야 한다
+  verify: {method: test, criteria: "패리티 오류를 넣은 쓰기에서 PEE가 1이면 PERR#이 관찰되고 0이면 관찰되지 않는다"}
+  contracts: [{when: CMD.PEE and Pci.ParityErr, then: Pci.PERR}]
+- id: NVME-PCI-002
+  title: Bus Master 비활성 상태의 요청 금지
+  type: functional
+  priority: must
+  src: [S2.1.2-02]
+  while: "`CMD.BME`가 0인 동안"
+  actor: 컨트롤러
+  shall: 메모리 요청이나 I/O 요청을 보내지 않아야 한다
+  why: 호스트가 허용하기 전의 DMA는 다른 용도로 쓰는 메모리를 훼손한다
+  verify: {method: test, criteria: BME를 0으로 둔 채 Doorbell을 쓰면 버스 분석기에 컨트롤러가 보낸 메모리 요청과 I/O 요청이 없다}
+  contracts: [{when: not CMD.BME, then: "Tlp.Kind not in {'MemRead','MemWrite','IoReq'}"}]
+- id: NVME-PCI-003
+  title: 전원 관리 Capability 지원
+  type: interface
+  priority: must
+  src: [S2.1.3-01]
+  actor: 컨트롤러
+  shall: Capability 목록이 있음을 `STS.CL`로 알리고 그 목록에 PCI Power Management Capability를 포함해야 한다
+  why: 호스트는 이 Capability로 컨트롤러를 D3 상태로 보내고 되돌린다
+  verify: {method: test, criteria: PCI Status의 비트 4가 1이고 Capability 목록을 따라가면 CID가 1h인 항목이 있다}
+  contracts: [{then: STS.CL and Pci.PmCap}]
+- id: NVME-PCI-004
+  title: Class Code의 프로그래밍 인터페이스
+  type: data
+  priority: must
+  src: [S2.1.5-01]
+  where: I/O 컨트롤러이거나 Administrative 컨트롤러인 경우
+  actor: 컨트롤러
+  shall: "`ClassCode.PI`를 I/O 컨트롤러이면 02h로, Administrative 컨트롤러이면 03h로 보고해야 한다"
+  why: 운영체제는 Class Code로 어떤 드라이버를 붙일지 정한다
+  verify: {method: test, criteria: 구성 공간 오프셋 09h의 값이 I/O 컨트롤러에서 02h이고 Administrative 컨트롤러에서 03h이다}
+  contracts:
+  - {when: IDC.CNTRLTYPE == 'IO', then: ClassCode.PI == 2}
+  - {when: IDC.CNTRLTYPE == 'Admin', then: ClassCode.PI == 3}
+- id: NVME-PCI-005
+  title: Master Latency Timer 값
+  type: data
+  priority: must
+  src: [S2.1.7-01]
+  actor: 컨트롤러
+  shall: "`MLT.MLT`를 0으로 고정해야 한다"
+  why: 이 타이머는 병렬 PCI 버스의 점유 시간을 뜻하므로 PCI Express에는 해당하지 않는다
+  verify: {method: test, criteria: 오프셋 0Dh에 FFh를 쓴 뒤 읽어도 0이다}
+  contracts: [{then: MLT.MLT == 0}]
+- id: NVME-PCI-006
+  title: BIST 레지스터의 형식
+  type: data
+  priority: must
+  src: [S2.1.9-01]
+  where: BIST 레지스터를 구현하는 경우
+  actor: 컨트롤러
+  shall: 레지스터 값의 비트 7에 `BIST.BC`, 비트 6에 `BIST.SB`, 비트 3~0에 `BIST.CC`를 넣고 비트 5~4는 0으로 보여야 한다
+  why: 시스템 펌웨어가 공통 형식으로 자체 진단을 시작하고 결과를 읽는다
+  verify: {method: test, criteria: BIST를 지원하는 장치에서 진단이 성공으로 끝난 뒤 읽은 값이 80h이다}
+  contracts: [{when: Impl.BIST, then: BIST.Read == (128 if BIST.BC else 0) + (64 if BIST.SB else 0) + BIST.CC}]
+- id: NVME-PCI-007
+  title: 구현하지 않은 BIST 레지스터
+  type: data
+  priority: must
+  src: [S2.1.9-02]
+  where: BIST 레지스터를 구현하지 않는 경우
+  actor: 컨트롤러
+  shall: 그 레지스터를 0h로 읽히는 읽기 전용으로 두어야 한다
+  why: 시스템 펌웨어가 BIST 기능이 있다고 잘못 판단하지 않게 한다
+  verify: {method: test, criteria: 오프셋 0Fh에 40h를 쓴 뒤 읽어도 0h이다}
+  contracts: [{when: not Impl.BIST, then: BIST.Read == 0}]
+- id: NVME-PCI-008
+  title: 구현하지 않은 Expansion ROM 레지스터
+  type: data
+  priority: must
+  src: [S2.1.18-01]
+  where: Expansion ROM 레지스터를 구현하지 않는 경우
+  actor: 컨트롤러
+  shall: 그 레지스터를 0h로 읽히는 읽기 전용으로 두어야 한다
+  why: 시스템 펌웨어가 없는 ROM에 주소 공간을 할당하지 않게 한다
+  verify: {method: test, criteria: 오프셋 30h에 FFFFFFFFh를 쓴 뒤 읽어도 0h이다}
+  contracts: [{when: not Impl.EROM, then: EROM.Read == 0}]
+- id: NVME-PCI-009
+  title: 장치 고유 초기화 필요 여부 보고
+  type: data
+  priority: must
+  src: [S2.2.2-01]
+  actor: 컨트롤러
+  shall: 표준 초기화 외에 장치 고유의 초기화가 필요한지를 `PC.DSI`로 보고해야 한다
+  why: 호스트가 전원 상태를 바꾼 뒤 추가 초기화를 해야 하는지 알 수 있어야 한다
+  verify: {method: inspection, criteria: 설계 문서의 초기화 절차와 PMCAP의 DSI 비트 값이 일치한다}
+  contracts: [{then: PC.DSI == Impl.NeedsDsi}]
+- id: NVME-PCI-010
+  title: PME 생성에 PCI 클록이 필요 없음을 보고
+  type: data
+  priority: must
+  src: [S2.2.2-02]
+  actor: 컨트롤러
+  shall: "`PC.PMEC`를 0으로 보고해야 한다"
+  why: "PME#을 만드는 데 PCI 클록이 필요하지 않다는 뜻의 고정 값이다"
+  verify: {method: test, criteria: PMCAP + 2h의 비트 3이 0으로 읽힌다}
+  contracts: [{then: not PC.PMEC}]
+- id: NVME-PCI-011
+  title: 64비트 MSI 주소 지원
+  type: interface
+  priority: must
+  src: [S2.3.2-01]
+  where: MSI Capability를 지원하는 경우
+  actor: 컨트롤러
+  shall: "`MC.C64`를 1로 보고하여 64비트 메시지 주소를 지원해야 한다"
+  why: 호스트가 메시지 주소를 4GiB 위에 둘 수 있어야 한다
+  verify: {method: test, criteria: MC의 비트 7이 1이고 4GiB 위의 메시지 주소로 인터럽트가 도착한다}
+  contracts: [{when: Impl.MSI, then: MC.C64}]
+- id: NVME-PCI-012
+  title: 사용하는 MSI 메시지의 수
+  type: functional
+  priority: should
+  src: [S2.3.2-02]
+  derived: 필드 설명은 사용할 메시지의 수를 나타낸다고만 적는다. 호스트가 할당한 수이므로 넘지 않아야 할 상한으로 해석했다
+  while: MSI를 사용하는 동안
+  actor: 컨트롤러
+  shall: 구분해 쓰는 메시지의 수를 `MC.MME`가 정한 2의 거듭제곱 이하로 두는 것이 권고된다
+  why: 할당받지 않은 메시지는 다른 장치의 인터럽트로 전달될 수 있다
+  verify: {method: test, criteria: MME가 010b이면 완료 큐를 8개 만들어도 관찰되는 메시지 데이터가 4가지 이하이다}
+  contracts: [{when: "Int.Mode in {'MSI1','MSIn'}", then: Msi.Messages <= pow2(MC.MME)}]
+- id: NVME-PCI-013
+  title: MSI 상위 주소 레지스터 구현
+  type: interface
+  priority: must
+  src: [S2.3.3-01]
+  where: MSI Capability를 지원하는 경우
+  actor: 컨트롤러
+  shall: 메시지 상위 주소 레지스터(MUA)를 구현해야 한다
+  why: 64비트 메시지 주소의 상위 32비트를 담을 곳이 필요하다
+  verify: {method: test, criteria: MSICAP + 8h에 쓴 임의의 32비트 값이 그대로 읽힌다}
+  contracts: [{when: Impl.MSI, then: Impl.RegMUA}]
+- id: NVME-PCI-014
+  title: 가려진 MSI 메시지의 전송 금지
+  type: functional
+  priority: must
+  src: [S2.3.6-01]
+  while: 메시지의 마스크 비트 `MMASK.MASK`가 1인 동안
+  actor: 컨트롤러
+  shall: 그 메시지를 MSI로 보내지 않아야 한다
+  why: 호스트는 인터럽트 처리 중에 같은 인터럽트가 다시 오는 것을 이 비트로 막는다
+  verify: {method: test, criteria: 마스크 비트가 1인 동안 완료 항목을 게시해도 메시지가 없고 비트를 지우면 도착한다}
+  contracts: [{when: MMASK.MASK, then: Int.Sent != 'MSI'}]
+- id: NVME-PCI-015
+  title: MSI-X 표의 정렬
+  type: data
+  priority: should
+  src: [S2.4-01]
+  where: MSI-X Capability를 지원하는 경우
+  actor: 컨트롤러
+  shall: MSI-X Table과 PBA의 오프셋을 각각 4KiB의 배수로 두는 것이 권고된다
+  why: 호스트가 두 표를 다른 레지스터와 분리된 페이지로 매핑할 수 있다
+  verify: {method: test, criteria: MTAB과 MPBA에서 BIR 비트를 지운 값의 하위 12비트가 모두 0이다}
+  contracts: [{when: Impl.MSIX, then: MTAB.TO % 4096 == 0 and MPBA.PBAO % 4096 == 0}]
+- id: NVME-PCI-016
+  title: MSI-X 표가 있는 페이지의 독점
+  type: data
+  priority: must
+  src: [S2.4-02]
+  where: MSI-X Capability를 지원하는 경우
+  actor: 컨트롤러
+  shall: MSI-X Table과 PBA가 차지하는 4KiB 메모리 페이지에 다른 레지스터나 자료 구조를 두지 않아야 한다
+  why: 가상화 환경에서 페이지 단위로 접근을 막으면 같은 페이지의 다른 레지스터도 함께 막힌다
+  verify: {method: test, criteria: 표가 차지하는 페이지 범위가 컨트롤러 레지스터와 Doorbell과 CMB와 PMR의 범위와 겹치지 않는다}
+  contracts:
+  - {when: Impl.MSIX and Bar.OtherBir == MTAB.TBIR, then: Bar.OtherAt // 4096 < MTAB.TO // 4096 or Bar.OtherAt // 4096 > TableLastPage}
+  - {when: Impl.MSIX and Bar.OtherBir == MPBA.PBIR, then: Bar.OtherAt // 4096 < MPBA.PBAO // 4096 or Bar.OtherAt // 4096 > PbaLastPage}
+- id: NVME-PCI-017
+  title: MSI-X 활성 상태의 핀 인터럽트 금지
+  type: functional
+  priority: must
+  src: [S2.4.2-01]
+  while: "`MXC.MXE`가 1이고 `MC.MSIE`가 0인 동안"
+  actor: 컨트롤러
+  shall: "INTx# 핀으로 인터럽트를 알리지 않아야 한다"
+  why: 같은 사건이 두 경로로 전달되면 호스트가 인터럽트를 중복 처리한다
+  verify: {method: test, criteria: "MSI-X만 켠 상태에서 부하를 주는 동안 INTx# 메시지가 한 번도 관찰되지 않는다"}
+  contracts: [{when: MXC.MXE and not MC.MSIE, then: Int.Sent != 'INTx'}]
+- id: NVME-PCI-018
+  title: MSI-X 활성 상태의 MSI-X 사용
+  type: functional
+  priority: may
+  src: [S2.4.2-01]
+  while: "`MXC.MXE`가 1이고 `MC.MSIE`가 0인 동안"
+  actor: 컨트롤러
+  shall: MSI-X 메시지로 인터럽트를 알릴 수 있다
+  why: 호스트가 두 비트로 MSI-X 사용을 허락한 상태이다
+  verify: {method: test, criteria: 두 비트를 설정한 뒤 완료 항목을 게시하면 MSI-X 메시지가 도착한다}
+  contracts: [{when: MXC.MXE and not MC.MSIE, may: Int.Sent == 'MSIX'}]
+- id: NVME-PCI-019
+  title: MSI-X 비활성 상태의 MSI-X 사용 금지
+  type: functional
+  priority: must
+  src: [S2.4.2-02]
+  while: "`MXC.MXE`가 0인 동안"
+  actor: 컨트롤러
+  shall: MSI-X 메시지로 인터럽트를 알리지 않아야 한다
+  why: 호스트가 아직 Table을 채우지 않아 메시지 주소가 유효하지 않다
+  verify: {method: test, criteria: MXE를 지운 뒤에는 Table의 주소를 향한 메모리 쓰기가 관찰되지 않는다}
+  contracts: [{when: not MXC.MXE, then: Int.Sent != 'MSIX'}]
+- id: NVME-PCI-020
+  title: 전송 오류를 알리는 방법
+  type: functional
+  priority: should
+  src: [S2.5-02]
+  if: 명령의 데이터를 호스트로 보내는 중에 오류가 생기면
+  actor: 컨트롤러
+  shall: TLP에 poison 표시를 하지 않고 명령의 완료 상태를 `Success`가 아닌 값으로 두어 오류를 알리는 것이 권고된다
+  why: 완료 상태는 어느 명령이 실패했는지 알려 주지만 poison 표시는 시스템 전체의 오류로 처리될 수 있다
+  verify: {method: test, criteria: 읽기 데이터 전송에 오류를 넣으면 해당 명령이 오류 상태로 끝나고 poison 표시된 TLP는 없다}
+  contracts: [{when: cmd.op != 'None' and Host.XferErr, then: not Tlp.Poisoned and cqe.status != 'Success'}]
+- id: NVME-PCI-021
+  title: PCI Express Endpoint 표시
+  type: data
+  priority: must
+  src: [S2.5.1-01]
+  actor: 컨트롤러
+  shall: "`PXCAP.DPT`를 PCI Express Endpoint를 뜻하는 0h로 보고해야 한다"
+  why: 시스템 소프트웨어가 장치 종류에 맞는 Link 설정과 오류 처리를 고른다
+  verify: {method: test, criteria: PXCAP + 2h의 비트 7~4가 0h로 읽힌다}
+  contracts: [{then: PXCAP.DPT == 0}]
+- id: NVME-PCI-022
+  title: Function Level Reset 지원 표시
+  type: interface
+  priority: must
+  src: [S2.5.3-01]
+  actor: 컨트롤러
+  shall: Function Level Reset을 지원하고 `PXDCAP.FLRC`를 1로 보고해야 한다
+  why: 같은 장치의 다른 Function을 건드리지 않고 컨트롤러 하나를 초기화하는 수단이다
+  verify: {method: test, criteria: FLRC가 1이고 PXDC의 비트 15에 1을 쓰면 컨트롤러가 Controller Level Reset을 마친 상태가 된다}
+  contracts: [{then: PXDCAP.FLRC}]
+- id: NVME-PCI-023
+  title: 역할 기반 오류 보고 지원
+  type: interface
+  priority: must
+  src: [S2.5.3-02]
+  actor: 컨트롤러
+  shall: 역할 기반 오류 보고를 구현하고 `PXDCAP.RER`를 1로 보고해야 한다
+  why: 이 방식이 없으면 정상적인 탐색 동작이 치명적이지 않은 오류로 보고된다
+  verify: {method: test, criteria: PXCAP + 4h의 비트 15가 1로 읽힌다}
+  contracts: [{then: PXDCAP.RER}]
+- id: NVME-PCI-024
+  title: Function Level Reset 시작 비트의 읽기 값
+  type: data
+  priority: must
+  src: [S2.5.4-01]
+  actor: 컨트롤러
+  shall: Function Level Reset 시작 비트를 읽으면 항상 0을 돌려주어야 한다
+  why: 읽은 값을 고쳐 다시 쓰는 소프트웨어가 뜻하지 않게 리셋을 일으키지 않는다
+  verify: {method: test, criteria: 비트 15에 1을 쓰고 리셋이 끝난 뒤 읽으면 0이다}
+  contracts: [{then: not PXDC.IFLR_Read}]
+- id: NVME-PCI-025
+  title: 읽기 요청의 최대 크기
+  type: constraint
+  priority: must
+  src: [S2.5.4-02]
+  actor: 컨트롤러
+  shall: 읽기 요청의 크기를 `PXDC.MRRS`가 정한 값(128바이트에 2의 `PXDC.MRRS` 거듭제곱을 곱한 값) 이하로 두어야 한다
+  why: 큰 읽기 요청은 같은 버스를 쓰는 다른 장치의 대기 시간을 늘린다
+  verify: {method: test, criteria: MRRS가 000b와 010b일 때 관찰되는 읽기 요청이 각각 128바이트와 512바이트를 넘지 않는다}
+  contracts: [{then: Tlp.ReadSize <= MaxReadReq}]
+- id: NVME-PCI-026
+  title: Phantom Function 사용 금지
+  type: functional
+  priority: must
+  src: [S2.5.4-03]
+  while: "`PXDC.PFE`가 0인 동안"
+  when: 메모리 요청이나 I/O 요청을 보내면
+  actor: 컨트롤러
+  shall: 요청의 Function 번호를 자신의 번호인 `PCI.FuncNo`로 두어야 한다
+  why: 다른 번호를 쓰면 시스템이 그 번호의 Function이 실제로 있다고 판단한다
+  verify: {method: test, criteria: PFE가 0인 동안 관찰되는 모든 요청의 Requester ID가 컨트롤러의 Function 번호와 같다}
+  contracts: [{when: "not PXDC.PFE and Tlp.Kind in {'MemRead','MemWrite','IoReq'}", then: Tlp.ReqFunc == PCI.FuncNo}]
+- id: NVME-PCI-027
+  title: 최대 크기 TLP의 수신
+  type: functional
+  priority: must
+  src: [S2.5.4-04]
+  when: 데이터 크기가 `PXDC.MPS`가 정한 값(128바이트에 2의 `PXDC.MPS` 거듭제곱을 곱한 값) 이하이고 Prefix 수가 지원 범위 안인 결함 없는 TLP를 받으면
+  actor: 컨트롤러
+  shall: 그 TLP를 받아들여 처리해야 한다
+  why: 호스트는 자신이 설정한 크기까지는 보낼 수 있다고 전제한다
+  verify: {method: test, criteria: MPS가 001b일 때 데이터가 256바이트인 쓰기 TLP가 오류 없이 처리된다}
+  contracts: [{when: Tlp.RxValid and Tlp.RxPayload <= MaxPayload and Tlp.RxPrefixes <= MaxPrefixes, then: Tlp.RxResult == 'Accepted'}]
+- id: NVME-PCI-028
+  title: 최대 크기 TLP의 송신
+  type: constraint
+  priority: must
+  src: [S2.5.4-05]
+  actor: 컨트롤러
+  shall: 보내는 TLP의 데이터 크기를 `PXDC.MPS`가 정한 값(128바이트에 2의 `PXDC.MPS` 거듭제곱을 곱한 값) 이하로 두어야 한다
+  why: 더 큰 TLP는 경로에 있는 장치가 Malformed TLP로 처리한다
+  verify: {method: test, criteria: MPS가 000b와 001b일 때 관찰되는 쓰기와 완료 TLP의 데이터가 각각 128바이트와 256바이트를 넘지 않는다}
+  contracts: [{then: Tlp.TxPayload <= MaxPayload}]
+- id: NVME-PCI-029
+  title: Function Level Reset 후의 미완료 요청 표시
+  type: data
+  priority: must
+  src: [S2.5.5-01]
+  when: Function Level Reset이 끝나면
+  actor: 컨트롤러
+  shall: "`PXDS.TP`를 0으로 지워야 한다"
+  why: 리셋 전의 요청이 남아 있다고 보이면 호스트가 끝나지 않는 대기에 들어간다
+  verify: {method: test, criteria: 읽기 요청이 진행 중일 때 리셋을 일으키면 완료 직후 PXDS의 비트 5가 0이다}
+  contracts: [{when: Rst.Ext == 'FLR', then: not PXDS.TP}]
+- id: NVME-PCI-030
+  title: 기준 클록의 유지
+  type: interface
+  priority: must
+  src: [S2.5.6-01]
+  where: "`PXLCAP.CPM`이 0인 경우"
+  while: Link가 L1 또는 L2/L3 Ready 상태인 동안
+  actor: 호스트
+  shall: 기준 클록을 끊지 않아야 한다
+  why: 컨트롤러가 클록 없이 이 상태를 유지하는 기능을 지원하지 않는다
+  verify: {method: test, criteria: CPM이 0인 장치를 L1에 두고 10초 동안 측정하면 기준 클록이 계속 공급된다}
+  contracts: [{when: "not PXLCAP.CPM and Link.State in {'L1','L2L3'}", then: Link.RefClk}]
+- id: NVME-PCI-031
+  title: 클록 전원 관리가 꺼졌을 때의 클록 요청 신호
+  type: interface
+  priority: must
+  src: [S2.5.7-01]
+  while: "`PXLC.ECPM`이 0인 동안"
+  actor: 컨트롤러
+  shall: "CLKREQ# 신호를 `Low`로 유지해야 한다"
+  why: 이 신호가 올라가면 플랫폼이 기준 클록을 끊을 수 있다
+  verify: {method: test, criteria: "ECPM이 0인 동안 Link 상태를 바꾸어도 CLKREQ#이 계속 Low로 측정된다"}
+  contracts: [{when: not PXLC.ECPM, then: Link.CLKREQ == 'Low'}]
+- id: NVME-PCI-032
+  title: 독립 클록 사용 표시
+  type: data
+  priority: must
+  src: [S2.5.8-01]
+  where: 커넥터의 기준 클록과 관계없는 독립 클록을 사용하는 경우
+  actor: 컨트롤러
+  shall: "`PXLS.SCC`를 0으로 보고해야 한다"
+  why: 호스트가 양쪽 클록이 같다고 판단하면 Link 복구 시간을 너무 짧게 설정한다
+  verify: {method: inspection, criteria: 독립 클록을 쓰는 보드에서 PXCAP + 12h의 비트 12가 0이다}
+  contracts: [{when: Impl.OwnClock, then: not PXLS.SCC}]
+- id: NVME-PCI-033
+  title: 지원하는 수를 넘는 TLP Prefix
+  type: functional
+  priority: must
+  src: [S2.5.9-01]
+  if: 받은 TLP의 End-End TLP Prefix 수가 지원하는 수보다 많으면
+  actor: 컨트롤러
+  shall: 그 TLP를 `Malformed`로 처리해야 한다
+  why: 해석하지 못한 Prefix를 무시하면 뒤따르는 헤더를 잘못 읽는다
+  verify: {method: test, criteria: 최대 2개를 지원하는 장치에 Prefix가 3개인 TLP를 보내면 Malformed TLP 오류가 기록된다}
+  contracts: [{when: Tlp.RxValid and Tlp.RxPrefixes > MaxPrefixes, then: Tlp.RxResult == 'Malformed'}]
+- id: NVME-PCI-034
+  title: AtomicOp Completer 지원 표시
+  type: data
+  priority: must
+  src: [S2.5.9-02, S2.5.9-03, S2.5.9-04]
+  where: 128비트 CAS, 64비트 AtomicOp, 32비트 AtomicOp 가운데 하나 이상을 처리하는 기능을 구현한 경우
+  actor: 컨트롤러
+  shall: 구현한 기능에 대응하는 `PXDCAP2.CCS128`, `PXDCAP2.AOCS64`, `PXDCAP2.AOCS32`를 각각 1로 보고해야 한다
+  why: 요청하는 쪽은 이 비트를 보고 원자 연산을 보낼 수 있는지 판단한다
+  verify: {method: test, criteria: 64비트 AtomicOp만 처리하는 장치에서 PXDCAP2의 비트 8이 1이다}
+  contracts:
+  - {when: Impl.Cas128, then: PXDCAP2.CCS128}
+  - {when: Impl.Atomic64, then: PXDCAP2.AOCS64}
+  - {when: Impl.Atomic32, then: PXDCAP2.AOCS32}
+- id: NVME-PCI-035
+  title: Completion Timeout 해제 기능 지원
+  type: interface
+  priority: must
+  src: [S2.5.9-05]
+  actor: 컨트롤러
+  shall: Completion Timeout을 끄는 기능을 지원하고 `PXDCAP2.CTDS`를 1로 보고해야 한다
+  why: 스스로 요청을 보내는 Endpoint에 필요한 기능이며 NVMe 컨트롤러는 명령과 데이터를 가져오려고 항상 요청을 보낸다
+  verify: {method: test, criteria: PXCAP + 24h의 비트 4가 1이고 CTD를 1로 두면 시간 초과가 보고되지 않는다}
+  contracts: [{then: PXDCAP2.CTDS}]

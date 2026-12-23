@@ -1,0 +1,211 @@
+spec: NVME-FWU
+title: 펌웨어 갱신
+status: active
+purpose: 펌웨어 이미지의 다운로드, 커밋, 리셋을 통한 활성화와 즉시 활성화, 활성화 실패 때의 복귀를 정합니다 (8.1절).
+requirements:
+- id: NVME-FWU-001
+  title: 펌웨어 조각의 크기와 정렬
+  type: interface
+  priority: should
+  src: [S8.1-01, S8.1-03]
+  where: "`IDC.FWUG`가 0(정보 없음)도 FFh(제한 없음)도 아닌 경우"
+  when: Firmware Image Download를 제출하면
+  actor: 호스트
+  shall: 이미지 조각의 시작 오프셋과 길이를 `IDC.FWUG` × 4KiB의 배수로 맞추는 것이 권고된다
+  why: 단위를 지키지 않은 조각은 펌웨어 갱신 실패의 원인이 된다
+  verify: {method: test, criteria: FWUG가 2인 장치에 보낸 모든 조각의 OFST와 길이가 8KiB의 배수이다}
+  contracts:
+  - {when: cmd.op == 'FwDownload' and 0 < IDC.FWUG < 255, then: cmd.FwOfstRem == 0 and cmd.FwLenRem == 0}
+- id: NVME-FWU-002
+  title: 펌웨어 이미지의 순차 갱신
+  type: interface
+  priority: should
+  src: [S8.1-11]
+  actor: 호스트
+  shall: 한 번에 하나의 펌웨어 이미지만 갱신하는 것이 권고된다
+  why: 컨트롤러는 마지막 커밋 이후의 조각을 한 이미지로 다루므로 여러 이미지의 조각이 섞이면 잘못된 이미지가 된다
+  verify: {method: test, criteria: 이미지 두 개를 갱신할 때 첫 이미지의 Firmware Commit이 완료된 뒤에 둘째 이미지의 첫 다운로드가 관찰된다}
+  contracts:
+  - {then: Host.FwImages <= 1}
+- id: NVME-FWU-003
+  title: 커밋 이후 첫 다운로드에서 남은 조각 폐기
+  type: functional
+  priority: must
+  src: [S8.1-12, S5.12-04]
+  when: Firmware Commit이 완료된 뒤 첫 Firmware Image Download를 처리하면
+  actor: 컨트롤러
+  shall: 그 전에 내려받아 남아 있던 이미지 조각을 모두 버리고 새 조각만 가져야 한다
+  why: 이전 이미지의 조각이 새 이미지에 섞이면 손상된 펌웨어가 커밋된다
+  verify: {method: test, criteria: 조각 A를 받고 커밋한 뒤 오프셋이 다른 조각 B만 받아 커밋하면 A의 내용이 이미지에 들어가지 않고 이미지가 유효하지 않다고 판정된다}
+  contracts:
+  - {when: cmd.op == 'FwDownload' and Fw.Downloads == 0, then: Fw.Pieces <= 1}
+- id: NVME-FWU-004
+  title: 커밋 전 리셋에서 조각 폐기
+  type: functional
+  priority: must
+  src: [S8.1-13, S5.12-05]
+  when: 다운로드한 이미지의 Firmware Commit이 완료되기 전에 Controller Level Reset이 일어나면
+  actor: 컨트롤러
+  shall: 내려받은 이미지 조각을 모두 버려야 한다
+  why: 리셋 전후의 조각이 섞인 이미지가 커밋되는 것을 막는다
+  verify: {method: test, criteria: 이미지 전체를 내려받고 리셋한 뒤 CA 000b로 커밋하면 1h/07h로 끝난다}
+  contracts:
+  - {when: AnyReset, then: Fw.Pieces == 0}
+- id: NVME-FWU-005
+  title: 커밋이 사용하는 슬롯
+  type: functional
+  priority: must
+  src: [S8.1-06, S5.11-02]
+  when: "`cmd.FS`가 0이 아닌 Firmware Commit을 처리하면"
+  actor: 컨트롤러
+  shall: "`cmd.FS`가 지정한 슬롯을 `Fw.CommitSlot`으로 사용해야 한다"
+  why: 다른 슬롯을 쓰면 호스트가 남겨 두려던 이미지가 바뀐다
+  verify: {method: test, criteria: FS를 3으로 커밋하면 Firmware Slot Information 로그에서 슬롯 3의 리비전만 바뀐다}
+  contracts:
+  - {when: cmd.op == 'FwCommit' and cmd.FS != 0, then: Fw.CommitSlot == cmd.FS}
+- id: NVME-FWU-006
+  title: 즉시 활성화에서 슬롯 이미지 교체
+  type: functional
+  priority: should
+  src: [S8.1-05]
+  if: 새로 내려받은 이미지가 있는 상태에서 `cmd.CA`가 3(011b)인 Firmware Commit이 성공하면
+  actor: 컨트롤러
+  shall: "`Fw.CommitSlot`의 이미지를 새로 내려받은 이미지로 바꾸는 것이 권고된다"
+  why: 슬롯에 남지 않은 이미지는 다음 리셋이나 전원 재투입 뒤에 사라진다
+  verify: {method: test, criteria: 새 이미지를 슬롯 2에 즉시 활성화한 뒤 Firmware Slot Information 로그의 슬롯 2 리비전이 새 이미지의 값이다}
+  contracts:
+  - {when: FwActivatesNow and Fw.Downloads > 0 and Done, then: Fw.ReplacesSlot}
+- id: NVME-FWU-007
+  title: 새 이미지의 즉시 활성화
+  type: functional
+  priority: should
+  src: [S8.1-04]
+  if: 새로 내려받은 이미지가 있는 상태에서 `cmd.CA`가 3(011b)인 Firmware Commit이 성공하면
+  actor: 컨트롤러
+  shall: 리셋을 기다리지 않고 `Fw.CommitSlot`의 이미지로 실행을 바꾸는 것이 권고된다
+  why: 호스트는 성공 완료를 새 펌웨어가 실행 중이라는 뜻으로 해석한다
+  verify: {method: test, criteria: 즉시 활성화가 성공으로 완료된 직후 Identify Controller의 FR 필드가 새 리비전이다}
+  contracts:
+  - {when: FwActivatesNow and Fw.Downloads > 0 and Done, then: Fw.RunningSlot == Fw.CommitSlot}
+- id: NVME-FWU-008
+  title: 저장된 이미지의 즉시 활성화
+  type: functional
+  priority: must
+  src: [S8.1-06]
+  if: 새로 내려받은 이미지가 없는 상태에서 `cmd.CA`가 3(011b)인 Firmware Commit이 성공하면
+  actor: 컨트롤러
+  shall: "`Fw.CommitSlot`에 이미 저장된 이미지로 실행을 바꾸어야 한다"
+  why: 호스트가 이전에 커밋해 둔 펌웨어로 다시 내려받지 않고 되돌아갈 수 있어야 한다
+  verify: {method: test, criteria: 다운로드 없이 슬롯 1을 CA 011b로 커밋하면 성공 완료 직후 FR 필드가 슬롯 1의 리비전이다}
+  contracts:
+  - {when: FwActivatesNow and Fw.Downloads == 0 and Done, then: Fw.RunningSlot == Fw.CommitSlot}
+- id: NVME-FWU-009
+  title: 저장된 이미지의 유효성 확인
+  type: safety
+  priority: must
+  src: [S8.1-06]
+  if: 새로 내려받은 이미지 없이 `cmd.CA`가 3(011b)인 Firmware Commit을 받았고 지정한 슬롯의 이미지가 유효하지 않으면
+  actor: 컨트롤러
+  shall: 이미지를 활성화하지 않고 명령을 `InvalidFwImage` 상태로 중단해야 한다
+  why: 검증하지 않은 이미지를 실행하면 컨트롤러가 동작하지 않을 수 있다
+  verify: {method: test, criteria: 비어 있는 슬롯을 CA 011b로 커밋하면 1h/07h로 끝나고 FR 필드가 바뀌지 않는다}
+  contracts:
+  - {when: FwActivatesNow and Fw.Downloads == 0 and not Fw.SlotImageValid, raises: InvalidFwImage}
+- id: NVME-FWU-010
+  title: Controller Level Reset이 필요한 이미지의 상태 코드
+  type: interface
+  priority: must
+  src: [S8.1-07]
+  if: 리셋 없이 활성화하도록 요청받은 이미지가 Controller Level Reset으로만 활성화되면
+  actor: 컨트롤러
+  shall: Firmware Commit을 `FwNeedsCtrlReset` 상태로 완료해야 한다
+  why: 호스트가 어떤 리셋을 해야 하는지 알 수 있다
+  verify: {method: test, criteria: 리셋이 필요한 이미지를 CA 011b로 커밋하면 1h/11h로 끝난다}
+  contracts:
+  - {when: FwActivatesNow and Fw.Needs == 'CtrlReset', raises: FwNeedsCtrlReset}
+- id: NVME-FWU-011
+  title: NVM Subsystem Reset이 필요한 이미지의 상태 코드
+  type: interface
+  priority: must
+  src: [S8.1-08]
+  if: 리셋 없이 활성화하도록 요청받은 이미지가 NVM Subsystem Reset으로만 활성화되면
+  actor: 컨트롤러
+  shall: Firmware Commit을 `FwNeedsSubsysReset` 상태로 완료해야 한다
+  why: 더 좁은 범위의 리셋으로는 활성화되지 않음을 호스트가 알 수 있다
+  verify: {method: test, criteria: NVM Subsystem Reset이 필요한 이미지를 CA 011b로 커밋하면 1h/10h로 끝난다}
+  contracts:
+  - {when: FwActivatesNow and Fw.Needs == 'Subsystem', raises: FwNeedsSubsysReset}
+- id: NVME-FWU-012
+  title: Conventional Reset이 필요한 이미지의 상태 코드
+  type: interface
+  priority: must
+  src: [S8.1-09]
+  if: 리셋 없이 활성화하도록 요청받은 이미지가 Conventional Reset으로만 활성화되면
+  actor: 컨트롤러
+  shall: Firmware Commit을 `FwNeedsConvReset` 상태로 완료해야 한다
+  why: Controller Reset이나 Function Level Reset으로는 활성화되지 않음을 호스트가 알 수 있다
+  verify: {method: test, criteria: Conventional Reset이 필요한 이미지를 CA 011b로 커밋하면 1h/0Bh로 끝난다}
+  contracts:
+  - {when: FwActivatesNow and Fw.Needs == 'Conventional', raises: FwNeedsConvReset}
+- id: NVME-FWU-013
+  title: 활성화 대기 상태의 기록
+  type: functional
+  priority: must
+  src: [S8.1-07, S8.1-08, S8.1-09, X8.1-A]
+  when: Firmware Commit이 리셋 뒤의 활성화를 약속하는 상태로 완료되면
+  actor: 컨트롤러
+  shall: 필요한 리셋의 종류를 `Fw.Pending`에, 커밋한 슬롯을 `Fw.PendingSlot`에 남겨야 한다
+  why: 어떤 리셋에서 어느 이미지를 적용할지가 정해져 있어야 호스트가 결과를 예측할 수 있다
+  verify: {method: test, criteria: 네 가지 완료 상태 각각에서 커밋한 뒤 맞는 리셋을 하면 커밋한 슬롯의 이미지가 실행된다}
+  contracts:
+  - {when: "cmd.op == 'FwCommit' and (cqe.status == 'FwNeedsCtrlReset' or cmd.CA in {1, 2} and Done)", then: Fw.Pending == 'CtrlReset' and Fw.PendingSlot == Fw.CommitSlot}
+  - {when: cmd.op == 'FwCommit' and cqe.status == 'FwNeedsSubsysReset', then: Fw.Pending == 'Subsystem' and Fw.PendingSlot == Fw.CommitSlot}
+  - {when: cmd.op == 'FwCommit' and cqe.status == 'FwNeedsConvReset', then: Fw.Pending == 'Conventional' and Fw.PendingSlot == Fw.CommitSlot}
+- id: NVME-FWU-014
+  title: 필요한 리셋에서 이미지 적용
+  type: functional
+  priority: must
+  src: [S8.1-02, S8.1-07, S8.1-08, S8.1-09, X8.1-A]
+  when: 활성화를 기다리던 이미지에 필요한 종류의 리셋이 일어나고 이미지를 읽어 들이는 데 성공하면
+  actor: 컨트롤러
+  shall: 리셋 뒤에 `Fw.PendingSlot`의 이미지로 실행해야 한다
+  why: 호스트는 요구받은 리셋을 한 번 하면 새 펌웨어가 실행된다고 가정한다
+  verify: {method: test, criteria: 1h/10h로 끝난 커밋 뒤 Controller Reset에서는 FR 필드가 그대로이고 NVM Subsystem Reset 뒤에는 새 리비전이다}
+  contracts:
+  - {when: FwApplies and not Fw.LoadFails, then: Fw.RunningSlot == pre(Fw.PendingSlot)}
+- id: NVME-FWU-015
+  title: 적용을 마친 활성화 대기 해제
+  type: functional
+  priority: must
+  src: [X8.1-A]
+  when: 활성화를 기다리던 이미지에 필요한 종류의 리셋이 일어나면
+  actor: 컨트롤러
+  shall: "`Fw.Pending`을 `None`으로 되돌려야 한다"
+  why: 이미 적용했거나 실패한 활성화를 다음 리셋에서 되풀이하지 않는다
+  verify: {method: test, criteria: 이미지 적용 뒤 다른 슬롯을 즉시 활성화하고 다시 리셋해도 마지막에 활성화한 슬롯의 리비전이 유지된다}
+  contracts:
+  - {when: FwApplies, then: Fw.Pending == 'None'}
+- id: NVME-FWU-016
+  title: 이미지 적재 실패 때의 복귀
+  type: safety
+  priority: must
+  src: [S8.1-10]
+  if: 새 펌웨어 이미지를 읽어 들여 실행하는 데 실패하면
+  actor: 컨트롤러
+  shall: 가장 최근에 활성화한 슬롯의 이미지 또는 슬롯 1의 읽기 전용 기본 이미지로 실행을 되돌려야 한다
+  why: 손상된 이미지 때문에 컨트롤러가 응답하지 않게 되는 것을 막는다
+  verify: {method: test, criteria: 적재에 실패하도록 만든 이미지로 리셋한 뒤 FR 필드가 이전 리비전이거나 읽기 전용 슬롯 1의 리비전이다}
+  contracts:
+  - {when: Fw.LoadFails, then: Fw.RunningSlot == pre(Fw.RunningSlot) or (IDC.FRMW_Slot1RO and Fw.RunningSlot == 1)}
+- id: NVME-FWU-017
+  title: 이미지 적재 실패의 통지
+  type: reliability
+  priority: must
+  src: [S8.1-10]
+  if: 새 펌웨어 이미지를 읽어 들여 실행하는 데 실패하면
+  actor: 컨트롤러
+  shall: Firmware Image Load Error 비동기 이벤트를 발생시켜야 한다
+  why: 이전 펌웨어로 되돌아간 사실을 호스트가 모르면 갱신이 끝났다고 잘못 판단한다
+  verify: {method: test, criteria: 적재 실패 뒤 초기화를 마치고 보낸 Asynchronous Event Request가 오류 종류와 정보 05h로 완료된다}
+  contracts:
+  - {when: Fw.LoadFails, then: AE.Raises_FwLoadError}

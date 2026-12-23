@@ -1,0 +1,82 @@
+types:
+  IntSent: {desc: 컨트롤러가 호스트에 인터럽트를 알리는 데 쓴 수단, values: {None: 보내지 않음, INTx: INTx# 핀, MSI: MSI 메시지, MSIX: MSI-X 메시지}}
+  TlpKind: {desc: 컨트롤러가 보내는 PCI Express TLP의 종류, values: {None: 보내지 않음, MemRead: 메모리 읽기 요청, MemWrite: 메모리 쓰기 요청 (MSI와 MSI-X 메시지 포함), IoReq: I/O 요청, Completion: 호스트의 요청에 대한 완료, Message: 메시지 요청}}
+  TlpRx: {desc: 컨트롤러가 받은 TLP의 처리 결과, values: {None: 받은 TLP 없음, Accepted: 받아들여 처리함, Malformed: Malformed TLP 오류로 처리함}}
+  LinkState: {desc: PCI Express Link 전원 상태, values: {L0: 정상 동작, L0s: "", L1: "", L2L3: L2/L3 Ready}}
+  PinLevel: {desc: 신호선의 전압 수준, values: {Low: "", High: ""}}
+signals:
+  CMD.PEE: {t: bool, owner: host, desc: 호스트가 PCI Command 레지스터에 써 둔 패리티 오류 응답 활성화 비트, ref: Figure 12}
+  CMD.BME: {t: bool, owner: host, desc: 호스트가 PCI Command 레지스터에 써 둔 Bus Master 활성화 비트, ref: Figure 12}
+  Pci.ParityErr: {t: bool, owner: env, desc: 컨트롤러가 이 단계에서 데이터 패리티 오류를 감지함}
+  Pci.PERR: {t: bool, owner: ctrl, cover: default=False, desc: "컨트롤러가 이 단계에서 PERR#을 발생시킴"}
+  STS.CL: {t: bool, owner: cfg, desc: PCI 구성 공간에 Capability 목록이 있음을 알리는 비트, ref: Figure 13}
+  Pci.PmCap: {t: bool, owner: cfg, desc: Capability 목록에 PCI Power Management Capability(CID 1h)가 있음, ref: Figure 31}
+  ClassCode.PI: {t: 0..255, owner: cfg, desc: PCI Class Code의 Programming Interface 필드, ref: Figure 15}
+  MLT.MLT: {t: 0..255, owner: cfg, desc: Master Latency Timer 레지스터의 값, ref: Figure 17}
+  Impl.BIST: {t: bool, owner: cfg, desc: BIST 레지스터를 구현함}
+  BIST.BC: {t: bool, owner: cfg, desc: BIST 기능이 있음을 알리는 비트 7, ref: Figure 19}
+  BIST.SB: {t: bool, owner: env, desc: BIST 진행 중을 나타내는 Start BIST 비트 6의 현재 값, ref: Figure 19}
+  BIST.CC: {t: 0..15, owner: env, desc: BIST 완료 코드 (비트 3~0), ref: Figure 19}
+  BIST.Read: {t: 0..255, owner: ctrl, cover: total, desc: BIST 레지스터를 읽을 때 돌려주는 값, ref: Figure 19}
+  Impl.EROM: {t: bool, owner: cfg, desc: Expansion ROM 레지스터를 구현함}
+  EROM.Read: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: Expansion ROM 레지스터를 읽을 때 돌려주는 값, ref: Figure 25, why: 레지스터를 구현한 경우의 값은 구현과 시스템 구성이 정한다}
+  Impl.NeedsDsi: {t: bool, owner: cfg, desc: 구현이 표준 초기화 외에 장치 고유의 초기화를 필요로 함}
+  PC.DSI: {t: bool, owner: cfg, desc: 장치 고유 초기화가 필요함을 알리는 비트, ref: Figure 32}
+  PC.PMEC: {t: bool, owner: cfg, desc: "PME#을 만드는 데 PCI 클록이 필요함을 알리는 비트", ref: Figure 32}
+  Impl.MSI: {t: bool, owner: cfg, desc: MSI Capability를 지원함}
+  Impl.MSIX: {t: bool, owner: cfg, desc: MSI-X Capability를 지원함}
+  Impl.RegMUA: {t: bool, owner: cfg, desc: MSI 메시지 상위 주소 레지스터(MUA)를 구현함, ref: Figure 38}
+  MC.C64: {t: bool, owner: cfg, desc: 64비트 주소의 MSI 메시지를 만들 수 있음을 알리는 비트, ref: Figure 36}
+  MC.MME: {t: 0..5, owner: host, desc: 호스트가 할당한 MSI 메시지 수의 지수 (2^값개), ref: Figure 36}
+  MC.MSIE: {t: bool, owner: host, desc: 호스트가 써 둔 MSI 활성화 비트, ref: Figure 36}
+  Msi.Messages: {t: 0..32, owner: ctrl, cover: free, desc: 컨트롤러가 구분해 쓰는 MSI 메시지의 수, why: 할당된 범위 안에서 몇 개를 쓸지는 생성된 완료 큐와 구현이 정한다}
+  MMASK.MASK: {t: bool, owner: host, desc: 호스트가 써 둔 대상 MSI 메시지의 마스크 비트, ref: Figure 40}
+  MXC.MXE: {t: bool, owner: host, desc: 호스트가 써 둔 MSI-X 활성화 비트, ref: Figure 44}
+  MXC.TS: {t: 0..2047, owner: cfg, desc: MSI-X Table의 항목 수에서 1을 뺀 값, ref: Figure 44}
+  MTAB.TBIR: {t: 0..7, owner: cfg, desc: MSI-X Table이 놓인 BAR의 번호, ref: Figure 45}
+  MTAB.TO: {t: 0..0xFFFFFFFF, unit: bytes, owner: cfg, desc: BAR 시작 주소에서 MSI-X Table까지의 오프셋, ref: Figure 45}
+  MPBA.PBIR: {t: 0..7, owner: cfg, desc: MSI-X PBA가 놓인 BAR의 번호, ref: Figure 46}
+  MPBA.PBAO: {t: 0..0xFFFFFFFF, unit: bytes, owner: cfg, desc: BAR 시작 주소에서 MSI-X PBA까지의 오프셋, ref: Figure 46}
+  Bar.OtherBir: {t: 0..7, owner: cfg, desc: MSI-X Table과 PBA가 아닌 임의의 레지스터나 자료 구조가 놓인 BAR의 번호}
+  Bar.OtherAt: {t: 0..0xFFFFFFFF, unit: bytes, owner: cfg, desc: 그 레지스터나 자료 구조에 속한 임의의 바이트가 BAR 시작 주소에서 떨어진 오프셋}
+  Int.Sent: {t: IntSent, owner: ctrl, cover: free, desc: 컨트롤러가 이 단계에서 대상 벡터의 인터럽트를 알리는 데 쓴 수단, why: 인터럽트를 언제 보낼지는 완료 큐의 상태와 병합 설정에 따라 구현이 정한다}
+  Host.XferErr: {t: bool, owner: env, desc: 명령의 데이터를 호스트로 보내는 중에 컨트롤러가 오류를 발견함}
+  Tlp.Poisoned: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 명령 때문에 보낸 TLP에 poison 표시를 함, why: 명령의 전송 오류가 아닌 원인으로 표시하는 경우는 PCI Express 규격이 정한다}
+  PXCAP.DPT: {t: 0..15, owner: cfg, desc: PCI Express 장치 종류 필드. 0h는 PCI Express Endpoint, ref: Figure 49}
+  PXDCAP.FLRC: {t: bool, owner: cfg, desc: Function Level Reset 지원을 알리는 비트, ref: Figure 50}
+  PXDCAP.RER: {t: bool, owner: cfg, desc: 역할 기반 오류 보고 지원을 알리는 비트, ref: Figure 50}
+  PXDC.IFLR_Read: {t: bool, owner: ctrl, cover: total, desc: Initiate Function Level Reset 비트를 읽을 때 돌려주는 값, ref: Figure 51}
+  PXDC.MRRS: {t: 0..5, owner: host, desc: 호스트가 정한 최대 읽기 요청 크기의 지수 (128 × 2^값 바이트), ref: Figure 51}
+  PXDC.MPS: {t: 0..5, owner: host, desc: 호스트가 정한 최대 TLP 데이터 크기의 지수 (128 × 2^값 바이트), ref: Figure 51}
+  PXDC.PFE: {t: bool, owner: host, desc: 호스트가 써 둔 Phantom Function 활성화 비트, ref: Figure 51}
+  Tlp.Kind: {t: TlpKind, owner: ctrl, cover: free, desc: 컨트롤러가 이 단계에서 보내는 TLP의 종류, why: 언제 어떤 요청을 보낼지는 구현이 정한다}
+  Tlp.ReadSize: {t: 0..4096, unit: bytes, owner: ctrl, cover: free, desc: 컨트롤러가 보내는 읽기 요청의 요청 크기, why: 한도 안에서 나누는 크기는 구현이 정한다}
+  Tlp.TxPayload: {t: 0..4096, unit: bytes, owner: ctrl, cover: free, desc: 컨트롤러가 보내는 TLP의 데이터 크기, why: 한도 안에서 나누는 크기는 구현이 정한다}
+  Tlp.ReqFunc: {t: 0..255, owner: ctrl, cover: free, desc: 컨트롤러가 보내는 요청의 Requester ID에 넣은 Function 번호, why: Phantom Function이 허용되면 빈 번호 가운데 어느 것을 쓸지는 구현이 정한다}
+  Tlp.RxPayload: {t: 0..4096, unit: bytes, owner: env, desc: 컨트롤러가 받은 TLP의 데이터 크기}
+  Tlp.RxPrefixes: {t: 0..4, owner: env, desc: 컨트롤러가 받은 TLP에 붙은 End-End TLP Prefix의 수}
+  Tlp.RxValid: {t: bool, owner: env, desc: 이 단계에서 컨트롤러가 받은 TLP가 있고 크기와 Prefix 수 외에는 결함이 없음}
+  Tlp.RxResult: {t: TlpRx, owner: ctrl, cover: free, desc: 컨트롤러가 받은 TLP의 처리 결과, why: 그 밖의 결함이 있는 TLP의 처리는 PCI Express 규격이 정한다}
+  PXDS.TP: {t: bool, owner: ctrl, cover: free, desc: 완료되지 않은 non-posted 요청이 있음을 알리는 비트, ref: Figure 52, why: 리셋이 없을 때의 값은 보낸 요청의 완료 여부에 따라 바뀐다}
+  PXLCAP.CPM: {t: bool, owner: cfg, desc: L1과 L2/L3 Ready에서 기준 클록이 꺼져도 되는지를 알리는 비트, ref: Figure 53}
+  PXLC.ECPM: {t: bool, owner: host, desc: 호스트가 써 둔 클록 전원 관리 활성화 비트, ref: Figure 54}
+  PXLS.SCC: {t: bool, owner: cfg, desc: 커넥터가 주는 기준 클록을 사용함을 알리는 비트, ref: Figure 55}
+  Impl.OwnClock: {t: bool, owner: cfg, desc: 커넥터의 기준 클록과 관계없는 독립 클록을 사용함}
+  Link.State: {t: LinkState, owner: env, desc: PCI Express Link의 현재 전원 상태}
+  Link.RefClk: {t: bool, owner: host, desc: 호스트 플랫폼이 장치에 기준 클록을 공급함}
+  Link.CLKREQ: {t: PinLevel, owner: ctrl, cover: free, desc: "컨트롤러가 구동하는 CLKREQ# 신호의 수준", why: 클록 전원 관리가 켜졌을 때의 구동 시점은 구현이 정한다}
+  PXDCAP2.EETPS: {t: bool, owner: cfg, desc: End-End TLP Prefix를 받을 수 있음을 알리는 비트, ref: Figure 56}
+  PXDCAP2.MEETP: {t: 1..4, owner: cfg, desc: 지원하는 End-End TLP Prefix의 최대 수 (부호를 푼 값), ref: Figure 56}
+  PXDCAP2.CCS128: {t: bool, owner: cfg, desc: 128비트 CAS Completer 지원을 알리는 비트, ref: Figure 56}
+  PXDCAP2.AOCS64: {t: bool, owner: cfg, desc: 64비트 AtomicOp Completer 지원을 알리는 비트, ref: Figure 56}
+  PXDCAP2.AOCS32: {t: bool, owner: cfg, desc: 32비트 AtomicOp Completer 지원을 알리는 비트, ref: Figure 56}
+  Impl.Cas128: {t: bool, owner: cfg, desc: 128비트 CAS 요청을 처리하는 기능을 구현함}
+  Impl.Atomic64: {t: bool, owner: cfg, desc: 64비트 AtomicOp 요청을 처리하는 기능을 구현함}
+  Impl.Atomic32: {t: bool, owner: cfg, desc: 32비트 AtomicOp 요청을 처리하는 기능을 구현함}
+  PXDCAP2.CTDS: {t: bool, owner: cfg, desc: Completion Timeout을 끄는 기능의 지원을 알리는 비트, ref: Figure 56}
+defs:
+  TableLastPage: {expr: (MTAB.TO + bytes(16 * (MXC.TS + 1)) - 1) // 4096, desc: MSI-X Table의 마지막 바이트가 있는 4KiB 페이지의 번호 (항목 하나는 16바이트)}
+  PbaLastPage: {expr: (MPBA.PBAO + bytes(8 * ((MXC.TS + 64) // 64)) - 1) // 4096, desc: MSI-X PBA의 마지막 바이트가 있는 4KiB 페이지의 번호 (항목 64개마다 8바이트)}
+  MaxReadReq: {expr: bytes(128 * pow2(PXDC.MRRS)), desc: 호스트가 정한 최대 읽기 요청 크기}
+  MaxPayload: {expr: bytes(128 * pow2(PXDC.MPS)), desc: 호스트가 정한 최대 TLP 데이터 크기}
+  MaxPrefixes: {expr: PXDCAP2.MEETP if PXDCAP2.EETPS else 0, desc: 컨트롤러가 지원하는 End-End TLP Prefix의 최대 수}

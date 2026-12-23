@@ -1,0 +1,64 @@
+types:
+  AnaCheck: {desc: 호스트가 ANA Group Descriptor의 변화를 판단하는 방법, values: {None: 이 단계에서 판단하지 않음, ChangeCount: 설명자의 Change Count를 비교함, Content: 설명자의 내용을 비교함}}
+signals:
+  Power.Cycle: {t: bool, owner: env, desc: 이 단계에서 NVM 서브시스템의 전원이 꺼졌다가 다시 들어옴, ref: 7.3.1}
+  # -- 07h, 08h Telemetry
+  cmd.CreateTelemetry: {t: bool, owner: host, desc: Telemetry Host-Initiated 로그 요청의 Create Telemetry Host-Initiated Data 비트, ref: Figure 205}
+  LOG.XferDwords: {t: 0..0x100000000, unit: dwords, owner: ctrl, cover: free, desc: Get Log Page 명령 하나로 컨트롤러가 돌려준 dword 수, why: 로그 데이터를 돌려주지 않는 단계에서는 의미가 없다}
+  Ctrl.StateId: {t: 0..0xFFFFFFFF, owner: env, desc: 이 단계의 컨트롤러 내부 상태를 대표하는 값 (상태가 다르면 값도 다름)}
+  LOG.TelHost_Data: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: Telemetry Host-Initiated Data가 담고 있는 컨트롤러 내부 상태를 대표하는 값, ref: Figure 206, why: Firmware Commit과 전원 인가 리셋 뒤의 내용은 구현이 정한다}
+  LOG.TelHost_LID: {t: 0..255, owner: ctrl, cover: total, desc: Telemetry Host-Initiated 로그의 Log Identifier 필드, ref: Figure 206}
+  LOG.TelCtrl_LID: {t: 0..255, owner: ctrl, cover: total, desc: Telemetry Controller-Initiated 로그의 Log Identifier 필드, ref: Figure 207}
+  Tel.HostArea1Blocks: {t: 0..65535, owner: env, desc: Telemetry Host-Initiated Data Area 1에 담긴 512바이트 블록의 수}
+  Tel.CtrlArea1Blocks: {t: 0..65535, owner: env, desc: Telemetry Controller-Initiated Data Area 1에 담긴 512바이트 블록의 수}
+  LOG.TelHost_Area1Last: {t: 0..65535, owner: ctrl, cover: free, desc: Telemetry Host-Initiated Data Area 1 Last Block 필드, ref: Figure 206, why: 캡처하는 데이터의 크기는 구현이 정한다}
+  LOG.TelHost_Area2Last: {t: 0..65535, owner: ctrl, cover: free, desc: Telemetry Host-Initiated Data Area 2 Last Block 필드, ref: Figure 206, why: 캡처하는 데이터의 크기는 구현이 정한다}
+  LOG.TelHost_Area3Last: {t: 0..65535, owner: ctrl, cover: free, desc: Telemetry Host-Initiated Data Area 3 Last Block 필드, ref: Figure 206, why: 캡처하는 데이터의 크기는 구현이 정한다}
+  LOG.TelCtrl_Area1Last: {t: 0..65535, owner: ctrl, cover: free, desc: Telemetry Controller-Initiated Data Area 1 Last Block 필드, ref: Figure 207, why: 캡처하는 데이터의 크기는 구현이 정한다}
+  LOG.TelCtrl_Area2Last: {t: 0..65535, owner: ctrl, cover: free, desc: Telemetry Controller-Initiated Data Area 2 Last Block 필드, ref: Figure 207, why: 캡처하는 데이터의 크기는 구현이 정한다}
+  LOG.TelCtrl_Area3Last: {t: 0..65535, owner: ctrl, cover: free, desc: Telemetry Controller-Initiated Data Area 3 Last Block 필드, ref: Figure 207, why: 캡처하는 데이터의 크기는 구현이 정한다}
+  LOG.TelCtrl_Data: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: Telemetry Controller-Initiated Data가 담고 있는 컨트롤러 내부 상태를 대표하는 값, ref: Figure 207, why: 컨트롤러가 스스로 캡처하는 시점은 공급사가 정한다}
+  LOG.TelCtrl_Captures: {t: bool, owner: ctrl, cover: free, desc: 이 단계에서 컨트롤러가 스스로 내부 상태를 Telemetry Controller-Initiated Data에 캡처함, ref: 5.14.1.8, why: 캡처하는 시점은 공급사가 정한다}
+  LOG.TelCtrl_Avail: {t: bool, owner: ctrl, cover: free, desc: Telemetry Controller-Initiated Data Available 필드가 1h임, ref: Figure 207, why: 새 데이터를 캡처하는 시점은 공급사가 정한다}
+  LOG.TelCtrl_Gen: {t: 0..255, owner: ctrl, cover: hold, init: 0, desc: Telemetry Controller-Initiated Data Generation Number 필드, ref: Figure 207}
+  # -- 09h Endurance Group Information
+  EG.RoCause: {t: RoCause, owner: env, desc: 요청한 Endurance Group의 모든 네임스페이스가 읽기 전용이 된 원인}
+  LOG.EG_ReadOnly: {t: bool, owner: ctrl, cover: free, desc: 요청한 Endurance Group Information 로그의 Critical Warning 비트 3, ref: Figure 208, why: 매체 오류로 읽기 전용이 되었을 때의 값을 정한 의무 문장이 없다}
+  Life.GroupUsedPct: {t: 0..1000000, unit: percent, owner: env, desc: 공급사 방식으로 추정한 요청한 Endurance Group의 수명 사용률}
+  LOG.EG_PercentUsed: {t: 0..255, unit: percent, owner: ctrl, cover: hold, init: 0, desc: 요청한 Endurance Group Information 로그의 Percentage Used, ref: Figure 208}
+  # -- 0Bh Predictable Latency Event Aggregate
+  LOG.PredLatEvent_Num: {t: 0..65535, owner: ctrl, cover: free, desc: Predictable Latency Event Aggregate 로그의 Number of Entries, ref: Figure 210, why: 이벤트가 남아 있는 NVM Set의 수에 따라 달라진다}
+  LOG.PredLatEvent_Idx: {t: 1..65535, owner: env, desc: 살펴보는 이웃한 두 항목 중 앞의 것의 순번 (임의로 고른 하나)}
+  LOG.PredLatEvent_Cur: {t: 0..65535, owner: ctrl, cover: free, desc: 살펴보는 두 항목 중 앞의 항목이 담은 NVM Set Identifier, ref: Figure 210, why: 이벤트가 남아 있는 NVM Set에 따라 달라진다}
+  LOG.PredLatEvent_Next: {t: 0..65535, owner: ctrl, cover: free, desc: 살펴보는 두 항목 중 뒤의 항목이 담은 NVM Set Identifier, ref: Figure 210, why: 이벤트가 남아 있는 NVM Set에 따라 달라진다}
+  # -- 0Ch Asymmetric Namespace Access
+  cmd.RGO: {t: bool, owner: host, desc: ANA 로그 요청의 Return Groups Only 비트, ref: Figure 211}
+  ANA.GroupsWithNs: {t: 0..65535, owner: env, desc: 이 컨트롤러에 연결된 네임스페이스가 하나 이상 있는 ANA Group의 수}
+  LOG.ANA_NumDesc: {t: 0..65535, owner: ctrl, cover: total, desc: ANA 로그의 Number of ANA Group Descriptors, ref: Figure 212}
+  LOG.ANA_DescIdx: {t: 0..65535, owner: env, desc: 살펴보는 이웃한 두 ANA Group Descriptor 중 앞의 것의 번호. 0부터 셈 (임의로 고른 하나)}
+  LOG.ANA_GroupCur: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: 살펴보는 두 설명자 중 앞의 것의 ANA Group ID, ref: Figure 213, why: 네임스페이스가 속한 그룹에 따라 달라진다}
+  LOG.ANA_GroupNext: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: 살펴보는 두 설명자 중 뒤의 것의 ANA Group ID, ref: Figure 213, why: 네임스페이스가 속한 그룹에 따라 달라진다}
+  ANA.GroupMembers: {t: 1..0xFFFFFFFE, owner: env, desc: 살펴보는 ANA Group에 속하면서 이 컨트롤러에 연결된 네임스페이스의 수}
+  LOG.ANA_Desc_NumNsid: {t: 0..0xFFFFFFFE, owner: ctrl, cover: free, desc: 살펴보는 ANA Group Descriptor의 Number of NSID Values, ref: Figure 213, why: ANA 로그를 요청받지 않은 단계에서는 의미가 없다}
+  LOG.ANA_Desc_Listed: {t: 0..0xFFFFFFFE, owner: ctrl, cover: free, desc: 살펴보는 ANA Group Descriptor에 실제로 담긴 Namespace Identifier의 수, ref: Figure 213, why: ANA 로그를 요청받지 않은 단계에서는 의미가 없다}
+  LOG.ANA_NsidIdx: {t: 0..0xFFFFFFFE, owner: env, desc: 살펴보는 설명자 안에서 이웃한 두 Namespace Identifier 중 앞의 것의 번호. 0부터 셈 (임의로 고른 하나)}
+  LOG.ANA_NsidCur: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: 살펴보는 두 Namespace Identifier 중 앞의 값, ref: Figure 213, why: 연결된 네임스페이스에 따라 달라진다}
+  LOG.ANA_NsidNext: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: 살펴보는 두 Namespace Identifier 중 뒤의 값, ref: Figure 213, why: 연결된 네임스페이스에 따라 달라진다}
+  ANA.LogChanged: {t: bool, owner: env, desc: 이 단계에서 ANA 로그에 담을 내용이 바뀜}
+  LOG.ANA_ChangeCount: {t: 0..0xFFFFFFFFFFFFFFFF, owner: ctrl, cover: hold, init: 0, desc: ANA 로그 머리글의 Change Count, ref: Figure 212}
+  Impl.AnaDescCount: {t: bool, owner: cfg, desc: 살펴보는 ANA Group Descriptor의 Change Count를 보고하도록 구현함}
+  ANA.DescChanged: {t: bool, owner: env, desc: 이 단계에서 살펴보는 ANA Group Descriptor의 내용이 바뀜}
+  LOG.ANA_Desc_ChangeCount: {t: 0..0xFFFFFFFFFFFFFFFF, owner: ctrl, cover: hold, init: 0, desc: 살펴보는 ANA Group Descriptor의 Change Count. 0h는 보고하지 않음, ref: Figure 213}
+  Host.AnaReadCmds: {t: 0..65535, owner: host, desc: 호스트가 지금 해석하는 ANA 로그 사본을 읽는 데 쓴 Get Log Page 명령의 수}
+  Host.AnaAccepts: {t: bool, owner: host, desc: 호스트가 이 단계에서 ANA 로그 사본을 일관된 것으로 받아들임}
+  Host.AnaHeaderReread: {t: bool, owner: host, desc: 호스트가 ANA 로그 사본을 다 읽은 뒤 머리글을 다시 읽음}
+  Host.AnaCountFirst: {t: 0..0xFFFFFFFFFFFFFFFF, owner: host, desc: 호스트가 ANA 로그를 처음 읽을 때 본 Change Count}
+  Host.AnaCountLast: {t: 0..0xFFFFFFFFFFFFFFFF, owner: host, desc: 호스트가 ANA 로그 머리글을 다시 읽었을 때 본 Change Count}
+  Host.AnaRestarts: {t: bool, owner: host, desc: 호스트가 ANA 로그를 처음부터 다시 읽음}
+  Host.AnaChecksBy: {t: AnaCheck, owner: host, desc: 호스트가 이 단계에서 살펴보는 ANA Group Descriptor의 변화를 판단하는 방법}
+defs:
+  ReadsTelemetry: {expr: "ReadsLog and cmd.LID in {'TelemetryHost','TelemetryCtrl'}", desc: 두 Telemetry 로그 중 하나를 요청하는 Get Log Page 명령}
+  CapturesTelemetry: {expr: ReadsLog and cmd.LID == 'TelemetryHost' and cmd.CreateTelemetry, desc: 새 캡처를 요청하는 Telemetry Host-Initiated 로그 요청}
+  ReadsAna: {expr: ReadsLog and cmd.LID == 'ANA', desc: ANA 로그를 요청하는 Get Log Page 명령}
+axioms:
+  - {id: AX-PWR, expr: "implies(Power.Cycle, Rst.Ext == 'Subsystem')", desc: NVM 서브시스템에 주 전원이 들어오면 NVM Subsystem Reset이 일어난다 (7.3.1절)}

@@ -1,0 +1,86 @@
+# Admin 명령의 공통 규칙과 개별 명령 (5장 도입부, 5.1, 5.7~5.13, 5.19, 5.20)
+types:
+  DataDir: {desc: 명령이 데이터를 전송하는 방향, values: {None: 00b 전송 없음, ToCtrl: 01b 호스트에서 컨트롤러로, FromCtrl: 10b 컨트롤러에서 호스트로, Both: 11b 양방향}}
+  StScope: {desc: 자체 시험에 포함한 대상, values: {None: 시작한 시험이 없음, ControllerOnly: 컨트롤러만, OneNamespace: 컨트롤러와 네임스페이스 하나, AllActive: 컨트롤러와 시작할 때 활성인 모든 네임스페이스}}
+  GfSelect: {desc: Get Features가 요청하는 값의 종류 (SEL), values: {Current: 000b 현재 값, Default: 001b 기본값, Saved: 010b 저장 값, Capabilities: 011b 지원하는 기능 정보, Reserved: 100b~111b}}
+  NsOp: {desc: Namespace Management의 동작 (SEL), values: {None: 해당 없음, Create: 0h 생성, Delete: 1h 삭제, Reserved: 2h~Fh}}
+  FwReset: {desc: 펌웨어 이미지를 활성화하는 데 필요한 리셋, values: {None: 리셋이 필요하지 않거나 대기 중인 활성화가 없음, CtrlReset: 모든 Controller Level Reset, Subsystem: NVM Subsystem Reset, Conventional: PCI Express Conventional Reset}}
+  Psdt: {desc: 데이터 전송에 PRP를 쓰는지 SGL을 쓰는지 (PSDT), values: {PRP: 00b PRP 사용, SGL: 01b SGL 사용. MPTR은 연속 버퍼의 주소, SGLMeta: 10b SGL 사용. MPTR은 기술자 하나만 있는 SGL 세그먼트의 주소, Reserved: 11b}}
+  DirType: {desc: 지시어 종류 (DTYPE), values: {Identify: 00h, Streams: 01h, Other: 그 밖의 값}}
+signals:
+  # -- 5장 도입부
+  cmd.OPC: {t: 0..255, owner: host, desc: 명령의 opcode (CDW0.OPC), ref: Figure 105}
+  Xfer.Dir: {t: DataDir, owner: ctrl, cover: free, desc: 이 단계의 명령에서 컨트롤러가 실제로 데이터를 전송한 방향, why: 같은 명령이라도 옵션에 따라 전송하지 않을 수 있다}
+  VCmd.OPC: {t: 0xC0..0xFF, owner: cfg, desc: 공급사가 정의한 Admin 명령 하나의 opcode. 임의의 하나를 살펴봄, ref: Figure 141}
+  VCmd.Dir: {t: DataDir, owner: cfg, desc: 그 공급사 고유 명령이 데이터를 전송하는 방향}
+  # -- 5.1 Abort
+  IDC.ACL: {t: 0..255, owner: cfg, desc: 동시에 처리하는 Abort 명령의 최대 수 (0부터 세는 값), ref: Figure 251}
+  Host.AbortsOut: {t: 0..65535, owner: host, desc: 이 단계가 끝날 때 호스트가 제출하고 완료를 받지 않은 Abort 명령의 수}
+  Abort.TargetAborted: {t: bool, owner: ctrl, cover: free, desc: 이 Abort 명령이 지정한 대상 명령을 컨트롤러가 중단함, why: 최선을 다하는 명령이므로 대상을 중단할지는 구현과 대상의 진행 상태가 정한다}
+  Abort.TargetCqe: {t: Status, owner: ctrl, cover: free, desc: 이 단계까지 대상 명령의 완료 큐 항목에 게시한 상태. 게시하지 않았으면 None, why: 대상 명령이 언제 어떻게 끝나는지는 구현이 정한다}
+  cqe.AbortFailed: {t: bool, owner: ctrl, cover: free, desc: Abort 명령의 완료 큐 항목 Dword 0의 비트 0. 1이면 대상을 중단하지 않음, ref: 5.1.1, why: Abort를 완료하는 단계에서만 의미가 있다}
+  # -- 5.7 Doorbell Buffer Config
+  Db.PRP1: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: host, desc: Doorbell Buffer Config가 지정한 Shadow Doorbell 버퍼의 주소, ref: Figure 165}
+  Db.PRP2: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: host, desc: Doorbell Buffer Config가 지정한 EventIdx 버퍼의 주소, ref: Figure 166}
+  Db.ShadowBytes: {t: 0..0x7FFFFFFF, unit: bytes, owner: host, desc: 호스트가 Shadow Doorbell 버퍼로 준비한 물리적으로 연속인 메모리의 크기}
+  Db.EventIdxBytes: {t: 0..0x7FFFFFFF, unit: bytes, owner: host, desc: 호스트가 EventIdx 버퍼로 준비한 물리적으로 연속인 메모리의 크기}
+  Db.AddrUnusable: {t: bool, owner: env, desc: 두 버퍼 주소 가운데 컨트롤러가 접근할 수 없는 메모리를 가리키는 것이 있음}
+  DbBuf.On: {t: bool, owner: ctrl, cover: hold, init: false, desc: Shadow Doorbell과 EventIdx 버퍼가 설정되어 있음, ref: "5.7"}
+  # -- 5.8 Device Self-test
+  cmd.STC: {t: 0..15, owner: host, desc: Device Self-test의 동작 (1h 짧은 시험. 2h 긴 시험. Eh 공급사 고유. Fh 중단), ref: Figure 168}
+  St.Scope: {t: StScope, owner: ctrl, cover: free, desc: 이 명령으로 시작한 자체 시험에 포함한 대상, why: 시험을 시작하지 않은 단계에서는 의미가 없다}
+  St.ScopeNsid: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: 이 명령으로 시작한 자체 시험에 포함한 네임스페이스의 NSID, why: 네임스페이스 하나를 포함한 시험에서만 의미가 있다}
+  # -- 5.9 Directive Receive
+  cmd.DTYPE: {t: DirType, owner: host, desc: Directive Send와 Receive의 지시어 종류, ref: "9"}
+  cmd.DOPER: {t: 0..255, owner: host, desc: Directive Send와 Receive의 동작 번호, ref: "9"}
+  # -- 5.11 Firmware Commit
+  cmd.CA: {t: 0..7, owner: host, desc: Firmware Commit의 동작 (Commit Action), ref: Figure 178}
+  cmd.FS: {t: 0..7, owner: host, desc: Firmware Commit이 지정한 슬롯. 0이면 컨트롤러가 고른다, ref: Figure 178}
+  cmd.BPID: {t: 0..1, owner: host, desc: Firmware Commit이 지정한 부트 파티션 번호, ref: Figure 178}
+  IDC.FRMW_Slots: {t: 0..7, owner: cfg, desc: 펌웨어 슬롯 수 (FRMW 비트 3:1), ref: Figure 251}
+  BP.CommitTarget: {t: 0..1, owner: ctrl, cover: free, desc: 이 Firmware Commit이 바꾸거나 활성으로 표시한 부트 파티션 번호, why: 부트 파티션을 다루지 않는 단계에서는 의미가 없다}
+  Fw.CommitSlot: {t: 1..7, owner: ctrl, cover: free, desc: 이 Firmware Commit이 사용하는 슬롯, why: "`cmd.FS`가 0이면 컨트롤러가 슬롯을 고른다"}
+  Fw.RunningSlot: {t: 1..7, owner: ctrl, cover: hold, init: 1, desc: 실행 중인 이미지가 온 슬롯. 가장 최근에 활성화에 성공한 슬롯이다}
+  Fw.Pending: {t: FwReset, owner: ctrl, cover: hold, init: None, desc: 커밋된 이미지의 활성화를 기다리게 하는 리셋}
+  Fw.PendingSlot: {t: 1..7, owner: ctrl, cover: hold, init: 1, desc: "`Fw.Pending`이 가리키는 리셋에서 활성화할 슬롯"}
+  Fw.LoadFails: {t: bool, owner: env, desc: 이 단계에서 새 펌웨어 이미지를 읽어 들여 실행하려다 실패함}
+  Fw.ChangesBehavior: {t: bool, owner: env, desc: "지정한 이미지를 활성화하면 호스트가 예상하지 못하는 컨트롤러 동작 변화가 생김 (예를 들어 UUID List의 호환되지 않는 변경)"}
+  Fw.Prohibited: {t: bool, owner: env, desc: 컨트롤러가 공급사 고유의 이유로 지정한 이미지의 활성화를 금지함 (예를 들어 낮은 리비전)}
+  # -- 5.12 Firmware Image Download
+  IDC.FWUG: {t: 0..255, owner: cfg, desc: 펌웨어 이미지 조각의 크기와 정렬 단위 (4KiB 단위). 0이면 정보 없음 FFh이면 제한 없음, ref: Figure 251}
+  cmd.OFST: {t: 0..0xFFFFFFFF, unit: dwords, owner: host, desc: Firmware Image Download가 보내는 조각의 이미지 안 시작 위치, ref: Figure 182}
+  cmd.NUMD: {t: 0..0xFFFFFFFF, unit: dwords, owner: host, desc: 명령이 전송하는 dword 수 (0부터 세는 값), ref: Figure 181}
+  cmd.FwOfstRem: {t: 0..0xFFFFF, unit: dwords, owner: host, desc: 이미지 조각의 시작 오프셋(OFST)을 FWUG가 정한 단위로 나눈 나머지}
+  cmd.FwLenRem: {t: 0..0xFFFFF, unit: dwords, owner: host, desc: 이미지 조각의 길이를 FWUG가 정한 단위로 나눈 나머지}
+  Fw.EarlierSent: {t: bool, owner: env, desc: 같은 이미지의 다른 조각을 이미 보냄. 그 조각들 가운데 임의의 하나를 살펴봄}
+  Fw.EarlierOFST: {t: 0..0xFFFFFFFF, unit: dwords, owner: env, desc: 이미 보낸 그 조각의 시작 위치}
+  Fw.EarlierNUMD: {t: 0..0xFFFFFFFF, unit: dwords, owner: env, desc: 이미 보낸 그 조각의 dword 수 (0부터 세는 값)}
+  Host.PieceIsStart: {t: bool, owner: host, desc: 이번에 보내는 조각이 펌웨어 이미지의 첫 부분을 담고 있음}
+  Host.UpdatesBp: {t: bool, owner: host, desc: 호스트가 부트 파티션을 갱신하는 중임}
+  Host.UpdatesFw: {t: bool, owner: host, desc: 호스트가 펌웨어 이미지를 갱신하는 중임}
+  Fw.Downloads: {t: 0..65535, owner: env, desc: 마지막 리셋 또는 Firmware Commit 완료 이후 이 단계 전까지 성공한 Firmware Image Download의 수}
+  Fw.Pieces: {t: 0..65535, owner: ctrl, cover: free, desc: 컨트롤러가 가지고 있는 커밋되지 않은 이미지 조각의 수, why: 커밋하고 남은 조각을 다음 다운로드 전까지 둘지는 구현이 정한다}
+  # -- 5.13 Get Features
+  cmd.SEL: {t: GfSelect, owner: host, desc: Get Features가 요청하는 값의 종류, ref: Figure 185}
+  FV.FID: {t: Fid, owner: cfg, desc: 살펴보는 임의의 기능 하나, ref: Figure 275}
+  FV.Saveable: {t: bool, owner: cfg, desc: 살펴보는 기능의 값을 저장할 수 있음 (Figure 188의 Saveable 비트), ref: Figure 188}
+  FV.Default: {t: 0..0xFFFFFFFF, owner: cfg, desc: 살펴보는 기능의 기본값 (모든 속성을 합친 하나의 값), ref: "7.8"}
+  FV.HasSaved: {t: bool, owner: env, desc: 살펴보는 기능에 저장한 값이 있음}
+  FV.Shown: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: Get Features가 돌려주는 살펴보는 기능의 값 (모든 속성을 합친 하나의 값), why: Get Features가 성공한 단계에서만 의미가 있다}
+  # -- 5.19, 5.20 네임스페이스 관리
+  Impl.OpNsMgmt: {t: bool, owner: cfg, desc: 컨트롤러가 Namespace Management 명령을 지원함}
+  Impl.OpNsAttach: {t: bool, owner: cfg, desc: 컨트롤러가 Namespace Attachment 명령을 지원함}
+  cmd.PSDT: {t: Psdt, owner: host, desc: 명령의 데이터 전송 방식 필드 (CDW0.PSDT), ref: Figure 105}
+  cmd.PRP2_IsList: {t: bool, owner: host, desc: 명령의 데이터 포인터가 PRP List를 가리킴, ref: Figure 272}
+  cmd.NsOp: {t: NsOp, owner: host, desc: Namespace Management의 동작 (CDW10.SEL), ref: Figure 268}
+  WNS.ID: {t: 1..0xFFFFFFFE, owner: cfg, desc: 살펴보는 임의의 NSID 하나}
+  WNS.Allocated: {t: bool, owner: env, desc: 이 단계를 시작할 때 살펴보는 NSID가 이미 있는 네임스페이스에 할당되어 있음}
+  cqe.NewNSID: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: Namespace Management의 완료 큐 항목 Dword 0에 담은 생성된 NSID, ref: Figure 271, why: 생성이 성공한 단계에서만 의미가 있다}
+  Host.NsDataRsvd: {t: 0..0xFFFFFFFF, owner: host, desc: 네임스페이스 생성 자료 구조의 예약된 필드에 넣은 값, ref: Figure 269}
+  Ns.NeededBytes: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: env, desc: 요청한 네임스페이스를 생성하는 데 필요한 할당되지 않은 NVM 용량의 합계}
+  LOG.Error_CSI: {t: 0..0xFFFFFFFFFFFFFFFF, unit: bytes, owner: ctrl, cover: free, desc: 이 명령의 오류 항목에 기록한 Command Specific Information 필드. 용량을 기록하는 경우의 값으로 해석함, ref: Figure 197, why: 필드의 의미는 명령마다 다르다}
+defs:
+  IsGetF: {expr: cmd.op == 'GetFeatures' and cmd.FID == FV.FID, desc: 살펴보는 기능에 대한 Get Features 명령}
+  StartsSt: {expr: "cmd.op == 'SelfTest' and cmd.STC in {1, 2} and Done", desc: Device Self-test 명령으로 짧은 시험이나 긴 시험이 시작됨}
+  DbPageBytes: {expr: bytes(pow2(12 + CC.MPS)), desc: CC.MPS가 정한 메모리 페이지의 크기}
+  DbQueues: {expr: "max(pre(NQ.SqAllocated), pre(NQ.CqAllocated))", desc: 할당된 I/O 제출 큐 수와 완료 큐 수 가운데 큰 값 (0부터 세는 NSQA와 NCQA의 최댓값에 1을 더한 값)}

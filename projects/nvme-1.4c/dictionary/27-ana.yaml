@@ -1,0 +1,58 @@
+signals:
+  Impl.ANA: {t: bool, owner: cfg, desc: NVM 서브시스템이 비대칭 네임스페이스 접근 보고를 지원함, ref: 8.20.1}
+  Impl.LID_ANA: {t: bool, owner: cfg, desc: Get Log Page가 로그 0Ch를 지원함, ref: 5.14.1.12}
+  Impl.AnaSettleMax: {t: 0..10000000, unit: ms, owner: cfg, desc: 구현에서 ANA 상태 전이가 시작되어 새 상태를 알릴 때까지 걸리는 최장 시간}
+  IDC.OAES_AnaChange: {t: bool, owner: cfg, desc: ANA 변경 알림 지원 (OAES 비트 11), ref: Figure 251}
+  IDC.ANACAP_Optimized: {t: bool, owner: cfg, desc: ANA Optimized 상태를 보고할 수 있음 (ANACAP 비트 0), ref: Figure 251}
+  IDC.ANACAP_NonOptimized: {t: bool, owner: cfg, desc: ANA Non-Optimized 상태를 보고할 수 있음 (ANACAP 비트 1), ref: Figure 251}
+  IDC.ANACAP_Inaccessible: {t: bool, owner: cfg, desc: ANA Inaccessible 상태를 보고할 수 있음 (ANACAP 비트 2), ref: Figure 251}
+  IDC.ANACAP_PersistentLoss: {t: bool, owner: cfg, desc: ANA Persistent Loss 상태를 보고할 수 있음 (ANACAP 비트 3), ref: Figure 251}
+  IDC.ANACAP_Change: {t: bool, owner: cfg, desc: ANA Change 상태를 보고할 수 있음 (ANACAP 비트 4), ref: Figure 251}
+  IDC.ANACAP_GrpIdFixed: {t: bool, owner: cfg, desc: 연결된 동안 ANA 그룹 번호가 바뀌지 않음 (ANACAP 비트 6), ref: Figure 251}
+  IDC.ANAGRPMAX: {t: 0..0xFFFFFFFF, owner: cfg, desc: 유효한 ANA 그룹 번호의 최댓값, ref: Figure 251}
+  IDC.ANATT: {t: 0..255, owner: cfg, desc: ANA 상태 전이의 최장 시간 (초), ref: Figure 251}
+  FEAT.AsyncEventCfg_AnaChange: {t: bool, owner: ctrl, cover: free, desc: 비동기 이벤트 설정 기능의 비트 11. ANA 변경 알림을 켬, ref: Figure 291, why: 값을 정하는 규칙은 5.21.1.11절의 요구사항에 있다}
+  LOG.ANA_State: {t: AnaState, owner: ctrl, cover: free, desc: ANA 로그가 대상 네임스페이스의 ANA 그룹에 대해 보고하는 상태, ref: Figure 213, why: 보고할 수 없는 선택 상태에 있을 때 어느 상태로 나타낼지는 규격이 정하지 않는다}
+  LOG.Error_NsEntry: {t: bool, owner: ctrl, cover: free, desc: 오류 정보 로그에 대상 네임스페이스에 관한 항목이 들어 있음, ref: 5.14.1.1, why: 오류 항목이 언제 생기고 밀려나는지는 구현이 정한다}
+  NS.AttachedAny: {t: bool, owner: env, init: false, desc: 대상 네임스페이스가 NVM 서브시스템의 컨트롤러 하나 이상에 연결되어 있음}
+  NS.ANAGRPID: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: 대상 네임스페이스의 Identify Namespace가 현재 보고하는 ANA 그룹 번호, ref: Figure 249, why: 네임스페이스를 ANA 그룹에 배정하는 방법은 규격이 범위 밖이라고 밝혔다 (8.20.2절)}
+  AnaPair.Distinct: {t: bool, owner: env, desc: 임의로 고른 ANA 그룹 A와 B가 서로 다른 그룹임}
+  AnaPair.IdA: {t: 1..0xFFFFFFFF, owner: ctrl, cover: free, desc: ANA 그룹 A의 번호, why: 번호의 값 자체는 구현이 정한다}
+  AnaPair.IdB: {t: 1..0xFFFFFFFF, owner: ctrl, cover: free, desc: ANA 그룹 B의 번호, why: 번호의 값 자체는 구현이 정한다}
+  ANA.TransitionFailed: {t: bool, owner: env, desc: 시작된 ANA 상태 전이가 끝나지 못하고 이전 상태로 되돌아감}
+  ANA.EntryByAttach: {t: bool, owner: env, desc: 이 단계의 ANA 상태 진입이 네임스페이스 연결의 결과임}
+  AE.Raise_AnaChange: {t: bool, owner: ctrl, cover: default=False, desc: 이 단계에서 컨트롤러가 ANA 변경 알림(AnaChange)을 보낼 이벤트로 올림. 실제 완료는 5.2절의 규칙을 따름, ref: Figure 149}
+  Path.OtherOptimized: {t: bool, owner: env, desc: 대상 네임스페이스에 대해 ANA Optimized 상태를 보고하는 다른 컨트롤러가 있음}
+  Path.OtherNonOptimized: {t: bool, owner: env, desc: 대상 네임스페이스에 대해 ANA Non-Optimized 상태를 보고하는 다른 컨트롤러가 있음}
+  Path.OtherInaccessible: {t: bool, owner: env, desc: 대상 네임스페이스에 대해 ANA Inaccessible 상태를 보고하는 다른 컨트롤러가 있음}
+  Path.NotLost: {t: 0..65535, owner: env, desc: 대상 ANA 그룹에 이르는 컨트롤러 중 ANA Persistent Loss 상태가 아닌 것의 수}
+  Host.AnaSeen: {t: AnaState, owner: host, init: Optimized, desc: 호스트가 ANA 로그나 완료 상태로 마지막에 알게 된 이 컨트롤러의 ANA 상태}
+  Host.PicksPath: {t: bool, owner: host, desc: 호스트가 이 단계에서 대상 네임스페이스의 명령을 보낼 컨트롤러를 새로 고름}
+  Host.PathState: {t: AnaState, owner: host, desc: 호스트가 고른 컨트롤러가 보고한 ANA 상태}
+  Host.UsesCapacity: {t: bool, owner: host, desc: 호스트가 이 단계에서 네임스페이스의 용량 정보(NUSE와 NVMCAP)를 사용함}
+  Host.CapacityFrom: {t: AnaState, owner: host, desc: 호스트가 용량 정보로 쓰는 Identify Namespace 자료를 돌려준 컨트롤러가 그때 보고한 ANA 상태}
+  Host.RetryTo: {t: [None, SameCtrl, OtherCtrl], owner: host, desc: ANA 상태 때문에 실패한 명령을 호스트가 다시 보내기로 정한 컨트롤러}
+  Host.RetryEvery: {t: 1..255000, unit: ms, owner: host, desc: 같은 컨트롤러에 다시 보낼 때 호스트가 쓰는 시도 간격}
+  Host.IsAnaRetry: {t: bool, owner: host, desc: 이 단계의 명령이 ANA 상태 때문에 실패한 명령을 다시 보낸 것임}
+  Host.AnaGivesUp: {t: bool, owner: host, desc: 호스트가 ANA 상태 때문에 실패한 명령의 재시도를 그만두고 상위 소프트웨어에 오류로 알림}
+  Host.AnaLogDue: {t: bool, owner: host, init: false, desc: 호스트가 ANA 로그를 읽는 일을 남겨 두고 있음}
+  Host.DetachDue: {t: bool, owner: host, desc: 호스트가 대상 네임스페이스를 이 컨트롤러에서 분리하기로 함}
+  Host.DeclaresAllDown: {t: bool, owner: host, desc: 호스트가 대상 ANA 그룹에 이르는 모든 경로가 끊겼다고 판정함}
+  Host.PathsChecked: {t: 0..65535, owner: host, desc: 호스트가 판정 전에 ANA 상태를 확인한 컨트롤러의 수}
+  T.SinceAnaFail: {t: 0..10000000, unit: ms, owner: env, desc: 명령이 ANA 상태 때문에 처음 실패한 뒤 지난 시간}
+  T.SinceAnaTry: {t: 0..10000000, unit: ms, owner: env, desc: ANA 상태 때문에 실패한 명령을 이 컨트롤러에 마지막으로 보낸 뒤 지난 시간}
+  T.NoPath: {t: 0..10000000, unit: ms, owner: env, desc: 대상 ANA 그룹에 이르는 컨트롤러 중 Optimized나 Non-Optimized가 하나도 없는 상태로 지난 시간}
+defs:
+  AnaInacc: {expr: IDC.CMIC_ANA and ANA.State == 'Inaccessible', desc: ANA를 보고하는 컨트롤러와 대상 네임스페이스의 관계가 ANA Inaccessible 상태임}
+  AnaLost: {expr: IDC.CMIC_ANA and ANA.State == 'PersistentLoss', desc: ANA를 보고하는 컨트롤러와 대상 네임스페이스의 관계가 ANA Persistent Loss 상태임}
+  AnaMoving: {expr: IDC.CMIC_ANA and ANA.State == 'Change', desc: ANA를 보고하는 컨트롤러와 대상 네임스페이스의 관계가 ANA Change 상태임}
+  AnaGated: {expr: "cmd.NsidKind == 'Active' and (IsIO or cmd.op in {'NsMgmt','SelfTest','NsAttach','DirSend','DirReceive','VendorAdmin','FormatNVM','SecSend','SecReceive','GetLbaStatus'})", desc: 연결된 네임스페이스를 지정하며 Figure 498에 따로 정해지지 않은 명령}
+  NoNsidAdmin: {expr: "cmd.op in {'DeleteIOSQ','CreateIOSQ','DeleteIOCQ','CreateIOCQ','Abort','AER','FwCommit','FwDownload','KeepAlive','VirtMgmt','MiSend','MiReceive','DbBufConfig'}", desc: NSID 필드를 쓰지 않는 공통 Admin 명령 (Figure 141)}
+  AnaError: {expr: "cqe.status in {'AnaInaccessible','AnaPersistentLoss','AnaTransition'}", desc: 명령이 ANA 상태 때문에 실패함}
+  AnaFidBlocked: {expr: "cmd.NsidKind in {'Active','Broadcast'} and cmd.FID in {'LbaRange','ErrorRecovery','WriteAtomicity','ResvNotMask','ResvPersist'}", desc: "접근할 수 없는 ANA 상태에서 쓸 수 없는 기능(03h, 05h, 0Ah, 82h, 83h)을 네임스페이스에 대해 지정함"}
+  AnaReportable: {expr: "ANA.State == 'Optimized' or (ANA.State == 'NonOptimized' and IDC.ANACAP_NonOptimized) or (ANA.State == 'Inaccessible' and IDC.ANACAP_Inaccessible) or (ANA.State == 'PersistentLoss' and IDC.ANACAP_PersistentLoss)", desc: 현재 ANA 상태가 컨트롤러가 보고할 수 있는 상태임 (보이지 않아도 되는 Change 제외)}
+  OtherUsable: {expr: Path.OtherOptimized or Path.OtherNonOptimized, desc: 대상 네임스페이스에 접근할 수 있는 다른 컨트롤러가 있음}
+  AnaLogRead: {expr: pre(cmd.op) == 'GetLogPage' and pre(cmd.LID) == 'ANA' and pre(cqe.status) == 'Success', desc: 직전 단계에서 ANA 로그 읽기가 성공함}
+  AnaWindow: {expr: T.SinceAnaFail < ms(1000 * IDC.ANATT), desc: 처음 실패한 뒤 지난 시간이 ANATT보다 짧음}
+axioms:
+  - {id: AX-ANASEEN, expr: "implies(not AnaLogRead and not pre(AnaError), stable(Host.AnaSeen))", desc: "`Host.AnaSeen`은 마지막으로 알게 된 상태이므로 로그를 읽거나 ANA 상태 코드를 받지 않은 단계에서는 바뀌지 않는다"}

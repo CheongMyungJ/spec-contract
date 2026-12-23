@@ -1,0 +1,241 @@
+spec: NVME-EGN
+title: Endurance Group과 Predictable Latency Mode
+status: active
+purpose: Endurance Group의 지원 표시와 이벤트(8.17), Predictable Latency Mode의 지원 조건과 구간 운용과 추정값과 이벤트(8.18)를 정합니다.
+requirements:
+- id: NVME-EGN-001
+  title: Endurance Group 번호 0h의 거부
+  type: functional
+  priority: must
+  src: [S8.17-01]
+  derived: 이 개정판에서 유효한 Endurance Group 번호를 요구하는 명령은 로그 09h를 읽는 Get Log Page이다(Figure 191). 기능 18h의 번호는 0h일 때의 의미를 5.21.1.24절이 따로 정하므로 뺐다
+  if: Endurance Group 번호가 필요한 로그 09h를 요청한 `GetLogPage` 명령의 `cmd.LSI`가 0h이면
+  actor: 컨트롤러
+  shall: 명령을 `InvalidField` 상태로 중단해야 한다
+  why: 0h는 어떤 Endurance Group도 가리키지 않는 예약 값이다
+  verify: {method: test, criteria: 로그 식별자 09h와 Log Specific Identifier 0h로 보낸 Get Log Page가 0h/02h로 끝난다}
+  contracts: [{when: IDC.CTRATT_EndGroups and cmd.op == 'GetLogPage' and cmd.LID == 'EnduranceGroup' and cmd.LSI == 0, raises: InvalidField}]
+- id: NVME-EGN-002
+  title: Endurance Group 지원 표시
+  type: data
+  priority: must
+  src: [S8.17-02]
+  where: NVM 서브시스템에 Endurance Group이 하나 이상 있는 경우
+  actor: NVM 서브시스템
+  shall: 모든 컨트롤러가 `IDC.CTRATT_EndGroups`를 1로 보고하게 해야 한다
+  why: 호스트는 이 비트를 보고 Endurance Group 정보를 읽는다
+  verify: {method: test, criteria: Endurance Group을 지원하는 서브시스템의 모든 컨트롤러에서 CTRATT 비트 4가 1이다}
+  contracts: [{when: Impl.EndGroups >= 1, then: IDC.CTRATT_EndGroups}]
+- id: NVME-EGN-003
+  title: 네임스페이스의 Endurance Group 번호
+  type: data
+  priority: must
+  src: [S8.17-02]
+  where: NVM 서브시스템에 Endurance Group이 하나 이상 있는 경우
+  actor: 컨트롤러
+  shall: "`IDNS.ENDGID`에 그 네임스페이스가 실제로 속한 Endurance Group의 번호를 보고해야 한다"
+  why: 호스트가 네임스페이스의 수명을 어느 로그에서 읽을지 정한다
+  verify: {method: test, criteria: 모든 네임스페이스의 ENDGID가 NVM Set List에서 그 네임스페이스의 NVM Set에 적힌 Endurance Group 번호와 같다}
+  contracts: [{when: Impl.EndGroups >= 1, then: IDNS.ENDGID == Impl.NsEndGroup}]
+- id: NVME-EGN-004
+  title: Endurance Group Information 로그 지원
+  type: interface
+  priority: must
+  src: [S8.17-02]
+  where: NVM 서브시스템에 Endurance Group이 하나 이상 있는 경우
+  actor: NVM 서브시스템
+  shall: 모든 컨트롤러가 로그 09h(Endurance Group Information)를 지원하게 해야 한다
+  why: Endurance Group의 수명 정보는 이 로그에만 있다
+  verify: {method: test, criteria: 모든 컨트롤러에서 존재하는 각 Endurance Group 번호로 보낸 로그 09h 읽기가 성공한다}
+  contracts: [{when: Impl.EndGroups >= 1, then: Impl.LID_EnduranceGroup}]
+- id: NVME-EGN-005
+  title: 설정된 Endurance Group 경고의 로그 항목 추가
+  type: functional
+  priority: must
+  src: [S8.17.1-01]
+  derived: 이미 남아 있는 항목은 다시 추가할 수 없으므로 항목이 없는 경우로 한정했다. 비트와 경고의 대응은 Figure 208과 Figure 319에서 가져왔다
+  while: 그 Endurance Group의 항목이 Endurance Group Event Aggregate 로그에 없는 동안
+  when: "`FEAT.EnduranceEvent_EGCW`에서 1로 설정된 비트에 해당하는 경고가 Endurance Group에 생기면"
+  actor: 컨트롤러
+  shall: 그 Endurance Group의 항목을 Endurance Group Event Aggregate 로그에 추가해야 한다
+  why: 호스트는 이 로그로 어느 그룹에 일이 생겼는지 안다
+  verify: {method: test, criteria: 기능 18h에서 비트 0만 1로 설정하고 여분 용량을 임계값 아래로 낮추면 로그 0Fh에 그 그룹의 번호가 나타난다}
+  contracts: [{when: IDC.CTRATT_EndGroups and EgEventOn and not EG.EntryPending, then: EG.AddsEntry}]
+- id: NVME-EGN-006
+  title: Endurance Group 이벤트 로그 변경 알림
+  type: functional
+  priority: must
+  src: [S8.17.1-02]
+  while: "`FEAT.AsyncEventCfg_EnduranceEvent`가 1인 동안"
+  when: Endurance Group Event Aggregate 로그에 항목을 추가하면
+  actor: 컨트롤러
+  shall: Endurance Group 이벤트 로그 변경 알림을 보내야 한다
+  why: 호스트가 로그를 계속 읽지 않아도 경고를 알 수 있다
+  verify: {method: test, criteria: 알림을 켠 뒤 항목이 추가되면 대기 중인 Asynchronous Event Request가 유형 2h 정보 06h로 완료된다}
+  contracts: [{when: IDC.CTRATT_EndGroups and pre(FEAT.AsyncEventCfg_EnduranceEvent) and EG.AddsEntry, then: AE.Raise_EnduranceEvent}]
+- id: NVME-EGN-007
+  title: NVM Set별 제출 큐 분리
+  type: performance
+  priority: should
+  src: [S8.18-01]
+  while: 대상 NVM Set의 Predictable Latency Mode가 켜져 있는 동안
+  when: NVM Set에 속한 네임스페이스로 I/O 명령을 보내면
+  actor: 호스트
+  shall: 다른 NVM Set으로 가는 명령을 보낸 적이 없는 I/O 제출 큐를 사용하는 것이 권고된다
+  why: 한 큐를 함께 쓰면 느린 NVM Set의 명령이 다른 NVM Set의 명령을 늦춘다
+  verify: {method: test, criteria: NVM Set 두 개에 부하를 주고 제출 큐마다 명령의 네임스페이스를 모으면 한 큐에 NVM Set이 하나씩만 나온다}
+  contracts: [{when: pre(FEAT.PLMConfig_Enable) and IsIO and IDNS.NVMSETID != 0, then: Host.SqSet == 0 or Host.SqSet == IDNS.NVMSETID}]
+- id: NVME-EGN-008
+  title: Predictable Latency Mode와 Read Recovery Level
+  type: interface
+  priority: must
+  src: [S8.18-02, S8.18-04]
+  where: NVM 서브시스템이 Predictable Latency Mode를 지원하는 경우
+  actor: 컨트롤러
+  shall: Read Recovery Level을 지원하여 `IDC.CTRATT_RRL`을 1로 보고해야 한다
+  why: 호스트가 지연 시간과 오류 복구 정도 사이의 균형을 정할 수 있어야 한다
+  verify: {method: test, criteria: Predictable Latency Mode를 지원하는 서브시스템의 모든 컨트롤러에서 CTRATT 비트 3이 1이다}
+  contracts: [{when: Impl.PLM, then: IDC.CTRATT_RRL}]
+- id: NVME-EGN-009
+  title: Predictable Latency Mode와 NVM Set
+  type: interface
+  priority: must
+  src: [S8.18-04]
+  where: NVM 서브시스템이 Predictable Latency Mode를 지원하는 경우
+  actor: 컨트롤러
+  shall: NVM Set을 하나 이상 지원하고 `IDC.CTRATT_NvmSets`를 1로 보고해야 한다
+  why: 이 모드의 구간은 NVM Set마다 따로 운용된다
+  verify: {method: test, criteria: Predictable Latency Mode를 지원하는 모든 컨트롤러에서 CTRATT 비트 2가 1이고 NVM Set List의 항목 수가 1 이상이다}
+  contracts: [{when: Impl.PLM, then: IDC.CTRATT_NvmSets and Impl.NvmSetCount >= 1}]
+- id: NVME-EGN-010
+  title: Predictable Latency Mode 로그 지원
+  type: interface
+  priority: must
+  src: [S8.18-04]
+  where: NVM 서브시스템이 Predictable Latency Mode를 지원하는 경우
+  actor: 컨트롤러
+  shall: NVM Set마다의 로그 0Ah와 이벤트 목록 로그 0Bh를 지원해야 한다
+  why: 구간의 한도와 추정값과 이벤트를 두 로그로 알린다
+  verify: {method: test, criteria: 존재하는 모든 NVM Set 번호로 보낸 로그 0Ah 읽기와 로그 0Bh 읽기가 모든 컨트롤러에서 성공한다}
+  contracts: [{when: Impl.PLM, then: Impl.LID_PredLatPerSet and Impl.LID_PredLatEvent}]
+- id: NVME-EGN-011
+  title: Predictable Latency Mode 기능 지원
+  type: interface
+  priority: must
+  src: [S8.18-04]
+  where: NVM 서브시스템이 Predictable Latency Mode를 지원하는 경우
+  actor: 컨트롤러
+  shall: 기능 13h(Predictable Latency Mode Config)와 기능 14h(Predictable Latency Mode Window)를 지원해야 한다
+  why: 호스트가 모드를 켜고 구간을 바꾸는 수단이다
+  verify: {method: test, criteria: 모든 컨트롤러에서 기능 13h와 14h의 Set Features와 Get Features가 성공한다}
+  contracts: [{when: Impl.PLM, then: Impl.FID_PLMConfig and Impl.FID_PLMWindow}]
+- id: NVME-EGN-012
+  title: Predictable Latency 이벤트 알림 지원
+  type: interface
+  priority: must
+  src: [S8.18-04]
+  where: NVM 서브시스템이 Predictable Latency Mode를 지원하는 경우
+  actor: 컨트롤러
+  shall: Predictable Latency 이벤트 로그 변경 알림을 지원하여 `IDC.OAES_PredLatEvent`를 1로 보고해야 한다
+  why: 호스트가 자율 전환을 피하려면 경고를 제때 받아야 한다
+  verify: {method: test, criteria: 모든 컨트롤러에서 OAES 비트 12가 1이다}
+  contracts: [{when: Impl.PLM, then: IDC.OAES_PredLatEvent}]
+- id: NVME-EGN-013
+  title: Predictable Latency Mode 지원 표시
+  type: data
+  priority: must
+  src: [S8.18-04]
+  where: NVM 서브시스템이 Predictable Latency Mode를 지원하는 경우
+  actor: 컨트롤러
+  shall: "`IDC.CTRATT_PLM`을 1로 보고해야 한다"
+  why: 호스트가 모드를 켤 수 있는지 판단하는 비트이다
+  verify: {method: test, criteria: Predictable Latency Mode를 지원하는 서브시스템의 모든 컨트롤러에서 CTRATT 비트 5가 1이다}
+  contracts: [{when: Impl.PLM, then: IDC.CTRATT_PLM}]
+- id: NVME-EGN-014
+  title: DTWIN 유지를 위한 호스트의 사용량 제한
+  type: constraint
+  priority: must
+  src: [S8.18-03, S8.18.1-01]
+  while: NVM Set이 DTWIN에 있고 호스트가 DTWIN에 머물기를 원하는 동안
+  actor: 호스트
+  shall: 그 DTWIN의 읽기 횟수와 쓰기 횟수와 머무르는 시간을 각각 `LOG.PLPS_ReadsTypical`과 `LOG.PLPS_WritesTypical`과 `LOG.PLPS_DtwinTimeMax` 이하로 유지해야 한다
+  why: 하나라도 넘으면 컨트롤러가 스스로 NDWIN으로 전환할 수 있다
+  verify: {method: test, criteria: DTWIN 동안 보낸 4KiB 읽기와 최적 크기 쓰기의 수와 경과 시간을 재면 로그 0Ah의 세 값을 넘지 않고 이벤트 비트 14가 0이다}
+  contracts:
+  - {when: InDtwin and Host.WantsWindow == 'DTWIN', then: Host.DtwinReads <= LOG.PLPS_ReadsTypical and Host.DtwinWrites <= LOG.PLPS_WritesTypical and Host.DtwinPlanTime <= LOG.PLPS_DtwinTimeMax}
+- id: NVME-EGN-015
+  title: DTWIN 추정값의 단조 감소
+  type: data
+  priority: must
+  src: [S8.18.1-02, S8.18.1-03]
+  while: NVM Set이 같은 DTWIN에 계속 머무는 동안
+  actor: 컨트롤러
+  shall: "`LOG.PLPS_ReadsEstimate`와 `LOG.PLPS_WritesEstimate`와 `LOG.PLPS_TimeEstimate`를 이전 값보다 크게 보고하지 않아야 한다"
+  why: 남은 양이 다시 늘면 호스트가 구간을 바꿀 때를 정할 수 없다
+  verify: {method: test, criteria: DTWIN 하나 동안 로그 0Ah를 100ms마다 읽으면 세 추정값이 모두 늘지 않고 한도에 이르면 0h에 가까워진다}
+  contracts: [{when: pre(FEAT.PLMConfig_Enable) and StaysDtwin, then: LOG.PLPS_ReadsEstimate <= pre(LOG.PLPS_ReadsEstimate) and LOG.PLPS_WritesEstimate <= pre(LOG.PLPS_WritesEstimate) and LOG.PLPS_TimeEstimate <= pre(LOG.PLPS_TimeEstimate)}]
+- id: NVME-EGN-016
+  title: DTWIN 추정값의 급격한 변화 금지
+  type: data
+  priority: must
+  src: [S8.18.1-02, S8.18.1-04]
+  derived: 급격하다는 말의 기준은 원문에 없다. 그 단계에 실제로 쓴 양에 구현이 정한 허용량을 더한 값보다 많이 줄면 급격한 변화로 보았다 (D-H08)
+  while: NVM Set이 같은 DTWIN에 계속 머무는 동안
+  if: 동작 조건이 급격히 바뀌지 않았으면
+  actor: 컨트롤러
+  shall: 각 추정값이 한 번에 줄어드는 양을 그동안 쓴 양과 구현이 정한 허용량의 합 이하로 유지해야 한다
+  why: 추정값이 갑자기 떨어지면 호스트가 NDWIN으로 옮길 시간을 얻지 못한다
+  verify: {method: test, criteria: 일정한 부하에서 100ms마다 읽은 추정값의 감소량이 그동안 처리한 명령 수와 문서에 적힌 허용량의 합을 넘지 않는다}
+  contracts:
+  - {when: pre(FEAT.PLMConfig_Enable) and StaysDtwin and not PLM.CondJump, then: LOG.PLPS_ReadsEstimate + PLM.StepReads + Impl.EstSlackReads >= pre(LOG.PLPS_ReadsEstimate)}
+  - {when: pre(FEAT.PLMConfig_Enable) and StaysDtwin and not PLM.CondJump, then: LOG.PLPS_WritesEstimate + PLM.StepWrites + Impl.EstSlackWrites >= pre(LOG.PLPS_WritesEstimate)}
+  - {when: pre(FEAT.PLMConfig_Enable) and StaysDtwin and not PLM.CondJump, then: LOG.PLPS_TimeEstimate + PLM.StepTime + Impl.EstSlackTime >= pre(LOG.PLPS_TimeEstimate)}
+- id: NVME-EGN-017
+  title: DTWIN 추정값의 산출 방법
+  type: data
+  priority: should
+  src: [S8.18.1-05]
+  while: NVM Set이 DTWIN에 있는 동안
+  actor: 컨트롤러
+  shall: 일정한 기간에 모은 자료를 평균하거나 평활한 결과로 추정값을 산출하는 것이 권고된다
+  why: 순간적인 부하 변화가 추정값에 그대로 드러나지 않게 한다
+  verify: {method: inspection, criteria: 추정값을 산출하는 설계 문서에서 표본을 모으는 기간과 평균 또는 평활 식을 확인한다}
+  noncontract: 산출에 쓰는 내부 표본과 방법에 관한 권고이다. 밖에서 보이는 값의 제한은 NVME-EGN-015와 NVME-EGN-016이 정하며 평균을 썼는지는 보고된 값만으로 가려낼 수 없다
+- id: NVME-EGN-018
+  title: 유지 관리를 위한 NDWIN 전환
+  type: performance
+  priority: should
+  src: [S8.18.2-01, S8.18.2-02]
+  derived: 주기의 기준은 원문이 정하지 않는다. DTWIN에 머물 수 있는 최장 시간인 DTWIN Time Maximum을 늦어도 전환해야 하는 시점으로 삼았다
+  while: Predictable Latency Mode가 켜진 NVM Set이 DTWIN에 있는 동안
+  if: DTWIN에 들어간 뒤 지난 시간이 `LOG.PLPS_DtwinTimeMax` 이상이면
+  actor: 호스트
+  shall: 그 NVM Set을 NDWIN으로 전환하도록 요청하는 것이 권고된다
+  why: NDWIN에서 유지 관리를 해야 다음 DTWIN이 약속한 시간만큼 이어진다
+  verify: {method: test, criteria: DTWIN Time Maximum이 1000ms인 장치에서 호스트가 DTWIN 시작 뒤 1000ms 안에 기능 14h로 NDWIN을 요청한다}
+  contracts: [{when: InDtwin and T.InDtwin >= LOG.PLPS_DtwinTimeMax, then: Host.WantsWindow == 'NDWIN'}]
+- id: NVME-EGN-019
+  title: NDWIN에 머무르는 최소 시간
+  type: performance
+  priority: should
+  src: [S8.18.2-03]
+  while: Predictable Latency Mode가 켜진 NVM Set이 NDWIN에 있고 직전 DTWIN이 DTWIN Time Maximum만큼 이어진 상태에서
+  if: NDWIN에 들어간 뒤 지난 시간이 `LOG.PLPS_NdwinTimeMinHigh`보다 짧으면
+  actor: 호스트
+  shall: 그 NVM Set을 DTWIN으로 전환하도록 요청하지 않는 것이 권고된다
+  why: 이 시간이 지나야 다음 DTWIN을 최장 시간까지 유지할 준비가 끝난다
+  verify: {method: test, criteria: NDWIN Time Minimum High가 500ms인 장치에서 NDWIN 진입 뒤 500ms가 지나기 전에는 DTWIN 요청이 없다}
+  contracts: [{when: pre(FEAT.PLMConfig_Enable) and pre(FEAT.PLMWindow_Window) == 'NDWIN' and PLM.LastDtwinFull and T.InNdwin < LOG.PLPS_NdwinTimeMinHigh, then: Host.WantsWindow != 'DTWIN'}]
+- id: NVME-EGN-020
+  title: Predictable Latency 이벤트 로그 변경 알림
+  type: functional
+  priority: must
+  src: [S8.18.3-01]
+  derived: 알림은 로그에 항목이 새로 추가될 때 발생한다(5.14.1.11절). 따라서 그 NVM Set의 항목이 이미 남아 있는 경우를 뺐다. 임계값을 넘었는지는 사건의 정의(Figure 313)에 들어 있다
+  while: "`FEAT.AsyncEventCfg_PredLatEvent`가 1이고 그 NVM Set의 항목이 이벤트 목록 로그에 없는 동안"
+  when: "`FEAT.PLMConfig_EnableEvent`에서 1로 설정된 비트에 해당하는 사건이 NVM Set에 일어나면"
+  actor: 컨트롤러
+  shall: Predictable Latency 이벤트 로그 변경 알림을 보내야 한다
+  why: 호스트가 한도에 이르기 전에 구간을 바꾸거나 자율 전환을 알아챌 수 있다
+  verify: {method: test, criteria: DTWIN Reads 경고와 임계값 1000을 설정하고 남은 읽기 추정값이 1000 아래로 내려가면 대기 중인 Asynchronous Event Request가 유형 2h 정보 04h로 완료된다}
+  contracts: [{when: pre(FEAT.PLMConfig_Enable) and pre(FEAT.AsyncEventCfg_PredLatEvent) and PlmEventOn and not PLM.EntryPending, then: AE.Raise_PredLatEvent}]
