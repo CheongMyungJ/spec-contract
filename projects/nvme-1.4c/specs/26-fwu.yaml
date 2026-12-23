@@ -43,7 +43,7 @@ requirements:
   title: 즉시 활성화에서 슬롯 이미지 교체
   type: functional
   priority: should
-  src: [S8.1-05]
+  src: [S8.1-05, X5.11-A]
   if: 새로 내려받은 이미지가 있는 상태에서 `cmd.CA`가 3(011b)인 Firmware Commit이 성공하면
   actor: 컨트롤러
   shall: "`Fw.CommitSlot`의 이미지를 새로 내려받은 이미지로 바꾸는 것이 권고된다"
@@ -55,7 +55,7 @@ requirements:
   title: 새 이미지의 즉시 활성화
   type: functional
   priority: should
-  src: [S8.1-04]
+  src: [S8.1-04, X5.11-A]
   if: 새로 내려받은 이미지가 있는 상태에서 `cmd.CA`가 3(011b)인 Firmware Commit이 성공하면
   actor: 컨트롤러
   shall: 리셋을 기다리지 않고 `Fw.CommitSlot`의 이미지로 실행을 바꾸는 것이 권고된다
@@ -67,7 +67,7 @@ requirements:
   title: 저장된 이미지의 즉시 활성화
   type: functional
   priority: must
-  src: [S8.1-06]
+  src: [S8.1-06, X5.11-A]
   if: 새로 내려받은 이미지가 없는 상태에서 `cmd.CA`가 3(011b)인 Firmware Commit이 성공하면
   actor: 컨트롤러
   shall: "`Fw.CommitSlot`에 이미 저장된 이미지로 실행을 바꾸어야 한다"
@@ -79,7 +79,7 @@ requirements:
   title: 저장된 이미지의 유효성 확인
   type: safety
   priority: must
-  src: [S8.1-06]
+  src: [S8.1-06, X5.11.1-A]
   if: 새로 내려받은 이미지 없이 `cmd.CA`가 3(011b)인 Firmware Commit을 받았고 지정한 슬롯의 이미지가 유효하지 않으면
   actor: 컨트롤러
   shall: 이미지를 활성화하지 않고 명령을 `InvalidFwImage` 상태로 중단해야 한다
@@ -91,7 +91,7 @@ requirements:
   title: Controller Level Reset이 필요한 이미지의 상태 코드
   type: interface
   priority: must
-  src: [S8.1-07]
+  src: [S8.1-07, X5.11.1-A]
   if: 리셋 없이 활성화하도록 요청받은 이미지가 Controller Level Reset으로만 활성화되면
   actor: 컨트롤러
   shall: Firmware Commit을 `FwNeedsCtrlReset` 상태로 완료해야 한다
@@ -103,7 +103,7 @@ requirements:
   title: NVM Subsystem Reset이 필요한 이미지의 상태 코드
   type: interface
   priority: must
-  src: [S8.1-08]
+  src: [S8.1-08, X5.11.1-A]
   if: 리셋 없이 활성화하도록 요청받은 이미지가 NVM Subsystem Reset으로만 활성화되면
   actor: 컨트롤러
   shall: Firmware Commit을 `FwNeedsSubsysReset` 상태로 완료해야 한다
@@ -115,7 +115,7 @@ requirements:
   title: Conventional Reset이 필요한 이미지의 상태 코드
   type: interface
   priority: must
-  src: [S8.1-09]
+  src: [S8.1-09, X5.11.1-A]
   if: 리셋 없이 활성화하도록 요청받은 이미지가 Conventional Reset으로만 활성화되면
   actor: 컨트롤러
   shall: Firmware Commit을 `FwNeedsConvReset` 상태로 완료해야 한다
@@ -127,7 +127,7 @@ requirements:
   title: 활성화 대기 상태의 기록
   type: functional
   priority: must
-  src: [S8.1-07, S8.1-08, S8.1-09, X8.1-A, S5.11.1-01, S5.11.1-02, S5.11.1-03]
+  src: [S8.1-07, S8.1-08, S8.1-09, X8.1-A, S5.11.1-01, S5.11.1-02, S5.11.1-03, X5.11-A]
   derived: "원문은 상태 코드마다 이후 어떤 리셋에서 이미지가 바뀌는지를 정한다. 상태 코드와 이후의 리셋을 잇기 위해 대기 상태를 기록하는 규칙으로 적었다"
   when: Firmware Commit이 리셋 뒤의 활성화를 약속하는 상태로 완료되면
   actor: 컨트롤러
@@ -203,7 +203,7 @@ requirements:
   title: 유효하지 않은 새 이미지의 거부
   type: safety
   priority: must
-  src: [X8.1-B]
+  src: [X8.1-B, X5.11.1-A]
   derived: 원문은 알맞은 오류를 보고하라고 하며 Invalid Firmware Image를 예로 들었다 (311쪽). Figure 179의 07h가 이 경우의 정의와 같아 이 상태로 정했다 (112쪽)
   if: 새로 내려받은 이미지를 슬롯에 두거나 바로 활성화하도록 요청하는 Firmware Commit을 받았고 내려받은 조각들이 유효한 이미지를 이루지 않으면
   actor: 컨트롤러
@@ -217,7 +217,7 @@ requirements:
   title: 최대 활성화 시간을 넘는 즉시 활성화의 거부
   type: performance
   priority: must
-  src: [X8.1-C]
+  src: [X8.1-C, X5.11.1-A]
   where: "`IDC.MTFA`가 0이 아닌 경우"
   if: 리셋 없이 활성화하도록 요청받은 이미지의 활성화 시간이 `IDC.MTFA`가 나타내는 시간을 넘으면
   actor: 컨트롤러
@@ -237,7 +237,7 @@ requirements:
   why: 리셋을 요구하는 다른 세 상태와 달리 호스트가 리셋으로 활성화하는 Firmware Commit을 다시 보내야 이미지가 적용된다
   verify: {method: test, criteria: 1h/12h로 끝난 뒤 NVM Subsystem Reset을 해도 FR 필드가 이전 리비전이고 CA 001b나 010b로 다시 커밋한 뒤 리셋하면 새 리비전이다}
   contracts:
-  - {when: cmd.op == 'FwCommit' and cqe.status == 'FwNeedsMaxTime', then: stable(Fw.RunningSlot) and stable(Fw.Pending) and stable(Fw.PendingSlot), invariant: true}
+  - {when: cmd.op == 'FwCommit' and cqe.status == 'FwNeedsMaxTime', then: not Fw.ActivatesNew and stable(Fw.RunningSlot) and stable(Fw.Pending) and stable(Fw.PendingSlot), invariant: true}
 - id: NVME-FWU-022
   title: 조건을 갖춘 저장된 이미지 활성화의 성공
   type: functional

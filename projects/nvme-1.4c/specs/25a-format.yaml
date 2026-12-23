@@ -132,15 +132,15 @@ requirements:
   type: data
   priority: must
   src: [S5.23-11]
-  derived: 유형 1의 참조 태그 규칙은 8.3.2절에서 왔다. 유형 2는 NVME-FMT-025가 정하고 유형 3에는 참조 태그를 계산하는 규칙이 없어 호스트가 지정할 값도 정해지지 않는다 (319쪽). Write Zeroes는 원문이 드는 네 명령에 없고 PRCHK가 언제나 000b이다 (NVME-IOD-028)
+  derived: 유형 1의 참조 태그 규칙은 8.3.2절에서 왔다. 유형 2는 NVME-FMT-025가 정하고 유형 3에는 참조 태그를 계산하는 규칙이 없어 호스트가 지정할 값도 정해지지 않는다 (319쪽). Write Zeroes는 원문이 드는 네 명령에 없고 PRCHK가 언제나 000b이다 (NVME-IOD-028). 검사를 요청하지 않은 명령에서는 컨트롤러가 이 값을 쓰지 않아 알맞은 값이 정해지지 않으므로 뺐다
   where: 네임스페이스를 유형 1 보호 정보로 포맷한 구성이면
-  when: 참조 태그 검사를 요청하는 Read나 Verify나 Write나 Compare 명령을 보내면
+  when: 참조 태그 검사를 요청하는 Read나 Verify나 Write나 Compare 명령이나 PRACT가 1인 Write 명령을 보내면
   actor: 호스트
   shall: "첫 블록의 참조 태그인 `cmd.InitRefTag`로 `cmd.SLBA`의 하위 32비트를 지정해야 한다"
   why: 컨트롤러는 태그가 포맷한 유형의 규칙과 맞는지 검사한다
   verify: {method: test, criteria: 유형 1로 포맷한 네임스페이스에서 SLBA가 1_0000_0005h인 네 명령의 참조 태그가 5h이다}
   contracts:
-  - {when: "cmd.op in {'Read','Verify','Write','Compare'} and IDNS.PI == 'Type1' and cmd.PRCHK_Ref", then: cmd.InitRefTag == cmd.SLBA % 0x100000000}
+  - {when: "cmd.op in {'Read','Verify','Write','Compare'} and IDNS.PI == 'Type1' and (cmd.PRCHK_Ref or cmd.op == 'Write' and cmd.PRACT)", then: cmd.InitRefTag == cmd.SLBA % 0x100000000}
 - id: NVME-FMT-012
   title: 호스트가 만든 보호 정보의 Guard
   type: data
@@ -148,13 +148,13 @@ requirements:
   src: [S5.23-11]
   derived: Compare가 호스트에서 받는 부분의 검사는 Write와 같다 (8.3.1.4절). 유형 1과 2는 Application Tag가 FFFFh이면 유형 3은 Reference Tag까지 FFFFFFFFh이면 검사가 꺼진다 (8.3.2절)
   where: 네임스페이스를 보호 정보를 쓰도록 포맷한 구성이면
-  when: 보호 정보를 직접 전송하면서 Guard 검사를 요청하는 Write나 Compare 명령을 보내면
+  when: 보호 정보를 직접 전송하는 Write 명령이나 Guard 검사를 요청하는 Compare 명령을 보내면
   actor: 호스트
-  shall: 태그 값으로 검사를 끄지 않은 모든 블록에서 보호 정보의 Guard에 그 블록 데이터의 CRC 값을 넣어야 한다
+  shall: 태그 값으로 검사를 끄지 않은 모든 블록에서 보호 정보의 Guard에 그 블록의 데이터와 보호 정보 앞에 놓인 메타데이터의 CRC 값을 넣어야 한다
   why: Guard가 데이터와 맞지 않으면 명령이 실패하거나 나중에 읽기가 실패한다
   verify: {method: test, criteria: PRACT가 0이고 PRCHK 비트 2가 1인 Write와 Compare의 첫 블록부터 마지막 블록까지 Guard가 데이터로 다시 계산한 CRC-16과 같다}
   contracts:
-  - {when: SendsPi and cmd.PRCHK_Guard and cmd.ObsIndex <= cmd.NLB and not SentEscapes, then: cmd.ObsGuard == cmd.ObsCrc}
+  - {when: SendsPi and (cmd.PRCHK_Guard or cmd.op == 'Write') and cmd.ObsIndex <= cmd.NLB and not SentEscapes, then: cmd.ObsGuard == cmd.ObsCrc}
 - id: NVME-FMT-013
   title: 지원하는 LBA 형식의 선택
   type: interface
@@ -282,7 +282,7 @@ requirements:
   type: data
   priority: must
   src: [S5.23-11]
-  derived: 마스크의 비트가 0인 자리는 비교하지 않는다 (8.3.2절). 저장된 태그 값이 검사를 끄는 블록은 비교하지 않는다
+  derived: 마스크의 비트가 0인 자리는 비교하지 않는다 (8.3.2절). 저장된 태그 값이 검사를 끄는 블록은 비교하지 않는다. 검사를 요청하지 않은 명령에서는 컨트롤러가 이 값을 쓰지 않아 알맞은 값이 정해지지 않으므로 뺐다
   where: 네임스페이스를 보호 정보를 쓰도록 포맷한 구성이면
   when: Application Tag 검사를 요청하는 Read나 Verify나 Compare 명령을 보내면
   actor: 호스트
@@ -296,7 +296,7 @@ requirements:
   type: data
   priority: must
   src: [S5.23-11]
-  derived: 블록마다 1씩 느는 값은 8.3.2절에서 왔다. 유형 3에는 계산 규칙이 없다
+  derived: 블록마다 1씩 느는 값은 8.3.2절에서 왔다. 유형 3에는 계산 규칙이 없다. 검사를 요청하지 않은 명령에는 견줄 태그 값이 명령에 없으므로 뺐다
   where: 네임스페이스를 유형 1이나 유형 2 보호 정보로 포맷한 구성이면
   when: 보호 정보를 직접 전송하면서 참조 태그 검사를 요청하는 Write나 Compare 명령을 보내면
   actor: 호스트
@@ -310,7 +310,7 @@ requirements:
   type: data
   priority: must
   src: [S5.23-11]
-  derived: 마스크의 비트가 0인 자리는 비교하지 않는다 (8.3.2절)
+  derived: 마스크의 비트가 0인 자리는 비교하지 않는다 (8.3.2절). 검사를 요청하지 않은 명령에는 견줄 태그 값이 명령에 없으므로 뺐다
   where: 네임스페이스를 보호 정보를 쓰도록 포맷한 구성이면
   when: 보호 정보를 직접 전송하면서 Application Tag 검사를 요청하는 Write나 Compare 명령을 보내면
   actor: 호스트
@@ -324,7 +324,7 @@ requirements:
   type: data
   priority: must
   src: [S5.23-11]
-  derived: 유형 2의 참조 태그는 첫 블록에 호스트가 고른 값을 쓰고 블록마다 1씩 는다 (8.3.2절). 저장된 태그 값이 검사를 끄는 블록은 비교하지 않는다. 쓰기의 첫 태그는 호스트가 자유롭게 고른다
+  derived: 유형 2의 참조 태그는 첫 블록에 호스트가 고른 값을 쓰고 블록마다 1씩 는다 (8.3.2절). 저장된 태그 값이 검사를 끄는 블록은 비교하지 않는다. 쓰기의 첫 태그는 호스트가 자유롭게 고른다. 검사를 요청하지 않은 명령에서는 컨트롤러가 이 값을 쓰지 않아 알맞은 값이 정해지지 않으므로 뺐다
   where: 네임스페이스를 유형 2 보호 정보로 포맷한 구성이면
   when: 참조 태그 검사를 요청하는 Read나 Verify나 Compare 명령을 보내면
   actor: 호스트

@@ -103,14 +103,15 @@ requirements:
   type: interface
   priority: must
   src: [X8.10-B]
+  derived: 키 프로그래밍이 실패한 경우도 든다. 339쪽은 키가 프로그램될 때까지 이 결과만 유효하다고 예외 없이 정한다
   while: 대상에 인증 키가 프로그램되지 않은 상태에서
-  when: 그 대상에 보낸 키 프로그래밍이 아닌 요청의 처리가 끝나면
+  when: 그 대상에 보낸 요청의 처리가 인증 키를 프로그램하지 않은 채 끝나면
   actor: 컨트롤러
   shall: 결과를 `KeyNotSet`으로 정해야 한다
   why: 키가 프로그램될 때까지 유효한 결과는 이 값뿐이다
   verify: {method: test, criteria: 키가 없는 대상에서 카운터 읽기와 데이터 쓰기의 결과 필드 비트 6:0이 07h이다}
   contracts:
-  - {when: RpmbSend and Done and not pre(RPMB.KeySet) and Frame.Req != 'KeyProgram', then: RPMB.Result == 'KeyNotSet'}
+  - {when: RpmbSend and Done and not pre(RPMB.KeySet) and not RPMB.KeySet, then: RPMB.Result == 'KeyNotSet'}
 - id: NVME-FTB-049
   title: 키 프로그래밍 뒤의 키 없음 결과 금지
   type: interface
@@ -398,7 +399,7 @@ requirements:
   why: 인증된 호스트의 허용이 효력을 가져야 한다
   verify: {method: test, criteria: 바이트 2를 02h로 만든 뒤 WPS 011b가 성공하고 01h로 만든 뒤 WPS 010b가 성공한다}
   contracts:
-  - {when: "cmd.op == 'SetFeatures' and cmd.FID == 'NsWriteProtect' and (FV.FID != 'NsWriteProtect' or FV.Changeable) and pre(NS.WPS) in {'None','Protected'} and ((cmd.WPS == 'Permanent' and pre(DCB.WpacPermanent)) or (cmd.WPS == 'UntilPowerCycle' and pre(DCB.WpacUntilPc)))", then: cqe.status != 'FeatNotChangeable'}
+  - {when: "cmd.op == 'SetFeatures' and cmd.FID == 'NsWriteProtect' and FV.FID == 'NsWriteProtect' and FV.Changeable and pre(NS.WPS) in {'None','Protected'} and ((cmd.WPS == 'Permanent' and pre(DCB.WpacPermanent)) or (cmd.WPS == 'UntilPowerCycle' and pre(DCB.WpacUntilPc)))", then: cqe.status != 'FeatNotChangeable'}
 - id: NVME-FTB-072
   title: 보호를 켠 직후의 부트 파티션 잠금
   type: security
@@ -435,6 +436,17 @@ requirements:
   verify: {method: test, criteria: 키가 없는 장치에 보낸 쓰기와 MAC이 틀린 쓰기와 보호를 끄려는 쓰기 뒤에 읽은 512바이트와 카운터가 이전과 같다}
   contracts:
   - {when: DcbWriteReq and DcbWriteBad, then: stable(DCB.BpProtect) and stable(DCB.Bp0Lock) and stable(DCB.Bp1Lock) and stable(DCB.WpacUntilPc) and stable(DCB.WpacPermanent) and stable(DCB.Counter), invariant: true}
+- id: NVME-FTB-090
+  title: 장치 구성 블록 쓰기와 대상 0의 쓰기 카운터
+  type: functional
+  priority: must
+  src: [X8.10.3-A]
+  when: 장치 구성 블록 쓰기를 처리하면
+  actor: 컨트롤러
+  shall: RPMB 대상 0의 쓰기 카운터 `RPMB.Counter`를 바꾸지 않아야 한다
+  why: 두 카운터가 함께 바뀌면 호스트가 따로 세는 데이터 쓰기의 카운터가 어긋나 다음 쓰기가 거부된다
+  verify: {method: test, criteria: 대상 0의 카운터를 읽고 장치 구성 블록 쓰기를 성공과 실패로 한 번씩 끝낸 뒤 다시 읽은 카운터가 처음과 같다}
+  contracts: [{when: DcbWriteReq, then: stable(RPMB.Counter), invariant: true}]
 - id: NVME-FTB-075
   title: 장치 구성 블록 쓰기의 그 밖의 오류
   type: interface
@@ -492,7 +504,7 @@ requirements:
   why: 키를 프로그램하는 단계는 인증하지 않으므로 이 자리에 다른 값을 두면 호스트가 인증된 응답으로 오해할 수 있다
   verify: {method: test, criteria: 응답 종류 0100h의 프레임에서 대상과 결과와 종류를 뺀 모든 바이트가 0이다}
   contracts:
-  - {when: RpmbReply and RPMB.ReplyTo == 'KeyProgram', then: RpmbRsp.Mac == 'Zero' and RpmbRsp.Nonce == 0 and RpmbRsp.Counter == 0 and RpmbRsp.Addr == 0 and RpmbRsp.Sectors == 0}
+  - {when: RpmbKeyReply, then: RpmbRsp.Mac == 'Zero' and RpmbRsp.Nonce == 0 and RpmbRsp.Counter == 0 and RpmbRsp.Addr == 0 and RpmbRsp.Sectors == 0}
 - id: NVME-FTB-079
   title: 쓰기 카운터 응답의 내용
   type: security
@@ -576,8 +588,8 @@ requirements:
   contracts:
   - {when: RpmbSend and Frame.Req == 'DataRead' and Done and pre(RPMB.KeySet) and not RPMB.AddrOk, then: RPMB.Result == 'AddrFailure'}
   - {when: RpmbSend and Frame.Req == 'DataRead' and Done and pre(RPMB.KeySet) and RPMB.AddrOk and RPMB.ReadMedia == 'TransferFails', then: RPMB.Result == 'ReadFailure'}
-  - {when: RpmbSend and Frame.Req == 'DataRead' and Done and pre(RPMB.KeySet) and RPMB.AddrOk and RPMB.ReadMedia == 'OtherError', then: RPMB.Result == 'GeneralFailure'}
-  - {when: RpmbSend and Frame.Req == 'DataRead' and Done and pre(RPMB.KeySet) and RPMB.AddrOk and RPMB.ReadMedia == 'Ok', then: RPMB.Result == 'Successful'}
+  - {when: RpmbSend and Frame.Req == 'DataRead' and Done and pre(RPMB.KeySet) and RPMB.AddrOk and (RPMB.ReadMedia == 'OtherError' or RPMB.ReadMedia == 'Ok' and not RPMB.MacCalcOk), then: RPMB.Result == 'GeneralFailure'}
+  - {when: RpmbSend and Frame.Req == 'DataRead' and Done and pre(RPMB.KeySet) and RPMB.AddrOk and RPMB.ReadMedia == 'Ok' and RPMB.MacCalcOk, then: RPMB.Result == 'Successful'}
 - id: NVME-FTB-085
   title: 장치 구성 블록 읽기의 결과 값
   type: interface

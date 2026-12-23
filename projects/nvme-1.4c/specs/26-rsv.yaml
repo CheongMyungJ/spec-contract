@@ -53,7 +53,7 @@ requirements:
   type: functional
   priority: must
   src: [S8.8-03, S5.15.2.2-43, X7.1.1-A]
-  derived: "예약을 지원하지 않는 네임스페이스에 보낸 예약 명령은 8.8절에 따라 0h/01h로 끝나므로 대상 네임스페이스의 조건을 더했다"
+  derived: "예약을 지원하지 않는 네임스페이스에 보낸 예약 명령은 8.8절에 따라 0h/01h로 끝나므로 대상 네임스페이스의 조건을 더했다. `CC.CSS`가 Admin 전용을 고른 동안에는 48쪽에 따라 모든 I/O 명령이 Invalid Command Opcode로 끝나므로 뺐다"
   where: 컨트롤러와 대상 네임스페이스가 모두 예약을 지원하면
   while: "`CC.CSS`가 I/O 명령 집합을 사용하도록 선택된 동안"
   when: 활성 네임스페이스에 보낸 Reservation Report, Register, Acquire, Release를 받으면
@@ -68,7 +68,8 @@ requirements:
   type: functional
   priority: must
   src: [X8.8-A]
-  if: 컨트롤러나 대상 네임스페이스가 예약을 지원하지 않는데 예약 명령을 받으면
+  derived: 유효하지 않거나 비활성인 NSID로 온 예약 명령의 상태는 NVME-CMD-006과 NVME-IOC-007이 정하므로 뺐다
+  if: 컨트롤러나 대상 네임스페이스가 예약을 지원하지 않는데 활성 네임스페이스에 보낸 예약 명령을 받으면
   actor: 컨트롤러
   shall: 명령을 `InvalidOpcode` 상태로 중단해야 한다
   why: 호스트가 예약으로 보호받는다고 잘못 믿지 않게 한다
@@ -154,6 +155,7 @@ requirements:
   type: functional
   priority: must
   src: [X8.8.3-B]
+  derived: 그림의 예약 명령 행은 NVME-RSV-042와 NVME-RSV-043과 NVME-RSV-046과 NVME-RSV-051이 정하고 공급사 고유 명령은 그림의 주에 따라 공급사가 정하므로 뺐다
   if: 예약 명령도 공급사 고유 명령도 아닌 명령이 네임스페이스 하나를 지정하고 보낸 호스트의 지위에서 예약의 종류가 Figure 466에 따라 그 명령을 막지 않으면
   actor: 컨트롤러
   shall: 명령을 `ResvConflict` 상태로 끝내지 않아야 한다
@@ -231,6 +233,7 @@ requirements:
   type: functional
   priority: must
   src: [X5.21.1.26.1-B]
+  derived: PTPL이 꺼진 채 전원이 꺼졌다 켜진 단계에서는 Host Identifier와 관계없이 모든 등록이 사라지므로 뺐다 (NVME-RSV-016)
   if: 컨트롤러의 Host Identifier가 다른 값으로 바뀌면
   actor: 컨트롤러
   shall: 등록 여부와 예약 키와 보유자 지위를 새 Host Identifier가 가리키는 호스트의 것으로 판단하고 새 값이 0h이면 등록하지 않은 호스트로 다루어야 한다
@@ -238,6 +241,18 @@ requirements:
   verify: {method: test, criteria: 식별자 A로 종류 1h의 예약을 얻은 컨트롤러의 식별자를 B로 바꾸면 Write가 0h/83h로 끝나고 다시 A로 바꾸면 성공한다}
   contracts:
   - {when: HostRemapped and not PtplLost, then: "Resv.HostRegistered == (FEAT.HostId_HOSTID != 0 and NewHost.Registered) and implies(Resv.HostRegistered, Resv.HostKey == NewHost.Key) and Resv.HostHolds == (Resv.HostRegistered and (Resv.Type in {'WEAR','EAAR'} or (Resv.Type != 'None' and NewHost.Holds)))"}
+- id: NVME-RSV-080
+  title: Host Identifier가 모두 0h인 컨트롤러의 구분
+  type: functional
+  priority: must
+  src: [X5.21.1.26.1-B]
+  while: 이 컨트롤러의 `FEAT.HostId_HOSTID`가 0h인 동안
+  when: Host Identifier가 똑같이 0h인 다른 컨트롤러가 자기 호스트를 대상 네임스페이스에 등록하거나 등록을 해제하면
+  actor: 컨트롤러
+  shall: 다른 호스트의 일로 다루어 이 컨트롤러와 연관된 호스트의 등록 여부와 예약 키를 바꾸지 않아야 한다
+  why: 0h끼리 같은 호스트로 다루면 등록하지 않은 호스트가 예약된 네임스페이스에 쓸 수 있다
+  verify: {method: test, criteria: 두 컨트롤러의 Host Identifier가 모두 0h일 때 한쪽으로 등록하고 Exclusive Access 예약을 얻어도 다른 쪽의 Write가 0h/83h로 끝난다}
+  contracts: [{when: FEAT.HostId_HOSTID == 0 and stable(FEAT.HostId_HOSTID) and PeerStep and Peer.Resv == 'None' and Peer.ZeroIdRegs, then: stable(Resv.HostRegistered) and stable(Resv.HostKey)}]
 - id: NVME-RSV-020
   title: 전원 차단 뒤 유지 능력의 지원
   type: functional

@@ -405,9 +405,9 @@ requirements:
   priority: must
   src: [S5.15.2.2-49]
   derived: 6.4.2절은 새 데이터 전체를 돌려주는 것도 허용한다. 여기서는 두 문장을 모두 만족하는 이전 데이터를 요구한다 (D-D04). 실패한 뒤에 다른 쓰기가 성공했으면 그 데이터가 앞서 성공한 쓰기의 데이터가 되므로 마지막 쓰기가 실패한 경우만 정한다
-  if: 읽으려는 논리 블록들에 마지막으로 보낸 쓰기 명령이 `IDC.AWUPF` 이하의 크기로 이 블록들을 모두 덮고 실패했는데 `Read` 명령이 성공하면
+  if: "`IDC.AWUPF` 이하의 크기인 쓰기 명령이 실패한 뒤 그 명령이 마지막 쓰기인 논리 블록을 읽는 `Read` 명령이 성공하면"
   actor: 컨트롤러
-  shall: 실패한 쓰기보다 앞서 성공한 쓰기의 데이터를 돌려주어야 한다
+  shall: 그 블록들에 대해 실패한 쓰기보다 앞서 성공한 쓰기의 데이터를 돌려주어야 한다
   why: 호스트가 전원 차단 뒤에도 찢어진 데이터를 만나지 않게 한다
   verify: {method: test, criteria: AWUPF 크기의 쓰기 도중 전원을 끊는 시험을 1000회 반복하면 완료되지 않은 쓰기의 범위를 다시 읽을 때마다 이전 데이터 전체가 돌아온다}
   contracts: [{when: "cmd.op == 'Read' and Done and Read.AfterFailedWrite and Read.FailedNlb <= IDC.AWUPF", then: Read.Origin == 'Previous'}]
@@ -673,7 +673,7 @@ requirements:
   priority: must
   src: [X5.15.2.2-I]
   actor: 컨트롤러
-  shall: OAES의 비트 8과 9와 11과 12와 13과 14를 차례로 네임스페이스 속성, 펌웨어 활성화, 비대칭 접근 변경, Predictable Latency 이벤트 로그, LBA 상태 정보, Endurance Group 이벤트 로그의 알림을 실제로 지원하는 경우에만 1로 보고해야 한다
+  shall: OAES의 비트 8과 9와 11과 12와 13과 14를 차례로 네임스페이스 속성, 펌웨어 활성화, 비대칭 접근 변경, Predictable Latency 이벤트 로그, LBA 상태 정보, Endurance Group 이벤트 로그의 알림을 실제로 지원하면 1로 지원하지 않으면 0으로 보고해야 한다
   why: 호스트는 1인 비트의 이벤트만 켜고 0인 비트의 변화는 스스로 조회한다
   verify: {method: test, criteria: 여섯 비트마다 1이면 켠 이벤트가 해당 변화에서 도착하고 0이면 그 이벤트가 오지 않는다}
   contracts:
@@ -685,7 +685,7 @@ requirements:
   priority: must
   src: [X5.15.2.2-I]
   actor: 컨트롤러
-  shall: CTRATT의 비트 0부터 9까지를 차례로 128비트 Host Identifier, 비동작 전력 상태의 허용 모드, NVM Set, Read Recovery Level, Endurance Group, Predictable Latency Mode, 트래픽 기반 Keep Alive, 네임스페이스 입도 보고, SQ Associations, UUID List를 실제로 지원하는 경우에만 1로 보고해야 한다
+  shall: CTRATT의 비트 0부터 9까지를 차례로 128비트 Host Identifier, 비동작 전력 상태의 허용 모드, NVM Set, Read Recovery Level, Endurance Group, Predictable Latency Mode, 트래픽 기반 Keep Alive, 네임스페이스 입도 보고, SQ Associations, UUID List를 실제로 지원하면 1로 지원하지 않으면 0으로 보고해야 한다
   why: 호스트는 이 비트를 보고 기능에 딸린 명령과 필드를 쓸지 정한다
   verify: {method: test, criteria: 1인 비트의 기능은 해당 절의 시험을 통과하고 0인 비트의 기능에 딸린 CNS와 기능 번호의 요청은 오류로 끝난다}
   contracts:
@@ -697,7 +697,7 @@ requirements:
   priority: must
   src: [X5.15.2.2-I]
   actor: 컨트롤러
-  shall: LPA의 비트 0부터 4까지를 차례로 네임스페이스별 SMART 로그, Commands Supported and Effects 로그, Get Log Page의 확장 길이와 오프셋, 두 Telemetry 로그와 그 알림, Persistent Event Log를 실제로 지원하는 경우에만 1로 보고해야 한다
+  shall: LPA의 비트 0부터 4까지를 차례로 네임스페이스별 SMART 로그, Commands Supported and Effects 로그, Get Log Page의 확장 길이와 오프셋, 두 Telemetry 로그와 그 알림, Persistent Event Log를 실제로 지원하면 1로 지원하지 않으면 0으로 보고해야 한다
   why: 호스트는 이 비트를 보고 로그를 요청하고 오프셋으로 나누어 읽을지 정한다
   verify: {method: test, criteria: 1인 비트의 로그와 확장 필드를 쓴 Get Log Page가 성공하고 0인 비트의 로그를 요청하면 1h/09h로 끝난다}
   contracts:
@@ -710,7 +710,7 @@ requirements:
   src: [X5.15.2.2-I]
   derived: ONCS 비트 5와 NWPC의 비트 2:0은 NVME-RSV-003과 NVME-WPR-001이 같은 의무를 정하므로 뺐다
   actor: 컨트롤러
-  shall: ONCS의 비트 4와 6을 Save와 Select 필드와 Timestamp 기능을, FUSES의 비트 0을 Compare and Write 결합 명령을, VWC의 비트 0을 휘발성 쓰기 캐시를 실제로 지원하는 경우에만 1로 보고해야 한다
+  shall: ONCS의 비트 4와 6을 Save와 Select 필드와 Timestamp 기능을, FUSES의 비트 0을 Compare and Write 결합 명령을, VWC의 비트 0을 휘발성 쓰기 캐시를 실제로 지원하면 1로 지원하지 않으면 0으로 보고해야 한다
   why: 호스트는 이 비트를 보고 설정의 저장과 시각 설정과 결합 명령과 Flush를 쓸지 정한다
   verify: {method: test, criteria: 네 비트 가운데 1인 비트의 기능은 요청이 처리되고 ONCS와 FUSES에서 0인 비트의 기능은 요청이 오류로 끝난다}
   contracts: [{then: IDC.ONCS_Save == Impl.FeatSave and IDC.ONCS_Timestamp == FCAP.Timestamp_Supported and IDC.FUSES_CompareWrite == Impl.CompareWrite and IDC.VWC_Present == Impl.WriteCache}]
@@ -720,7 +720,7 @@ requirements:
   priority: must
   src: [X5.15.2.2-I]
   actor: 컨트롤러
-  shall: FNA의 비트 0과 1을 포맷과 보안 삭제가 실제로 NVM 서브시스템의 모든 네임스페이스에 적용되는 경우에만, 비트 2를 Cryptographic Erase를 실제로 지원하는 경우에만 1로 보고해야 한다
+  shall: FNA의 비트 0과 1을 포맷과 보안 삭제가 실제로 NVM 서브시스템의 모든 네임스페이스에 적용되면 1로 아니면 0으로, 비트 2를 Cryptographic Erase를 실제로 지원하면 1로 아니면 0으로 보고해야 한다
   why: 적용 범위를 잘못 알면 호스트가 다른 네임스페이스의 데이터를 모르고 지운다
   verify: {method: test, criteria: 네임스페이스 두 개 가운데 하나만 지정한 포맷과 보안 삭제에서 다른 하나의 데이터가 지워지는지가 FNA 비트 0과 1과 각각 같다. 비트 2가 1이면 SES 010b인 포맷이 성공한다}
   contracts: [{then: IDC.FNA_FormatAll == Impl.FmtAllNs and IDC.FNA_EraseAll == Impl.EraseAllNs and IDC.FNA_Crypto == Impl.FmtCrypto}]
@@ -744,7 +744,7 @@ requirements:
   priority: must
   src: [X5.15.2.2-I]
   actor: 컨트롤러
-  shall: "`IDC.AVSCC_Standard`와 `IDC.NVSCC_Standard`를 공급사 고유 Admin 명령 전부와 공급사 고유 I/O 명령 전부가 Figure 107의 형식을 쓰는 경우에만 각각 1로 보고해야 한다"
+  shall: "`IDC.AVSCC_Standard`와 `IDC.NVSCC_Standard`를 공급사 고유 Admin 명령 전부와 공급사 고유 I/O 명령 전부가 Figure 107의 형식을 쓰면 각각 1로 아니면 0으로 보고해야 한다"
   why: 호스트의 일반 전달 경로는 이 비트가 1일 때만 전송 길이를 명령에서 읽어 낼 수 있다
   verify: {method: test, criteria: AVSCC와 NVSCC의 비트 0이 1인 장치에서 모든 공급사 고유 명령의 실제 전송 길이가 CDW10의 NDT가 나타내는 크기와 같다}
   contracts: [{then: IDC.AVSCC_Standard == Impl.VsAdminStandard and IDC.NVSCC_Standard == Impl.VsIoStandard}]

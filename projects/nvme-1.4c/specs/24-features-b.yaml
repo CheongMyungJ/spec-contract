@@ -496,13 +496,14 @@ requirements:
   type: performance
   priority: should
   src: [S5.21.1.21-01, S5.21.1.21-06, S8.22-08]
-  while: 마지막으로 읽은 뒤에 LBA Status Generation Counter가 바뀐 것을 알지 못한 동안
+  derived: 383쪽은 다시 읽은 카운터가 처음 읽은 값과 다르면 이 간격을 기다리지 않아도 된다고 하므로 그 경우를 뺐다
+  while: RAE를 0으로 두고 마지막으로 다시 읽은 LBA Status Generation Counter가 RAE를 1로 두고 처음 읽은 값과 다르지 않은 동안
   when: Retain Asynchronous Event 비트가 0인 Get Log Page로 LBA Status Information 로그를 읽으면
   actor: 호스트
   shall: 같은 방식으로 마지막에 읽은 뒤 `LSI.LSIPI`가 정한 시간(100ms 단위) 이상 지난 뒤에 읽는 것이 권고된다
   why: 로그를 읽을 때마다 컨트롤러가 보고 간격을 다시 시작하므로 너무 자주 읽으면 새 정보가 모이지 않는다
   verify: {method: test, criteria: LSIPI가 50인 장치에서 드라이버의 RAE 0인 로그 0Eh 읽기 사이의 간격이 모두 5초 이상이다}
-  contracts: [{when: cmd.op == 'GetLogPage' and cmd.LID == 'LbaStatus' and not cmd.RAE and not LsiGenDiffers, then: T.SinceLsiRead >= ms(100 * LSI.LSIPI)}]
+  contracts: [{when: cmd.op == 'GetLogPage' and cmd.LID == 'LbaStatus' and not cmd.RAE and not Host.LsiNewer, then: T.SinceLsiRead >= ms(100 * LSI.LSIPI)}]
 - id: NVME-FEB-043
   title: LBA 상태 정보 이벤트의 보고 간격
   type: performance

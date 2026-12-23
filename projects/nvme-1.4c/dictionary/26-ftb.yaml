@@ -90,6 +90,7 @@ defs:
   DcbWriteReq: {expr: RpmbSend and RPMB.Obs == 0 and Frame.Req == 'DcbWrite', desc: RPMB 대상 0에 보낸 인증된 장치 구성 블록 쓰기 요청}
   DcbWriteDone: {expr: DcbWriteReq and Done and pre(RPMB.KeySet), desc: 인증 키가 있는 대상 0에서 인증된 장치 구성 블록 쓰기의 처리가 끝남}
   RpmbReply: {expr: RpmbObsCmd and cmd.op == 'SecReceive' and Frame.Target == cmd.NSSF and Done and pre(RPMB.KeySet), desc: 인증 키가 있는 관찰 대상 RPMB가 응답 프레임을 돌려주는 Security Receive를 성공으로 완료함}
+  RpmbKeyReply: {expr: RpmbObsCmd and cmd.op == 'SecReceive' and Frame.Target == cmd.NSSF and Done and RPMB.ReplyTo == 'KeyProgram', desc: 관찰 대상 RPMB가 인증 키 프로그래밍의 응답 프레임을 돌려주는 Security Receive를 성공으로 완료함. 프로그래밍이 실패하여 키가 없는 경우도 든다}
   DcbWriteBad: {expr: not pre(RPMB.KeySet) or pre(DCB.Counter) == 0xFFFFFFFF or not RPMB.MacOk or DropsBpProtect, desc: 인증 키가 없거나 장치 구성 블록 쓰기가 카운터 만료와 MAC과 보호 해제의 세 검사 가운데 하나라도 통과하지 못함}
   DropsBpProtect: {expr: pre(DCB.BpProtect) and not Frame.BpProtect, desc: 장치 구성 블록 쓰기가 켜져 있는 부트 파티션 보호를 끄려고 함}
   DcbWriteOk: {expr: DcbWriteDone and pre(DCB.Counter) < 0xFFFFFFFF and RPMB.MacOk and not DropsBpProtect and Frame.Counter == pre(DCB.Counter) and RPMB.Media == 'Ok', desc: 장치 구성 블록 쓰기가 검사를 모두 통과하고 매체에 기록됨}

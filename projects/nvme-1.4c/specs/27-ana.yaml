@@ -456,7 +456,7 @@ requirements:
   src: [S8.20.3.5-02, S8.21.4-01, S8.21.4-05]
   derived: "`Identify`와 `GetLogPage`는 ANA 상태 때문에 실패하지 않고(8.20.4절) 호스트가 상태를 확인하는 데 쓰므로(8.21.4절, 8.21.5절) 네임스페이스를 지정했더라도 보내지 않을 명령에서 뺐다"
   while: "`Host.AnaSeen`이 ANA Inaccessible이거나 ANA Change인 동안"
-  if: 이 컨트롤러에 마지막으로 보낸 뒤 지난 시간이 `Host.RetryEvery`보다 짧으면
+  if: 이 컨트롤러의 그 상태를 명령의 완료 상태나 ANA 로그로 마지막으로 알게 된 뒤 지난 시간이 `Host.RetryEvery`보다 짧으면
   actor: 호스트
   shall: 이 컨트롤러로 그 ANA 그룹의 네임스페이스를 지정한 명령을 보내지 않는 것이 권고된다
   why: 전이 중에 곧바로 다시 보내면 같은 실패만 되풀이된다
@@ -469,12 +469,12 @@ requirements:
   src: [S8.21.4-05]
   while: "`Host.AnaSeen`이 ANA Inaccessible이거나 ANA Change이고 처음 실패한 뒤 지난 시간이 `IDC.ANATT`초보다 짧은 동안"
   actor: 호스트
-  shall: "`Host.RetryEvery`를 `IDC.ANATT`초 이하인 한 값으로 유지하는 것이 권고된다"
+  shall: "`Host.RetryEvery`를 0보다 크고 `IDC.ANATT`초 이하인 한 값으로 유지하는 것이 권고된다"
   why: ANATT를 같은 간격으로 나누면 전이가 언제 끝나도 늦지 않게 알아챈다
   verify: {method: test, criteria: ANATT가 30인 장치에서 재시도 사이의 간격이 10초 3회 또는 3초 10회처럼 모두 같다}
   contracts:
-  - {when: "IDC.CMIC_ANA and AnaWindow and Host.AnaSeen in {'Inaccessible','Change'}", then: Host.RetryEvery <= ms(1000 * IDC.ANATT)}
-  - {when: "IDC.CMIC_ANA and AnaWindow and pre(Host.AnaSeen) in {'Inaccessible','Change'} and pre(Host.RetryEvery) <= ms(1000 * IDC.ANATT)", then: stable(Host.RetryEvery)}
+  - {when: "IDC.CMIC_ANA and AnaWindow and Host.AnaSeen in {'Inaccessible','Change'}", then: Host.RetryEvery > 0 and Host.RetryEvery <= ms(1000 * IDC.ANATT)}
+  - {when: "IDC.CMIC_ANA and AnaWindow and pre(Host.AnaSeen) in {'Inaccessible','Change'} and pre(Host.RetryEvery) > 0 and pre(Host.RetryEvery) <= ms(1000 * IDC.ANATT)", then: stable(Host.RetryEvery)}
 - id: NVME-ANA-039
   title: ANA 변경 알림 뒤의 로그 읽기
   type: interface
@@ -483,7 +483,7 @@ requirements:
   derived: 로그를 언제까지 읽어야 하는지는 원문에 없다. 읽기가 언젠가 일어난다는 진행성은 한 단계의 값으로 판정할 수 없어 계약에는 로그를 읽기 전에 알고 있던 상태를 새 상태로 보고 쓰지 않는다는 조건을 두었다
   when: ANA 변경 알림을 받으면
   actor: 호스트
-  shall: ANA 로그를 읽어 새 ANA 상태를 확인하는 것이 권고된다
+  shall: ANA 로그를 읽어 ANA 상태의 변화와 ANA 그룹에 든 NSID의 추가와 제거와 이동을 모두 확인하는 것이 권고된다
   why: 알림에는 어느 그룹이 어떻게 바뀌었는지가 들어 있지 않다
   verify: {method: test, criteria: 알림을 받은 뒤 로그 0Ch 읽기가 관찰되고 첫 읽기가 실패하면 다시 읽으며 읽기가 성공하기 전에는 드라이버가 기록한 경로 상태가 확인된 것으로 표시되지 않는다}
   contracts: [{when: IDC.CMIC_ANA and Host.AnaNoticeOpen, then: not Host.AnaConfirmed}]
@@ -575,5 +575,4 @@ requirements:
   why: 전이가 끝났는데도 멈추어 있으면 접근할 수 있는 네임스페이스의 I/O가 지연된다
   verify: {method: test, criteria: 03h에서 멈춘 쓰기 부하가 알림을 받고 읽은 로그에서 01h를 확인한 뒤 그 컨트롤러로 재개되고 로그를 읽기 전에는 재개되지 않는다}
   contracts:
-  - {when: "IDC.CMIC_ANA and Path.HeldCmds and AnaAllRead and (Host.AnaSeen in {'Optimized','NonOptimized'} or OtherUsable)", then: Host.AnaResumes}
-  - {when: IDC.CMIC_ANA and Host.AnaResumes, then: "Host.AnaConfirmed and Host.PicksPath and Host.PathState in {'Optimized','NonOptimized'}"}
+  - {when: "IDC.CMIC_ANA and Path.HeldCmds and AnaAllRead and (Host.AnaSeen in {'Optimized','NonOptimized'} or OtherUsable)", then: "Host.AnaResumes and Host.PicksPath and Host.PathState in {'Optimized','NonOptimized'}"}

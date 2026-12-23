@@ -453,6 +453,17 @@ requirements:
   why: 호스트가 설정하지 않아도 제조사가 정한 경고 온도에서 경고가 나온다
   verify: {method: test, criteria: Select가 001b이고 TMPSEL 0h와 THSEL 00b인 Get Features의 TMPTH가 WCTEMP와 같다}
   contracts: [{when: IDC.WCTEMP != 0, then: FDEF.TempThreshold_OverComposite == IDC.WCTEMP}]
+- id: NVME-FEA-090
+  title: 센서 온도 임계값의 기본값
+  type: data
+  priority: must
+  src: [X5.21.1.4-B]
+  where: 온도 센서를 구현한 경우
+  actor: 컨트롤러
+  shall: 그 센서의 과열 임계값 기본값을 FFFFh로 저온 임계값 기본값을 0h로 두어야 한다
+  why: 호스트가 임계값을 정하기 전에는 센서 온도 때문에 경고가 생기지 않아야 한다
+  verify: {method: test, criteria: 온도 센서 필드가 0이 아닌 센서마다 Select 001b로 읽은 과열 임계값이 FFFFh이고 저온 임계값이 0h이다}
+  contracts: [{when: Temp.SensorPresent, then: FDEF.TempThreshold_OverSensor == 65535 and FDEF.TempThreshold_UnderSensor == 0}]
 # -- 5.21.1.5 Error Recovery
 - id: NVME-FEA-038
   title: 할당 해제 블록 오류를 켜는 조건

@@ -127,7 +127,7 @@ requirements:
   src: [S8.22-07]
   when: RAE를 0으로 두고 로그 0Eh의 헤더를 다시 읽으면
   actor: 호스트
-  shall: 처음 읽은 값과 `LOG.LbaStatus_LSGC`가 같은 경우에만 읽어 둔 내용을 최신으로 보는 것이 권고된다
+  shall: 처음 읽은 값과 `LOG.LbaStatus_LSGC`가 같으면 읽어 둔 내용을 최신으로 보고 다르면 최신으로 보지 않는 것이 권고된다
   why: 값이 다르면 읽어 둔 내용보다 새로운 자료가 로그에 있다
   verify: {method: test, criteria: 다시 읽은 카운터가 처음 값보다 1 크면 호스트가 로그 전체를 다시 읽는다}
   contracts: [{when: pre(ReadsLbaStatusLog and Done and not cmd.RAE), then: Host.LsiFresh == (Host.LsiGen == pre(LOG.LbaStatus_LSGC))}]
@@ -136,13 +136,13 @@ requirements:
   type: performance
   priority: may
   src: [S8.22-08]
-  derived: 이 간격은 RAE를 0으로 둔 읽기 사이의 간격이므로(5.21.1.21절) RAE를 0으로 둔 읽기를 허용한다고 적었다. 카운터가 다름을 안 바로 다음 단계에 허용되면 그 뒤에도 허용된다
-  if: RAE를 0으로 두고 다시 읽은 LBA Status Generation Counter가 처음 읽은 값과 다르면
+  derived: 이 간격은 RAE를 0으로 둔 읽기 사이의 간격이므로(5.21.1.21절) RAE를 0으로 둔 읽기를 허용한다고 적었다.
+  if: RAE를 0으로 두고 마지막으로 다시 읽은 LBA Status Generation Counter가 RAE를 1로 두고 처음 읽은 값과 다르면
   actor: 호스트
   shall: "`LSI.LSIPI`가 정한 간격이 지나기 전에 RAE를 0으로 두고 로그 0Eh를 다시 읽을 수 있다"
   why: 읽어 둔 내용이 이미 낡았으므로 기다릴 이유가 없다
   verify: {method: test, criteria: LSIPI가 10(1초)이고 카운터가 다르면 1초 안에 다시 읽은 명령을 컨트롤러가 성공으로 끝낸다}
-  contracts: [{when: LsiGenDiffers, may: ReadsLbaStatusLog and not cmd.RAE and T.SinceLsiRead < ms(100 * LSI.LSIPI)}]
+  contracts: [{when: Host.LsiNewer, may: ReadsLbaStatusLog and not cmd.RAE and T.SinceLsiRead < ms(100 * LSI.LSIPI)}]
 # ---- 8.23
 - id: NVME-FTC-012
   title: DTWIN에서의 예측 가능한 지연
@@ -379,7 +379,7 @@ requirements:
   type: performance
   priority: should
   src: [S8.25-02]
-  derived: 원문은 NPWG와 SWS의 배수를 함께 권고한다. 스트림을 지정한 쓰기에도 NPWG의 배수를 함께 적용하는 조건은 NVME-FTC-030에 있다. 두 값이 배수 관계가 아니면 8.25.1절의 우선순위에 따라 SWS만 따른다 (D-H11). SWS가 명령 하나의 최대 블록 수나 최적 I/O 경계 간격보다 크면 지킬 수 없어 그 경우를 뺐다 (D-H12)
+  derived: 원문은 NPWG와 SWS의 배수를 함께 권고한다. 스트림을 지정한 쓰기에도 NPWG의 배수를 함께 적용하는 조건은 NVME-FTC-030에 있다. 두 값이 배수 관계가 아니면 8.25.1절의 우선순위에 따라 SWS만 따른다 (D-H11). SWS가 명령 하나의 최대 블록 수나 최적 I/O 경계 간격보다 크면 지킬 수 없어 그 경우를 뺐다 (D-H12). Stream Write Size는 스트림에 쓰는 명령에만 뜻이 있으므로(Figure 519, 8.25.1절) 스트림을 지정한 쓰기로 한정했다
   while: 네임스페이스에서 Streams Directive가 켜져 있고 `STR.SWS`가 0이 아니면서 명령 하나와 최적 I/O 경계 간격 안에 들어가는 동안
   when: 스트림을 지정한 쓰기 명령을 제출하면
   actor: 호스트

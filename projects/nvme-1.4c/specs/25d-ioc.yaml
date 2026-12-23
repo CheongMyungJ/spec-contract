@@ -100,7 +100,7 @@ requirements:
   type: functional
   priority: must
   src: [S6.1.5-01, S4.2-06]
-  derived: "원문의 예외는 이렇게 다루었다. Format NVM과 Namespace Attachment와 네임스페이스 삭제는 할당되었으나 연결되지 않은 네임스페이스도 대상으로 하므로(Figure 331, 5.19절, 5.20절) 할당되지 않은 NSID만 거부한다. 컨트롤러나 NVM 서브시스템의 로그는 117쪽이 따로 정하고 네임스페이스에 적용되지 않는 기능은 301쪽이 따로 정하며 Identify는 CNS마다 5.15절이 정한다"
+  derived: "원문의 예외는 이렇게 다루었다. Format NVM과 Namespace Attachment와 네임스페이스 삭제는 할당되었으나 연결되지 않은 네임스페이스도 대상으로 하므로(Figure 331, 5.19절, 5.20절) 할당되지 않은 NSID만 거부한다. 컨트롤러나 NVM 서브시스템의 로그는 117쪽이 따로 정하고 네임스페이스에 적용되지 않는 기능은 301쪽이 따로 정하며 Identify는 CNS마다 5.15절이 정한다. 비활성 NSID가 온 공급사 고유 명령(69쪽)과 공급사 고유 기능(208쪽)의 동작은 공급사가 정하므로 뺐다"
   if: 연결된 네임스페이스를 대상으로 하는 명령의 NSID가 이 컨트롤러에서 비활성이거나 할당된 네임스페이스를 대상으로 하는 명령의 NSID가 할당되지 않은 번호이면
   actor: 컨트롤러
   shall: 명령을 `InvalidField` 상태로 중단해야 한다
@@ -351,7 +351,7 @@ requirements:
   title: 원자 경계 시작 위치의 상한
   type: data
   priority: must
-  src: [S6.4-01, S6.4.3-04, S5.15.2.1-11, S5.15.2.1-12]
+  src: [S6.4-01, S6.4.3-04, S5.15.2.1-11, S5.15.2.1-12, X6.4.3-A]
   derived: Figure 354의 주 1은 지원하는 값에만 조건을 적용하고 Figure 249는 경계 크기의 0h를 그 경계가 없다는 뜻으로 정했으므로 0h인 경계와는 비교하지 않는다 (결정 D-F04). 둘 다 0h인 경우는 NVME-IOC-059가 정한다
   where: 원자 경계의 크기를 하나 이상 0h가 아닌 값으로 보고하는 경우
   actor: 컨트롤러
@@ -389,7 +389,7 @@ requirements:
   title: 원자성이 필요한 쓰기의 정상 동작 경계 준수
   type: constraint
   priority: must
-  src: [S6.4-03]
+  src: [S6.4-03, X6.4.3-A]
   derived: 컨트롤러가 경계를 넘어서도 보장하는 크기는 6.4.3절에 따라 AWUN이다. 그보다 큰 쓰기만 경계의 제한을 받는다. NABSN을 넘은 쓰기에는 NAWUN에 따른 원자성만 보장되지 않으며 전원 차단의 경계는 NVME-IOC-060이 다룬다 (255쪽)
   if: "`IDC.AWUN`보다 큰 `Write`가 다른 명령과 섞이지 않는다고 가정하면"
   actor: 호스트
@@ -402,7 +402,7 @@ requirements:
   title: 정상 원자성을 보장하지 않는 쓰기
   type: functional
   priority: may
-  src: [S6.4-03, X6.4-B]
+  src: [S6.4-03, X6.4-B, X6.4.3-A]
   derived: 6.4.1절과 6.4.3절은 AWUN이나 NAWUN보다 크거나 NABSN의 경계를 넘는 쓰기에 명령 사이의 원자성을 보장하지 않는다고 적었다. AWUN 이하의 쓰기는 경계를 넘어도 NVME-IOC-032가 보장한다
   if: "`IDC.AWUN`보다 큰 `Write`가 `NsAwun`보다 크거나 NABSN이 정한 원자 경계를 넘으면"
   actor: 컨트롤러
@@ -415,7 +415,7 @@ requirements:
   title: 원자성이 필요한 쓰기의 전원 차단 경계 준수
   type: constraint
   priority: must
-  src: [S6.4-03]
+  src: [S6.4-03, X6.4.3-A]
   derived: 컨트롤러가 경계를 넘어서도 전원 차단에 대해 보장하는 크기는 6.4.3절에 따라 AWUPF이다. NABSPF를 넘은 쓰기에는 NAWUPF에 따른 원자성만 보장되지 않는다 (255쪽)
   if: "`IDC.AWUPF`보다 큰 `Write`가 전원 차단이나 오류로 중단되어도 일부 블록만 기록되는 일이 없다고 가정하면"
   actor: 호스트
@@ -428,7 +428,7 @@ requirements:
   title: 전원 차단 원자성을 보장하지 않는 쓰기
   type: reliability
   priority: may
-  src: [S6.4-03, X6.4-B]
+  src: [S6.4-03, X6.4-B, X6.4.3-A]
   derived: 6.4.2절과 6.4.3절은 AWUPF나 NAWUPF보다 크거나 NABSPF의 경계를 넘는 쓰기가 중단된 뒤의 데이터를 보장하지 않는다고 적었다
   if: "`IDC.AWUPF`보다 큰 `Write`가 `NsAwupf`보다 크거나 NABSPF가 정한 원자 경계를 넘으면"
   actor: 컨트롤러
@@ -455,9 +455,9 @@ requirements:
   type: reliability
   priority: must
   src: [S6.4.1-01]
-  if: 크기가 `NsAwupf` 이하이고 NABSPF가 정한 원자 경계를 넘지 않는 쓰기가 전원 차단이나 다른 오류로 실패한 뒤 같은 블록을 읽는 Read가 성공하면
+  if: 크기가 `NsAwupf` 이하이고 NABSPF가 정한 원자 경계를 넘지 않는 쓰기가 전원 차단이나 다른 오류로 실패한 뒤 그 쓰기가 마지막 쓰기인 블록들을 읽는 Read가 성공하면
   actor: 컨트롤러
-  shall: 실패한 쓰기 이전의 데이터 전체나 그 쓰기의 새 데이터 전체를 돌려주어야 한다
+  shall: 그 블록들에 대해 실패한 쓰기 이전의 데이터 전체나 그 쓰기의 새 데이터 전체를 돌려주어야 한다
   why: 이전 데이터와 새 데이터가 섞이면 파일 시스템의 기록이 깨진다
   verify: {method: test, criteria: NAWUPF가 1일 때 2블록 쓰기 도중 전원을 끊는 시험을 되풀이하면 다시 읽은 2블록이 언제나 모두 이전 데이터이거나 모두 새 데이터이다}
   contracts:
@@ -522,14 +522,15 @@ requirements:
   src: [S6.5-01]
   derived: PRACT가 1인 Write는 컨트롤러가 보호 정보를 만들어 넣으므로 검사할 값이 없다 (8.3.1.1절). 유형 1과 2는 Application Tag가 FFFFh이면 유형 3은 Reference Tag까지 FFFFFFFFh이면 검사가 꺼진다 (8.3.2절). 유형 3의 참조 태그 검사는 NVME-PIN-006과 NVME-PIN-007과 NVME-PIN-008이 정한다
   where: 대상 네임스페이스의 `IDNS.PI`가 None이 아닌 경우
-  when: 보호 정보를 매체에서 읽는 Read나 Compare나 Verify 또는 호스트에서 받는 Write로 태그 값이 검사를 끄지 않는 블록을 처리하면
+  when: 보호 정보를 매체에서 읽는 Read나 Compare나 Verify 또는 호스트에서 받는 Write가 태그 값이 검사를 끄지 않는 블록을 지정하면
   actor: 컨트롤러
-  shall: PRCHK 비트 2가 1일 때만 Guard를 비트 1이 1일 때만 Application Tag를 유형 1과 2에서 비트 0이 1일 때만 Reference Tag를 검사해야 한다
+  shall: PRCHK 비트 2가 고른 Guard와 비트 1이 고른 Application Tag와 유형 1과 2에서 비트 0이 고른 Reference Tag를 명령을 성공으로 완료하기 전에 모두 검사하고 고르지 않은 필드는 검사하지 않아야 한다
   why: 호스트가 고르지 않은 필드를 검사하면 다른 용도로 쓰는 태그 때문에 명령이 실패한다
   verify: {method: test, criteria: Guard만 틀리게 기록한 블록을 PRCHK 100b로 읽으면 2h/82h로 끝나고 011b로 읽으면 성공한다. Application Tag와 Reference Tag도 같은 방법으로 확인한다}
   contracts:
-  - {when: ChecksPi and IDNS.PI != 'None' and not Pi.Escaped, then: Pi.ChecksGuard == cmd.PRCHK_Guard and Pi.ChecksApp == cmd.PRCHK_App}
-  - {when: "ChecksPi and IDNS.PI in {'Type1','Type2'} and not Pi.Escaped", then: Pi.ChecksRef == cmd.PRCHK_Ref}
+  - {when: ChecksPi and IDNS.PI != 'None' and not Pi.Escaped, then: "(cmd.PRCHK_Guard or not Pi.ChecksGuard) and (cmd.PRCHK_App or not Pi.ChecksApp)"}
+  - {when: ChecksPi and IDNS.PI != 'None' and not Pi.Escaped and Done, then: "implies(cmd.PRCHK_Guard, Pi.ChecksGuard) and implies(cmd.PRCHK_App, Pi.ChecksApp)"}
+  - {when: "ChecksPi and IDNS.PI in {'Type1','Type2'} and not Pi.Escaped", then: "(cmd.PRCHK_Ref or not Pi.ChecksRef) and implies(Done and cmd.PRCHK_Ref, Pi.ChecksRef)"}
   - {when: ChecksPi and not cmd.PRCHK_Guard and not cmd.PRCHK_App and not cmd.PRCHK_Ref, then: "cqe.status not in {'GuardCheck','AppTagCheck','RefTagCheck'}"}
 - id: NVME-IOC-035
   title: 보호 정보가 없는 네임스페이스의 PRCHK 무시

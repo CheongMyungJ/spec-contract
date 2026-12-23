@@ -100,7 +100,9 @@ signals:
   WCt.IsAdmin: {t: bool, owner: cfg, desc: 살펴보는 컨트롤러가 Administrative 컨트롤러임}
   WCt.Attached: {t: bool, owner: ctrl, cover: hold, init: false, desc: 살펴보는 컨트롤러가 살펴보는 네임스페이스에 연결되어 있음. 연결과 분리와 삭제 명령은 NVM 서브시스템의 어느 컨트롤러가 받았든 이 단계의 명령으로 본다}
   WCt.AnaBlocks: {t: bool, owner: env, desc: ANA 조건 때문에 살펴보는 컨트롤러를 네임스페이스에 연결할 수 없음 (예를 들어 연결하면 ANA Persistent Loss 상태가 됨), ref: 8.20.3.4}
-  CList.EarlierFails: {t: bool, owner: env, desc: 컨트롤러 목록에서 살펴보는 컨트롤러보다 앞에 있는 항목 가운데 처리에 실패하는 것이 있음}
+  CList.HasBad: {t: bool, owner: host, desc: 형식이 올바른 컨트롤러 목록에 처리할 수 없는 항목이 있음}
+  CList.BadAt: {t: 0..2046, owner: host, desc: 컨트롤러 목록에서 처리할 수 없는 항목 가운데 처음 것의 번호 (0부터 셈). 그런 항목이 없으면 의미가 없음, ref: Figure 138}
+  cmd.ListBad: {t: bool, owner: host, desc: "Namespace Attachment 명령의 컨트롤러 목록이 Figure 138의 형식에 맞지 않음. 번호의 수가 2,047을 넘거나 번호가 커지는 차례로 놓이지 않은 경우이다", ref: Figure 138}
   Subsys.NsCount: {t: 0..0xFFFFFFFE, owner: env, desc: NVM 서브시스템에 있는 네임스페이스의 수}
   NsChg.ByOther: {t: bool, owner: env, desc: 이 단계의 네임스페이스 변화가 이 컨트롤러에 연결되어 있던 네임스페이스에 대해 다른 컨트롤러가 처리한 명령 때문에 생김}
   Ns.AnyFree: {t: bool, owner: env, desc: 유효한 NSID 가운데 아직 할당되지 않은 번호가 있음}
@@ -129,11 +131,12 @@ defs:
   CreatesNs: {expr: "cmd.op == 'NsMgmt' and cmd.NsOp == 'Create'", desc: 네임스페이스를 생성하는 명령}
   DeletesNs: {expr: "cmd.op == 'NsMgmt' and cmd.NsOp == 'Delete' and Done", desc: 삭제 동작의 명령이 성공함}
   DeletesWatched: {expr: DeletesNs and (cmd.NSID == WNS.ID or cmd.NsidKind == 'Broadcast'), desc: 살펴보는 네임스페이스를 대상에 포함한 삭제가 성공함}
-  AttachTurn: {expr: cmd.op == 'NsAttach' and cmd.NSID == WNS.ID and WCt.Listed and not CList.EarlierFails, desc: Namespace Attachment 명령이 앞선 항목에서 실패하지 않고 살펴보는 컨트롤러의 항목을 처리할 차례가 됨}
+  AttachTurn: {expr: cmd.op == 'NsAttach' and cmd.NSID == WNS.ID and WCt.Listed and not (CList.HasBad and CList.BadAt < WCt.At) and not cmd.ListBad, desc: Namespace Attachment 명령이 앞선 항목에서 실패하지 않고 살펴보는 컨트롤러의 항목을 처리할 차례가 됨}
   AttachPrivate: {expr: not WNS.Shared and WNS.AttachedElse, desc: 살펴보는 네임스페이스가 private이고 이미 다른 컨트롤러에 연결되어 있음}
   AttachEntryFails: {expr: "WCt.IsAdmin or (cmd.AttachSel == 'Attach' and (pre(WCt.Attached) or AttachPrivate or WCt.AnaBlocks)) or (cmd.AttachSel == 'Detach' and not pre(WCt.Attached))", desc: 살펴보는 컨트롤러의 항목을 처리할 수 없음}
   AttachEntryStatus: {expr: "cqe.status in {'NsAlreadyAttached','NsIsPrivate','NsNotAttached','AnaAttachFailed'}", desc: 목록의 어느 항목에서 연결이나 분리에 실패했음을 알리는 상태}
   FwCommitted: {expr: "cmd.op == 'FwCommit' and cqe.status in {'Success','FwNeedsConvReset','FwNeedsSubsysReset','FwNeedsCtrlReset'}", desc: Firmware Commit의 커밋 자체가 성공함. 리셋이 필요하다는 세 상태도 커밋은 성공했다는 뜻이다}
 axioms:
   - {id: AX-LISTADMIN, expr: "implies(WCt.Listed and WCt.IsAdmin, cmd.ListHasAdmin)", desc: 살펴보는 컨트롤러가 Administrative 컨트롤러이고 목록에 있으면 목록에는 Administrative 컨트롤러가 들어 있다}
+  - {id: AX-LISTBAD, expr: "implies(AttachTurn, AttachEntryFails == (CList.HasBad and CList.BadAt == WCt.At)) and implies(cmd.ListBad, not CList.HasBad)", desc: 앞선 항목이 모두 처리된 뒤 살펴보는 컨트롤러의 항목을 처리할 수 없으면 그 항목이 처음으로 처리할 수 없는 항목이다. 형식이 잘못된 목록에는 처리할 항목이 없다}
   - {id: AX-NSFREE, expr: "implies(WNS.Allocated and WNS.ID == 1 and IDC.NN == 1, not Ns.AnyFree)", desc: 유효한 NSID가 하나뿐이고 그 번호가 이미 할당되어 있으면 남은 번호가 없다}

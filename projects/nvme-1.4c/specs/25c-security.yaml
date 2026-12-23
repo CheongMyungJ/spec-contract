@@ -73,7 +73,7 @@ requirements:
   title: 추적 목록만 조회하는 동작이 돌려주는 LBA
   type: data
   priority: must
-  src: [S5.27-07]
+  src: [S5.27-07, S5.27-01]
   derived: 응답이 다룬 부분은 NVME-SEC-004와 같다. 빼는 LBA는 NVME-SEC-009가 보고를 금지한 것이다
   when: "`cmd.ATYPE`이 11h인 Get LBA Status 명령이 성공하면"
   actor: 컨트롤러
@@ -149,11 +149,11 @@ requirements:
   title: 남은 항목이 없음을 알리는 완료 조건
   type: data
   priority: must
-  src: [S5.27-08]
+  src: [S5.27-08, S5.27-07]
   derived: 남은 항목이 있을 때 2h를 쓰지 않는 것은 Figure 348의 완료 조건 정의에서 왔다
   when: 정의된 동작을 요청한 Get LBA Status 명령이 성공하면
   actor: 컨트롤러
-  shall: 지정한 범위에 돌려줄 LBA Status Descriptor가 남지 않았을 때에만 완료 조건을 2h로 돌려주어야 한다
+  shall: 지정한 범위에 돌려줄 LBA Status Descriptor가 남지 않았으면 완료 조건을 2h로 남았으면 2h가 아닌 값으로 돌려주어야 한다
   why: 호스트는 이 값으로 범위를 이어서 조회할지 정한다
   verify: {method: test, criteria: 대상 LBA가 없는 범위와 모두 돌려준 범위에서 CMPC가 2h이다. 서술자 10개가 필요한 범위를 MNDW가 서술자 4개 분량인 명령으로 조회하면 CMPC가 2h가 아니다}
   contracts:
@@ -288,5 +288,5 @@ requirements:
   why: 추적 목록의 크기는 구현이 정하고 버린 LBA는 다시 스캔하여 찾을 수 있다
   verify: {method: inspection, criteria: 10h로 조회한 직후 11h로 조회한 응답에 앞서 스캔으로 찾은 LBA가 있어도 없어도 규격 위반으로 판정하지 않는다}
   contracts:
-  - {when: GlsDone and cmd.ATYPE == 'Scan' and LbaInRange and Lba.PuKind == 'Untracked', may: Gls.AddsTracked}
-  - {when: GlsDone and cmd.ATYPE == 'Scan' and LbaInRange and Lba.PuKind == 'Untracked', may: not Gls.AddsTracked}
+  - {when: GlsDone and cmd.ATYPE == 'Scan' and LbaInRange and Gls.Listed and Lba.PuKind == 'Untracked', may: Gls.AddsTracked}
+  - {when: GlsDone and cmd.ATYPE == 'Scan' and LbaInRange and Gls.Listed and Lba.PuKind == 'Untracked', may: not Gls.AddsTracked}

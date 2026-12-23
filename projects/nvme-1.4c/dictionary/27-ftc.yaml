@@ -16,6 +16,7 @@ signals:
   Host.LsiAlertOpen: {t: bool, owner: host, init: false, desc: LBA Status Information Alert를 받은 뒤 호스트가 로그 0Eh의 처리를 아직 마치지 않음}
   Host.LsiCovered: {t: 0..0xFFFFFFFF, unit: bytes, owner: host, desc: 마지막 알림을 받은 뒤 호스트가 RAE를 1로 두고 로그 0Eh를 처음부터 이어서 읽은 바이트 수}
   Host.LsiGen: {t: 0..65535, owner: host, desc: 호스트가 RAE를 1로 두고 처음 읽은 LBA Status Generation Counter}
+  Host.LsiNewer: {t: bool, owner: host, init: false, desc: RAE를 0으로 두고 마지막으로 다시 읽은 LBA Status Generation Counter가 RAE를 1로 두고 처음 읽은 값과 달랐음}
   Host.LsiFresh: {t: bool, owner: host, desc: 호스트가 읽어 둔 로그 0Eh의 내용을 최신이라고 보고 사용함}
   Host.LsiDone: {t: bool, owner: host, desc: 호스트가 읽어 둔 로그 0Eh의 처리를 이 단계에서 마침}
   Host.DescsExamined: {t: 0..0xFFFFFFFF, owner: host, desc: 읽어 둔 로그의 LBA Range Descriptor 중 호스트가 Get LBA Status 명령으로 범위를 조사한 것의 수}
@@ -80,4 +81,5 @@ axioms:
   - {id: AX-UUIDLIST, expr: "(FwOld.Uuid != 0) == (UUIDL.Slot <= FwOld.UuidCount) and (FwNew.Uuid != 0) == (UUIDL.Slot <= FwNew.UuidCount)", desc: UUID List는 0h가 아닌 항목들 뒤에 0h 항목이 오는 목록이다 (8.24.2절)}
   - {id: AX-UUIDADD, expr: "implies(FwNew.SlotIsAdded, UuidIsValid and FwNew.Uuid != FwOld.Uuid)", desc: 이전 이미지에서 지원하지 않던 유효한 UUID는 이전 이미지의 같은 항목과 값이 다르다}
   - {id: AX-LSIRI, expr: Host.LsiriRead == (not AnyReset and LsiriWasRead), desc: "`Host.LsiriRead`의 정의. 기능 15h를 성공으로 읽으면 참이 되고 리셋이 일어나면 거짓이 된다"}
+  - {id: AX-LSINEWER, expr: "Host.LsiNewer == (LsiGenDiffers or (pre(Host.LsiNewer) and not pre(ReadsLbaStatusLog and Done and not cmd.RAE)))", desc: "`Host.LsiNewer`의 정의. RAE를 0으로 둔 읽기가 끝날 때마다 새로 정해지고 다음 읽기까지 유지된다"}
   - {id: AX-LSIALERT, expr: "Host.LsiAlertOpen == (pre(AE.Reports) == 'LbaStatusAlert' or (pre(Host.LsiAlertOpen) and not pre(Host.LsiDone)))", desc: "`Host.LsiAlertOpen`의 정의. 알림을 받으면 참이 되고 로그의 처리를 마치면 거짓이 된다"}

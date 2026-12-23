@@ -207,15 +207,15 @@ requirements:
   src: [S6.14-01]
   derived: 유형 1과 2는 Application Tag가 FFFFh이면 유형 3은 Reference Tag까지 FFFFFFFFh이면 PRCHK와 관계없이 검사가 꺼지고 유형 3의 참조 태그는 비교하지 않는 것이 권고된다 (8.3.2절). 두 경우는 이 요구사항에서 뺐다
   where: 대상 네임스페이스가 보호 정보를 쓰도록 포맷된 경우
-  when: PRCHK 비트가 하나라도 1인 Verify 명령으로 태그 값이 검사를 끄지 않는 블록을 처리하면
+  when: PRCHK 비트가 하나라도 1인 Verify 명령이 태그 값이 검사를 끄지 않는 블록을 지정하면
   actor: 컨트롤러
-  shall: 메타데이터 무결성 검사에 PRCHK가 고른 Guard와 Application Tag와 유형 1과 2의 Reference Tag를 포함해야 한다
+  shall: 명령을 성공으로 완료하기 전에 하는 메타데이터 무결성 검사에 PRCHK가 고른 Guard와 Application Tag와 유형 1과 2의 Reference Tag를 포함해야 한다
   why: 매체의 오류 정정 코드가 맞더라도 보호 정보가 틀린 블록은 Read에서 실패한다
   verify: {method: test, criteria: 유형 1에서 Reference Tag를 틀리게 기록한 블록을 PRCHK 001b로 검증하면 성공하지 않고 000b로 검증하면 보호 정보 오류로 끝나지 않는다}
   contracts:
-  - {when: cmd.op == 'Verify' and IDNS.PI != 'None' and cmd.PRCHK_Guard and not Pi.Escaped, then: Pi.ChecksGuard}
-  - {when: cmd.op == 'Verify' and IDNS.PI != 'None' and cmd.PRCHK_App and not Pi.Escaped, then: Pi.ChecksApp}
-  - {when: "cmd.op == 'Verify' and IDNS.PI in {'Type1','Type2'} and cmd.PRCHK_Ref and not Pi.Escaped", then: Pi.ChecksRef}
+  - {when: cmd.op == 'Verify' and IDNS.PI != 'None' and cmd.PRCHK_Guard and not Pi.Escaped and Done, then: Pi.ChecksGuard}
+  - {when: cmd.op == 'Verify' and IDNS.PI != 'None' and cmd.PRCHK_App and not Pi.Escaped and Done, then: Pi.ChecksApp}
+  - {when: "cmd.op == 'Verify' and IDNS.PI in {'Type1','Type2'} and cmd.PRCHK_Ref and not Pi.Escaped and Done", then: Pi.ChecksRef}
 - id: NVME-IOD-011
   title: 읽을 수 없는 블록에 대한 Verify의 실패
   type: reliability

@@ -56,8 +56,8 @@ requirements:
   type: functional
   priority: must
   src: [S4.2-07, S4.2-19, S6.1.5-02]
-  derived: 6.1.2절은 0h와 `IDC.NN`보다 큰 값을 유효하지 않은 NSID로 정하고 브로드캐스트 값인 FFFFFFFFh를 거기서 뺀다. 0h의 뜻이 명령마다 따로 정해진 경우는 원문의 예외에 해당하여 뺐다
-  if: NSID로 네임스페이스 하나를 가리키는 명령이나 NSID를 사용하는 공급사 고유 명령에서, `cmd.NSID`가 `IDC.NN`보다 크고 FFFFFFFFh가 아니거나 0h의 뜻이 따로 정해지지 않았는데 `cmd.NSID`가 0h이면
+  derived: 6.1.2절은 0h와 `IDC.NN`보다 큰 값을 유효하지 않은 NSID로 정하고 브로드캐스트 값인 FFFFFFFFh를 거기서 뺀다. 0h의 뜻이 명령마다 따로 정해진 경우는 원문의 예외에 해당하여 뺐다. NSID를 목록의 시작 번호로 쓰는 Identify는 5.15절이 따로 정하므로 네임스페이스를 가리키는 명령에 넣지 않았다
+  if: NSID로 네임스페이스를 가리키는 명령이나 모든 Set Features와 Get Features나 NSID를 사용하는 공급사 고유 명령에서, `cmd.NSID`가 `IDC.NN`보다 크고 FFFFFFFFh가 아니거나 0h의 뜻이 따로 정해지지 않았는데 `cmd.NSID`가 0h이면
   actor: 컨트롤러
   shall: 명령을 `InvalidNsOrFormat` 상태로 중단해야 한다
   why: 존재할 수 없는 번호라는 사실을 연결되지 않은 네임스페이스와 구분해 알린다
@@ -65,7 +65,7 @@ requirements:
   contracts:
   - {when: NsidPicksAny and cmd.NSID > IDC.NN and cmd.NSID != 0xFFFFFFFF, raises: InvalidNsOrFormat}
   - {when: NsidPicksAny and not ZeroNsidOk and cmd.NSID == 0, raises: InvalidNsOrFormat}
-  - {when: IsVendorCmd and cmd.VsUsesNsid and (cmd.NSID == 0 or (cmd.NSID > IDC.NN and cmd.NSID != 0xFFFFFFFF)), raises: InvalidNsOrFormat}
+  - {when: IsVendorCmd and cmd.VsUsesNsid and (cmd.NSID == 0 and not cmd.VsZeroNsid or (cmd.NSID > IDC.NN and cmd.NSID != 0xFFFFFFFF)), raises: InvalidNsOrFormat}
 - id: NVME-CMD-007
   title: 지원하지 않는 브로드캐스트 NSID의 거부
   type: functional

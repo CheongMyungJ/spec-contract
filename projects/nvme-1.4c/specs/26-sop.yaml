@@ -132,10 +132,10 @@ requirements:
   title: 남은 사용자 데이터의 영구 차단
   type: security
   priority: must
-  src: [S8.15-01]
+  src: [S8.15-01, X8.15-E]
   when: Sanitize 작업이 성공으로 끝나면
   actor: NVM 서브시스템
-  shall: 바뀌지 않고 남은 이전 사용자 데이터를 그때부터 영구히 어떤 경로로도 읽을 수 없게 해야 한다
+  shall: 캐시와 PMR과 할당되지 않았거나 할당 해제된 매체 영역을 포함한 모든 위치에 바뀌지 않고 남은 이전 사용자 데이터를 그때부터 영구히 어떤 경로로도 읽을 수 없게 해야 한다
   why: 결함 때문에 회수된 블록처럼 지울 수 없는 자리에 남은 데이터도 유출되면 안 된다
   verify: {method: test, criteria: "작업 전에 매체와 할당 해제한 블록과 CMB와 PMR에 기록한 표시 데이터를 작업이 성공한 직후, 그리고 새 쓰기와 리셋과 전원 재투입을 한 뒤에 NVMe와 NVMe-MI와 공급사 고유 명령으로 찾았을 때 모두 0건이다"}
   contracts:
@@ -315,7 +315,7 @@ requirements:
   title: Exit Failure Mode 동작의 허용
   type: functional
   priority: must
-  src: [S8.15-13, X8.15-C]
+  src: [S8.15-13, X8.15-C, S8.15.1-02]
   while: 비제한 완료 모드의 작업이 실패한 상태에서
   if: Exit Failure Mode 동작의 Sanitize 명령을 받으면
   actor: 컨트롤러
@@ -366,7 +366,7 @@ requirements:
   title: 조건을 갖춘 Sanitize 명령의 성공
   type: functional
   priority: must
-  src: [X8.15-A, S8.15-13]
+  src: [X8.15-A, S8.15-13, S8.15.1-02]
   if: 작업이 진행 중이 아닐 때 받은 작업 시작 명령이 지원하는 방식과 실패 뒤의 완료 모드 제한을 지키거나 비제한 완료 모드의 실패 뒤에 Exit Failure Mode 동작을 받았고 다른 오류가 없으면
   actor: 컨트롤러
   shall: 명령을 `Success` 상태로 완료해야 한다

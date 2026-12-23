@@ -268,7 +268,7 @@ requirements:
   priority: must
   src: [S3.1.16-03]
   actor: 컨트롤러
-  shall: "CMB를 지원하고 `CMBMSC.CRE`와 `CMBMSC.CMSE`가 1이며 `CMBMSC.CBA`에서 시작하는 CMB 범위의 끝이 2의 64제곱 이하이고 켜져 있는 PMR 범위와 겹치지 않을 때만 `CMB.SpaceOn`을 참으로 두어야 한다"
+  shall: "CMB를 지원하고 `CMBMSC.CRE`와 `CMBMSC.CMSE`가 1이며 `CMBMSC.CBA`에서 시작하는 CMB 범위의 끝이 2의 64제곱 이하이고 켜져 있는 PMR 범위와 겹치지 않으면 `CMB.SpaceOn`을 참으로 아니면 거짓으로 두어야 한다"
   why: 주소 공간을 벗어나거나 PMR과 겹친 범위를 켜면 접근이 어느 메모리로 가는지 정해지지 않는다
   verify: {method: test, criteria: 범위 끝이 정확히 2^64인 주소는 활성화되고 4KiB 더 큰 주소와 PMR과 겹친 주소는 활성화되지 않는다}
   contracts: [{then: CMB.SpaceOn == (Impl.CMB and CMBMSC.CRE and CMBMSC.CMSE and CmbBaseValid)}]
@@ -301,7 +301,7 @@ requirements:
   priority: must
   src: [S3.1.17-02, S3.1.17-03]
   actor: 컨트롤러
-  shall: "`CMBMSC.CRE`와 `CMBMSC.CMSE`가 1이고 `CMBMSC.CBA`에서 시작하는 CMB 범위의 끝이 2의 64제곱을 넘거나 켜져 있는 PMR 범위와 겹칠 때만 `CMBSTS.CBAI`를 1로 두어야 한다"
+  shall: "`CMBMSC.CRE`와 `CMBMSC.CMSE`가 1이고 `CMBMSC.CBA`에서 시작하는 CMB 범위의 끝이 2의 64제곱을 넘거나 켜져 있는 PMR 범위와 겹치면 `CMBSTS.CBAI`를 1로 아니면 0으로 두어야 한다"
   why: 호스트가 메모리 공간이 켜지지 않은 이유를 알 수 있다
   verify: {method: test, criteria: 겹친 주소에서는 CBAI가 1이고 유효한 주소와 CMSE가 0인 상태에서는 0이다}
   contracts: [{then: CMBSTS.CBAI == (CMBMSC.CRE and CMBMSC.CMSE and not CmbBaseValid)}]
@@ -399,7 +399,7 @@ requirements:
   priority: must
   src: [S3.1.18-02, S3.1.18-03]
   actor: 컨트롤러
-  shall: 호스트가 준 주소로 PMR을 참조하는 기능이 있을 때만 `PMRCAP.CMSS`를 1로 보고해야 한다
+  shall: 호스트가 준 주소로 PMR을 참조하는 기능이 있으면 `PMRCAP.CMSS`를 1로 없으면 0으로 보고해야 한다
   why: 이 비트가 1이면 PMRMSCL과 PMRMSCU를 쓸 수 있다
   verify: {method: inspection, criteria: 설계 문서의 기능 목록과 CMSS 값이 일치한다}
   contracts: [{then: PMRCAP.CMSS == Impl.PmrHostAddr}]
@@ -503,7 +503,7 @@ requirements:
   priority: must
   src: [S3.1.20-02, S3.1.20-03]
   actor: 컨트롤러
-  shall: "`PMRCAP.CMSS`와 `PMRMSC.CMSE`가 1이고 `PMRMSC.CBA`에서 시작하는 PMR 범위의 끝이 2의 64제곱을 넘거나 켜져 있는 CMB 범위와 겹칠 때만 `PMRSTS.CBAI`를 1로 두어야 한다"
+  shall: "`PMRCAP.CMSS`와 `PMRMSC.CMSE`가 1이고 `PMRMSC.CBA`에서 시작하는 PMR 범위의 끝이 2의 64제곱을 넘거나 켜져 있는 CMB 범위와 겹치면 `PMRSTS.CBAI`를 1로 아니면 0으로 두어야 한다"
   why: 호스트가 메모리 공간이 켜지지 않은 이유를 알 수 있다
   verify: {method: test, criteria: 겹친 주소에서는 CBAI가 1이고 유효한 주소와 CMSE가 0인 상태에서는 0이다}
   contracts: [{then: PMRSTS.CBAI == (PMRCAP.CMSS and PMRMSC.CMSE and not PmrBaseValid)}]
@@ -582,7 +582,7 @@ requirements:
   priority: must
   src: [S3.1.23-04]
   actor: 컨트롤러
-  shall: "`PMRCAP.CMSS`와 `PMRMSC.CMSE`가 1이며 `PMRMSC.CBA`에서 시작하는 PMR 범위의 끝이 2의 64제곱 이하이고 켜져 있는 CMB 범위와 겹치지 않을 때만 `PMR.SpaceOn`을 참으로 두어야 한다"
+  shall: "`PMRCAP.CMSS`와 `PMRMSC.CMSE`가 1이며 `PMRMSC.CBA`에서 시작하는 PMR 범위의 끝이 2의 64제곱 이하이고 켜져 있는 CMB 범위와 겹치지 않으면 `PMR.SpaceOn`을 참으로 아니면 거짓으로 두어야 한다"
   why: 주소 공간을 벗어나거나 CMB와 겹친 범위를 켜면 접근이 어느 메모리로 가는지 정해지지 않는다
   verify: {method: test, criteria: 범위 끝이 정확히 2^64인 주소는 활성화되고 CMB와 겹친 주소는 활성화되지 않는다}
   contracts: [{then: PMR.SpaceOn == (PMRCAP.CMSS and PMRMSC.CMSE and PmrBaseValid)}]
