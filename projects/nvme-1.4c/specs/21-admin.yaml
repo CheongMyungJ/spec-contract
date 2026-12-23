@@ -255,13 +255,13 @@ requirements:
   type: interface
   priority: must
   src: [X5.8-A]
-  derived: Figure 169에서 0h는 진행 중인 시험이 없다는 뜻이다. 시험이 끝나는 단계에 0h로 바꾸는 것은 NVME-DST-003과 NVME-DST-009부터 NVME-DST-012까지가 정하므로 여기서는 새 요청 없이 다른 값이 되지 않는 것만 정했다
-  while: 이 컨트롤러가 시작한 자체 시험이 없고 새 시험(STC 1h, 2h, Eh)을 요청받지 않은 동안
+  derived: Figure 169에서 0h는 진행 중인 시험이 없다는 뜻이다. 시험이 끝나는 단계에 0h로 바꾸는 것은 NVME-DST-003과 NVME-DST-009부터 NVME-DST-012까지가 정하므로 여기서는 새 요청 없이 다른 값이 되지 않는 것과, 파라미터를 검사한 뒤에야 현재 동작을 바꾸고 시험을 시작하는 순서에 따라 오류로 끝난 요청이 시험을 시작하지 않는 것만 정했다
+  while: 이 컨트롤러가 시작한 자체 시험이 없고, 공급사 고유 시험(STC Eh)도 요청받지 않았으며, 짧은 시험(STC 1h)이나 긴 시험(STC 2h)을 요청한 명령도 받지 않았거나 그 명령이 오류로 끝난 동안
   actor: 컨트롤러
   shall: "`St.State`를 시험 없음인 `Idle`로 두어야 한다"
   why: 0h로 돌아오지 않으면 호스트가 끝난 시험을 계속 기다린다
-  verify: {method: test, criteria: 긴 시험 중에 보낸 STC Fh가 완료된 뒤 읽은 로그 06h의 현재 동작이 0h이다}
-  contracts: [{when: "pre(St.State) == 'Idle' and not (cmd.op == 'SelfTest' and cmd.STC in {1, 2, 14})", then: St.State == 'Idle'}]
+  verify: {method: test, criteria: "긴 시험 중에 보낸 STC Fh가 완료된 뒤와, 연결되지 않은 NSID로 보낸 STC 1h가 오류로 끝난 뒤 읽은 로그 06h의 현재 동작이 0h이다"}
+  contracts: [{when: "pre(St.State) == 'Idle' and not (cmd.op == 'SelfTest' and (cmd.STC == 14 or (cmd.STC in {1, 2} and not Failed)))", then: St.State == 'Idle'}]
 - id: NVME-ADM-048
   title: 진행 중인 시험이 없는 중단 요청
   type: functional

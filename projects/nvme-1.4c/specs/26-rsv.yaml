@@ -170,11 +170,12 @@ requirements:
   type: security
   priority: must
   src: [X8.8-B, X8.8.3-B]
+  derived: 여러 네임스페이스에 영향을 주는 명령은 NSID가 FFFFFFFFh인 명령과 Sanitize와, NSID가 하나를 가리켜도 FNA에 따라 모든 네임스페이스에 적용되는 Format NVM이다 (D-G06)
   if: 여러 네임스페이스에 영향을 주는 읽기나 쓰기 명령을 받았고 그 가운데 예약이 걸려 있으며 호스트에 필요한 권한이 없는 네임스페이스가 있으면
   actor: 컨트롤러
   shall: 명령을 `ResvConflict` 상태로 중단해야 한다
   why: 전체를 대상으로 한 Format NVM이나 Sanitize가 다른 호스트가 예약한 데이터를 지우면 안 된다
-  verify: {method: test, criteria: 다른 호스트가 네임스페이스 하나에 Write Exclusive 예약을 건 상태에서 NSID가 FFFFFFFFh인 Format NVM과 Sanitize가 0h/83h로 끝난다}
+  verify: {method: test, criteria: 다른 호스트가 네임스페이스 하나에 Write Exclusive 예약을 건 상태에서 NSID가 FFFFFFFFh인 Format NVM과 Sanitize가 0h/83h로 끝난다. FNA 비트 0이 1인 장치에서는 예약이 없는 네임스페이스 하나를 지정한 Format NVM도 0h/83h로 끝난다}
   contracts:
   - {when: ResvWide and Peer.LacksWide, raises: ResvConflict}
 - id: NVME-RSV-015

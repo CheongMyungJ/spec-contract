@@ -57,7 +57,7 @@ defs:
   ResvReads: {expr: "cmd.op in {'Compare','Read','SecReceive','Verify'}", desc: 예약 규칙에서 읽기로 다루는 명령 (Figure 466)}
   ResvWrites: {expr: "cmd.op in {'DSM','Flush','FormatNVM','NsAttach','NsMgmt','Sanitize','SecSend','Write','WriteUncorrectable','WriteZeroes'}", desc: 예약 규칙에서 쓰기로 다루는 명령 (Figure 466)}
   ResvNamesNs: {expr: "cmd.op != 'Sanitize' and cmd.NsidKind in {'Active','Inactive'}", desc: 명령이 대상 네임스페이스 하나를 지정함}
-  ResvWide: {expr: "(ResvReads or ResvWrites) and (cmd.NsidKind == 'Broadcast' or cmd.op == 'Sanitize')", desc: 예약 규칙의 대상이면서 여러 네임스페이스에 영향을 주는 명령}
+  ResvWide: {expr: "(ResvReads or ResvWrites) and (cmd.NsidKind == 'Broadcast' or cmd.op == 'Sanitize' or (cmd.op == 'FormatNVM' and FmtAll))", desc: "예약 규칙의 대상이면서 여러 네임스페이스에 영향을 주는 명령. NSID가 FFFFFFFFh인 명령, Sanitize, FNA에 따라 모든 네임스페이스에 적용되는 Format NVM이 든다"}
   ReadBlocked: {expr: "not pre(Resv.HostHolds) and (pre(Resv.Type) == 'EA' or (pre(Resv.Type) in {'EARO','EAAR'} and not pre(Resv.HostRegistered)))", desc: 예약 때문에 이 호스트의 읽기가 허용되지 않음 (Figure 466)}
   WriteBlocked: {expr: "not pre(Resv.HostHolds) and (pre(Resv.Type) in {'WE','EA'} or (pre(Resv.Type) in {'WERO','EARO','WEAR','EAAR'} and not pre(Resv.HostRegistered)))", desc: 예약 때문에 이 호스트의 쓰기가 허용되지 않음 (Figure 466)}
 axioms:
