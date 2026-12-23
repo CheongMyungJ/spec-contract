@@ -35,3 +35,13 @@ def test_list_belongs_to_the_sentence_that_introduces_it(monkeypatch):
 def test_same_wording_has_the_same_hash_and_different_ids(monkeypatch):
     s = run(monkeypatch, "2  Behaviour\n\nThis field shall be cleared.\n\nOther text.\n\nThis field shall be  cleared.")
     assert len(s) == 2 and s[0]["sha256"] == s[1]["sha256"] and s[0]["id"] != s[1]["id"]
+
+
+def test_capitalised_keyword_and_repeated_lead_ins(monkeypatch, tmp_path):
+    body = ("2  Behaviour\n\nRevision: Shall be set to 01h.\n\nThe device shall set the header:\n  a) type to 03h; and\n  b) size to 1.\n\n"
+            "Some text in between.\n\nThe device shall set the header:\n  a) type to 04h; and\n  b) size to 2.\n\nMandatory  Optional")
+    s = run(monkeypatch, body)
+    assert [x["kw"] for x in s] == ["shall"] * 3
+    assert "03h" in s[1]["text"] and "04h" in s[2]["text"] and "03h" not in s[2]["text"]
+    rest = X.uncovered(None, 2, 2, HEADER, s)
+    assert len(rest) == 1 and "[Mandatory]" in rest[0]
