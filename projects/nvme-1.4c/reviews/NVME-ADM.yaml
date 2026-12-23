@@ -1,0 +1,385 @@
+NVME-ADM-001:
+  digest: 0c8c3f6552a37f98
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 컨트롤러는 어느 때든 Admin 명령의 처리를 I/O 큐의 상태를 이유로 조금도 늦추지 않는 것이 좋다(지연 시간 0, should).
+NVME-ADM-002:
+  digest: a8adfd110bb5766e
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Admin 명령(공급사 고유 포함)을 처리하는 단계에서, opcode의 하위 2비트가 00b이면 컨트롤러는 데이터를 전송하지 않고, 01b이면 전송하지 않거나 호스트에서 컨트롤러 방향으로만, 10b이면 전송하지 않거나 컨트롤러에서 호스트 방향으로만 전송해야 한다. 11b에 대해서는 말하지 않는다.
+NVME-ADM-003:
+  digest: b7de8f93496b22b4
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 공급사가 정의한 Admin 명령(opcode C0h~FFh)마다 opcode의 하위 2비트가 00b인 것과 데이터 전송이 없는 것이 서로 필요충분이고, 01b인 것과 호스트에서 컨트롤러로의 전송이 필요충분이며, 10b인 것과 컨트롤러에서 호스트로의 전송이 필요충분이어야 한다. 따라서 11b이면 이 셋이 아닌 방향(양방향)이다.
+NVME-ADM-004:
+  digest: 99786b1373d0c619
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 호스트는 각 단계가 끝날 때 완료를 받지 않은 Abort 명령의 수를 Abort Command Limit(ACL, 0부터 세는 값)+1 이하로 유지하는 것이 좋다.
+NVME-ADM-005:
+  digest: b16aef18ad500d39
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Abort 명령을 완료하는 단계에서 컨트롤러가 그 대상 명령을 중단했다면, 그 앞 단계까지 이미 대상 명령의 완료 큐 항목을 Command Abort Requested 상태로 게시해 두었어야 한다.
+NVME-ADM-006:
+  digest: 71df4823d9158846
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Abort 명령을 완료하는 단계에서(상태 코드와 무관) 대상 명령을 중단했다면 완료 항목 Dword 0의 비트 0을 0으로 해야 한다.
+NVME-ADM-007:
+  digest: bc93fce7f2ef17e4
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Abort 명령을 완료하는 단계에서(상태 코드와 무관) 대상 명령을 중단하지 않았다면 완료 항목 Dword 0의 비트 0을 1로 해야 한다.
+NVME-ADM-008:
+  digest: 570e7dc65c4b9364
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 호스트가 Doorbell Buffer Config 명령을 내릴 때 Shadow Doorbell 버퍼와 EventIdx 버퍼로 준비한 물리적으로 연속인 메모리의 크기는 각각 정확히 직전 CC.MPS가 정한 메모리 페이지 크기(2^(12+MPS)바이트)와 같아야 한다.
+NVME-ADM-009:
+  digest: d2de6da7595d0ec9
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 호스트는 Doorbell Buffer Config 명령의 PRP1과 PRP2를 모두 직전 단계의 CC.MPS로 정한 메모리 페이지 크기의 배수로 주어야 한다.
+NVME-ADM-010:
+  digest: c31198f6dea8f517
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: (1) CAP.DSTRD가 10 + 직전 CC.MPS보다 크거나, 할당된 I/O 제출 큐 수나 완료 큐 수(직전 값)가 한도 2^(10+MPS-DSTRD)를 넘으면, 컨트롤러는 Doorbell Buffer Config 명령을 성공으로 끝내서는 안 된다. (2) Shadow Doorbell 버퍼가 이미 설정되어 있는데 아직 큐가 할당되지 않은 상태에서(직전
+    할당 수가 둘 다 0) Number of Queues의 Set Features를 성공시키면, 그때 할당하는 제출 큐 수와 완료 큐 수는 각각 그 한도 이하여야 한다.
+NVME-ADM-011:
+  digest: b3c9a73ae280ba8c
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Doorbell Buffer Config 명령의 PRP1이나 PRP2가 현재 메모리 페이지 크기의 배수가 아니거나, 두 버퍼 주소 가운데 컨트롤러가 접근할 수 없는 메모리를 가리키는 것이 있으면, 컨트롤러는 Invalid Field in Command로(또는 동시에 성립하는 다른 오류의 코드로) 끝내야 한다.
+NVME-ADM-012:
+  digest: 6a4cb0cc9379a5c7
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Doorbell Buffer Config 명령이 성공하면 그 단계부터 Shadow Doorbell/EventIdx 버퍼가 설정된 상태가 되고, 어떤 Controller Level Reset이든 일어나거나 CC.EN이 0이면 설정이 해제된 상태가 되어야 한다.
+NVME-ADM-013:
+  digest: 6162d3ae832892ed
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Device Self-test 명령으로 짧은 시험이나 긴 시험이 성공적으로 시작될 때 NSID가 0이면 시험 대상은 컨트롤러만이어야 한다(네임스페이스 제외).
+NVME-ADM-014:
+  digest: f2da27bcccd8ab02
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Device Self-test 명령으로 짧은 시험이나 긴 시험이 성공적으로 시작될 때 NSID가 활성 네임스페이스이면 시험 대상은 한 네임스페이스(를 포함한 범위)이며 그 NSID는 명령의 NSID와 같아야 한다.
+NVME-ADM-015:
+  digest: 27a533a109c87cca
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Device Self-test 명령으로 짧은 시험이나 긴 시험이 성공적으로 시작될 때 NSID가 브로드캐스트 값이면 시험 대상은 모든 활성 네임스페이스여야 한다.
+NVME-ADM-016:
+  digest: a3589f5fcfb466b2
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Device Self-test 명령(동작 코드와 무관)의 NSID가 유효하지 않은 값이면 Invalid Namespace or Format(또는 동시에 성립하는 다른 오류의 코드)로 끝낸다.
+NVME-ADM-017:
+  digest: cc4c48530016b04c
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Device Self-test 명령(동작 코드와 무관)의 NSID가 비활성 또는 할당되지 않은 네임스페이스이면 Invalid Field in Command(또는 동시에 성립하는 다른 오류의 코드)로 끝낸다.
+NVME-ADM-018:
+  digest: 25f5b1f73c58a558
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 컨트롤러는 STC가 1h 또는 2h인 Device Self-test 명령을 처리할 때 이 단계 시작 시 자신이 시작한 자체 시험(공급사 고유 시험 포함)이 진행 중이거나, 서브시스템이 한 번에 시험 하나만 지원하고 다른 컨트롤러가 시작한 시험이 진행 중이면 Device Self-test In Progress로(또는 동시에 성립하는 다른 오류 코드로)
+    끝내야 한다(must).
+NVME-ADM-020:
+  digest: 7e5246195f88e00b
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 직전 단계의 Sanitize 상태가 Idle(진행 중이거나 실패한 작업 없음)일 때, 리셋 없이 바로 활성화하는 Firmware Commit(CA=3)이 지정한 이미지가 활성화되면 호스트가 예상하지 못하는 컨트롤러 동작 변화를 일으키면, 컨트롤러는 그 명령을 Firmware Activation Requires Conventional Reset 상태(또는
+    동시에 성립하는 다른 오류의 코드)로 끝낸다.
+NVME-ADM-021:
+  digest: b6a48f0591f12b7a
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Commit Action이 110b 또는 111b인 Firmware Commit이 성공하면 컨트롤러가 바꾸거나 활성으로 표시한 부트 파티션은 명령의 BPID가 지정한 것이어야 한다.
+NVME-ADM-022:
+  digest: 8aee6e4256cb20a7
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Commit Action이 0~3인 Firmware Commit에서 Firmware Slot이 0이 아니면 컨트롤러는 명령이 지정한 그 슬롯을 사용해야 한다.
+NVME-ADM-023:
+  digest: 195303e7f6ee881a
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Commit Action이 0~3이고 Firmware Slot이 0인 Firmware Commit이 성공하면 컨트롤러가 사용한 슬롯 번호는 1 이상이고 컨트롤러가 지원하는 펌웨어 슬롯 수(FRMW 비트 3:1) 이하여야 한다.
+NVME-ADM-025:
+  digest: a0075ba4c33abb84
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 직전 단계에 활성화를 기다리던 이미지가 Conventional Reset을 필요로 했고 이번 단계에 Controller Reset(CC.EN 1에서 0) 또는 Function Level Reset이 일어나면, 실행 중인 이미지가 온 슬롯 번호는 직전 값과 같다.
+NVME-ADM-026:
+  digest: 2ea6ddf11be42849
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 직전 단계에 활성화를 기다리던 이미지가 NVM Subsystem Reset을 필요로 했고 이번 단계에 NVM Subsystem Reset이 아닌 Controller Level Reset(Controller Reset, Conventional Reset, FLR)이 일어나면, 실행 중인 이미지가 온 슬롯 번호는 직전 값과 같다.
+NVME-ADM-027:
+  digest: 54041a8a79dc7482
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 직전 단계에 아무 Controller Level Reset이나 기다리는 활성화가 있었고 종류와 관계없이 Controller Level Reset이 일어났으며 새 이미지를 읽어 실행하는 데 실패하지 않았으면, 컨트롤러는 직전까지 활성화 대상으로 정해 둔 슬롯을 실행 중인 슬롯으로 하고 그 슬롯에 지금 들어 있는 이미지를 실행해야 한다.
+NVME-ADM-028:
+  digest: a961228f6853aac3
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Commit Action이 011b가 아닌 Firmware Commit은 Firmware Activation Requires Controller Level Reset 상태로 끝나지 않는 것이 좋다.
+NVME-ADM-029:
+  digest: 4e70aa4a8396759b
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Commit Action이 1, 2, 3인 Firmware Commit에서 컨트롤러가 공급사 고유 이유로 그 이미지의 활성화를 금지하면 Firmware Activation Prohibited(또는 동시에 성립하는 다른 오류의 코드)로 끝낸다.
+NVME-ADM-030:
+  digest: 4e9c88eb76efb444
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 호스트가 Firmware Image Download를 보낼 때 이미 보낸 같은 이미지의 어떤 조각과도 dword 범위가 겹치지 않게 하는 것이 좋다(이번 시작이 이전 조각의 마지막 dword보다 뒤이거나 이번 마지막 dword가 이전 시작보다 앞).
+NVME-ADM-032:
+  digest: f2dfcacdea5f88a8
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 호스트가 부트 파티션을 갱신하면서 Firmware Image Download를 보낼 때 이번 조각의 시작은 이미 보낸 모든 조각의 마지막 dword보다 뒤여야 한다(오프셋이 커지는 순서로, 겹치지 않게).
+NVME-ADM-033:
+  digest: a172d07de419abbb
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 호스트는 부트 파티션 갱신과 펌웨어 이미지 갱신을 동시에 진행하지 않는 것이 좋다.
+NVME-ADM-034:
+  digest: 8a402c3c93c01828
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 마지막 리셋 또는 Firmware Commit 완료 이후 성공한 Firmware Image Download가 아직 하나도 없는 상태에서 Firmware Image Download를 처리하면(그 명령의 성공 여부와 무관), 그 단계에서 컨트롤러가 가진 커밋되지 않은 이미지 조각 가운데 마지막 리셋이나 Firmware Commit 완료보다 먼저 받은
+    것이 하나도 없어야 한다.
+NVME-ADM-036:
+  digest: a3dcd1de1c7b70aa
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 호스트가 Firmware Image Download로 펌웨어 이미지의 첫 부분을 담은 조각을 보낼 때 그 오프셋(OFST)은 0이어야 한다.
+NVME-ADM-037:
+  digest: 662cf301d13417e6
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Set Features의 Save와 Get Features의 Select를 지원하는 컨트롤러는, 임의의 기능에 대해 Saved 값을 요청한 Get Features가 성공할 때 그 기능이 저장할 수 없는 기능이거나 저장된 값이 없으면 기본값을 돌려주어야 한다.
+NVME-ADM-038:
+  digest: 06f44dec6af75775
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Set Features의 Save와 Get Features의 Select를 지원하는 컨트롤러는, 임의의 기능에 대해 Default 값을 요청한 Get Features가 성공하면 그 기능의 기본값을 돌려주어야 한다.
+NVME-ADM-039:
+  digest: 56fffd5f36f9be75
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 컨트롤러는 Namespace Attachment 명령과 Namespace Management 명령을 둘 다 지원하거나 둘 다 지원하지 않아야 한다.
+NVME-ADM-040:
+  digest: 27ae3d438b03f7a7
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: PRP를 쓰는 Namespace Attachment나 Namespace Management 명령에서 호스트는 PRP1의 페이지 안 오프셋과 전송 길이의 합이 두 메모리 페이지를 넘지 않게 해야 한다. 곧 PRP2가 PRP List 포인터가 되지 않아야 한다.
+NVME-ADM-041:
+  digest: ecf29898f7478107
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Namespace Management 생성이 성공하면 완료 항목 Dword 0에 담은 새 NSID는 1 이상 NN 이하이고, 그 단계를 시작할 때 이미 네임스페이스에 할당되어 있던 어떤 NSID와도 달라야 한다.
+NVME-ADM-042:
+  digest: 0e0f93204d1c6a3e
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 호스트는 Namespace Management 생성 명령을 보낼 때 네임스페이스 생성 자료 구조의 예약된 필드를 0으로 두어야 한다.
+NVME-ADM-043:
+  digest: 52a898b2c4c94fa6
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Namespace Management 명령이 Namespace Insufficient Capacity로 끝나면 컨트롤러는 그 명령의 오류 로그 항목의 Command Specific Information에 요청한 네임스페이스를 만드는 데 필요한 할당되지 않은 NVM 용량의 합계를 바이트로 기록해야 한다.
+NVME-ADM-045:
+  digest: 2dc77c2f74064f83
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Namespace Management 생성 명령을 처리할 때 할당되지 않은 유효 NSID가 없거나, 이미 있는 네임스페이스 수가 최대 수(MNAN이 0이 아니면 MNAN, 0이면 NN) 이상이면, 컨트롤러는 Namespace Identifier Unavailable로(또는 동시에 성립하는 다른 오류로) 끝내야 한다.
+NVME-ADM-046:
+  digest: 284c6f2e09027521
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 컨트롤러는 STC가 Fh(중단)인 Device Self-test 명령을, 그 밖에 명령을 중단할 다른 이유가 없으면 자체 시험의 진행 여부와 관계없이 성공으로 끝내야 한다.
+NVME-ADM-047:
+  digest: a5c29c450b193c69
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 컨트롤러는 STC Fh(중단)인 Device Self-test 명령을 성공으로 완료하는데 이 단계 시작 시 자신의 자체 시험이 진행 중이었거나 서브시스템이 하나만 지원하고 다른 컨트롤러의 시험이 진행 중이었으면, 그 단계에서 가장 최근에 시작한 자체 시험의 결과 구조가 로그에 만들어져 있어야 한다(must).
+NVME-ADM-048:
+  digest: b29f01b51f7e1b2d
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 컨트롤러는 STC Fh(중단)인 Device Self-test 명령을 처리할 때 이 단계 시작 시 자신의 시험이 진행 중이 아니고 서브시스템 단위의 다른 컨트롤러 시험도 진행 중이 아니면, 명령의 성공 여부와 관계없이 이 단계에서 Device Self-test 로그의 내용을 바꾸지 않아야 한다(must).
+NVME-ADM-049:
+  digest: 0035a29280394015
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Directive Receive 명령을 성공으로 끝내면 컨트롤러가 호스트로 전송한 데이터의 크기는 요청한 길이와 돌려줄 자료 구조의 크기 가운데 작은 쪽과 정확히 같아야 한다.
+NVME-ADM-050:
+  digest: d4ebcfe2b448fbb0
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 컨트롤러는 (1) Commit Action이 0~3인 Firmware Commit의 슬롯 번호가 지원하는 슬롯 수보다 크거나, (2) Commit Action이 0 또는 1이거나, 마지막 리셋 또는 커밋 뒤에 성공한 이미지 내려받기가 있으면서 3인 Firmware Commit이 읽기 전용인 슬롯 1을 지정하면, Invalid Firmware Slot으로(또는
+    동시에 성립하는 다른 오류의 코드로) 끝내야 한다.
+NVME-ADM-051:
+  digest: de02d63ccf806542
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: (1) Commit Action이 0 또는 1인 Firmware Commit의 커밋이 성공하면(상태가 Success이거나 Conventional Reset, NVM Subsystem Reset, Controller Level Reset이 필요하다는 세 상태 중 하나) 컨트롤러는 그 단계에서 이 커밋이 사용하는 슬롯의 이미지를 새로 내려받은 이미지로
+    바꾼다. (2) Commit Action이 3이고 마지막 리셋 또는 Firmware Commit 완료 이후 성공한 이미지 내려받기가 하나 이상 있으며 상태가 리셋이 필요하다는 세 상태 중 하나이면, 컨트롤러는 마찬가지로 그 슬롯의 이미지를 내려받은 이미지로 바꾼다.
+NVME-ADM-052:
+  digest: 232c96e855a4ac39
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Commit Action이 0인 Firmware Commit이 성공으로 완료되고, 그 단계에 Controller Level Reset이 없으며 같은 NVM 서브시스템의 다른 컨트롤러가 펌웨어 슬롯이나 실행이나 활성화 대기에 영향을 주지 않으면, 컨트롤러는 단계 시작 때 실행하던 바로 그 이미지를 계속 실행하고(같은 슬롯에 새로 들어간 이미지로도
+    바꾸지 않음) 활성화를 기다리는 리셋과 활성화 대기 슬롯도 직전 값 그대로 둔다.
+NVME-ADM-053:
+  digest: e18cc3584e74acd0
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 컨트롤러는 (1) Firmware Image Download의 dword 범위가 같은 이미지의 이미 보낸 다른 조각과 한 dword라도 겹치면 그 명령을, (2) 커밋하려는 이미지를 이루는 조각들 가운데 서로 겹치는 것이 있으면 Firmware Commit을 Overlapping Range로 끝내도 된다(may).
+NVME-ADM-054:
+  digest: 713c77c47d9c3e18
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 살펴보는 네임스페이스에 대한 Namespace Attachment 명령의 형식이 올바른 컨트롤러 목록에 어떤 컨트롤러가 들어 있고 그보다 앞에 처리할 수 없는 항목이 없으며 그 컨트롤러의 항목을 처리할 수 있을 때, 명령이 성공으로 끝나거나 항목 하나의 실패를 알리는 상태(이미 연결됨, private임, 연결되지 않음, ANA 연결 실패)로 끝나거나
+    처리할 수 없는 항목이 있어 Controller List Invalid로 끝나면, 연결 동작이면 그 컨트롤러가 네임스페이스에 연결되어 있고 분리 동작이면 연결되어 있지 않아야 한다. 처리할 수 없는 항목은 Administrative 컨트롤러, 연결 동작에서 이미 연결되었거나 private 네임스페이스가 다른 컨트롤러에 연결되어 있거나 ANA 때문에 연결할
+    수 없는 컨트롤러, 분리 동작에서 연결되어 있지 않은 컨트롤러이다. 따라서 명령이 뒤의 항목에서 실패해도 앞에서 처리한 항목의 결과는 남는다.
+NVME-ADM-055:
+  digest: 0a96634aebc9e2b6
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Controller Level Reset이 일어난 단계에 처리되는 명령이 Namespace Attachment도 Namespace Management 삭제도 아니면, 모든 컨트롤러와 네임스페이스의 연결 여부는 직전 단계와 같아야 한다.
+NVME-ADM-056:
+  digest: 0ca15b664d14e176
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Virtualization Management 명령이 보조 컨트롤러를 Offline으로 바꾸도록 요청하는 단계에서 NVM 서브시스템은 모든 컨트롤러의 네임스페이스 연결 상태를 직전 그대로 유지해야 한다.
+NVME-ADM-057:
+  digest: 85832c9cfb1e1dbd
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 연결 동작의 Namespace Attachment 명령에서 앞선 항목의 실패 없이 어떤 컨트롤러의 항목을 처리할 차례가 되었는데(목록의 형식은 올바름) 그 컨트롤러가 직전에 이미 그 네임스페이스에 연결되어 있으면, 컨트롤러는 Namespace Already Attached로(또는 동시에 성립하는 다른 오류의 코드로) 끝내야 한다.
+NVME-ADM-058:
+  digest: 41e131b96d3af7db
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 연결 동작의 Namespace Attachment 명령에서 앞선 항목의 실패 없이 어떤 컨트롤러의 항목을 처리할 차례가 되었는데(목록의 형식은 올바름) 그 컨트롤러는 연결되어 있지 않고, 네임스페이스가 private이며 이미 다른 컨트롤러에 연결되어 있으면, 컨트롤러는 Namespace Is Private로(또는 동시에 성립하는 다른 오류의 코드로)
+    끝내야 한다.
+NVME-ADM-059:
+  digest: 13480793fb5a79a4
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 분리 동작의 Namespace Attachment 명령에서 앞선 항목의 실패 없이 어떤 컨트롤러의 항목을 처리할 차례가 되었는데(목록의 형식은 올바름) 그 컨트롤러가 직전에 그 네임스페이스에 연결되어 있지 않으면, 컨트롤러는 Namespace Not Attached로(또는 동시에 성립하는 다른 오류의 코드로) 끝내야 한다.
+NVME-ADM-060:
+  digest: 2a50b5cd90ccd645
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 'ANA 보고를 지원하는 컨트롤러가 연결 동작의 Namespace Attachment 명령에서 앞선 항목의 실패 없이 어떤 컨트롤러의 항목을 처리할 차례가 되었는데(목록의 형식은 올바름) 그 컨트롤러가 연결되어 있지 않고 ANA 조건 때문에 연결할 수 없으면(예: 연결하면 ANA Persistent Loss가 됨), ANA Attach Failed로(또는
+    동시에 성립하는 다른 오류의 코드로) 끝내야 한다.'
+NVME-ADM-061:
+  digest: 377fe9b76e9ec0fa
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 형식이 올바른 컨트롤러 목록에 처리할 수 없는 항목이 있는 Namespace Attachment 명령이 이미 연결됨, private임, 연결되지 않음, ANA 연결 실패, Controller List Invalid 가운데 하나로 끝나면, 컨트롤러는 그 명령의 오류 로그 항목의 Command Specific Information에 처리할 수 없는
+    첫 항목의 바이트 위치(2 × 0부터 센 항목 번호 + 2)를 기록해야 한다.
+NVME-ADM-062:
+  digest: c4058b3d69dbd8d7
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 살펴보는 네임스페이스에 대한 Namespace Attachment 명령의 컨트롤러 목록에 처리할 수 없는 항목이 있으면, 그 첫 항목보다 뒤에 놓인 컨트롤러의 연결 여부는 직전과 같아야 한다.
+NVME-ADM-063:
+  digest: 7f134ba630597391
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: NVM 서브시스템은 네임스페이스 삭제 명령이 성공하면 그 NSID의 네임스페이스를(NSID가 FFFFFFFFh이면 모든 네임스페이스를) 단계가 끝날 때 남기지 않아야 하고, 대상이 아니면서 이미 할당되어 있던 네임스페이스는 그대로 남겨야 한다.
+NVME-ADM-064:
+  digest: 60bb5ff9c76f9821
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 네임스페이스 삭제 명령이 성공하면 NVM 서브시스템은 삭제 대상 네임스페이스(FFFFFFFFh이면 모두)를 모든 컨트롤러에서 연결되지 않은 상태로 만들어야 한다.
+NVME-ADM-065:
+  digest: 481d9a6aef9a7ba3
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: NVM 서브시스템에 네임스페이스가 하나도 없을 때 NSID가 FFFFFFFFh인 네임스페이스 삭제 명령을 받으면, 컨트롤러는 해당하는 다른 오류가 없는 한 성공으로 끝내야 한다.
+NVME-ADM-066:
+  digest: 8265c2deb4619bdb
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 이 컨트롤러에 연결되어 있던 네임스페이스가 다른 컨트롤러가 처리한 명령으로 삭제되었고 직전에 네임스페이스 속성 통지가 켜져 있었으면, 이 컨트롤러는 그 변화를 Namespace Attribute Changed 이벤트로 알려야 한다.
+NVME-ADM-067:
+  digest: 8ea870328a63744a
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 네임스페이스 생성 명령이 성공하면 그 단계에 새로 만들어진 네임스페이스(완료 항목이 알린 NSID)는 NVM 서브시스템의 어느 컨트롤러에도 연결되어 있지 않아야 한다.
+NVME-ADM-068:
+  digest: cfe8c0159775f22f
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 네임스페이스 생성 명령이 요청한 LBA 형식 번호가 지원하는 마지막 번호(0부터 세는 NLBAF)보다 크거나, 보호 정보 유형 1~3을 요청했는데 고른 형식의 메타데이터가 8바이트 미만이거나, 요청한 형식을 현재 구성이나 보안 상태 때문에 쓸 수 없으면, 컨트롤러는 Invalid Format으로(또는 동시에 성립하는 다른 오류의 코드로) 끝내야
+    한다.
+NVME-ADM-069:
+  digest: c9812f8797982250
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 네임스페이스 생성에 필요한 할당되지 않은 NVM 용량이 NVM 서브시스템에 남은 할당되지 않은 용량보다 크면, 컨트롤러는 Namespace Insufficient Capacity로(또는 동시에 성립하는 다른 오류의 코드로) 끝내야 한다.
+NVME-ADM-070:
+  digest: 2565a83b8f0f5835
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 씬 프로비저닝을 지원하지 않는 컨트롤러는 요청한 용량 NCAP이 크기 NSZE보다 작은 네임스페이스 생성 명령을 Thin Provisioning Not Supported로(또는 동시에 성립하는 다른 오류의 코드로) 끝내야 한다.
+NVME-ADM-071:
+  digest: 4b0eece46a302ce0
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: ANA 보고를 지원하는 컨트롤러는 네임스페이스 생성 명령이 (1) 생성할 때 ANAGRPID를 지정하는 기능(ANACAP 비트 7)이 없는데 0이 아닌 ANAGRPID를 지정하거나, (2) ANAGRPMAX보다 큰 ANAGRPID를 지정하거나, (3) 존재하지 않거나 이 컨트롤러가 지원하지 않는 0이 아닌 ANA 그룹을 지정하면, ANA Group
+    Identifier Invalid로(또는 동시에 성립하는 다른 오류의 코드로) 끝내야 한다.
+NVME-ADM-072:
+  digest: 791e4baa0c79949a
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Set Features의 Save와 Get Features의 Select를 지원하는 컨트롤러가 저장할 수 있고 저장한 값도 있는 기능에 대한 SEL이 Saved인 Get Features를 성공으로 끝내면, 직전 단계의 저장 값을 돌려주어야 한다.
+NVME-ADM-073:
+  digest: ed83fdf1fd7eb3a0
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Save와 Select를 지원하는 컨트롤러가 SEL이 Supported Capabilities(011b)인 Get Features를 성공으로 끝내면, 완료 큐 항목 Dword 0의 비트 0은 그 기능을 저장할 수 있는지, 비트 1은 네임스페이스마다 따로인지, 비트 2는 값을 바꿀 수 있는지와 각각 같아야 한다.
+NVME-ADM-074:
+  digest: b5dd7474b0be1c6d
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Commit Action이 2인 Firmware Commit에서는 결과와 관계없이 컨트롤러가 슬롯의 이미지를 새로 내려받은 이미지로 바꾸어서는 안 된다.
+NVME-ADM-075:
+  digest: acb0c173ae1d3b86
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 컨트롤러는 직전 단계에 자체 시험이 진행 중이 아니었다면(Idle), 이번 단계가 (STC가 Eh인 Device Self-test 명령이거나, STC가 1h 또는 2h이고 오류 상태로 완료되지 않은(성공했거나 아직 완료되지 않은) Device Self-test 명령)의 처리인 경우가 아닌 한, 자체 시험 진행 상태를 Idle로 유지해야 한다. 즉
+    그런 명령 없이는 시험이 스스로 시작되지 않는다.
+NVME-ADM-080:
+  digest: 6b9359aa2c0c123a
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Namespace Attachment 명령의 컨트롤러 목록이 정해진 형식에 맞지 않으면(번호의 수가 2,047을 넘거나 번호가 커지는 차례가 아님) 컨트롤러는 Controller List Invalid로(또는 동시에 성립하는 다른 오류의 코드로) 끝내야 한다.
+NVME-ADM-081:
+  digest: 9f9fa5508b76fe6b
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: CA가 7인 Firmware Commit이 성공으로 완료되면 활성 부트 파티션 번호(BPINFO.ABPID)는 그 명령이 지정한 부트 파티션 번호와 같아야 한다.
+NVME-ADM-082:
+  digest: 9787c97a59d9b15b
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 컨트롤러는 STC가 1h 또는 2h인 Device Self-test 명령을, 자신의 시험이 진행 중이 아니고 (서브시스템이 하나만 지원하는 경우의) 다른 컨트롤러의 시험도 진행 중이 아니며 명령을 중단할 다른 이유가 없으면, 해당하는 오류가 없는 한 성공으로 완료해야 한다(must).
+NVME-ADM-083:
+  digest: fb1db7eef9586bba
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Commit Action이 6(110b)인 Firmware Commit이 성공(Success)으로 완료되면, 컨트롤러는 그 단계에서 커밋 대상 부트 파티션의 내용을 마지막 리셋 또는 마지막 Firmware Commit 완료 이후에 내려받은 이미지로 모두 바꾼다.

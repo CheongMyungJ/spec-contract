@@ -1,0 +1,208 @@
+NVME-FTC-001:
+  digest: f3f996607a493187
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 'Get LBA Status 기능을 지원하는 NVM 서브시스템은 OACS에서 Get LBA Status 명령, OAES에서 LBA Status Information Alert 알림, LPA에서 확장 데이터(비트 2: 32비트 dword 수와 오프셋) 지원을 모두 알려야 한다.'
+NVME-FTC-002:
+  digest: 4901d6bf10e7bd0b
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: NVM 서브시스템은, Get LBA Status 기능을 지원하면 LBA Status Information 로그(0Eh)와 LBA Status Information Attributes 기능(15h)을 모두 지원해야 한다.
+NVME-FTC-003:
+  digest: 4b221e5b46d9ccef
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: NVM 서브시스템이 Get LBA Status 기능을 지원하고 CC.CSS가 NVM 명령 집합이면, 컨트롤러는 Get LBA Status 명령을 Invalid Command Opcode로 끝내지 않아야 한다.
+NVME-FTC-004:
+  digest: c3ffc870301ba89b
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 호스트는 마지막 Controller Level Reset 뒤 이 단계 전에 기능 15h(LBA Status Information)의 Get Features가 성공한 적이 없으면 Get LBA Status 명령도, LBA Status Information 로그(0Eh)를 읽는 Get Log Page도 보내지 않는 것이 좋고, 그 둘 가운데 하나를
+    보낼 때에는 자신이 알고 있는 보고 간격(LSIRI)이 직전의 현재 LSIRI 값과 같은 것이 좋다.
+NVME-FTC-005:
+  digest: b12a652ce3e81046
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 호스트가 LBA Status Information Alert를 받으려 하는데 직전에 그 통지(비동기 이벤트 설정 비트 13)가 켜져 있지 않았으면, 호스트는 LBA Status Information 로그를 읽는 Get Log Page나 Get LBA Status 명령을 쓰지 않아야 한다(should).
+NVME-FTC-006:
+  digest: 04abf5356b396257
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 직전에 LBA 상태 정보 통지가 켜져 있었고 이전 알림이 지워지지 않고 남아 있지 않을 때, Tracked LBA가 하나 이상이면서 보고 간격(직전 LSIRI×100ms)을 초과한 시간이 지나고 마지막 알림 뒤 Generation Counter가 늘었거나 Tracked LBA가 구현의 임계값을 넘었으면, 또는 (Tracked LBA 수와 무관하게)
+    읽기 오류를 일으킬 수 있는 부품 고장이 이 단계에 처음 생기거나 더 생겼으면, 컨트롤러는 그 단계에 LBA Status Information Alert 이벤트를 발생시켜야 한다.
+NVME-FTC-007:
+  digest: c913dd97a2bca7c2
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 호스트는, LBA Status Information Alert를 받은 뒤 로그 0Eh의 처리를 아직 마치지 않았고 RAE를 1로 두고 처음부터 이어 읽은 바이트 수가 직전의 로그 전체 크기보다 작으면(should), 로그 0Eh를 읽는 Get Log Page의 RAE를 1로 두고, 그 로그의 처리를 이 단계에서 마치지 않는 것이 좋다.
+NVME-FTC-008:
+  digest: 67d79ed5e4e17684
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: LBA Status Information 로그(0Eh)를 RAE 1로 읽는 데 성공하면 '읽는 중' 상태가 켜지고 RAE 0으로 읽는 데 성공하면 꺼져야 하며, 직전에 '읽는 중'이었고 이 단계가 RAE 0으로 성공한 읽기가 아니면 컨트롤러는 그 로그의 내용을 바꾸면 안 되고, 호스트가 마지막으로 읽은 로그에 없던 복구 불가 가능 논리 블록을 로그의
+    범위 서술자에 새로 넣어도 안 된다.
+NVME-FTC-009:
+  digest: 34ba4d26a244d230
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 호스트는 읽어 둔 LBA Status Information 로그의 처리를 마치기 전에 로그에 든 LBA Range Descriptor 전부에 대해 Get LBA Status로 범위를 조사했어야 좋다(should).
+NVME-FTC-010:
+  digest: 3eb6f0e676ce074e
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 호스트는, 직전 단계에 RAE를 0으로 둔 로그 0Eh 읽기가 성공했으면(should), RAE를 1로 두고 처음 읽은 Generation Counter가 직전 단계의 로그 Generation Counter와 같을 때에만, 그리고 같으면 반드시, 읽어 둔 로그 내용을 최신으로 보고 사용하는 것이 좋다.
+NVME-FTC-011:
+  digest: e9fa41c1947f1636
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 호스트는, RAE를 0으로 두고 마지막으로 다시 읽은 Generation Counter가 RAE를 1로 두고 처음 읽은 값과 달랐으면, RAE를 0으로 두고 로그 0Eh를 마지막으로 읽은 뒤 지난 시간이 LSIPI(100ms 단위) 미만이어도 RAE를 0으로 둔 로그 0Eh 읽기를 보내도 된다(may).
+NVME-FTC-012:
+  digest: 73fdfd1b01035376
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 컨트롤러는, Predictable Latency Mode가 직전에 켜진 NVM Set이 이 단계의 앞뒤로 DTWIN에 머무는 동안 그 NVM Set의 네임스페이스에 대한 I/O 명령을 (어떤 상태로든) 완료하면, 명령을 가져온 뒤 완료할 때까지 걸린 시간이 구현이 그 NVM Set의 DTWIN에 대해 정한 상한 이하여야 한다.
+NVME-FTC-013:
+  digest: 6f3f3663312116fd
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 제출 큐와 NVM Set의 연결을 지원하는 컨트롤러는 CTRATT의 SQ Associations 비트를 1로 보고해야 한다.
+NVME-FTC-014:
+  digest: e333178ae58cd295
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 제출 큐와 NVM Set의 연결을 지원하는 컨트롤러는 NVM Set과 Predictable Latency Mode도 CTRATT에서 지원한다고 보고해야 한다.
+NVME-FTC-015:
+  digest: 1138d59fbd67edf3
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 호스트는, 컨트롤러가 SQ Associations를 지원하고 호스트가 제출 큐와 NVM Set의 연결로 예측 가능한 지연을 더 좋게 하려 하면, 모든 Create I/O Submission Queue에 0이 아닌 NVM Set 번호를 지정해야 한다(shall).
+NVME-FTC-016:
+  digest: 46561915fc645549
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: SQ Associations를 지원하는 컨트롤러에서 그 연결을 활용하는 호스트가 연결된 네임스페이스 하나를 지정한 I/O 명령을 낼 때는, 그 명령을 낸 제출 큐에 연결한 NVM Set이 네임스페이스가 속한 NVM Set과 같아야 한다.
+NVME-FTC-017:
+  digest: da5d899902a9e48f
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Commands Supported and Effects 로그를 지원하는 컨트롤러가 어떤 명령을 지원하고 그 명령이 UUID 선택을 지원하면, 로그에서 그 명령의 UUID Selection Supported 비트는 1이어야 한다.
+NVME-FTC-018:
+  digest: c5d14f197a79af9e
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Commands Supported and Effects 로그를 지원하는 컨트롤러에서 UUID 선택을 지원하지 않는 명령의 UUID Selection Supported 비트는 0이어야 한다.
+NVME-FTC-019:
+  digest: ac7b32a7f8be60b7
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: UUID 선택을 지원하는 명령이 하나라도 있는 컨트롤러는 CTRATT의 UUID List 비트를 1로 보고하고 Identify CNS 17h(UUID List)를 지원해야 한다.
+NVME-FTC-020:
+  digest: ab0d986a41022f56
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 컨트롤러는, UUID 선택을 지원하는 명령으로 공급사 고유 정보를 요청받고 UUID Index가 0이 아니며 그 색인이 UUID List의 유효한 항목을 가리키고 컨트롤러가 그 UUID의 정의를 지원할 때, 명령이 성공으로 완료되면 그 색인의 UUID에 속한 정의에 따라 공급사 고유 정보로 처리해야 하고, 결과와 관계없이 UUID Index를 이유로
+    명령을 중단해서는 안 된다.
+NVME-FTC-021:
+  digest: 5fd0755f4eddc32c
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: UUID 선택을 지원하는 명령으로 공급사 고유 정보를 다루려는 명령의 UUID Index가 0이면, 컨트롤러는 UUID Index를 이유로 그 명령을 중단하지 않아야 하고, 그 명령이 성공으로 완료되면 공급사 고유 정보로 처리해야 한다.
+NVME-FTC-022:
+  digest: f3c2edf6cac1ac3a
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 공급사 고유 정보를 다루는 명령의 UUID Index가 0이 아니면서 UUID List의 0h 항목이나 NVMe Invalid UUID 항목을 가리키거나 컨트롤러가 그 UUID의 정의를 지원하지 않으면, 컨트롤러는 Invalid Field in Command(또는 동시에 성립하는 다른 오류의 코드)로 끝내야 한다.
+NVME-FTC-023:
+  digest: b4057ebf36795a3e
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 펌웨어 이미지가 이전 이미지에 없던 유효한 UUID를 UUID List에 추가할 때는, 이전 이미지에서 0h가 아닌 항목의 수보다 큰 번호의 항목에 넣는 것이 좋다(should).
+NVME-FTC-024:
+  digest: 88da50ada50b5a04
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 이전 이미지의 유효한 UUID가 있던 항목이 이후 이미지에서 바뀐다면, 그 항목은 NVMe Invalid UUID가 되는 것이 좋다(should).
+NVME-FTC-025:
+  digest: 415a90ea61e783a3
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 이전 이미지에서 NVMe Invalid UUID이던 항목은 이후 이미지에서 유효한 UUID가 되지 않는 것이 좋다(should).
+NVME-FTC-026:
+  digest: 425ad7ae2e5f2a65
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 이전 이미지의 UUID List에 0h가 아닌 항목이 하나라도 있었으면 이후 이미지의 0h가 아닌 항목 수는 이전 이미지의 수 이상인 것이 좋다(should).
+NVME-FTC-027:
+  digest: bbeb8584ddf6d3c4
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 내려받은 이미지의 UUID가 유효하고(0도 NVMe Invalid UUID도 아님) 실행 중인 이미지의 UUID List에서 같은 항목이 비어 있지 않으면서 그 값이 내려받은 이미지와 다르면(NVMe Invalid UUID인 경우 포함), 컨트롤러는 CA=3인 Firmware Commit을 성공으로 끝내서는 안 되고 그 단계에 새 이미지의 실행을
+    시작해서도 안 된다.
+NVME-FTC-028:
+  digest: 2e421ebf62733ad5
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 내려받은 이미지의 유효한 UUID가 실행 중인 이미지의 같은 항목에 있는 비어 있지 않은 다른 값(NVMe Invalid UUID 포함)을 대신하게 되는 상황에서는, NVM 서브시스템이 Controller Level Reset이 없는 단계에 새 펌웨어 이미지의 실행을 시작해서는 안 된다.
+NVME-FTC-029:
+  digest: b3639d5d75474d30
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 쓰기 계열 명령이 권장 쓰기 크기나 정렬 또는 Stream Write Size를 어기거나, LBA 범위 I/O 명령이 최적 I/O 경계(NOIOB)를 넘거나, 할당 해제 명령의 범위가 권장 할당 해제 크기나 정렬 또는 Stream Granularity Size를 어기면, 컨트롤러는 그 이유로 명령을 중단하지 않아야 하고, 읽기나 쓰기 명령이 권장을
+    어겼으나 성공으로 완료되었으면 요청한 NLB+1개 블록을 모두 규격대로 처리해야 한다.
+NVME-FTC-030:
+  digest: 5ff738434d86b3e3
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 네임스페이스가 권장 쓰기 필드를 정의하고(NSFEAT 비트 4) NOIOB가 0이거나 권장 쓰기 단위(NPWG+1 블록) 하나 이상이며, 스트림을 지정한 쓰기에서 SWS와 권장 쓰기 단위가 어느 쪽으로도 배수가 아닌 경우가 아니면, 호스트는 Write, Write Uncorrectable, Write Zeroes 명령의 블록 수(NLB+1)를 권장
+    쓰기 단위의 배수이면서 한 단위 이상으로 하는 것이 좋다.
+NVME-FTC-031:
+  digest: ab0e5b6a148bdc14
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 호스트는, Streams가 켜진 네임스페이스에 스트림을 지정하여 Write, Write Uncorrectable, Write Zeroes를 보낼 때, Stream Write Size(SWS)가 0이 아니고 65536블록 이하이며 최적 I/O 경계 간격(NOIOB)이 보고되지 않거나 SWS 이상이면, 논리 블록 수(NLB+1)를 SWS의 배수이면서
+    SWS 이상으로 하는 것이 좋다(should).
+NVME-FTC-032:
+  digest: b882738814cc5e23
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: NSFEAT 비트 4가 1이면 호스트는 (스트림 여부와 무관하게) Write/Write Uncorrectable/Write Zeroes의 시작 LBA를 0이거나 권장 쓰기 정렬 단위(NPWA+1 블록) 이상의 그 배수로 하는 것이 좋다(should).
+NVME-FTC-033:
+  digest: 2038a22f699172d1
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: NSFEAT 비트 4가 1이면 호스트는 스트림에 연결되지 않은 할당 해제 범위마다 길이를 0이거나 NPDG 단위(NPDG+1 블록) 이상의 그 배수로, 시작 LBA를 0이거나 NPDA 단위(NPDA+1 블록) 이상의 그 배수로 하는 것이 좋다(should).
+NVME-FTC-034:
+  digest: 986bd6427d83b6ae
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Stream Granularity Size가 0이 아니면 호스트는 스트림에 연결된 할당 해제 범위마다 길이와 시작 LBA를 각각 0이거나 Stream Granularity Size(논리 블록 수) 이상의 그 배수로 하는 것이 좋다(should).
+NVME-FTC-035:
+  digest: 825cec60cb168c9e
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: NOIOB가 보고되면 호스트는 Read, Compare, Verify, Write, Write Uncorrectable, Write Zeroes 명령 하나가 최적 I/O 경계를 넘지 않게 하는 것이 좋다(should).
+NVME-FTC-036:
+  digest: b0a74286b106f0d5
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: NSFEAT 비트 4가 1이고 Stream Write Size가 0이 아니면, 컨트롤러는 Stream Write Size를 권장 쓰기 단위(NPWG+1 블록) 이상의 그 배수로 두는 것이 좋다(should).
+NVME-FTC-037:
+  digest: aba88fd6f8170841
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: NSFEAT 비트 4가 1이면, 스트림을 쓰지 않고 권장 크기와 정렬을 지킨 작업 부하의 초당 처리량은 그것만 어긴 같은 작업 부하의 처리량 이상인 것이 좋다(should).
+NVME-FTC-038:
+  digest: 8cf07578a55004e9
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: NVM Set을 지원하고 NSFEAT 비트 4가 1이면, 호스트가 목표로 삼는 쓰기 크기는 NOWS+1 블록을 바이트로 바꾼 값과 같은 것이 좋다(should).
+NVME-FTC-039:
+  digest: 9a0d8b1eb896df7c
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: NSFEAT 비트 4가 1이면 컨트롤러는 NOWS+1을 권장 쓰기 단위(NPWG+1)의 1배 이상 배수로 두는 것이 좋다(should).
+NVME-FTC-040:
+  digest: ea7daf5af58cbc7d
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: NVM Set을 지원하고 그 NVM Set의 최적 쓰기 크기가 0이 아니며 NSFEAT 비트 4가 0이면, 호스트가 목표로 삼는 쓰기 크기는 NVM Set의 최적 쓰기 크기와 같은 것이 좋다(should).

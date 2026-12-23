@@ -1,0 +1,132 @@
+NVME-SNC-001:
+  digest: b20921ed86253177
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 이 컨트롤러가 성공으로 완료한 Sanitize 명령이나 같은 NVM 서브시스템의 다른 컨트롤러가 받은 명령으로 Sanitize 작업이 시작되는 단계가 끝날 때, 컨트롤러에는 보고했으나 호스트가 아직 지우지 않았거나 보고를 기다리며 간직한 Sanitize 완료 비동기 이벤트(Sanitize Operation Completed와 With Unexpected
+    Deallocation)가 남아 있으면 안 된다.
+NVME-SNC-003:
+  digest: 2c9648fbb441db28
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 직전 단계에 Sanitize 작업이 진행 중이었고 처리하는 명령이 Flush가 아니면서 Sanitize 중에 허용되는 Admin 명령(Abort, AER, I/O 큐 생성과 삭제, Get Features, Identify, Keep Alive, 정해진 여섯 로그의 Get Log Page, Namespace Write Protection 외의 Set
+    Features, NVMe-MI가 허용한 MI Send·Receive, 사용자 데이터에 영향을 주거나 읽지 않는 공급사 Admin 명령)도 아니면, 그 명령은 Sanitize In Progress로 끝나거나 동시에 성립하는 다른 오류의 코드로 끝나야 한다.
+NVME-SNC-005:
+  digest: b7e45580a499b740
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 이 컨트롤러가 Block Erase, Overwrite, Crypto Erase를 요청한 Sanitize 명령을 (직전에 진행 중인 작업이 없을 때) 성공으로 완료하거나 같은 NVM 서브시스템의 다른 컨트롤러가 이 단계에서 Sanitize 작업을 시작하면, 이 단계가 끝났을 때 모든 네임스페이스에서 모든 호스트가 열어 둔 스트림 식별자의 수는 0이어야
+    한다.
+NVME-SNC-006:
+  digest: f3f4e549f47caf91
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 단계를 시작할 때도 끝날 때도 Sanitize 작업이 진행 중이면, 컨트롤러는 Power Management의 Set Features나 Controller Level Reset 없이 스스로 전력 상태를 비동작 전력 상태로 바꾸지 않는 것이 좋다(should).
+NVME-SNC-007:
+  digest: 68a2c0e3bd4891f5
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Sanitize 작업이 진행 중이 아니고 가장 최근 작업이 실패한 것도 아닐 때 SANACT가 001b(Exit Failure Mode)인 Sanitize 명령을 받으면, 성공으로(다른 오류가 함께 성립하면 그 오류로) 끝내야 하며, 어떻게 끝나든 Sanitize 상태는 Idle이고 이 명령 때문에 Sanitize Status 로그도 사용자 데이터도
+    바뀌지 않아야 한다.
+NVME-SNC-008:
+  digest: d727755357ad51f5
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 가장 최근 Sanitize 작업이 실패해 아직 복구되지 않은 상태(제한/비제한 실패, 직전 값)이면 Sanitize와 허용 목록의 Admin 명령을 제외한 모든 명령(Flush 포함 I/O)을 Sanitize Failed(또는 동시에 성립하는 다른 오류)로 끝내야 한다.
+NVME-SNC-009:
+  digest: 7cc20971b045623a
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: PMR을 지원하는 컨트롤러에서 직전에 PMRSTS.NRDY가 1이고 직전 Sanitize 상태가 Idle이 아니면(진행 중 또는 실패 상태) 이번 단계에서도 NRDY는 1로 남아야 한다. 즉 Sanitize가 진행 중이거나 실패한 동안 PMR이 준비됨으로 바뀌면 안 된다.
+NVME-SNC-010:
+  digest: 30cda1ed871decfe
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 직전 Sanitize 상태가 제한 완료 모드에서의 실패일 때, Exit Failure Mode 동작의 Sanitize나 AUSE=1로 Sanitize 작업 시작(Block Erase/Overwrite/Crypto Erase)을 요청하는 명령은 Sanitize Failed(또는 동시에 성립하는 다른 오류)로 끝내야 한다.
+NVME-SNC-011:
+  digest: f7a67293570064c7
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Sanitize 명령이 요청한 동작(Block Erase, Overwrite, Crypto Erase)을 SANICAP이 지원하지 않는다고 알리면 컨트롤러는 Invalid Field in Command(또는 동시에 성립하는 다른 오류)로 끝내야 한다.
+NVME-SNC-012:
+  digest: 81d4a585b34d7af6
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: NVM 서브시스템의 어느 컨트롤러에서든 PMR이 활성화되어 있을 때 Sanitize 명령을 처리하면, 명령은 Sanitize Prohibited While Persistent Memory Region is Enabled로 끝나거나 동시에 성립하는 다른 오류의 코드로 끝나야 하고, 이 컨트롤러가 받은 명령으로 Sanitize 작업이 시작되어서는 안
+    된다.
+NVME-SNC-013:
+  digest: 51b3439f761687c1
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 커밋된 펌웨어 이미지가 활성화를 위한 리셋(종류 무관)을 기다리고 있는 상태(직전 값)에서 Sanitize를 받으면, 컨트롤러는 그 명령을 오류 상태로 끝내고 이 명령으로 Sanitize 작업을 시작하지 않아야 한다.
+NVME-SNC-014:
+  digest: 1c01a385e70d6d14
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 직전 상태에서 펌웨어 활성화가 리셋을 기다릴 때 Sanitize를 받으면, 컨트롤러는 기다리는 리셋이 Conventional Reset이면 '펌웨어 활성화에 Conventional Reset 필요', NVM Subsystem Reset이면 '… NVM Subsystem Reset 필요', Controller Level Reset이면 '… Controller
+    Level Reset 필요' 상태(또는 동시에 성립하는 다른 오류)로 끝내는 것이 좋다(should).
+NVME-SNC-016:
+  digest: e66670efff1226a0
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 직전 단계의 Sanitize 상태가 진행 중(InProgress)이면, 컨트롤러는 이 단계에서 새 펌웨어 이미지의 실행을 시작하지 않는다(필요한 리셋으로 대기 이미지를 읽어 들이는 경우와 리셋 없는 활성화(CA=3) Firmware Commit이 성공하는 경우 모두).
+NVME-SNC-017:
+  digest: 5126ce3030c05d8b
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Admin 제출 큐나 Admin 완료 큐의 전부 또는 일부가 CMB에 있고 컨트롤러가 그런 구성에서 Sanitize를 지원하지 않으면, 컨트롤러는 Sanitize 명령을 'CMB에 큐가 있을 때 지원하지 않음' 오류(또는 동시에 성립하는 다른 오류)로 끝내야 한다.
+NVME-SNC-018:
+  digest: 23af336dbdb6babc
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Sanitize 명령이 성공이 아닌 상태로 끝나면, 그 단계에 이 컨트롤러가 받은 명령으로 Sanitize 작업이 시작되어서는 안 된다.
+NVME-SNC-019:
+  digest: 2de361c0e848cb2b
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Sanitize 명령이 성공이 아닌 상태로 완료되면(이 단계에서 완료되지 않은 경우는 제외), 컨트롤러는 그 명령으로 Sanitize 작업을 시작하지 않고, 그 명령 때문에 Sanitize Status 로그의 내용이나 NVM 서브시스템의 사용자 데이터를 바꾸지 않는다.
+NVME-SNC-020:
+  digest: 34590e4b3db05552
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 이 단계에서 Sanitize 작업이 성공으로 끝나고(진행 중에서 Idle로), 그 작업을 시작한 명령의 No-Deallocate After Sanitize 비트가 1이었으며, SANICAP의 No-Deallocate Inhibited(요청을 따르지 않음) 비트가 0이면, 컨트롤러가 그 성공의 결과로 할당 해제한 논리 블록의 수는 0이다.
+NVME-SNC-021:
+  digest: c530a19880904dbb
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 이 단계에서 Sanitize 작업이 성공으로 끝나고, 그 작업을 시작한 명령의 No-Deallocate After Sanitize 비트가 0이었거나 SANICAP의 No-Deallocate Inhibited 비트가 1이면, 컨트롤러는 작업이 끝나기 직전에 NVM 서브시스템에 할당되어 있던 논리 블록을 모두 할당 해제하는 것이 좋다(해제한 수가 할당되어
+    있던 수와 같음).
+NVME-SNC-022:
+  digest: 5f27f9a71c5c16e7
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Exit Failure Mode 동작의 Sanitize 명령을 처리할 때 컨트롤러는 처리 결과를 정하는 데 No-Deallocate After Sanitize 비트와 Allow Unrestricted Sanitize Exit 비트를 반영하면 안 된다(무시).
+NVME-SNC-023:
+  digest: 59dccfeb3d3178fa
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Sanitize 명령의 SANACT가 Overwrite가 아니면, 컨트롤러는 처리 결과를 정할 때 OIPBP, OWPASS, OVRPAT 필드를 반영해서는 안 된다(무시해야 한다).
+NVME-SNC-024:
+  digest: 35cda66ade288ab9
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 컨트롤러가 이 단계에서 두 번째 이후(순번 2 이상)의 덮어쓰기 패스를 수행하고 작업을 시작한 명령의 Overwrite Invert Pattern Between Passes 비트가 1이면, 이번 패스에서 사용자 데이터 자리(보호 정보 제외)에 쓰는 32비트 패턴은 바로 앞 패스에서 쓴 패턴의 비트 반전이다.
+NVME-SNC-025:
+  digest: 65fae37cf7797508
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 컨트롤러가 이 단계에서 두 번째 이후(순번 2 이상)의 덮어쓰기 패스를 수행하고 작업을 시작한 명령의 Overwrite Invert Pattern Between Passes 비트가 0이면, 이번 패스에서 쓰는 32비트 패턴은 바로 앞 패스에서 쓴 패턴과 같다.
+NVME-SNC-026:
+  digest: 651d09b10eadf9e7
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Sanitize 작업 시작(Block Erase/Overwrite/Crypto Erase)을 요청하는 Sanitize 명령을 실행하면 명령에 지정되지 않은 쓰기 보호된 네임스페이스가 바뀌게 되는 경우 컨트롤러는 Namespace is Write Protected(또는 동시에 성립하는 다른 오류)로 끝내야 한다.
+NVME-SNC-027:
+  digest: 5204a3694afca615
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 진행 중이던 덮어쓰기 방식 Sanitize 작업이 이 단계에서 성공으로 끝나면(InProgress에서 Idle로), 그때까지 매체 전체를 덮어쓴 횟수는 작업을 시작한 명령의 OWPASS가 0보다 크면 정확히 OWPASS, 0이면 정확히 16이어야 한다.
+NVME-SNC-028:
+  digest: 8f3944a6160a8edb
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 이 단계가 끝났을 때 Sanitize 상태가 진행 중이면, 커밋된 펌웨어 이미지 가운데 리셋을 기다리며 활성화가 대기 중인 것이 없다(Fw.Pending이 None).

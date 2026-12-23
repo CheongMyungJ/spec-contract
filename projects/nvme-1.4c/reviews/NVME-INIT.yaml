@@ -1,0 +1,185 @@
+NVME-INIT-001:
+  digest: b54213d56d6d9e2c
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Controller Reset 외의 Controller Level Reset(NVM Subsystem Reset, PCIe Conventional Reset, FLR)이 일어난 단계에서는 컨트롤러의 CSTS.RDY가 0이어야 한다.
+NVME-INIT-002:
+  digest: 44cc2eef69a00b66
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Controller Level Reset(CC.EN을 1에서 0으로 바꾼 것 포함)이 일어나면 컨트롤러에 생성되어 있는 I/O 제출 큐와 I/O 완료 큐는 모두 없어져 수가 0이 되어야 한다.
+NVME-INIT-003:
+  digest: a50565faf5748d59
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Controller Level Reset이 일어나면 컨트롤러가 할당한 I/O 제출 큐 수와 완료 큐 수는 모두 할당 전 상태인 0이 되어야 한다.
+NVME-INIT-004:
+  digest: bb468106ffeedc87
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 직전 단계에 생성되어 있는 I/O 제출 큐가 하나도 없거나 I/O 완료 큐가 하나도 없으면, 호스트가 쓰는 제출 큐 Tail Doorbell의 큐 번호는 0이어야 하고, 호스트가 명령을 넣어 제출하는 제출 큐의 번호도 0이어야 한다. 곧 Admin 제출 큐에만 명령을 제출할 수 있다.
+NVME-INIT-005:
+  digest: 39b9b840f19f27fc
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 호스트가 어떤 I/O 제출 큐의 모든 명령을 한꺼번에 중단하려는 것이 아니고 삭제하려는 큐에 관련된 완료되지 않은 명령이 하나라도 있으면, 호스트는 Delete I/O Submission Queue나 Delete I/O Completion Queue 명령을 내지 않는 것이 좋다(should).
+NVME-INIT-007:
+  digest: 10d053caf0aa0104
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+NVME-INIT-008:
+  digest: c00ab60fe3036a5c
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+NVME-INIT-009:
+  digest: 87c39069f659ba89
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 직전 단계에 CC.EN이 0인데 CSTS.RDY가 아직 1이었으면 호스트는 이번 단계에 CC.EN을 1로 바꾸지 않는 것이 권고된다.
+NVME-INIT-010:
+  digest: a8c8ad7148bc7513
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 직전 단계까지 I/O 완료 큐 수가 할당되지 않았으면(NCQA 할당 전) 호스트는 인터럽트 벡터를 정확히 하나만 쓰도록 설정하는 것이 권고된다.
+NVME-INIT-011:
+  digest: ea943a5ee3ceb0e9
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 호스트가 CC.EN을 0에서 1로 바꾸는 단계에 AQA.ASQS와 AQA.ACQS가 각각 1 이상(즉 Admin 제출 큐와 완료 큐가 각각 2항목 이상)인 것이 권고된다.
+NVME-INIT-012:
+  digest: eb1a261040d63f1b
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+NVME-INIT-013:
+  digest: ff358754128c0baa
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 호스트는 직전 단계까지 (리셋 이후) Identify Controller 자료 구조를 읽지 않은 상태이면 이번 단계에 Create I/O Completion Queue, Create I/O Submission Queue, Number of Queues 기능에 대한 Set Features를 내지 않아야 한다(should).
+NVME-INIT-014:
+  digest: 4b4e2175f8a499c3
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 호스트는 (1) 직전 단계까지 '리셋 이후 연결된 네임스페이스마다 Identify Namespace 자료 구조를 읽음' 상태가 아니면, Create I/O Completion Queue와 Create I/O Submission Queue 명령, 그리고 FID가 Number of Queues인 Set Features 명령을 보내지 않는 것이 좋다(should).
+    (2) 활성 네임스페이스를 지정한 Identify(CNS 00h, Namespace)를 보내는 단계에서는, 직전 단계까지 리셋 이후 Identify Controller 자료 구조를 이미 읽은 상태인 것이 좋다.
+NVME-INIT-015:
+  digest: 4ecd9d7de2bda943
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Controller Level Reset(CC.EN을 1에서 0으로 바꾸는 Controller Reset 또는 NVM Subsystem Reset, Conventional Reset, FLR)이 일어난 단계에서 호스트의 'Identify Controller를 읽음', 'Identify Namespace를 읽음', 'MSI/MSI-X를 설정함' 상태는
+    모두 거짓이 되고, Controller Reset이 아닌 Subsystem/Conventional/FLR 리셋이 일어난 단계에서는 'PCI 레지스터를 설정함' 상태도 거짓이 되어야 한다(must).
+NVME-INIT-016:
+  digest: 0dd9ecd1d042121c
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 호스트는 직전 단계에 생성되어 있는 I/O 제출 큐 수가 할당된 수 이상이면 Create I/O Submission Queue를, I/O 완료 큐 수가 할당된 수 이상이면 Create I/O Completion Queue를 내지 않는 것이 권고된다(할당 전이면 0이므로 생성하지 않음).
+NVME-INIT-017:
+  digest: 15bf853fb273d3fa
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 호스트는 직전 단계까지 리셋 이후 MSI 또는 MSI-X 레지스터를 큐 수에 맞춰 설정하지 않았으면 Create I/O Completion Queue를 내지 않는 것이 권고된다.
+NVME-INIT-018:
+  digest: e83559a5eb945093
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+NVME-INIT-019:
+  digest: 286ee9163ec7d438
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+NVME-INIT-020:
+  digest: 2e29c83e08d3c638
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+NVME-INIT-021:
+  digest: eae55fbe0be9c8c1
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 호스트가 이 단계에서 CC.SHN을 None이 아닌 새 값으로 바꾸었고 컨트롤러의 셧다운 내부 처리가 아직 끝나지 않았으며 이 단계에 Controller Level Reset이 없으면, 컨트롤러는 같은 단계에 CSTS.SHST를 Occurring으로 두어야 한다.
+NVME-INIT-022:
+  digest: 4d384ec4140a6634
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 호스트가 이 단계에서 CC.SHN을 None이 아닌 새 값으로 바꾸었거나 직전 단계의 CSTS.SHST가 Occurring이었고, 셧다운 내부 처리가 모두 끝났으며 이 단계에 Controller Level Reset이 없으면, 컨트롤러는 CSTS.SHST를 Complete로 두어야 한다.
+NVME-INIT-023:
+  digest: 4092dee67b950185
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Controller Level Reset이 일어나면 컨트롤러는 CSTS.SHST를 정상(Normal)으로 되돌려야 한다.
+NVME-INIT-024:
+  digest: 4ad50257867a7a41
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 직전 단계의 CSTS.SHST가 셧다운 완료(10b)이면 호스트는 이 단계에서 제출 큐 Tail Doorbell 레지스터를 쓰지 않아야 하고, 살펴보는 제출 큐에 명령을 넣어 제출하지도 않아야 한다(Shadow Doorbell 경로 포함).
+NVME-INIT-025:
+  digest: 2bbef3176578b270
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 직전 단계의 CC.SHN에 셧다운 알림(정상이든 급작이든)이 있으면 호스트가 쓰는 제출 큐 Tail Doorbell의 큐 번호와 명령을 제출하는 제출 큐의 번호는 0인 것이 좋다(should). 곧 I/O 제출 큐에 새 명령을 제출하지 않는다.
+NVME-INIT-026:
+  digest: f7fa7fd158be5930
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 아직 완료되지 않은 I/O 명령이 있거나, 직전 단계에 생성되어 있는 I/O 제출 큐나 I/O 완료 큐가 하나라도 있으면 호스트는 CC.SHN을 정상 셧다운(Normal)으로 새로 바꾸지 않는 것이 권고된다.
+NVME-INIT-027:
+  digest: 6254ac9a25cf4b31
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+NVME-INIT-028:
+  digest: cd42547862db6220
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+NVME-INIT-029:
+  digest: d8f4dcecce0515a2
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 직전 단계의 CC.SHN에 셧다운 알림이 있고 직전 단계의 CSTS.SHST가 '완료'가 아니며 알림을 쓴 뒤 지난 시간이 RTD3E(0이면 1초)보다 짧으면, 호스트는 컨트롤러의 전원을 스스로 끊지 않는 것이 좋다(should).
+NVME-INIT-030:
+  digest: fec66a21ee7d34ac
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 직전 단계의 CSTS.SHST가 '처리 중'이고 호스트가 이 단계 전에 마지막으로 읽은 CSTS.CFS가 1이 아니면, 호스트는 CC.EN을 1에서 0으로 바꾸는 Controller Reset을 하지 않는 것이 좋다(should).
+NVME-INIT-031:
+  digest: 88ceddd8de272b44
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Asynchronous Event Request를 뺀 완료되지 않은 Admin 명령이 하나라도 있는 단계에서 호스트가 CC.SHN을 새로운 셧다운 알림 값으로 바꾸면, 전원 차단이나 PCI 전원 관리 상태 변경이 곧 일어나는 때여야 하고 그 값은 급작(Abrupt) 셧다운이어야 한다(should).
+NVME-INIT-032:
+  digest: 9ba05638df33ab0a
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Controller Level Reset(호스트가 CC.EN을 1에서 0으로 바꾼 Controller Reset 또는 그 밖의 모든 Controller Level Reset)이 일어난 단계에서 컨트롤러는 그 리셋 전에 받은 명령을 계속 처리해서는 안 된다.
+NVME-INIT-033:
+  digest: 9f32c61cf4964f0a
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: Controller Level Reset이 일어나면 컨트롤러는 모든 리셋 대상을 리셋 값(표의 Reset 열)으로 되돌려야 한다. 다만 Controller Reset(CC.EN 1→0)에서는 Admin 큐 레지스터, PMRMSC, CMBMSC가 제외되고, FLR에서는 CMBMSC가 제외된다.
+NVME-INIT-034:
+  digest: f70c11f7e8a38dcc
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 호스트가 CC.EN을 1에서 0으로 바꾼 Controller Reset(같은 단계에 다른 리셋은 없음)에서 컨트롤러는 Admin 큐 레지스터를 리셋 전 값 그대로 유지해야 한다.
+NVME-INIT-035:
+  digest: b8541ccf592bd432
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+NVME-INIT-037:
+  digest: a89b7968219ba9e4
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 호스트는 CC.EN을 0에서 1로 바꾸기 전 단계에 이미, 마지막 PCI 레지스터 초기화 뒤에 PCI와 PCI Express 레지스터를 시스템 구성에 맞게 설정해 두었어야 한다(should).
+NVME-INIT-038:
+  digest: 29aad68a1186b097
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 직전 단계에 CSTS.RDY가 1이고 이번 단계에 Controller Reset 외의 리셋이 없고 CC.EN이 0에서 1로 바뀌는 단계가 아니면, 호스트는 AQA의 두 큐 크기와 ASQ, ACQ 주소를 바꾸지 않아야 하고(should), CC.AMS, CC.MPS, CC.CSS도 직전 값이 각각 지원되는 유효한 값이었다면 바꾸지 않아야 한다(should).
+    CC.EN을 1에서 0으로 내리는 단계도 포함된다.
+NVME-INIT-039:
+  digest: 4dd68cf9a7724e4e
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 호스트는 PCI 레지스터가 마지막으로 초기화된 뒤 PCI/PCIe 레지스터를 시스템 구성에 맞게 설정한 상태가 직전까지 아니었으면, Controller Reset 외의 Controller Level Reset도 없고 CC.EN이 0에서 1로 바뀌지도 않는 단계에서 AQA.ASQS, AQA.ACQS, ASQ, ACQ의 값을 바꾸지 않고, CC.AMS,
+    CC.MPS, CC.CSS도 직전 값이 각각 지원되는(유효한) 값이었다면 바꾸지 않는 것이 좋다(권고).
+NVME-INIT-040:
+  digest: d2f64399d07f3055
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 호스트는 직전 AQA.ASQS 또는 AQA.ACQS 가운데 하나라도 0이면(Admin 큐 크기를 아직 설정하지 않았으면), Controller Reset 외의 리셋이 없고 CC.EN이 0에서 1로 바뀌지 않는 단계에서 CC.AMS, CC.MPS, CC.CSS를, 직전 값이 각각 유효했다면 바꾸지 않는 것이 좋다(권고).
