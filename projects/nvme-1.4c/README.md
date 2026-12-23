@@ -35,7 +35,7 @@
 
 ## 원문 이용 조건
 
-원문은 NVM Express, Inc.의 *NVM Express Base Specification, Revision 1.4c* (2021-06-28)입니다. © 2007 to 2021 NVM Express, Inc. ALL RIGHTS RESERVED.
+원문은 NVM Express, Inc.의 *NVM Express Base Specification, Revision 1.4c* (2021-03-09)입니다. © 2007 to 2021 NVM Express, Inc. ALL RIGHTS RESERVED.
 이 저장소에는 원문 문장을 넣지 않고 절, 쪽, 해시만 기록합니다. 회원이 아닌 사람에게는 검토, 참조, 인용만 허용되므로, 이 정제 결과를 외부에 공개하거나 배포하기 전에 NVM Express, Inc.의 허가가 필요한지 확인해야 합니다.
 
 원문과 대조하려면 PDF를 직접 받아 `private/`에 두고 `specc extract`를 실행합니다. 해시로 같은 판인지 확인합니다.
