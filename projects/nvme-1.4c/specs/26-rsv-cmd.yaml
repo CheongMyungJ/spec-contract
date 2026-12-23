@@ -530,14 +530,14 @@ requirements:
   priority: must
   src: [X8.8.7-C]
   derived: 다른 컨트롤러가 받은 선점이 이 호스트의 등록을 지우는 경우를 정했다. 원문은 등록을 빼앗긴 호스트에서 선점을 요청한 호스트를 빼지 않으므로 같은 호스트가 다른 컨트롤러로 요청하여 자기 등록을 지운 경우도 넣었고, 명령을 받은 컨트롤러 자신의 의무는 NVME-RSV-081이 정한다. 보유자가 자기 키로 요청한 선점과 중단은 같은 호스트가 예약을 이어서 보유하므로 빼앗긴 것으로 보지 않았다 (D-V02)
-  when: 다른 호스트나 같은 호스트가 다른 컨트롤러로 보낸 RACQA 010b의 선점이 이 컨트롤러와 연관된 호스트의 예약이나 등록을 지우면
+  when: 다른 컨트롤러가 받은 RACQA 010b의 선점이, 다른 호스트가 요청했든 같은 호스트가 요청했든, 이 컨트롤러와 연관된 호스트의 예약이나 등록을 지우면
   actor: 컨트롤러
   shall: 대상 네임스페이스에 보낸 명령 가운데 처리하고 있던 명령 전부의 중단을 시도해야 한다
   why: 선점당한 호스트의 쓰기가 남아 있으면 새 보유자가 복구한 데이터를 덮어쓴다
   verify: {method: test, criteria: 선점당하는 호스트가 대상 네임스페이스와 다른 네임스페이스에 Write를 128개씩 남겨 둔 상태에서 선점하면 대상 네임스페이스의 Write는 모두 0h/07h나 0h/00h로 선점 완료 전에 끝나고 다른 네임스페이스의 Write는 모두 0h/00h로 끝난다}
   contracts:
   - {when: "PeerStep and Peer.Resv in {'PreemptsRegs','PreemptsResv'} and Peer.WithAbort and Peer.HitsUs and pre(Resv.HostRegistered)", then: Resv.AbortsAsked == Peer.InFlightHere}
-  - {when: PeerStep and SameHost.DropsReg, then: Resv.AbortsAsked == Peer.InFlightHere}
+  - {when: PeerStep and SameHost.DropsReg and Peer.WithAbort, then: Resv.AbortsAsked == Peer.InFlightHere}
 - id: NVME-RSV-081
   title: 자기 등록을 지운 선점과 중단의 명령 중단
   type: functional

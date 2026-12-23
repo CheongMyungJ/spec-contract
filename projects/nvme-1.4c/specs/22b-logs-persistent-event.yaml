@@ -464,7 +464,8 @@ requirements:
   type: data
   priority: must
   src: [S5.14.1.13.1.8-03]
-  when: 모든 네임스페이스를 포맷한 명령의 Format NVM Completion 이벤트를 기록하면
+  derived: 이 이벤트는 실패한 포맷에도 기록하므로(NVME-LGB-037) 명령의 결과를 가리지 않았다. FNA가 네임스페이스별 포맷을 뜻해도 NSID FFFFFFFFh는 연결된 네임스페이스를 전부 포맷하므로(Figure 331) 모든 네임스페이스가 연결된 경우를 넣었다
+  when: 모든 네임스페이스를 대상으로 한 Format NVM 명령이 성공이나 실패로 완료되어 Format NVM Completion 이벤트를 기록하면
   actor: 컨트롤러
   shall: "`LOG.PEL_Fmt_Progress`를 0h로 지워야 한다"
   why: 네임스페이스마다 다른 진행률을 값 하나로 나타낼 수 없다
@@ -522,13 +523,13 @@ requirements:
   priority: must
   src: [S5.14.1.13.1.11-02]
   where: Persistent Event Log와 Set Feature 이벤트와 그 기능의 기록을 지원하는 경우
-  derived: 원문의 조건은 설정이 바뀐 경우이다(150쪽). 값을 바꾸려면 현재 값과 다른 값을 지정해야 하므로 이 조건은 설정이 바뀐 모든 경우를 포함한다. Keep Alive Timer처럼 컨트롤러가 요청 값을 조정하는 기능에서는 조정한 결과가 직전 값과 같은 경우도 들지만 같은 쪽이 설정이 바뀌지 않은 성공한 Set Features의 기록도 허용하므로 원문에 어긋나지 않는다. 이 선택은 D-K02에 기록했다
-  when: 명령의 대상(`FvTargeted`)인 기능의 현재 값과 다른 값을 지정한 Set Features 명령이 성공으로 완료되면
+  derived: 원문의 조건은 설정이 바뀐 경우이다(150쪽). 기능의 설정에는 현재 값과 저장 값이 있으므로(301쪽) 저장 값만 바꾸는 경우도 넣었다. 컨트롤러가 요청 값을 조정하는 기능에서는 조정한 결과인 `SF.Adjusted`로 견주므로 조정한 결과가 그대로이면 의무가 없다. 설정이 바뀌지 않은 명령의 기록은 같은 쪽이 허용만 한다
+  when: 명령의 대상(`FvTargeted`)인 기능의 현재 값을 다른 값으로 바꾸거나 `cmd.SV`가 1이어서 저장 값을 다른 값으로 바꾸는 Set Features 명령이 성공으로 완료되면
   actor: 컨트롤러
   shall: 공급사의 빈도 기준을 넘지 않는 한 Set Feature 이벤트를 기록해야 한다
   why: 성능이나 동작이 바뀐 시점을 설정 변경과 견줄 수 있다
-  verify: {method: test, criteria: 기록을 지원하는 기능의 값을 바꾸면 Event Type 0Bh 항목이 하나 는다. 같은 값을 다시 설정한 경우의 기록 여부는 검사하지 않는다}
-  contracts: [{when: "SetsWatched and Done and FV.Logged and FvTargeted and SF.Value != pre(FV.Current) and PEL.Kind == 'SetFeature' and PelDue", then: LOG.PEL_NewEntries >= 1}]
+  verify: {method: test, criteria: 기록을 지원하는 기능의 현재 값을 바꾸면 Event Type 0Bh 항목이 하나 늘고 현재 값과 같은 값을 SV 1로 지정하여 저장 값만 바꾸어도 하나 는다. 현재 값과 저장 값이 모두 같은 값을 다시 설정한 경우의 기록 여부는 검사하지 않는다}
+  contracts: [{when: "SetsWatched and Done and FV.Logged and FvTargeted and (SfApplied != pre(FV.Current) or (cmd.SV and SfApplied != pre(FV.Saved))) and PEL.Kind == 'SetFeature' and PelDue", then: LOG.PEL_NewEntries >= 1}]
 - id: NVME-LGB-044
   title: Set Feature 이벤트에 담는 Command Dword
   type: data

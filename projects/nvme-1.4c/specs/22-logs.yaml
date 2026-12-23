@@ -483,11 +483,11 @@ requirements:
   derived: 원문은 완료되거나 중단된 시험이 20개보다 적은 경우라고 하지만 20개 이상이면 쓰이지 않은 구조가 없으므로 조건으로 적지 않았다. Fh는 쓰이지 않은 구조라는 뜻이므로(128쪽) 쓰인 구조에는 쓰지 않는 것까지 정했다
   while: 결과 구조가 어떤 시험의 결과도 담고 있지 않은 동안
   actor: 컨트롤러
-  shall: 그 구조의 `LOG.SelfTest_Result`를 Fh로 설정하고, 시험의 결과를 담은 구조에는 Fh를 쓰지 않아야 한다
+  shall: 그 구조의 Device Self-test Status 필드 전체를 Fh로, 곧 `LOG.SelfTest_Result`를 Fh로 `LOG.SelfTest_Code`를 0h로 설정하고, 시험의 결과를 담은 구조에는 Fh를 쓰지 않아야 한다
   why: 0h는 오류 없이 끝난 시험을 뜻하므로 빈 구조를 구별할 값이 필요하다
-  verify: {method: test, criteria: 시험을 3번 마친 장치에서 1~3번째 구조의 상태는 Fh가 아니고 4~20번째 구조의 비트 3:0이 모두 Fh이다}
+  verify: {method: test, criteria: 시험을 3번 마친 장치에서 1~3번째 구조의 상태는 Fh가 아니고 4~20번째 구조의 상태 바이트가 모두 0Fh이다}
   contracts:
-  - {when: LOG.SelfTest_Idx > LOG.SelfTest_Results, then: LOG.SelfTest_Result == 0xF}
+  - {when: LOG.SelfTest_Idx > LOG.SelfTest_Results, then: LOG.SelfTest_Result == 0xF and LOG.SelfTest_Code == 0}
   - {when: LOG.SelfTest_Idx <= LOG.SelfTest_Results, then: LOG.SelfTest_Result != 0xF}
 - id: NVME-LOG-041
   title: 쓰이지 않은 자체 시험 결과 구조의 무시
@@ -529,22 +529,23 @@ requirements:
   type: data
   priority: must
   src: [X5.14.1.6-A]
-  derived: 가장 최근 결과 구조는 항상 마지막으로 완료되거나 중단된 시험의 결과이므로(127쪽) 시험이 끝날 때마다 결과를 남긴 시험이 하나 는다. 로그는 최근 20개만 담으므로 담긴 구조의 수가 아니라 지금까지의 누적 수로 적었다. 리셋이나 Format NVM이나 Sanitize로 중단된 시험에도 결과의 상태 값이 있으므로 끝난 원인을 가리지 않았다
-  when: 진행 중이던 자체 시험이 완료되거나 중단되어 `St.State`가 `Idle`로 바뀌면
+  derived: 가장 최근 결과 구조는 항상 마지막으로 완료되거나 중단된 시험의 결과이므로(127쪽) 시험이 끝날 때마다 결과를 남긴 시험이 하나 는다. 로그는 최근 20개만 담으므로 담긴 구조의 수가 아니라 지금까지의 누적 수로 적었다. 리셋이나 Format NVM이나 Sanitize로 중단된 시험에도 결과의 상태 값이 있으므로 끝난 원인을 가리지 않았다. DSTO 비트 0이 1이면 이 로그의 범위가 NVM 서브시스템이므로(118쪽) 다른 컨트롤러가 시작한 시험의 결과도 든다
+  when: 이 컨트롤러가 시작한 자체 시험이 완료되거나 중단되어 `St.State`가 `Idle`로 바뀌거나, DSTO 비트 0이 1이고 같은 NVM 서브시스템의 다른 컨트롤러가 시작한 시험이 완료되거나 중단되면
   actor: 컨트롤러
-  shall: 그 시험의 결과를 로그의 가장 최근 결과로 추가하여 지금까지 결과를 남긴 시험의 수를 하나 늘리고, 시험이 끝나지 않은 단계에는 그 수를 바꾸지 않아야 한다
+  shall: 그 시험의 결과를 로그의 가장 최근 결과로 추가하여 지금까지 결과를 남긴 시험의 수를 하나 늘리고, 그렇게 끝난 시험이 없는 단계에는 그 수를 바꾸지 않아야 한다
   why: 중단된 시험의 결과가 빠지면 호스트가 이전 시험의 결과를 이번 시험의 결과로 읽는다
   verify: {method: test, criteria: 짧은 시험을 각각 완료와 STC Fh와 Controller Reset과 Sanitize로 끝낼 때마다 로그 06h의 가장 최근 결과가 새 구조로 바뀌고 이전 결과가 한 칸씩 밀린다}
   contracts:
   - {when: StActive and St.State == 'Idle', then: "LOG.SelfTest_Results == min(pre(LOG.SelfTest_Results) + 1, 0xFFFFFFFF) and St.LogChanged"}
-  - {when: not StActive or St.State != 'Idle', then: stable(LOG.SelfTest_Results)}
+  - {when: StSharedEnds, then: "LOG.SelfTest_Results == min(pre(LOG.SelfTest_Results) + 1, 0xFFFFFFFF) and St.LogChanged"}
+  - {when: "(not StActive or St.State != 'Idle') and not StSharedEnds", then: stable(LOG.SelfTest_Results)}
 - id: NVME-LOG-045
   title: 끝난 원인에 맞는 자체 시험 결과 값
   type: data
   priority: must
   src: [X5.14.1.6-A]
-  derived: Figure 204는 값마다 원인을 하나씩 정하고 원인이 겹쳤을 때의 우선순위는 정하지 않는다. 그래서 한 단계에 원인이 둘 이상이면 그 가운데 어느 값이든 허용하고 일어나지 않은 원인의 값만 금지했다. 예약된 값은 쓰지 않는다
-  when: 진행 중이던 자체 시험이 완료되거나 중단되면
+  derived: Figure 204는 값마다 원인을 하나씩 정하고 원인이 겹쳤을 때의 우선순위는 정하지 않는다. 그래서 한 단계에 원인이 둘 이상이면 그 가운데 어느 값이든 허용하고 일어나지 않은 원인의 값만 금지했다. 예약된 값은 쓰지 않는다. DSTO 비트 0이 1이면 다른 컨트롤러가 받은 중단 명령도 1h(Device Self-test 명령에 의한 중단)의 원인이다
+  when: 이 컨트롤러가 시작한 자체 시험이 완료되거나 중단되면
   actor: 컨트롤러
   shall: 그 결과 구조의 `LOG.SelfTest_Result`를 실제로 일어난 원인에 대한 Figure 204의 값으로 설정하고, 8h(알 수 없는 이유로 중단됨)는 다른 값의 원인이 하나도 없을 때만 사용해야 한다
   why: 호스트는 이 값으로 장치의 고장과 외부 원인에 의한 중단을 구별한다
@@ -552,7 +553,7 @@ requirements:
   contracts:
   - {when: StEnds, then: "LOG.SelfTest_Result <= 9"}
   - {when: StEnds and LOG.SelfTest_Result == 0, then: St.Finishes and St.Outcome == 'Passed'}
-  - {when: StEnds and LOG.SelfTest_Result == 1, then: StAbortCommand}
+  - {when: StEnds and LOG.SelfTest_Result == 1, then: StAbortCommand or St.PeerAborts}
   - {when: StEnds and LOG.SelfTest_Result == 2, then: AnyReset}
   - {when: StEnds and LOG.SelfTest_Result == 3, then: St.NsRemoved}
   - {when: StEnds and LOG.SelfTest_Result == 4, then: StFormatHits}
@@ -560,7 +561,7 @@ requirements:
   - {when: StEnds and LOG.SelfTest_Result == 6, then: St.Finishes and St.Outcome == 'SegUnknown'}
   - {when: StEnds and LOG.SelfTest_Result == 7, then: St.Finishes and St.Outcome == 'SegKnown'}
   - {when: StEnds and LOG.SelfTest_Result == 9, then: SanBegins}
-  - {when: StEnds and LOG.SelfTest_Result == 8, then: not (St.Finishes or StAbortCommand or AnyReset or St.NsRemoved or StFormatHits or SanBegins)}
+  - {when: StEnds and LOG.SelfTest_Result == 8, then: not (St.Finishes or StAbortCommand or St.PeerAborts or AnyReset or St.NsRemoved or StFormatHits or SanBegins)}
 - id: NVME-LOG-046
   title: 결과 구조의 시험 종류와 실패한 segment
   type: data

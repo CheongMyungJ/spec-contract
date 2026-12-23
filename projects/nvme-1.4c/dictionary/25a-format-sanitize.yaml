@@ -58,6 +58,7 @@ signals:
   San.PassNo: {t: 0..16, owner: env, desc: 컨트롤러가 이 단계에서 수행하는 덮어쓰기 패스의 순번. 0이면 덮어쓰기 패스를 수행하지 않음}
   San.PassesDone: {t: 0..31, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때까지 가장 최근의 Sanitize 작업에서 매체 전체를 덮어쓰기를 마친 횟수, why: 작업이 진행되는 속도는 구현이 정한다}
   San.PrevPattern: {t: 0..0xFFFFFFFF, owner: env, desc: 바로 앞 패스에서 매체에 쓴 32비트 패턴}
+  San.LastFailed: {t: bool, owner: env, desc: 이 명령을 처리하기 직전에 NVM 서브시스템의 가장 최근 Sanitize 작업이 실패한 작업임. 실패한 뒤 Exit Failure Mode로 복구했어도 새 작업이 시작되기 전에는 참}
   San.PassPattern: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: 이 단계의 패스에서 매체의 사용자 데이터 자리(보호 정보 제외)에 쓰는 32비트 패턴, why: 첫 패스의 패턴은 8.15절이 정한다}
 defs:
   Erases: {expr: "cmd.SES in {'UserData','Crypto'}", desc: Format NVM이 보안 삭제를 요청함}
@@ -72,5 +73,6 @@ defs:
   PmrOnAny: {expr: (Impl.PMR and PMRCTL.EN) or Subsys.OtherPmrOn, desc: NVM 서브시스템에 활성화된 PMR이 있음}
   SanitizeAllows: {expr: "cmd.op in {'Abort','AER','CreateIOCQ','CreateIOSQ','DeleteIOCQ','DeleteIOSQ','GetFeatures','Identify','KeepAlive'} or (cmd.op == 'GetLogPage' and cmd.LID in {'Error','Smart','ChangedNs','ResvNotification','SanitizeStatus','ANA'}) or (cmd.op == 'SetFeatures' and cmd.FID != 'NsWriteProtect') or (cmd.op in {'MiSend','MiReceive'} and cmd.MiAllowedInSan) or (cmd.op == 'VendorAdmin' and not cmd.VuTouchesUserData)", desc: Sanitize 작업 중과 실패 뒤에 허용되는 Admin 명령 (Figure 486)}
 axioms:
+  - {id: AX-LASTFAILED, expr: "implies(SanHasFailed, San.LastFailed)", desc: 실패하고 아직 복구되지 않은 작업은 가장 최근의 Sanitize 작업이다}
   - {id: AX-NSCNT, expr: "Ctrl.AttachedNs <= Subsys.NsCount and implies(Obs.Attached, Obs.Allocated and Ctrl.AttachedNs >= 1) and implies(Obs.Allocated, Subsys.NsCount >= 1)", desc: 연결된 네임스페이스는 할당된 네임스페이스의 일부이다}
   - {id: AX-NSNAMED, expr: "implies(cmd.NsidKind == 'Active', Ctrl.AttachedNs >= 1) and implies(cmd.NsidKind == 'Inactive', Subsys.NsCount >= 1)", desc: 명령이 가리키는 할당되거나 연결된 네임스페이스는 그 수에 포함된다}

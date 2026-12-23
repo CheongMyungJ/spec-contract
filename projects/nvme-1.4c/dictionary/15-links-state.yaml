@@ -20,7 +20,7 @@ defs:
   FvIsTarget: {expr: "FV.NSID == NS.NsidHere", desc: 살펴보는 네임스페이스가 `NS` 신호와 `FEAT` 신호가 말하는 대상 네임스페이스임}
   SetReachesNs: {expr: "cmd.NsidKind != 'Broadcast' or NS.AttachedHere", desc: 네임스페이스별 기능의 Set Features가 대상 네임스페이스에 적용됨. NSID가 FFFFFFFFh인 명령은 이 컨트롤러에 연결된 네임스페이스에만 적용함, ref: "7.8"}
   Ctrl.WorkPending: {expr: pre(SQ.Head) != pre(SQ.Tail), desc: 살펴보는 제출 큐에 Doorbell로 알려진 처리하지 않은 명령이 있음. 단계를 시작할 때 제출 큐가 비어 있지 않은 것과 같음, ref: 4.1.1}
-  Fmt.AllNs: {expr: "cmd.op == 'FormatNVM' and cqe.status != 'None' and FmtAll", desc: 이 단계에서 완료된 Format NVM 명령이 NVM 서브시스템의 모든 네임스페이스를 포맷하는 것임, ref: Figure 228}
+  Fmt.AllNs: {expr: "cmd.op == 'FormatNVM' and cqe.status != 'None' and (FmtAll or (cmd.NsidKind == 'Broadcast' and Ctrl.AttachedNs == Subsys.NsCount))", desc: "이 단계에서 성공이든 실패든 완료된 Format NVM 명령이 NVM 서브시스템의 모든 네임스페이스를 대상으로 함. FNA가 모든 네임스페이스에 적용된다고 표시했거나, NSID가 FFFFFFFFh이고 모든 네임스페이스가 이 컨트롤러에 연결되어 있음", ref: Figure 228}
 axioms:
   - {id: AX-APSTENTRY, expr: "implies(GF.APST_Entry == pre(FEAT.PowerMgmt_PS), APST.EntITPT == APST.CurITPT and APST.EntITPS == APST.CurITPS)", desc: 살펴보는 항목이 현재 전력 상태의 항목이면 두 신호는 같은 항목을 가리킨다}
   - {id: AX-EGSTATE, expr: "((EG.Event == 'SpareLow') == rise(EG.SpareIsLow)) and ((EG.Event == 'Degraded') == rise(EG.IsDegraded)) and ((EG.Event == 'ReadOnly') == (EG.RoCause == 'Fault' and pre(EG.RoCause) != 'Fault'))", desc: 경고는 그 상태가 새로 생긴 단계에 일어난다. 한 단계에는 한 가지 상태만 새로 생긴다}

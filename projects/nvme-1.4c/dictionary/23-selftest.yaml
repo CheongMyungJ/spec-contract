@@ -11,6 +11,10 @@ signals:
   St.Segment: {t: 1..255, owner: ctrl, cover: free, desc: 이 단계에서 수행하는 자체 시험의 segment 번호. 멈춘 시험은 다시 시작할 segment 번호, ref: Figure 204, why: segment가 넘어가는 시점은 구현이 정한다}
   St.NsRemoved: {t: bool, owner: env, desc: 진행 중인 자체 시험이 지정한 네임스페이스가 이 단계에서 컨트롤러의 네임스페이스 목록에서 없어짐}
   St.OptAborts: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 선택에 따라 진행 중인 자체 시험을 이 단계에서 중단하기로 함, why: 중단이 선택인 상황에서 어느 쪽을 고를지는 구현이 정한다}
+  St.OthersRun: {t: bool, owner: env, desc: 이 단계를 시작할 때 같은 NVM 서브시스템의 다른 컨트롤러가 시작한 자체 시험이 진행 중임}
+  St.OtherEnds: {t: bool, owner: env, desc: 같은 NVM 서브시스템의 다른 컨트롤러가 시작한 자체 시험이 이 단계에서 스스로 끝나거나 다른 컨트롤러에서 일어난 일로 중단됨}
+  St.PeerAborts: {t: bool, owner: env, desc: 같은 NVM 서브시스템의 다른 컨트롤러가 받은 중단 명령(STC Fh)이 이 단계에서 이 컨트롤러가 시작한 시험을 대상으로 함, ref: Figure 169}
+  St.StopsOther: {t: bool, owner: ctrl, cover: free, desc: 이 단계에서 받은 명령에 따라 NVM 서브시스템의 다른 컨트롤러가 시작한 자체 시험을 중단함, why: 다른 컨트롤러가 시작한 시험이 없으면 의미가 없다}
   San.PeerBegins: {t: bool, owner: env, desc: 같은 NVM 서브시스템의 다른 컨트롤러가 받은 명령이 이 단계에서 Sanitize 작업을 시작함}
 defs:
   StActive: {expr: "pre(St.State) != 'Idle'", desc: 이 단계를 시작할 때 자체 시험이 진행 중임}
@@ -23,4 +27,8 @@ defs:
   StartsKind: {expr: "cmd.SANACT in {'BlockErase','Overwrite','CryptoErase'}", desc: Sanitize 명령이 작업의 시작을 요청함}
   SanBegins: {expr: "(cmd.op == 'Sanitize' and StartsKind and Done and pre(San.State) != 'InProgress') or San.PeerBegins", desc: 이 컨트롤러가 성공으로 완료한 명령이나 같은 NVM 서브시스템의 다른 컨트롤러가 이 단계에서 Sanitize 작업을 시작함}
   StAbortCommand: {expr: cmd.op == 'SelfTest' and cmd.STC == 15 and Done, desc: 중단을 요청한 Device Self-test 명령이 성공함}
+  StOthersBusy: {expr: IDC.DSTO_One and St.OthersRun, desc: NVM 서브시스템이 한 번에 자체 시험 하나만 지원하고 다른 컨트롤러가 시작한 시험이 진행 중임}
+  StSharedEnds: {expr: IDC.DSTO_One and (St.OtherEnds or (St.OthersRun and StAbortCommand)), desc: 자체 시험 로그를 NVM 서브시스템이 함께 쓰고 다른 컨트롤러가 시작한 시험이 이 단계에서 끝나거나 이 컨트롤러가 받은 중단 명령으로 중단됨}
   StVendorEvent: {expr: "pre(St.State) == 'Vendor' and (AnyReset or StFormatAborts or StFormatMayAbort)", desc: 규격이 결과를 정하지 않은 공급사 고유 시험 중에 리셋이나 포맷이 일어남}
+axioms:
+  - {id: AX-STONE, expr: "implies(St.OtherEnds, St.OthersRun) and implies(IDC.DSTO_One and St.OthersRun, not StActive) and implies(St.PeerAborts, IDC.DSTO_One and StActive)", desc: 서브시스템이 한 번에 시험 하나만 지원하면 두 컨트롤러의 시험이 함께 진행되지 않으며 다른 컨트롤러의 중단 명령은 그런 서브시스템에서만 이 컨트롤러의 시험에 미친다}

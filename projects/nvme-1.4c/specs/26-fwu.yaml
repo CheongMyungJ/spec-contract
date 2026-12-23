@@ -84,11 +84,12 @@ requirements:
   src: [S8.1-06, X5.11.1-A]
   if: 슬롯에 이미 있는 이미지를 활성화하도록 요청하는 Firmware Commit(`cmd.CA`가 2이거나, 새로 내려받은 이미지 없이 `cmd.CA`가 3)을 받았고 지정한 슬롯의 이미지가 유효하지 않으면
   actor: 컨트롤러
-  shall: 이미지를 활성화하지 않고 명령을 `InvalidFwImage` 상태로 중단해야 한다
+  shall: 그 이미지를 활성화하지도 다음 리셋에 활성화하도록 예약하지도 않고 명령을 `InvalidFwImage` 상태로 중단해야 한다
   why: 검증하지 않은 이미지를 실행하면 컨트롤러가 동작하지 않을 수 있다
   verify: {method: test, criteria: 비어 있는 슬롯을 CA 011b로 커밋하면 1h/07h로 끝나고 FR 필드가 바뀌지 않는다}
   contracts:
   - {when: cmd.op == 'FwCommit' and (cmd.CA == 2 or (cmd.CA == 3 and Fw.Downloads == 0)) and not Fw.SlotImageValid, raises: InvalidFwImage}
+  - {when: cmd.op == 'FwCommit' and (cmd.CA == 2 or (cmd.CA == 3 and Fw.Downloads == 0)) and not Fw.SlotImageValid, then: stable(Fw.RunningSlot) and stable(Fw.Pending) and stable(Fw.PendingSlot), invariant: true}
 - id: NVME-FWU-010
   title: Controller Level Reset이 필요한 이미지의 상태 코드
   type: interface
@@ -146,6 +147,18 @@ requirements:
   - {when: "cmd.op == 'FwCommit' and (cqe.status == 'FwNeedsCtrlReset' or cmd.CA in {1, 2} and Done)", then: Fw.Pending == 'CtrlReset' and Fw.PendingSlot == Fw.CommitSlot}
   - {when: cmd.op == 'FwCommit' and cqe.status == 'FwNeedsSubsysReset', then: Fw.Pending == 'Subsystem' and Fw.PendingSlot == Fw.CommitSlot}
   - {when: cmd.op == 'FwCommit' and cqe.status == 'FwNeedsConvReset', then: Fw.Pending == 'Conventional' and Fw.PendingSlot == Fw.CommitSlot}
+- id: NVME-FWU-024
+  title: 실패할 커밋의 상태 코드
+  type: safety
+  priority: must
+  src: [X5.11.1-A]
+  derived: Figure 179는 리셋이 필요하다는 세 상태를 커밋이 성공한 경우로 정의한다(112쪽). 다른 오류가 함께 있을 때 이 상태를 고르면 쓸 수 없는 이미지가 다음 리셋에 활성화되므로 고르지 못하게 했다
+  if: Firmware Commit이 지정한 슬롯이 없거나, 새 이미지를 둘 슬롯이 읽기 전용이거나, 저장하거나 활성화할 이미지가 유효하지 않거나, 활성화가 금지된 이미지이면
+  actor: 컨트롤러
+  shall: 명령을 `FwNeedsCtrlReset`이나 `FwNeedsSubsysReset`이나 `FwNeedsConvReset` 상태로 완료하지 않아야 한다
+  why: 호스트는 이 상태를 받으면 커밋이 끝난 것으로 보고 리셋만 하면 된다고 판단한다
+  verify: {method: test, criteria: "NVM Subsystem Reset이 필요하면서 손상된 이미지를 CA 001b와 011b로 커밋하면 1h/07h로 끝나고 뒤이은 NVM Subsystem Reset 뒤에도 원래 이미지가 실행된다"}
+  contracts: [{when: FwUnfit, then: "cqe.status not in {'FwNeedsCtrlReset','FwNeedsSubsysReset','FwNeedsConvReset'}"}]
 - id: NVME-FWU-014
   title: 필요한 리셋에서 이미지 적용
   type: functional

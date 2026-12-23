@@ -9,9 +9,9 @@ requirements:
   priority: must
   src: [S5.15.2.2-01, X5.15.2.2-I]
   actor: 컨트롤러
-  shall: Identify Controller 자료 구조의 OUI로 IEEE Registration Authority가 할당한 식별자를 보고해야 한다
+  shall: Identify Controller 자료 구조의 OUI로 IEEE Registration Authority가 컨트롤러 업체에 할당한 식별자를 보고해야 한다
   why: 할당받지 않은 값은 다른 제조사의 식별자와 겹칠 수 있다
-  verify: {method: inspection, criteria: 바이트 75:73의 값이 IEEE 공개 OUI 목록에 제조사 이름으로 등록되어 있다}
+  verify: {method: inspection, criteria: 바이트 75:73의 값이 IEEE 공개 OUI 목록에 컨트롤러 업체의 이름으로 등록되어 있다}
   noncontract: 유효성을 정하는 기준이 장치 밖에 있는 IEEE 등록 목록이다
 - id: NVME-IDC-002
   title: 최대 데이터 전송 크기의 준수
@@ -774,22 +774,22 @@ requirements:
   type: data
   priority: must
   src: [X5.15.2.2-I]
-  derived: 0h는 단위에 관한 정보를 주지 않는다는 뜻이므로 실제 단위와 견주지 않는다
+  derived: 0h는 단위에 관한 정보를 주지 않는다는 뜻이므로 실제 단위와 견주지 않는다. 가능한 가장 작은 값은 권고이므로(181쪽) 실제 단위보다 큰 값도 허용하지만, 그 값에 맞춘 조각이 실제 단위에도 맞으려면 실제 단위의 배수여야 한다
   where: "`IDC.FWUG`를 0h가 아닌 값으로 보고하는 경우"
   actor: 컨트롤러
-  shall: 이미지 조각의 크기와 정렬에 제한이 없는 경우에만 FFh를 보고하고 FFh가 아닌 값은 실제로 받을 수 있는 가장 작은 단위 이상으로 보고해야 한다
+  shall: 이미지 조각의 크기와 정렬에 제한이 없는 경우에만 FFh를 보고하고 FFh가 아닌 값은 실제로 요구하는 크기와 정렬 단위의 배수로 보고해야 한다
   why: 호스트가 보고된 단위에 맞춰 보낸 조각이 거부되면 갱신을 마칠 수 없다
   verify: {method: test, criteria: FWUG가 나타내는 크기와 정렬로 보낸 모든 조각이 성공하고 FFh이면 4바이트 조각도 성공한다}
   contracts:
   - {when: IDC.FWUG == 255, then: Impl.FwAnyUnit}
-  - {when: IDC.FWUG != 0 and IDC.FWUG != 255, then: IDC.FWUG >= Impl.FwUnitMin}
+  - {when: IDC.FWUG != 0 and IDC.FWUG != 255, then: Impl.FwugFits and IDC.FWUG >= Impl.FwUnitMin}
 - id: NVME-IDC-077
   title: 없음을 0h로 나타내는 한도의 보고
   type: data
   priority: must
   src: [X5.15.2.2-I]
   actor: 컨트롤러
-  shall: "`IDC.MDTS`로 최대 데이터 전송 크기의 지수를, `IDC.KAS`로 Keep Alive 타이머의 단위를 보고하되 전송 크기의 한계가 없으면 `IDC.MDTS`를, Keep Alive 기능이 없으면 `IDC.KAS`를 0h로 해야 한다"
+  shall: "`IDC.MDTS`로 최대 데이터 전송 크기를 최소 메모리 페이지 크기(`CAP.MPSMIN`) 단위의 2의 거듭제곱으로 나타낸 지수를, `IDC.KAS`로 Keep Alive 타이머의 단위를 보고하되 전송 크기의 한계가 없으면 `IDC.MDTS`를, Keep Alive 기능이 없으면 `IDC.KAS`를 0h로 해야 한다"
   why: 0h를 잘못 쓰면 호스트가 너무 큰 전송을 보내거나 없는 타이머를 켠다
   verify: {method: test, criteria: MDTS가 0이 아니면 그 크기의 Read가 성공하고 두 배 크기의 Read가 0h/02h로 끝난다. KAS가 0이면 Keep Alive Timer 기능의 설정이 오류로 끝난다}
   contracts: [{then: "IDC.MDTS == (Impl.XferExp if Impl.XferLimited else 0) and IDC.KAS == (Impl.KaUnit if Impl.KaSupport else 0)"}]
@@ -860,3 +860,13 @@ requirements:
   - {when: PSD.Index == 0 and PSD.ACTP != 0, then: "PSD.ACTP == Impl.Ps0Active and PSD.APS in {'W0001','W01'}"}
   - {when: PSD.Index == 0 and PSD.ENLAT != 0, then: PSD.ENLAT == Impl.Ps0EnterMax}
   - {when: PSD.Index == 0 and PSD.EXLAT != 0, then: PSD.EXLAT == Impl.Ps0ExitMax}
+- id: NVME-IDC-083
+  title: 자체 시험의 동시 수행 범위
+  type: data
+  priority: must
+  src: [X5.15.2.2-I]
+  actor: 컨트롤러
+  shall: DSTO 비트 0인 `IDC.DSTO_One`을 NVM 서브시스템이 한 번에 자체 시험 하나만 수행할 수 있으면 1로, 컨트롤러마다 하나씩 수행할 수 있으면 0으로 보고해야 한다
+  why: 호스트는 이 값으로 다른 컨트롤러의 시험을 기다려야 하는지 정한다
+  verify: {method: test, criteria: 한 컨트롤러에서 긴 시험이 진행 중일 때 다른 컨트롤러로 보낸 STC 1h가 비트 0이 1이면 1h/1Dh로 0이면 0h/00h로 끝난다}
+  contracts: [{then: IDC.DSTO_One == Impl.StOnePerSubsys}]

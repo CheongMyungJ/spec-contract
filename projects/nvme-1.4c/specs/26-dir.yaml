@@ -386,13 +386,14 @@ requirements:
   type: functional
   priority: must
   src: [S9.3-06]
-  when: 대상 네임스페이스에 적용되는 Format NVM이 성공하면
+  derived: FNA가 모든 네임스페이스에 적용된다고 표시한 포맷은 다른 네임스페이스를 지정했어도 대상 네임스페이스에 적용된다(187쪽). 원문은 호스트가 명령을 보내면이라고 하지만(400쪽) 파라미터 오류처럼 아무것도 바꾸지 않고 끝난 명령은 포맷이 일어나지 않은 것이므로 뺐다
+  when: 대상 네임스페이스에 적용되는 Format NVM이 성공하거나, 실패했더라도 NVM의 내용을 바꾸었으면
   actor: 컨트롤러
   shall: 그 네임스페이스에 열려 있는 모든 스트림의 식별자를 해제해야 한다
   why: 포맷 뒤에는 스트림에 연결된 데이터가 남아 있지 않다
   verify: {method: test, criteria: 스트림 3개를 연 네임스페이스를 포맷한 뒤 Get Status의 열린 스트림 수가 0이다}
   contracts:
-  - {when: "cmd.op == 'FormatNVM' and cmd.NsidKind in {'Active','Broadcast'} and Done", then: San.OpenStreams == 0 and STR.HostOpen == 0}
+  - {when: "cmd.op == 'FormatNVM' and (Done or (cqe.status != 'None' and Fmt.Modified)) and (cmd.NsidKind in {'Active','Broadcast'} or FmtAll)", then: San.OpenStreams == 0 and STR.HostOpen == 0}
 - id: NVME-DIR-037
   title: 네임스페이스 삭제에 따른 스트림 자원 해제
   type: functional

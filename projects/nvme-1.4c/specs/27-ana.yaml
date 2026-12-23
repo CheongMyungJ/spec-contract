@@ -427,7 +427,7 @@ requirements:
   title: 접근할 수 있는 컨트롤러가 없을 때의 재시도
   type: reliability
   priority: should
-  src: [S8.20.3.3-04, S8.20.3.4-05, S8.21.2-02]
+  src: [S8.20.3.3-04, S8.20.3.4-05, S8.21.2-02, S8.21.4-02]
   derived: 원문은 ANA Persistent Loss 절에서도 재시도 대상을 ANA Inaccessible 상태를 보고하는 컨트롤러로 적는다. 따라서 이 컨트롤러가 ANA Persistent Loss이면 ANA Inaccessible인 다른 컨트롤러가 대상이 된다. DNR이 1이면 다시 보내도 실패할 것으로 알린 것이므로 뺐다. 이 컨트롤러가 ANA Change인 경우의 재시도는 NVME-ANA-036이 정한다
   while: ANA Optimized나 ANA Non-Optimized 상태를 보고하는 컨트롤러가 없고 처음 실패한 뒤 지난 시간이 `IDC.ANATT`초보다 짧은 동안
   if: ANA 상태 때문에 명령이 실패했고 DNR이 0이며, 이 컨트롤러가 ANA Inaccessible이거나 이 컨트롤러는 ANA Persistent Loss이고 다른 컨트롤러가 ANA Inaccessible 상태를 보고하면
@@ -474,6 +474,7 @@ requirements:
   type: performance
   priority: should
   src: [S8.21.4-05, S8.21.2-02, S8.21.4-02]
+  derived: 직전 간격이 이 조건에 맞지 않으면 고쳐야 하므로 이미 맞을 때만 그대로 유지하게 했다
   while: "`Host.AnaSeen`이 ANA Inaccessible이거나 ANA Change이고 처음 실패한 뒤 지난 시간이 `IDC.ANATT`초보다 짧은 동안"
   actor: 호스트
   shall: "`Host.RetryEvery`를 `IDC.ANATT`초를 나머지 없이 나누는 0보다 큰 한 값으로 유지하는 것이 권고된다"
@@ -481,7 +482,7 @@ requirements:
   verify: {method: test, criteria: ANATT가 30인 장치에서 재시도 사이의 간격이 10초 3회 또는 3초 10회처럼 모두 같다}
   contracts:
   - {when: "IDC.CMIC_ANA and AnaWindow and Host.AnaSeen in {'Inaccessible','Change'}", then: Host.RetryEvery > 0 and Host.RetryEvery <= ms(1000 * IDC.ANATT) and Host.RetryRem == 0}
-  - {when: "IDC.CMIC_ANA and AnaWindow and Host.AnaSeen in {'Inaccessible','Change'} and pre(AnaWindow) and pre(Host.AnaSeen) in {'Inaccessible','Change'} and pre(Host.RetryEvery) > 0 and pre(Host.RetryEvery) <= ms(1000 * IDC.ANATT)", then: stable(Host.RetryEvery)}
+  - {when: "IDC.CMIC_ANA and AnaWindow and Host.AnaSeen in {'Inaccessible','Change'} and pre(AnaWindow) and pre(Host.AnaSeen) in {'Inaccessible','Change'} and pre(Host.RetryEvery) > 0 and pre(Host.RetryEvery) <= ms(1000 * IDC.ANATT) and pre(Host.RetryRem) == 0", then: stable(Host.RetryEvery)}
 - id: NVME-ANA-039
   title: ANA 변경 알림 뒤의 로그 읽기
   type: interface

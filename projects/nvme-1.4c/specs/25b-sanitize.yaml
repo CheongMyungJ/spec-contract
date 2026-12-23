@@ -59,15 +59,16 @@ requirements:
   type: functional
   priority: must
   src: [S5.24-02]
-  while: 진행 중인 Sanitize 작업도 실패한 채로 남아 있는 Sanitize 작업도 없는 상태에서
+  derived: 가장 최근 작업이 실패했으나 Exit Failure Mode로 이미 복구한 뒤 같은 동작을 다시 요청한 경우는 원문의 조건에 들지 않고 결과도 정해져 있지 않아 뺐다
+  while: 진행 중인 Sanitize 작업이 없고 가장 최근의 Sanitize 작업이 실패하지 않은(작업을 한 적이 없는 경우도 듦) 상태에서
   when: Exit Failure Mode 동작의 Sanitize 명령을 받으면
   actor: 컨트롤러
   shall: 다른 동작을 하지 않고 명령을 `Success` 상태로 완료해야 한다
   why: 호스트가 실패 여부를 먼저 확인하지 않고도 복구 명령을 보낼 수 있다
   verify: {method: test, criteria: 작업을 한 적이 없는 장치와 작업이 성공한 장치에서 SANACT가 001b인 명령이 0h/00h로 끝나고 로그 81h의 SSTAT와 저장된 데이터가 그대로이다}
   contracts:
-  - {when: cmd.op == 'Sanitize' and cmd.SANACT == 'ExitFailure' and pre(San.State) == 'Idle', raises: Success}
-  - {when: cmd.op == 'Sanitize' and cmd.SANACT == 'ExitFailure' and pre(San.State) == 'Idle', then: San.State == 'Idle' and not LOG.San_ByCmd and not San.DataByCmd}
+  - {when: cmd.op == 'Sanitize' and cmd.SANACT == 'ExitFailure' and pre(San.State) != 'InProgress' and not San.LastFailed, raises: Success}
+  - {when: cmd.op == 'Sanitize' and cmd.SANACT == 'ExitFailure' and pre(San.State) != 'InProgress' and not San.LastFailed, then: San.State == 'Idle' and not LOG.San_ByCmd and not San.DataByCmd}
 - id: NVME-SNC-008
   title: 실패 뒤 허용되지 않은 명령의 중단
   type: functional
