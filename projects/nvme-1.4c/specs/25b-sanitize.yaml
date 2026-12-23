@@ -14,7 +14,7 @@ requirements:
   why: 이전 작업의 완료 이벤트가 남아 있으면 호스트가 새 작업이 끝난 것으로 오해한다
   verify: {method: test, criteria: 첫 작업의 완료 이벤트를 로그로 해제하지 않은 채 두 번째 작업을 시작하고 AER을 보내면 작업이 끝날 때까지 81h 로그를 가리키는 이벤트가 오지 않는다. 명령을 받지 않은 다른 컨트롤러에서도 같다}
   contracts:
-  - {when: SanStarts, then: not San.EventOutstanding}
+  - {when: SanBegins, then: not San.EventOutstanding}
 - id: NVME-SNC-002
   title: 시작 명령 완료 전의 로그 갱신
   type: data
@@ -26,7 +26,7 @@ requirements:
   why: 완료 항목을 받고 바로 로그를 읽는 호스트가 이전 작업의 결과를 보면 안 된다
   verify: {method: test, criteria: Sanitize 명령의 완료 항목을 받은 직후 읽은 로그의 SSTAT 비트 2:0이 010b이고 SCDW10이 보낸 명령의 CDW10과 같다}
   contracts:
-  - {when: SanStarts, then: LOG.San_AtCqe == 'InProgress'}
+  - {when: SanBegins and cqe.status != 'None', then: LOG.San_AtCqe == 'InProgress'}
 - id: NVME-SNC-003
   title: 작업 중 허용되지 않은 명령의 중단
   type: functional
@@ -52,7 +52,7 @@ requirements:
   why: 자체 시험이 매체에 접근하면 지우는 작업과 충돌한다
   verify: {method: test, criteria: 긴 자체 시험을 진행하는 중에 Sanitize를 시작하면 로그 06h의 현재 시험 동작이 0h가 되고 결과가 중단으로 기록된다}
   contracts:
-  - {when: SanStarts, then: St.State == 'Idle'}
+  - {when: SanBegins, then: St.State == 'Idle'}
 - id: NVME-SNC-005
   title: 작업 시작 때의 스트림 식별자 해제
   type: functional
@@ -64,7 +64,7 @@ requirements:
   why: 스트림이 묶어 둔 데이터가 모두 없어진다
   verify: {method: test, criteria: 스트림 3개를 연 네임스페이스에서 Sanitize를 시작한 뒤 Streams Get Status가 보고하는 열린 스트림의 수가 0이다}
   contracts:
-  - {when: SanStarts, then: San.OpenStreams == 0}
+  - {when: SanBegins, then: San.OpenStreams == 0}
 - id: NVME-SNC-006
   title: 작업 중 자율 전력 상태 전환 중지
   type: functional
@@ -113,13 +113,12 @@ requirements:
   src: [S5.24-03, S5.24-04]
   derived: 5.24절이 가리키는 8.15.1절의 PMR 항목에서 왔다
   while: Sanitize 작업이 진행 중이거나 실패한 뒤 복구되지 않은 상태에서
-  if: 준비되지 않은 PMR을 활성화하도록 `PMRCTL.EN`이 1로 바뀌면
   actor: 컨트롤러
-  shall: "`PMRSTS.NRDY`를 1로 유지해야 한다"
+  shall: 준비되지 않은 PMR의 `PMRSTS.NRDY`를 `PMRCTL.EN`의 값과 관계없이 1로 유지해야 한다
   why: PMR도 지울 대상이므로 작업 도중에 새 데이터가 들어오면 안 된다
   verify: {method: test, criteria: 작업 중에 PMRCTL.EN을 1로 쓰고 PMRTO의 두 배를 기다려도 NRDY가 1이다. 작업이 성공하면 NRDY가 0이 된다}
   contracts:
-  - {when: Impl.PMR and rise(PMRCTL.EN) and pre(PMRSTS.NRDY) and pre(San.State) != 'Idle', then: PMRSTS.NRDY}
+  - {when: Impl.PMR and pre(PMRSTS.NRDY) and pre(San.State) != 'Idle', then: PMRSTS.NRDY}
 - id: NVME-SNC-010
   title: 제한 모드 실패 뒤의 복구 명령 제한
   type: safety
@@ -239,7 +238,7 @@ requirements:
   why: 시작된 작업은 멈출 수 없으므로 호스트가 시작 여부를 완료 상태만으로 알아야 한다
   verify: {method: test, criteria: Sanitize 명령을 100번 보내 로그 81h가 진행 중으로 바뀐 명령은 모두 0h/00h로 끝난다}
   contracts:
-  - {when: cmd.op == 'Sanitize' and SanStarts, then: Done}
+  - {when: cmd.op == 'Sanitize' and not Done, then: not SanStarts}
 - id: NVME-SNC-019
   title: 실패한 Sanitize 명령의 무영향
   type: safety
@@ -338,15 +337,3 @@ requirements:
   verify: {method: test, criteria: 네임스페이스 2개 중 하나를 쓰기 보호하고 보낸 Sanitize가 0h/20h로 끝나고 두 네임스페이스의 데이터가 그대로이다}
   contracts:
   - {when: cmd.op == 'Sanitize' and StartsKind and cmd.HitsOtherWp, raises: NsWriteProtected}
-- id: NVME-SNC-027
-  title: Sanitize 작업의 시작
-  type: functional
-  priority: must
-  src: [X5.24-A]
-  when: Block Erase나 Overwrite나 Crypto Erase를 요청한 Sanitize 명령을 `Success` 상태로 완료하면
-  actor: 컨트롤러
-  shall: 요청한 작업을 시작해야 한다
-  why: 성공 상태를 받은 호스트는 지우기가 진행된다고 믿고 완료를 기다린다
-  verify: {method: test, criteria: 지원하는 방식마다 보낸 명령이 0h/00h로 끝난 직후 로그 81h의 SSTAT 비트 2:0이 010b이다}
-  contracts:
-  - {when: cmd.op == 'Sanitize' and StartsKind and Done, then: San.State == 'InProgress'}

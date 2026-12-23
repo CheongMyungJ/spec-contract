@@ -52,17 +52,19 @@ signals:
   IDC.CTRATT_UuidList: {t: bool, owner: cfg, desc: UUID List 보고 지원 (CTRATT 비트 9), ref: Figure 251}
   cmd.UIDX: {t: 0..127, owner: host, desc: 명령의 UUID Index 필드. 0이면 UUID를 지정하지 않음, ref: Figure 502}
   cmd.AsksVs: {t: bool, owner: host, desc: UUID 선택을 지원하는 명령으로 공급사 고유 정보를 다루려 함}
-  cmd.OtherFieldBad: {t: bool, owner: env, desc: UUID Index와 관계없는 이유로 명령을 중단해야 할 조건이 있음}
   UUIDL.Entry: {t: UuidEntry, owner: env, desc: UUID List에서 `cmd.UIDX`가 가리키는 항목의 종류, ref: Figure 261}
   UUIDL.HasDef: {t: bool, owner: env, desc: 컨트롤러가 요청된 공급사 고유 정보에 대해 `cmd.UIDX`가 가리키는 UUID의 정의를 지원함}
+  VS.UuidRejected: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 UUID Index를 이유로 이 명령을 중단함, why: 공급사 고유 정보를 다루지 않는 명령에서는 의미가 없다}
   VS.DefIndex: {t: 0..127, owner: ctrl, cover: free, desc: 명령을 처리할 때 쓴 공급사 고유 정보 정의가 속한 UUID의 목록 번호. 0이면 목록에 없는 정의, why: UUID를 지정하지 않은 명령에 어느 정의를 쓸지는 공급사가 정한다}
   VS.Processed: {t: bool, owner: ctrl, cover: free, desc: 이 명령을 공급사 고유 정보로 처리함 (데이터를 돌려주는 명령이면 그 정보를 돌려줌), why: 공급사 고유 정보를 다루지 않는 명령에서는 의미가 없다}
   UUIDL.Slot: {t: 1..127, owner: cfg, desc: 두 펌웨어 이미지에서 살펴보는 UUID List 항목의 번호 (임의로 고른 하나)}
   FwOld.UuidCount: {t: 0..127, owner: cfg, desc: 이전 펌웨어 이미지의 UUID List에서 0h가 아닌 항목의 수}
   FwNew.UuidCount: {t: 0..127, owner: cfg, desc: 이후 펌웨어 이미지의 UUID List에서 0h가 아닌 항목의 수}
-  FwOld.Uuid: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: cfg, desc: 이전 (실행 중인) 펌웨어 이미지에서 살펴보는 항목의 UUID. 0이면 빈 항목}
-  FwNew.Uuid: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: cfg, desc: 이후 (내려받은) 펌웨어 이미지에서 살펴보는 항목의 UUID. 0이면 빈 항목}
+  FwOld.Uuid: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: cfg, desc: 이전 펌웨어 이미지에서 살펴보는 항목의 UUID. 0이면 빈 항목}
+  FwNew.Uuid: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: cfg, desc: 이후 펌웨어 이미지에서 살펴보는 항목의 UUID. 0이면 빈 항목}
   FwNew.SlotIsAdded: {t: bool, owner: cfg, desc: 이후 이미지의 살펴보는 항목에 있는 UUID가 이전 이미지에서 지원하지 않던 유효한 UUID임}
+  FwRun.Uuid: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: env, desc: 살펴보는 컨트롤러가 실행 중인 이미지의 UUID List에서 임의로 고른 항목의 UUID. 0이면 빈 항목}
+  FwDl.Uuid: {t: 0..0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF, owner: env, desc: 활성화하려는 내려받은 이미지가 같은 항목에 보고하는 UUID. 0이면 빈 항목}
   cmd.CA: {t: 0..7, owner: host, desc: Firmware Commit의 동작 (Commit Action), ref: Figure 178}
   Fw.ActivatesNew: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 단계에서 새 펌웨어 이미지의 실행을 시작함, why: 활성화 시점은 8.1절이 정한다}
   # -- 8.25 I/O 크기와 정렬
@@ -72,24 +74,26 @@ signals:
   IDNS.NPDG: {t: 0..65535, owner: cfg, desc: 권장 할당 해제 크기 단위 (논리 블록 수를 0부터 센 값), ref: Figure 249}
   IDNS.NPDA: {t: 0..65535, owner: cfg, desc: 권장 할당 해제 정렬 (논리 블록 수를 0부터 센 값), ref: Figure 249}
   IDNS.NOWS: {t: 0..65535, owner: cfg, desc: 최적 쓰기 크기 (논리 블록 수를 0부터 센 값), ref: Figure 249}
+  IDNS.NOWS_RemNPWG: {t: 0..65535, owner: cfg, desc: 최적 쓰기 크기(NOWS+1)를 권장 쓰기 크기 단위(NPWG+1)로 나눈 나머지}
+  NVMSET.OptWriteSize: {t: 0..0xFFFFFFFF, unit: bytes, owner: cfg, desc: 대상 네임스페이스가 속한 NVM Set의 최적 쓰기 크기. 0이면 지정하지 않음, ref: Figure 255}
   IDNS.NOIOB: {t: 0..65535, unit: blocks, owner: cfg, desc: 최적 I/O 경계 간격. 0이면 보고하지 않음, ref: Figure 249}
   STR.SWS: {t: 0..0xFFFFFFFF, unit: blocks, owner: cfg, desc: 대상 네임스페이스의 Stream Write Size, ref: Figure 519}
   STR.SgsBlocks: {t: 0..0xFFFFFFFFFFFF, unit: blocks, owner: cfg, desc: 대상 네임스페이스의 Stream Granularity Size를 논리 블록 수로 바꾼 값 (SGS와 SWS의 곱), ref: Figure 519}
-  STR.SWS_RemNPWG: {t: 0..65535, owner: cfg, desc: Stream Write Size를 권장 쓰기 크기 단위(NPWG+1)로 나눈 나머지}
+  STR.SWS_RemNPWG: {t: 0..65535, unit: blocks, owner: cfg, desc: Stream Write Size를 권장 쓰기 크기 단위(NPWG+1)로 나눈 나머지}
   STR.Enabled: {t: bool, owner: env, desc: 대상 네임스페이스에서 Streams Directive가 켜져 있음, ref: 9.3}
-  cmd.DTYPE: {t: DirType, owner: host, desc: 명령의 Directive Type 필드, ref: "9"}
-  cmd.AD: {t: bool, owner: host, desc: Dataset Management의 Attribute - Deallocate 비트, ref: Figure 367}
+  cmd.AD: {t: bool, owner: host, desc: Dataset Management의 Attribute - Deallocate 비트, ref: Figure 369}
   cmd.BlocksToNoiob: {t: 0..65535, unit: blocks, owner: host, desc: 명령의 SLBA부터 다음 최적 I/O 경계까지 남은 논리 블록 수. SLBA가 경계 위이면 NOIOB와 같음}
-  cmd.Len_RemNPWG: {t: 0..65535, owner: host, desc: 명령의 논리 블록 수(NLB+1)를 권장 쓰기 크기 단위(NPWG+1)로 나눈 나머지}
-  cmd.Len_RemSWS: {t: 0..65535, owner: host, desc: 명령의 논리 블록 수(NLB+1)를 Stream Write Size로 나눈 나머지}
-  cmd.SLBA_RemNPWA: {t: 0..65535, owner: host, desc: 명령의 SLBA를 권장 쓰기 정렬(NPWA+1)로 나눈 나머지}
-  RNG.Len: {t: 0..0xFFFFFFFF, unit: blocks, owner: host, desc: 살펴보는 Dataset Management 범위의 논리 블록 수 (임의로 고른 하나), ref: Figure 368}
-  RNG.SLBA: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: host, desc: 살펴보는 Dataset Management 범위의 시작 LBA, ref: Figure 368}
+  cmd.Len_RemNPWG: {t: 0..65535, unit: blocks, owner: host, desc: 명령의 논리 블록 수(NLB+1)를 권장 쓰기 크기 단위(NPWG+1)로 나눈 나머지}
+  cmd.Len_RemSWS: {t: 0..65535, unit: blocks, owner: host, desc: 명령의 논리 블록 수(NLB+1)를 Stream Write Size로 나눈 나머지}
+  cmd.SLBA_RemNPWA: {t: 0..65535, unit: blocks, owner: host, desc: 명령의 SLBA를 권장 쓰기 정렬(NPWA+1)로 나눈 나머지}
+  RNG.Len: {t: 0..0xFFFFFFFF, unit: blocks, owner: host, desc: 살펴보는 Dataset Management 범위의 논리 블록 수 (임의로 고른 하나), ref: Figure 370}
+  RNG.SLBA: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: host, desc: 살펴보는 Dataset Management 범위의 시작 LBA, ref: Figure 370}
   RNG.InStream: {t: bool, owner: host, desc: 살펴보는 범위의 논리 블록이 스트림에 연결되어 있음}
-  RNG.Len_RemNPDG: {t: 0..65535, owner: host, desc: 살펴보는 범위의 논리 블록 수를 권장 할당 해제 크기 단위(NPDG+1)로 나눈 나머지}
-  RNG.SLBA_RemNPDA: {t: 0..65535, owner: host, desc: 살펴보는 범위의 시작 LBA를 권장 할당 해제 정렬(NPDA+1)로 나눈 나머지}
-  RNG.Len_RemSGS: {t: 0..0xFFFFFFFFFFFF, owner: host, desc: 살펴보는 범위의 논리 블록 수를 `STR.SgsBlocks`로 나눈 나머지}
-  RNG.SLBA_RemSGS: {t: 0..0xFFFFFFFFFFFF, owner: host, desc: 살펴보는 범위의 시작 LBA를 `STR.SgsBlocks`로 나눈 나머지}
+  RNG.Len_RemNPDG: {t: 0..65535, unit: blocks, owner: host, desc: 살펴보는 범위의 논리 블록 수를 권장 할당 해제 크기 단위(NPDG+1)로 나눈 나머지}
+  RNG.SLBA_RemNPDA: {t: 0..65535, unit: blocks, owner: host, desc: 살펴보는 범위의 시작 LBA를 권장 할당 해제 정렬(NPDA+1)로 나눈 나머지}
+  RNG.Len_RemSGS: {t: 0..0xFFFFFFFFFFFF, unit: blocks, owner: host, desc: 살펴보는 범위의 논리 블록 수를 `STR.SgsBlocks`로 나눈 나머지}
+  RNG.SLBA_RemSGS: {t: 0..0xFFFFFFFFFFFF, unit: blocks, owner: host, desc: 살펴보는 범위의 시작 LBA를 `STR.SgsBlocks`로 나눈 나머지}
+  IO.AdviceRejected: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 권장 크기나 정렬이나 최적 I/O 경계를 어겼다는 이유로 이 명령을 중단함, why: 권고를 지킨 명령에서는 의미가 없다}
   IO.BlocksDone: {t: 0..65536, unit: blocks, owner: ctrl, cover: free, desc: 이 단계에 완료된 명령이 요청한 동작을 규격대로 마친 논리 블록의 수, why: 실패한 명령이 처리한 블록 수는 규격이 정하지 않는다}
   Impl.IopsAligned: {t: 0..0xFFFFFFFF, owner: cfg, desc: 스트림을 쓰지 않고 네임스페이스의 권장 크기와 정렬을 지킨 작업 부하에서 잰 초당 처리 블록 수}
   Impl.IopsUnaligned: {t: 0..0xFFFFFFFF, owner: cfg, desc: 스트림을 쓰지 않고 권장 크기와 정렬만 어긴 같은 작업 부하에서 잰 초당 처리 블록 수}
@@ -101,7 +105,7 @@ defs:
   LsiIntervalPast: {expr: T.LsiReport > ms(100 * pre(FEAT.LbaStatusInfo_LSIRI)) and LSI.GenIncreased, desc: 보고 간격이 지났고 마지막 알림 뒤에 LBA Status Generation Counter가 증가함}
   LsiNewFailure: {expr: LSI.ComponentFailed and not pre(LSI.ComponentFailed), desc: 읽기 오류를 일으킬 수 있는 부품 고장이 이 단계에 생김}
   UuidIsValid: {expr: FwNew.Uuid != 0 and FwNew.Uuid != NvmeInvalidUuid, desc: 이후 이미지의 살펴보는 항목에 유효한 UUID가 있음}
-  UuidSlotReused: {expr: UuidIsValid and FwOld.Uuid != 0 and FwNew.Uuid != FwOld.Uuid, desc: 이후 이미지의 유효한 UUID가 이전 이미지의 NVMe Invalid UUID나 다른 유효한 UUID를 대신함}
+  UuidSlotReused: {expr: FwDl.Uuid != 0 and FwDl.Uuid != NvmeInvalidUuid and FwRun.Uuid != 0 and FwDl.Uuid != FwRun.Uuid, desc: 내려받은 이미지의 유효한 UUID가 실행 중인 이미지의 NVMe Invalid UUID나 다른 유효한 UUID를 대신함}
   WritesLba: {expr: "cmd.op in {'Write','WriteUncorrectable','WriteZeroes'}", desc: 권장 쓰기 크기와 정렬이 적용되는 명령}
   StreamWrite: {expr: WritesLba and STR.Enabled and cmd.DTYPE == 'Streams', desc: 스트림을 지정한 쓰기 명령}
   Deallocates: {expr: cmd.op == 'DSM' and cmd.AD, desc: 할당 해제를 요청하는 Dataset Management 명령}
@@ -109,10 +113,7 @@ defs:
   LbaRangeOp: {expr: "cmd.op in {'Read','Compare','Verify','Write','WriteUncorrectable','WriteZeroes'}", desc: SLBA와 NLB로 범위를 지정하는 I/O 명령}
   BreaksAdvice: {expr: "(WritesLba and IDNS.NSFEAT_OPTPERF and (cmd.Len_RemNPWG != 0 or cmd.SLBA_RemNPWA != 0)) or (StreamWrite and STR.SWS != 0 and cmd.Len_RemSWS != 0) or (LbaRangeOp and IDNS.NOIOB != 0 and cmd.NLB + 1 > cmd.BlocksToNoiob)", desc: 명령이 권장 크기나 정렬이나 최적 I/O 경계를 어김}
 axioms:
-  - {id: AX-UUIDOP, expr: "implies(Op.SelectsUuid, Op.Supported and Impl.AnyUuidSel)", desc: UUID 선택을 지원하는 명령은 지원하는 명령이며 그런 명령이 하나라도 있으면 Impl.AnyUuidSel이 참이다}
+  - {id: AX-UUIDOP, expr: "implies(Op.SelectsUuid, Impl.AnyUuidSel)", desc: UUID 선택을 지원하는 명령이 하나라도 있으면 Impl.AnyUuidSel이 참이다}
+  - {id: AX-UUIDCMD, expr: "implies(cmd.AsksVs, cmd.op in {'GetLogPage','Identify','GetFeatures','SetFeatures'})", desc: UUID Index 필드가 있는 명령은 네 가지이다}
   - {id: AX-UUIDLIST, expr: "(FwOld.Uuid != 0) == (UUIDL.Slot <= FwOld.UuidCount) and (FwNew.Uuid != 0) == (UUIDL.Slot <= FwNew.UuidCount)", desc: UUID List는 0h가 아닌 항목들 뒤에 0h 항목이 오는 목록이다 (8.24.2절)}
   - {id: AX-UUIDADD, expr: "implies(FwNew.SlotIsAdded, UuidIsValid and FwNew.Uuid != FwOld.Uuid)", desc: 이전 이미지에서 지원하지 않던 유효한 UUID는 이전 이미지의 같은 항목과 값이 다르다}
-  - {id: AX-CMDREM, expr: "cmd.Len_RemNPWG <= IDNS.NPWG and implies(cmd.NLB < IDNS.NPWG, cmd.Len_RemNPWG == cmd.NLB + 1) and cmd.SLBA_RemNPWA <= IDNS.NPWA and implies(cmd.SLBA <= IDNS.NPWA, cmd.SLBA_RemNPWA == cmd.SLBA) and implies(STR.SWS != 0, cmd.Len_RemSWS < STR.SWS and implies(cmd.NLB + 1 < STR.SWS, cmd.Len_RemSWS == cmd.NLB + 1))", desc: 쓰기 명령의 나머지 신호는 나누는 값보다 작고 나누는 값보다 작은 수의 나머지는 그 수 자신이다}
-  - {id: AX-RNGREM, expr: "RNG.Len_RemNPDG <= IDNS.NPDG and implies(RNG.Len <= IDNS.NPDG, RNG.Len_RemNPDG == RNG.Len) and RNG.SLBA_RemNPDA <= IDNS.NPDA and implies(RNG.SLBA <= IDNS.NPDA, RNG.SLBA_RemNPDA == RNG.SLBA) and implies(STR.SgsBlocks != 0, RNG.Len_RemSGS < STR.SgsBlocks and implies(RNG.Len < STR.SgsBlocks, RNG.Len_RemSGS == RNG.Len) and RNG.SLBA_RemSGS < STR.SgsBlocks and implies(RNG.SLBA < STR.SgsBlocks, RNG.SLBA_RemSGS == RNG.SLBA))", desc: 할당 해제 범위의 나머지 신호는 나누는 값보다 작고 나누는 값보다 작은 수의 나머지는 그 수 자신이다}
-  - {id: AX-SWSREM, expr: "STR.SWS_RemNPWG <= IDNS.NPWG and implies(STR.SWS <= IDNS.NPWG, STR.SWS_RemNPWG == STR.SWS)", desc: 나머지는 나누는 값보다 작고 나누는 값보다 작은 수의 나머지는 그 수 자신이다}
-  - {id: AX-NOIOB, expr: "implies(IDNS.NOIOB != 0, 1 <= cmd.BlocksToNoiob and cmd.BlocksToNoiob <= IDNS.NOIOB)", desc: 다음 경계까지 남은 블록 수는 1 이상이고 경계 간격 이하이다}

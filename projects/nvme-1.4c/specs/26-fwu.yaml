@@ -209,3 +209,16 @@ requirements:
   verify: {method: test, criteria: 적재 실패 뒤 초기화를 마치고 보낸 Asynchronous Event Request가 오류 종류와 정보 05h로 완료된다}
   contracts:
   - {when: Fw.LoadFails, then: AE.Raised == 'FwLoadError'}
+- id: NVME-FWU-018
+  title: 실패한 즉시 활성화의 오류 완료
+  type: interface
+  priority: must
+  src: [X8.1-B]
+  derived: 원문은 활성화가 성공하지 않은 경우마다 오류를 보고하게 하지만 적재 실패의 상태 코드는 정하지 않았다 (D-G01)
+  if: 리셋 없이 활성화하도록 요청받은 이미지를 읽어 들여 실행하는 데 실패하면
+  actor: 컨트롤러
+  shall: Firmware Commit을 `Success` 상태로 완료하지 않아야 한다
+  why: 성공으로 끝나면 호스트가 이전 펌웨어를 새 펌웨어로 잘못 안다
+  verify: {method: test, criteria: 적재에 실패하도록 만든 이미지를 CA 011b로 커밋하면 0h/00h가 아닌 상태로 끝나고 FR 필드가 새 리비전이 아니다}
+  contracts:
+  - {when: FwActivatesNow and Fw.LoadFails, then: not Done}

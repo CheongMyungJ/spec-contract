@@ -415,3 +415,16 @@ requirements:
   verify: {method: inspection, criteria: 이 공간에서 MSI-X 표와 PBA가 아닌 주소에 정의된 레지스터가 없다}
   contracts:
   - {when: SRIOV.VfBar23_Pref64, then: SRIOV.VfBar2 == 'MsixOnly'}
+- id: NVME-VRT-035
+  title: 꺼진 Virtual Function의 Online 요청 거부
+  type: functional
+  priority: must
+  src: [X5.22-C, S8.5.3-08]
+  where: SR-IOV를 지원하는 구현인 경우
+  if: SR-IOV 설정이 켜지 않은 Virtual Function의 부 컨트롤러를 Online으로 바꾸는 요청을 받으면
+  actor: 컨트롤러
+  shall: 명령을 `InvalidSecCtrlState` 상태로 중단해야 한다
+  why: 이 설정에서는 부 컨트롤러가 Offline 상태에 머물러야 하므로 Online으로 바꿀 구성이 갖추어지지 않은 것이다
+  verify: {method: test, criteria: VF Enable이 0일 때와 NumVFs가 대상 번호보다 작을 때 ACT 9h가 1h/20h로 끝난다}
+  contracts:
+  - {when: Impl.SRIOV and ScAct and cmd.ACT == 'ScOnline' and ScVfOff, raises: InvalidSecCtrlState}

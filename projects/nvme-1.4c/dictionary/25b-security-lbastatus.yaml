@@ -1,0 +1,41 @@
+types:
+  Secp: {desc: 보안 프로토콜 번호의 분류 (SECP), values: {Discovery: 00h 지원하는 보안 프로토콜의 정보, NvmeRpmb: EAh NVMe 인터페이스용, Reserved: SPC-4가 예약한 값, Other: SPC-4가 정한 그 밖의 값}}
+  Atype: {desc: Get LBA Status의 동작 종류 (ATYPE), values: {Scan: 10h 스캔을 하고 추적 목록에 없는 LBA와 있는 LBA를 돌려줌, TrackedOnly: 11h 추적 목록에 있는 LBA만 돌려줌, Reserved: 그 밖의 값}}
+  PuKind: {desc: 잠재적으로 복구할 수 없는 LBA의 종류, values: {None: 복구할 수 없는 것으로 알려지지 않음, Tracked: 컨트롤러의 추적 목록에 있음, Untracked: 추적 목록에 없고 명령이 일으킨 스캔으로 찾아냄}}
+  Cmpc: {desc: Get LBA Status의 완료 조건 (CMPC), values: {NoIndication: 0h 알리지 않음, LimitHit: 1h MNDW가 정한 양을 전송하여 끝남, RangeDone: 2h 지정한 범위 전체를 처리하여 끝남, Reserved: 그 밖의 값}}
+signals:
+  # -- Security Send와 Security Receive (5.25, 5.26)
+  cmd.SECP: {t: Secp, owner: host, desc: Security Send와 Receive가 지정한 보안 프로토콜의 분류, ref: Figure 338}
+  Sec.CmdSupported: {t: bool, owner: env, desc: 명령이 지정한 보안 프로토콜을 컨트롤러가 지원함}
+  Sec.ObsSupported: {t: bool, owner: cfg, desc: 임의로 고른 보안 프로토콜 하나를 컨트롤러가 지원함}
+  Sec.ObsListed: {t: bool, owner: ctrl, cover: free, desc: Security Receive가 돌려준 정보에 그 임의의 보안 프로토콜이 지원하는 것으로 나타나 있음, why: 보안 프로토콜 00h의 응답에서만 의미가 있다}
+  # -- Get LBA Status (5.27)
+  cmd.ATYPE: {t: Atype, owner: host, desc: Get LBA Status가 요청한 동작, ref: Figure 347}
+  cmd.RL: {t: 0..65535, unit: blocks, owner: host, desc: Get LBA Status가 다룰 연속된 LBA의 수. 0이면 네임스페이스의 마지막 LBA까지, ref: Figure 347}
+  Lba.Addr: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: env, desc: 명령의 대상 네임스페이스에서 임의로 고른 관찰 대상 LBA의 주소}
+  Lba.PuKind: {t: PuKind, owner: env, desc: 이 명령을 처리하기 직전에 관찰 대상 LBA가 속한 종류, ref: "5.27"}
+  Lba.LastWriteUnc: {t: bool, owner: env, desc: 관찰 대상 LBA에 마지막으로 기록한 명령이 Write Uncorrectable임}
+  Lba.Rewritten: {t: bool, owner: env, desc: 관찰 대상 LBA가 복구할 수 없는 것으로 알려진 뒤 이 명령을 처리하기 전에 성공적으로 다시 기록됨}
+  Lba.Redetected: {t: bool, owner: env, desc: 다시 기록된 관찰 대상 LBA가 내부 자료 구조에서 빠진 뒤 이 명령을 처리하기 전에 복구할 수 없는 것으로 새로 발견됨}
+  Gls.Listed: {t: bool, owner: ctrl, cover: free, desc: Get LBA Status가 돌려준 LBA Status Descriptor 가운데 관찰 대상 LBA를 포함하는 것이 있음, why: MNDW 때문에 다 돌려주지 못하면 포함하지 않을 수 있다}
+  Gls.KeepsStale: {t: bool, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 내부 자료 구조에 다시 기록되기 전의 관찰 대상 LBA 항목이 남아 있음, why: Get LBA Status를 처리하지 않는 단계에는 정하지 않는다}
+  Gls.Scans: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 명령 때문에 복구할 수 없는 LBA를 찾는 포그라운드 스캔을 함, why: 스캔을 요청받은 명령에서 스캔하는 방법은 구현이 정한다}
+  Gls.Left: {t: 0..0xFFFFFFFFFFFFFFFF, owner: ctrl, cover: free, desc: 지정한 범위에서 이 명령이 돌려주지 못하고 남은 LBA Status Descriptor의 수, why: 돌려주는 양은 MNDW에 따라 달라진다}
+  Gls.CMPC: {t: Cmpc, owner: ctrl, cover: free, desc: LBA Status Descriptor List의 완료 조건 필드, ref: Figure 348, why: 남은 항목이 있을 때 0h와 1h 가운데 무엇을 쓸지는 구현이 정한다}
+  Dsc.Exists: {t: bool, owner: ctrl, cover: free, desc: 이 명령이 임의의 순번(`Dsc.Index`)의 LBA Status Descriptor를 돌려줌, why: 돌려주는 수는 매체 상태에 따라 달라진다}
+  Dsc.Index: {t: 0..0xFFFFFFFF, owner: env, desc: 살펴보는 LBA Status Descriptor의 순번. 0이 첫 번째 (임의로 고른 하나), ref: Figure 348}
+  Dsc.DSLBA: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: ctrl, cover: free, desc: 살펴보는 서술자의 시작 LBA, ref: Figure 349, why: 서술자를 돌려주지 않으면 의미가 없다}
+  Dsc.NLB: {t: 0..0xFFFFFFFF, unit: blocks, owner: ctrl, cover: free, desc: 살펴보는 서술자의 논리 블록 수 (0부터 세는 값), ref: Figure 349, why: 서술자를 돌려주지 않으면 의미가 없다}
+  Dsc.MaxRun: {t: 1..0x100000000, unit: blocks, owner: ctrl, cover: free, desc: 살펴보는 서술자의 시작 LBA부터 같은 상태로 끊기지 않고 이어지는 보고 대상 LBA의 수. 필드로 나타낼 수 있는 최댓값을 넘으면 그 최댓값, why: 매체 상태에 따라 달라진다}
+  Dsc.CoversUnc: {t: bool, owner: ctrl, cover: free, desc: 살펴보는 서술자의 범위가 Write Uncorrectable로 기록된 LBA를 나타냄, why: 매체 상태에 따라 달라진다}
+  Dsc.Status_Unc: {t: bool, owner: ctrl, cover: free, desc: 살펴보는 서술자의 Status 비트 1, ref: Figure 349, why: 서술자를 돌려주지 않으면 의미가 없다}
+  Dsc.PrevDSLBA: {t: 0..0xFFFFFFFFFFFFFFFF, unit: blocks, owner: ctrl, cover: free, desc: 살펴보는 서술자 바로 앞 서술자의 시작 LBA, why: 첫 서술자에는 앞 서술자가 없다}
+  Dsc.PrevNLB: {t: 0..0xFFFFFFFF, unit: blocks, owner: ctrl, cover: free, desc: 살펴보는 서술자 바로 앞 서술자의 논리 블록 수 (0부터 세는 값), why: 첫 서술자에는 앞 서술자가 없다}
+defs:
+  GlsDone: {expr: "cmd.op == 'GetLbaStatus' and cmd.ATYPE in {'Scan','TrackedOnly'} and Done", desc: 정의된 동작을 요청한 Get LBA Status가 성공함}
+  GlsEnd: {expr: IDNS.NSZE if cmd.RL == 0 else cmd.SLBA + cmd.RL, desc: "Get LBA Status가 다룰 범위의 끝 (마지막 LBA의 다음 주소). `cmd.RL`이 0이면 네임스페이스의 끝"}
+  LbaInRange: {expr: cmd.SLBA <= Lba.Addr and Lba.Addr < GlsEnd, desc: 관찰 대상 LBA가 Get LBA Status가 지정한 범위에 있음}
+  LbaStale: {expr: Lba.Rewritten and not Lba.Redetected, desc: 관찰 대상 LBA가 성공적으로 다시 기록되었고 그 뒤에 새로 발견되지 않음}
+  LbaReportable: {expr: "LbaInRange and not LbaStale and (Lba.LastWriteUnc or Lba.PuKind == 'Tracked' or (cmd.ATYPE == 'Scan' and Lba.PuKind == 'Untracked'))", desc: "관찰 대상 LBA가 지정한 범위에 있고 지정한 동작 종류가 돌려주어야 하는 LBA임"}
+axioms:
+  - {id: AX-LBAHIST, expr: "implies(Lba.LastWriteUnc, not Lba.Rewritten) and implies(Lba.Redetected, Lba.Rewritten and Lba.PuKind != 'None')", desc: "마지막 기록이 Write Uncorrectable이면 성공적으로 다시 기록된 것이 아니고 새로 발견된 LBA는 복구할 수 없는 종류에 속한다"}
