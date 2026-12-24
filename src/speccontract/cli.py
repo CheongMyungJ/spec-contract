@@ -180,6 +180,7 @@ def main(argv=None) -> int:
         iss = list(p.issues) + verify.structural(p) + verify.issues(res) + confirm.issues(p, situations(p, res, cases=False))
         report(iss, a.limit, not a.info)
         verify.save(p, res)
+        note_goals(p, res)
         print(f"{len(res['components'])} components, {res['reused']} reused, {res['seconds']}s")
         return int(any(i.level == "error" for i in iss))
     res, iss, tr, rv = gate(p, a)
@@ -209,9 +210,15 @@ def main(argv=None) -> int:
             return 1
     ok, wait = m["errors"] == 0, confirm.pending(p)
     print("PASS" if ok else f"FAIL ({m['errors']} errors)")
+    note_goals(p, res)
     if wait:
         print("waiting for a person:", ", ".join(f"{k} {n}" for k, n in wait.items()))
     return int(not ok)
+
+
+def note_goals(p: Project, res: dict):
+    for g, rs in confirm.repeated(p, res).items():
+        print(f"goal {g} is proved only by what {', '.join(rs)} already says: ask whether that is all the person wants to achieve")
 
 
 def explain(p: Project, rid: str) -> int:

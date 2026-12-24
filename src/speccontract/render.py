@@ -120,13 +120,16 @@ def _who(x) -> str:
     return _cell(" · ".join(str(v) for v in (x.get("status", confirm.OPEN), x.get("by"), x.get("date")) if v))
 
 
-def _goals(p) -> list[str]:
+def _goals(p, res) -> list[str]:
     if not p.goals():
         return []
+    same = confirm.repeated(p, res)
     o = ["## 요청의 목적\n", "요청문이 이루거나 막으려는 것입니다. 연결된 성질이 증명되어야 합격합니다.\n",
          "| ID | 목적 | 요청 | 확인 방법 | 사람 확인 |\n|---|---|---|---|---|"]
     for g in p.goals():
         how = ", ".join(f"성질 {q}" for q in g.get("proved_by") or []) or f"증명 밖: {g.get('noproof', '')}"
+        if same.get(g.get("id")):
+            how += f" ({', '.join(same[g['id']])}와 같은 말이므로, 요청이 이 목적에 충분한지는 따로 확인)"
         src = g.get("src") or []
         o.append(f"| {g.get('id')} | {_cell(g.get('text'))} | {', '.join([src] if isinstance(src, str) else src)} | {_cell(how)} | {_who(g)} |")
     return o + [""]
@@ -145,7 +148,7 @@ def _index(p, live, res, tr, rv, issues) -> str:
     if old:
         o.append("\n대체된 Spec: " + ", ".join(s.id for s in old))
     if p.goals():
-        o += ["", *_goals(p)[:-1]]
+        o += ["", *_goals(p, res)[:-1]]
     return "\n".join(o) + "\n"
 
 

@@ -980,6 +980,8 @@ def prove_property(m: Model, prop: dict, kmax=4) -> dict:
                 out["verdict"] = "solver-disagreement"
             elif says_nothing(m, cone, e):
                 out["verdict"] = "vacuous"
+            elif prop["id"] in p.aims() and (same := repeats(m, cone, e)):
+                out["repeats"] = same
             return out
         if r == "sat":
             out["induction_gap"] = _trace(p, envs, s.model(), e)
@@ -998,6 +1000,18 @@ def says_nothing(m: Model, cone, e: E) -> bool:
         return False
     zs = [env(_imp(c)) for c in cone] + [env(a) for a in when]
     return _solver(zs + env.domain()).check() == z3.unsat
+
+
+def repeats(m: Model, cone, e: E) -> list[str]:
+    """Requirements that say as much as the property on their own. A goal put that way cannot show that the request misses it."""
+    env, out = Z3Env(), []
+    bad = env(neg(e))
+    for c in cone:
+        if c.req and c.req not in out and m.own(e, c.party) & m.own(c.then, c.party):
+            z = env(_imp(c))
+            if _solver([bad, z, *env.domain()]).check() == z3.unsat:
+                out.append(c.req)
+    return out
 
 
 def _trace(p, envs, model, e):

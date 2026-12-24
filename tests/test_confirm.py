@@ -261,3 +261,13 @@ def test_rules_between_settings_have_a_result(tmp_path):
     assert ({"a": 6}, {"b": 3}) in seen
     answer(root, st)
     assert not codes(state(root)[3])
+
+
+def test_a_goal_that_only_repeats_the_request_is_pointed_out(tmp_path, capsys):
+    """The property was copied from the request, so it cannot tell whether the request is enough."""
+    root = project(tmp_path)
+    assert confirm.repeated(*state(root)[:2]) == {"G-1": ["T-1"]}
+    cli.main(["-C", str(root), "check"])
+    assert "goal G-1 is proved only by what T-1 already says" in capsys.readouterr().out
+    both = {**COOLS, "expr": "implies(temp > lim, fan) and implies(temp <= lim and batt < 10, not fan)"}
+    assert not confirm.repeated(*state(project(tmp_path, props=[both]))[:2])

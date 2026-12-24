@@ -511,6 +511,13 @@ def issues(p: Project, a: dict, missing=True) -> list[Issue]:
     return out
 
 
+def repeated(p: Project, res: dict) -> dict[str, list[str]]:
+    """Goals whose every proof only says again what one requirement says, with these requirements."""
+    same = {x.get("id"): x.get("repeats", []) for x in res["properties"]}
+    return {g["id"]: list(dict.fromkeys(r for q in g["proved_by"] for r in same.get(q, []))) for g in p.goals()
+            if g.get("id") and g.get("proved_by") and all(same.get(q) for q in g["proved_by"])}
+
+
 def pending(p: Project) -> dict[str, int]:
     """What still waits for a person."""
     rows = {"해석 결정": p.decisions(), "목적": p.goals(), "상황": p.situations().values()}
