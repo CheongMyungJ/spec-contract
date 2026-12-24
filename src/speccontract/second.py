@@ -14,7 +14,7 @@ import sys
 PLANS = ((1.0, {}), (3.0, {"cond-var-split-quant": "agg"}), (10.0, {"decision": "internal"}), (10.0, {}),
          (45.0, {"decision": "internal", "simplification": "none"}),       # from here on only a few queries, or a busy computer
          (60.0, {"decision": "internal", "arith-rewrite-equalities": "true"}),
-         (60.0, {"decision": "internal"}))
+         (300.0, {"decision": "internal"}))                                  # the slowest known query needs 40 s when nothing else runs
 _helper = None
 
 
