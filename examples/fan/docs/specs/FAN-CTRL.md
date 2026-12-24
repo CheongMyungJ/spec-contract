@@ -104,3 +104,21 @@
 | ID | 성질 | 식 | 판정 |
 |---|---|---|---|
 | FAN-P1 | 정비 요청 없이는 기록된 고장이 지워지지 않는다 | `implies(pre(Fault) and not Service, Fault)` | 증명됨 (1단계 귀납) |
+| FAN-P2 | 온도가 한계를 넘었거나 온도를 알 수 없으면 팬이 돈다 | `implies(Overheat or not SensorOk, Fan)` | 증명됨 (1단계 귀납) |
+| FAN-P3 | 잔량이 10% 미만이면 과열이거나 온도를 알 수 없을 때만 팬이 돈다 | `implies(Fan and Batt < 10, Overheat or not SensorOk)` | 증명됨 (1단계 귀납) |
+
+## 확인한 상황
+
+솔버가 조건마다 경계의 안팎을 골라 사람에게 보여 준 예입니다. 빌드할 때마다 계약이 지금도 같은 결과를 내는지 다시 증명합니다.
+
+| ID | 상황 | 결과 | 사람 확인 |
+|---|---|---|---|
+| FAN-CTRL-S1 | 한계 80도, 지금 81도, 배터리 9% → 과열이므로 배터리가 부족해도 팬이 돈다 (`TempLimit`=80, `Temp`=81, `Batt`=9, `SensorOk`=참, `Service`=거짓, `pre(Fault)`=거짓) | `Fan`=참, `Fault`=거짓 | 확인 필요 |
+| FAN-CTRL-S2 | 한계 80도, 측정값 81도, 온도 센서 고장, 정비 도구가 기록 삭제를 요청 → 팬이 돌고, 고장 기록은 지워지지 않는다 (`TempLimit`=80, `Temp`=81, `SensorOk`=거짓, `Service`=참) | `Fan`=참, `Fault`=참 | 확인 필요 |
+| FAN-CTRL-S3 | 한계 80도, 지금 정확히 80도, 배터리 50%, 팬이 멈춰 있던 중 → 과열이 아니므로 계속 멈춰 있다. 정비 도구가 요청한 고장 기록은 지워진다 (`TempLimit`=80, `Temp`=80, `Batt`=50, `SensorOk`=참, `Service`=참, `pre(Fan)`=거짓) | `Fan`=거짓, `Fault`=거짓 | 확인 필요 |
+| FAN-CTRL-S4 | 한계 80도, 지금 80도, 배터리 9% → 팬이 꺼진다. 정비 요청이 없으므로 이전 고장 기록은 남는다 (`TempLimit`=80, `Temp`=80, `Batt`=9, `SensorOk`=참, `Service`=거짓, `pre(Fault)`=참) | `Fan`=거짓, `Fault`=참 | 확인 필요 |
+| FAN-CTRL-S5 | 측정값 55도, 배터리 9%, 온도 센서 고장 → 측정값을 믿을 수 없으므로 팬이 돈다 (`TempLimit`=80, `Temp`=55, `Batt`=9, `SensorOk`=거짓) | `Fan`=참 | 확인 필요 |
+| FAN-CTRL-S6 | 한계 80도, 지금 71도, 배터리 10%, 팬이 돌던 중 → 아직 덜 식었고 배터리도 부족하지 않으므로 계속 돈다 (`TempLimit`=80, `Temp`=71, `Batt`=10, `SensorOk`=참, `pre(Fan)`=참) | `Fan`=참 | 확인 필요 |
+| FAN-CTRL-S7 | 한계 80도, 지금 70도 → 한계보다 10도 낮으므로 팬이 꺼진다 (`TempLimit`=80, `Temp`=70, `SensorOk`=참) | `Fan`=거짓 | 확인 필요 |
+| FAN-CTRL-S8 | 신호 안정화 100ms, 구동 0ms인 설정 → 합이 100ms이므로 허용된다 (`DebounceTime`=100, `DriveTime`=0) | 허용됨 | 확인 필요 |
+| FAN-CTRL-S9 | 신호 안정화 100ms, 구동 1ms인 설정 → 합이 101ms이므로 허용되지 않는다 (`DebounceTime`=100, `DriveTime`=1) | 허용 안 됨 | 확인 필요 |

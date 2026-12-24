@@ -89,6 +89,10 @@ class Model:
     def own(self, e: E, party: str):
         return {n for n, pre in e.vars() if not pre and self.p.signals[n].owner == party}
 
+    def reacts(self, e: E) -> bool:
+        """Does it speak about what the surroundings do now?"""
+        return any(not pre and not self.p.is_constant(n) and self.p.signals[n].owner != self.p.order[-1] for n, pre in e.vars())
+
     def _acts(self, names):
         """Signals settled before the others: free actions, and the status that arbitrates between errors."""
         return {n for n in names if self.p.signals[n].action or n == self.p.arbiter}
@@ -949,7 +953,8 @@ def prove_property(m: Model, prop: dict, kmax=4) -> dict:
     def close(envs):
         return [d for v in envs for d in v.domain()]
 
-    lo = 1 if has_pre else 0
+    # Step 0 is what is stored before anything happens. A property about a reaction to inputs starts with the first step.
+    lo = 1 if has_pre or m.reacts(e) else 0
     for k in range(1, kmax + 1):
         envs, a = unroll(k, False)
         bad = z3.Or(*[z3.Not(envs[i](e)) for i in range(lo, k + 1)])
@@ -973,11 +978,26 @@ def prove_property(m: Model, prop: dict, kmax=4) -> dict:
             out["solvers"]["cvc5"] = "unsat" if rs == {"unsat"} else "/".join(sorted(rs))
             if "sat" in rs:
                 out["verdict"] = "solver-disagreement"
+            elif says_nothing(m, cone, e):
+                out["verdict"] = "vacuous"
             return out
         if r == "sat":
             out["induction_gap"] = _trace(p, envs, s.model(), e)
     out["verdict"] = "not-inductive"
     return out
+
+
+def says_nothing(m: Model, cone, e: E) -> bool:
+    """Is the property true whatever the contracts say, or only because its condition never occurs?"""
+    env = Z3Env()
+    z = z3.Not(env(e))
+    if _solver([z, *env.domain()]).check() == z3.unsat:
+        return True
+    when = [a.args[0] for a in e.args if a.op == "not"] if e.op == "or" else []
+    if not when or len(when) == len(e.args):
+        return False
+    zs = [env(_imp(c)) for c in cone] + [env(a) for a in when]
+    return _solver(zs + env.domain()).check() == z3.unsat
 
 
 def _trace(p, envs, model, e):
@@ -1112,9 +1132,8 @@ def issues(res: dict) -> list[Issue]:
                              "other obligations never allow this"))
     for c in res["properties"]:
         if c["verdict"] != "proved":
-            out.append(Issue("error", f"property-{c['verdict']}", c.get("id", "?"),
-                             json.dumps(c.get("trace") or c.get("induction_gap") or c.get("error", ""),
-                                        ensure_ascii=False)[:600]))
+            out.append(Issue("error", f"property-{c['verdict']}", c.get("id", "?"), "it holds whatever the contracts say, or its condition never occurs"
+                             if c["verdict"] == "vacuous" else json.dumps(c.get("trace") or c.get("induction_gap") or c.get("error", ""), ensure_ascii=False)[:600]))
         elif c["solvers"].get("cvc5") != "unsat":
             out.append(Issue("warn", "single-solver", c["id"], f"cvc5 answered {c['solvers'].get('cvc5')}"))
     return out
@@ -1126,5 +1145,7 @@ def save(p: Project, res: dict):
     clean = {**res, "components": [{k: v for k, v in c.items() if k not in ("cached", "seconds")}
                                    for c in sorted(res["components"], key=lambda c: c.get("name", ""))]}
     clean.pop("seconds"), clean.pop("reused")
+    if (said := clean.pop("situations", {}).get("recorded")):
+        clean["situations"] = said
     clean["start"] = {k: v for k, v in res["start"].items() if k != "seconds"}
     (d / "ledger.json").write_text(json.dumps(clean, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")

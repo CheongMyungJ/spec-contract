@@ -1,0 +1,263 @@
+"""Goals and situations: what a person confirms, and how a later change of the contracts brings it back."""
+import copy
+import json
+import shutil
+import subprocess
+import sys
+
+import pytest
+import yaml
+
+from speccontract import cli, confirm, trace, verify
+from speccontract.model import Project
+from test_verify import BASE, ROOT
+
+SIGNALS = {
+    "lim": {"t": "60..100", "owner": "config", "desc": "temperature limit"},
+    "temp": {"t": "-40..150", "owner": "host", "desc": "temperature"},
+    "batt": {"t": "0..100", "owner": "host", "desc": "charge"},
+    "fan": {"t": "bool", "owner": "dev", "cover": "hold", "init": False, "desc": "fan runs"},
+}
+HOT, LOW = {"when": "temp > lim", "then": "fan"}, {"when": "temp <= lim and batt < 10", "then": "not fan"}
+GOAL = {"id": "G-1", "text": "never overheat", "src": ["REQ-1"], "proved_by": ["P1"], "status": "승인", "by": "me"}
+COOLS = {"id": "P1", "text": "a hot device is cooled", "expr": "implies(temp > lim, fan)"}
+
+
+def project(tmp_path, contracts=(HOT, LOW), goals=(GOAL,), props=(COOLS,), signals=None, src="REQ-1"):
+    root = tmp_path / "p"
+    for d in ("dictionary", "specs", "sources"):
+        shutil.rmtree(root / d, ignore_errors=True)
+        (root / d).mkdir(parents=True)
+    put = lambda f, x: (root / f).write_text(yaml.safe_dump(x, allow_unicode=True), encoding="utf-8")
+    put("project.yaml", {k: v for k, v in BASE.items() if k != "arbiter"})
+    put("dictionary/d.yaml", {"signals": {**copy.deepcopy(SIGNALS), **(signals or {})}})
+    put("sources/requests.yaml", {"REQ-1": {"text": "cool it, but save the battery"}, "REQ-1-A1": {"text": "heat comes first"}})
+    put("goals.yaml", {"goals": list(goals)})
+    put("specs/s.yaml", {"spec": "S", "status": "active", "properties": list(props), "requirements": [
+        {"id": f"T-{i}", "actor": "Dev", "priority": "must", "src": [src], "contracts": [c]} for i, c in enumerate(contracts, 1)]})
+    return root
+
+
+def state(root, cases=True):
+    p = Project(root)
+    assert not [i for i in p.issues if i.level == "error"], p.issues
+    res = verify.verify(p, jobs=1)
+    st = cli.situations(p, res, cases)
+    return p, res, st, confirm.issues(p, st, missing=cases)
+
+
+def codes(iss):
+    return {(i.code, i.where) for i in iss if i.level == "error"}
+
+
+def answer(root, st, edit=None, by="person"):
+    """Records every proposed situation, as a person would answer it."""
+    rows = {f"S-S{n}": {"given": x.given, "expect": x.expect, "open": x.open} for n, x in enumerate(st["board"].choose(st["missing"]), 1)}
+    if edit:
+        edit(rows)
+    (root / "answers.yaml").write_text(yaml.safe_dump(rows), encoding="utf-8")
+    assert cli.main(["-C", str(root), "situation-record", str(root / "answers.yaml"), *(["--by", by] if by else [])]) == 0
+    return rows
+
+
+def test_every_condition_is_shown_at_its_limit(tmp_path):
+    p, _, st, iss = state(project(tmp_path))
+    assert codes(iss) == {("situation-missing", "T-1"), ("situation-missing", "T-2")}
+    seen = [(x.given["temp"] - x.given.get("lim", 60), x.given.get("batt"), x.expect["fan"]) for x in st["board"].choose(st["missing"])]
+    assert (1, 9, True) in seen                               # hot with an empty battery: the two requirements meet
+    assert (0, 9, False) in seen                              # the limit itself is not hot, 9 is just low
+    assert any(t <= 0 and b == 10 and fan for t, b, fan in seen)      # 10 is not low: the fan that ran keeps running
+    assert len(seen) <= 4
+
+
+def test_answers_close_the_gap_and_stay_proved(tmp_path):
+    root = project(tmp_path)
+    answer(root, state(root)[2])
+    p, _, st, iss = state(root)
+    assert not codes(iss) and not st["missing"]
+    assert all(x["verdict"] == "proved" and x["cvc5"] == "unsat" for x in st["recorded"])
+    assert not confirm.pending(p)
+
+
+def test_a_wrong_number_in_the_request_shows_up_as_a_wrong_answer(tmp_path):
+    """The request said 10 where 20 was meant. Nothing contradicts it; only the person can tell."""
+    root = project(tmp_path)
+
+    def meant_20(rows):
+        for x in rows.values():
+            if x["given"].get("batt") == 10 and x["expect"]["fan"]:
+                x["expect"] = {"fan": False}
+    answer(root, state(root)[2], meant_20)
+    assert {c for c, _ in codes(state(root)[3])} >= {"situation-broken"}
+    project(tmp_path, (HOT, {**LOW, "when": "temp <= lim and batt < 20"}))
+    iss = state(root)[3]
+    assert "situation-broken" not in {c for c, _ in codes(iss)}
+    assert ("situation-missing", "T-2") in codes(iss)         # the new limit has not been shown yet
+
+
+def test_a_later_requirement_cannot_change_an_answer_silently(tmp_path):
+    root = project(tmp_path)
+    answer(root, state(root)[2])
+    quiet = {"quiet": {"t": "bool", "owner": "host", "desc": "quiet mode"}}
+    project(tmp_path, (HOT, LOW, {"when": "quiet and temp <= lim", "then": "not fan"}), signals=quiet)
+    broken = [i for i in state(root, cases=False)[3] if i.code == "situation-broken"]
+    assert broken and all("when quiet=true" in i.msg for i in broken)
+
+
+def test_an_outcome_that_nothing_decides_is_not_an_answer(tmp_path):
+    lamp = {"lamp": {"t": "bool", "owner": "dev", "cover": "free", "why": "x", "desc": "lamp"}}
+    root = project(tmp_path, (HOT, LOW, {"when": "batt < 5", "then": "lamp"}), signals=lamp)
+    st = state(root)[2]
+    assert any("lamp" in x.open for x in st["board"].choose(st["missing"]))
+    (root / "situations").mkdir()
+    (root / "situations" / "S.yaml").write_text(yaml.safe_dump({"S-S1": {"given": {"batt": 50}, "expect": {"lamp": False}, "status": "승인", "by": "me"}}))
+    broken = [i for i in state(root)[3] if i.code == "situation-broken"]
+    assert len(broken) == 1 and "nothing decides it" in broken[0].msg
+
+
+def test_limits_are_shown_on_both_sides(tmp_path):
+    sig = {"a": {"t": "0..90", "owner": "config", "desc": "a"}, "b": {"t": "0..90", "owner": "config", "desc": "b"}}
+    root = project(tmp_path, (HOT, LOW, {"then": "a + b <= 100"}), signals=sig)
+    st = state(root)[2]
+    got = {x.expect: sum(x.given.values()) for x in st["board"].choose(st["missing"]) if isinstance(x.expect, str)}
+    assert got == {"allowed": 100, "forbidden": 101}
+    answer(root, st)
+    assert not codes(state(root)[3])
+    project(tmp_path, (HOT, LOW, {"then": "a + b <= 120"}), signals=sig)
+    assert "situation-broken" in {c for c, _ in codes(state(root)[3])}
+
+
+def test_requirements_from_documents_need_no_situations(tmp_path):
+    root = project(tmp_path, src="DOC-1")
+    (root / "sources" / "extra.yaml").write_text(yaml.safe_dump({"DOC-1": {"section": 1, "page": 1, "note": "x"}}))
+    assert not state(root)[2]["cases"]
+
+
+@pytest.mark.parametrize("row, code", [
+    ({"given": {"temp": 150, "lim": 60, "batt": 5}, "expect": {"fan": True}}, None),
+    ({"given": {"temp": 200}, "expect": {"fan": True}}, "situation-impossible"),
+    ({"given": {"heat": 1}, "expect": {"fan": True}}, "situation-invalid"),
+    ({"given": {"fan": 1}, "expect": {"fan": True}}, "situation-invalid"),
+    ({"given": {"temp": 1}, "expect": "maybe"}, "situation-invalid"),
+    ({"given": {"temp": 150}, "expect": {}}, "situation-invalid"),
+    ({"given": {"temp": 150, "lim": 60}, "expect": {"fan": True}, "status": "ok"}, "situation-status"),
+    ({"given": {"temp": 150, "lim": 60}, "expect": {"fan": True}, "by": None}, "situation-status"),
+])
+def test_recorded_situations_are_checked(tmp_path, row, code):
+    root = project(tmp_path)
+    (root / "situations").mkdir()
+    (root / "situations" / "S.yaml").write_text(yaml.safe_dump({"S-S1": {"status": "승인", "by": "me", **row}}, allow_unicode=True))
+    assert {c for c, w in codes(state(root, cases=False)[3])} == ({code} if code else set())
+
+
+@pytest.mark.parametrize("goals, code", [
+    ([], "goal-missing"),
+    ([{**GOAL, "proved_by": ["P9"]}], "goal-ref"),
+    ([{**GOAL, "src": ["REQ-9"]}], "goal-ref"),
+    ([{k: v for k, v in GOAL.items() if k != "proved_by"}], "goal-unproved"),
+    ([{k: v for k, v in GOAL.items() if k != "by"}], "goal-status"),
+    ([{k: v for k, v in GOAL.items() if k != "text"}], "goal-field"),
+    ([GOAL, GOAL], "goal-dup"),
+])
+def test_goals_are_checked(tmp_path, goals, code):
+    assert not confirm.check_goals(Project(project(tmp_path)))
+    assert code in {i.code for i in confirm.check_goals(Project(project(tmp_path, goals=goals)))}
+    word = {**{k: v for k, v in GOAL.items() if k != "proved_by"}, "noproof": "a user test"}
+    assert not confirm.check_goals(Project(project(tmp_path, goals=[word])))
+
+
+def test_a_request_that_defeats_its_goal_is_found(tmp_path):
+    """"Switch the fan off when the battery is low" taken literally: no conflict, but the device overheats."""
+    root = project(tmp_path, ({**HOT, "when": "temp > lim and batt >= 10"}, {"when": "batt < 10", "then": "not fan"}))
+    res = state(root)[1]
+    assert all(c["verdict"] == "proved" for c in res["components"])
+    assert [x["verdict"] for x in res["properties"]] == ["violated"]
+    assert state(project(tmp_path))[1]["properties"][0]["verdict"] == "proved"
+
+
+@pytest.mark.parametrize("expr", ["temp <= 150", "implies(temp > lim and temp < 50, fan)", "implies(temp > lim and not fan, batt == 3)"])
+def test_a_goal_cannot_rest_on_a_property_that_says_nothing(tmp_path, expr):
+    _, res, _, _ = state(project(tmp_path, props=[{**COOLS, "expr": expr}]), cases=False)
+    assert res["properties"][0]["verdict"] == "vacuous"
+    assert "property-vacuous" in {i.code for i in verify.issues(res)}
+
+
+def test_goal_properties_are_reviewed_blind(tmp_path):
+    root = project(tmp_path)
+    p = Project(root)
+    need = lambda q: {i.where: i.code for i in trace.reviews(q)[1]}
+    assert need(p)["P1"] == "review-missing"
+    text = cli.pack(p, ["P1"])
+    assert "implies(temp > lim, fan)" in text and COOLS["text"] not in text and GOAL["text"] not in text
+    (root / "r.yaml").write_text(yaml.safe_dump({"P1": {"verdict": "match", "back": "x"}}))
+    assert cli.main(["-C", str(root), "record", str(root / "r.yaml"), "--by", "other"]) == 0
+    assert "P1" not in need(Project(root))
+    assert need(Project(project(tmp_path, goals=[{**GOAL, "text": "another goal"}])))["P1"] == "review-stale"
+    assert "P1" not in need(Project(project(tmp_path, goals=[])))
+
+
+def test_recording_keeps_the_answer_and_who_gave_it(tmp_path, capsys):
+    root = project(tmp_path)
+    st = state(root)[2]
+    answer(root, st, by=None)
+    assert confirm.pending(Project(root))["상황"] == len(Project(root).situations())
+    answer(root, st)
+    row = Project(root).situations()["S-S1"]
+    assert (row["status"], row["by"]) == ("승인", "person")
+    capsys.readouterr()
+    answer(root, st, lambda rows: rows["S-S1"].update(expect={"fan": False}))
+    assert "S-S1 replaces an answer" in capsys.readouterr().out
+    (root / "bad.yaml").write_text(yaml.safe_dump({"X-S1": {"given": {}, "expect": {"fan": True}}}))
+    assert cli.main(["-C", str(root), "situation-record", str(root / "bad.yaml")]) == 1
+
+
+def test_documents_say_what_waits_for_a_person(tmp_path):
+    root = project(tmp_path, goals=[{k: v for k, v in GOAL.items() if k != "by"} | {"status": "확인 필요"}])
+    answer(root, state(root)[2])
+    cli.main(["-C", str(root), "build"])
+    read = lambda f: (root / "docs" / f).read_text(encoding="utf-8")
+    assert "사람 확인 필요: 목적 1건" in read("README.md") and "never overheat" in read("README.md")
+    assert "## 확인한 상황" in read("specs/S.md") and "| S-S1 |" in read("specs/S.md")
+    assert json.loads((root / "proof" / "ledger.json").read_text())["situations"]
+
+
+@pytest.mark.parametrize("name", ["fan", "account"])
+def test_proposals_do_not_depend_on_chance(name):
+    run = lambda seed: subprocess.run([sys.executable, "-m", "speccontract", "-C", str(ROOT / "examples" / name), "situations", "--all"],
+                                      env={"PYTHONPATH": str(ROOT / "src"), "PYTHONHASHSEED": seed}, capture_output=True, text=True, check=True).stdout
+    assert run("1") == run("2") != ""
+
+
+def test_answers_cannot_be_edited_by_hand(tmp_path):
+    root = project(tmp_path)
+    run = lambda f: subprocess.run([sys.executable, str(ROOT / "hooks" / "protect_generated.py")], input=json.dumps({"tool_input": {"file_path": str(root / f)}}), text=True, capture_output=True).returncode
+    assert [run(f) for f in ("situations/S.yaml", "docs/README.md", "goals.yaml", "specs/s.yaml")] == [2, 2, 0, 0]
+
+
+def test_the_first_step_starts_from_what_was_stored(tmp_path):
+    """Before the first step nothing has reacted yet, so the stored state counts as a possible past even if it is hot."""
+    root = project(tmp_path)
+    (root / "situations").mkdir()
+    now = {"lim": 60, "temp": 60, "batt": 50}
+    rows = {"S-S1": {"given": {**now, "pre(temp)": 150, "pre(fan)": False}, "expect": {"fan": False}},      # as switched on
+            "S-S2": {"given": {**now, "pre(temp)": 0, "pre(batt)": 5, "pre(fan)": True}, "expect": {"fan": True}}}    # neither stored nor allowed
+    (root / "situations" / "S.yaml").write_text(yaml.safe_dump({i: {"status": "승인", "by": "me", **x} for i, x in rows.items()}, allow_unicode=True))
+    assert codes(state(root, cases=False)[3]) == {("situation-impossible", "S-S2")}
+
+
+def test_an_outcome_left_to_the_implementation_can_be_agreed_to(tmp_path):
+    lamp = {"lamp": {"t": "bool", "owner": "dev", "cover": "free", "why": "x", "desc": "lamp"}, "k": {"t": "0..9", "owner": "host", "desc": "key"}}
+    root = project(tmp_path, (HOT, LOW, {"when": "k == 7", "then": "lamp"}), signals=lamp)
+    rows = answer(root, state(root)[2])
+    assert any(not x["expect"] for x in rows.values())        # any other key: the lamp may do as it likes
+    assert not codes(state(root)[3])
+
+
+def test_rules_between_settings_have_a_result(tmp_path):
+    sig = {"a": {"t": "0..9", "owner": "config", "desc": "a"}, "b": {"t": "0..9", "owner": "config", "desc": "b"}}
+    root = project(tmp_path, (HOT, LOW, {"when": "a > 5", "then": "b == 3"}), signals=sig)
+    st = state(root)[2]
+    seen = [(x.given, x.expect) for x in st["board"].choose(st["missing"])]
+    assert ({"a": 6}, {"b": 3}) in seen
+    answer(root, st)
+    assert not codes(state(root)[3])

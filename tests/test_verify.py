@@ -304,11 +304,11 @@ def test_review_is_bound_to_content(tmp_path):
     shutil.copytree(ROOT / "examples/fan", root, ignore=shutil.ignore_patterns("proof", "docs", "reviews"))
     p = Project(root)
     (root / "reviews").mkdir()
-    (root / "reviews/r.yaml").write_text(yaml.safe_dump({i: {"digest": p.digest(i), "verdict": "match"} for i in p.reqs}))
+    (root / "reviews/r.yaml").write_text(yaml.safe_dump({i: {"digest": p.digest(i), "verdict": "match"} for i in [*p.reqs, *p.aims()]}))
     assert not trace.reviews(p)[1]
     f = root / "specs/fan.yaml"
     f.write_text(f.read_text().replace("Batt < 10", "Batt < 20"))
-    assert [i.code for i in trace.reviews(Project(root))[1]] == ["review-stale"]
+    assert [(i.where, i.code) for i in trace.reviews(Project(root))[1]] == [("FAN-002", "review-stale"), ("FAN-P3", "review-stale")]
     f.write_text(f.read_text().replace("Batt < 20", "Batt < 10"))
     assert not trace.reviews(Project(root))[1]
     d = next((root / "dictionary").glob("*.yaml"))               # the meaning of a signal is part of what was reviewed

@@ -10,7 +10,7 @@ from collections import Counter
 from difflib import SequenceMatcher, unified_diff
 from pathlib import Path
 
-from . import ears, render, trace, verify
+from . import confirm, ears, render, trace, verify
 from .expr import show
 from .model import Project
 
@@ -55,9 +55,18 @@ def gate(p: Project, a) -> tuple[dict, list, dict, dict]:
     from .model import Issue
     iss += [Issue("error", "signal-similar", f"{x} / {y}", "may be the same signal; merge or set `distinct_from`")
             for x, y, _ in similar(p)]
-    if not getattr(a, "no_review", False):
-        iss += ri + ai
+    asked = not getattr(a, "no_review", False)
+    st = res["situations"] = situations(p, res, cases=asked)
+    iss += confirm.issues(p, st)
+    if asked:
+        iss += ri + ai + confirm.check_goals(p)
     return res, iss, tr, {**rv, **au}
+
+
+def situations(p: Project, res: dict, cases=True) -> dict:
+    """Judges recorded situations. New ones are worth showing only when the contracts do not contradict each other."""
+    clean = all(c["verdict"] in ("proved", "conditional") for c in res["components"])
+    return confirm.assess(verify.Model(p), res, cases and clean)
 
 
 def report(iss, limit=40, quiet_info=True):
@@ -91,8 +100,15 @@ def main(argv=None) -> int:
     sub.add_parser("similar", help="signals that may be the same thing")
     s = sub.add_parser("digest", help="print id, digest for review records")
     s.add_argument("ids", nargs="*")
-    s = sub.add_parser("pack", help="contracts without their sentences, for a blind back-translation review")
+    s = sub.add_parser("pack", help="contracts, and the properties that prove goals, without their sentences, for a blind back-translation review")
     s.add_argument("ids", nargs="*")
+    s = sub.add_parser("situations", help="concrete situations that a person has not confirmed yet, as YAML for `situation-record`")
+    s.add_argument("ids", nargs="*", help="only cases of these requirements")
+    s.add_argument("--all", action="store_true", help="also what recorded situations already show")
+    s = sub.add_parser("situation-record", help="store situations together with the person's answers")
+    s.add_argument("file", help="YAML as printed by `situations`; correct `expect` where the person expects something else")
+    s.add_argument("--by", help="who answered; without it the situations stay open")
+    s.add_argument("--date", help="when, as YYYY-MM-DD")
     s = sub.add_parser("record", help="store review results and bind them to the current content")
     s.add_argument("file", help="YAML: {REQ-ID: {verdict: match|mismatch, back: text, note: text}}")
     s.add_argument("--by", required=True, help="who reviewed")
@@ -139,6 +155,10 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "record":
         return record(p, Path(a.file), a.by)
+    if a.cmd == "situations":
+        return show_situations(p, a)
+    if a.cmd == "situation-record":
+        return situation_record(p, Path(a.file), a.by, a.date)
     if a.cmd == "audit-pack":
         print(audit_pack(p, a.ids, a.open))
         return 0
@@ -157,7 +177,7 @@ def main(argv=None) -> int:
         return int(bool(iss))
     if a.cmd == "check":
         res = verify.verify(p, jobs=a.jobs, fresh=a.fresh)
-        iss = list(p.issues) + verify.structural(p) + verify.issues(res)
+        iss = list(p.issues) + verify.structural(p) + verify.issues(res) + confirm.issues(p, situations(p, res, cases=False))
         report(iss, a.limit, not a.info)
         verify.save(p, res)
         print(f"{len(res['components'])} components, {res['reused']} reused, {res['seconds']}s")
@@ -187,8 +207,10 @@ def main(argv=None) -> int:
                 diff = [x for x in unified_diff(have, docs[n].splitlines(), "committed", "now", lineterm="", n=0) if x[:2] not in ("--", "++")]
                 print(f"  {n}:", *[x[:300] for x in diff[:12]], sep="\n    ")
             return 1
-    ok = m["errors"] == 0
+    ok, wait = m["errors"] == 0, confirm.pending(p)
     print("PASS" if ok else f"FAIL ({m['errors']} errors)")
+    if wait:
+        print("waiting for a person:", ", ".join(f"{k} {n}" for k, n in wait.items()))
     return int(not ok)
 
 
@@ -211,18 +233,22 @@ def explain(p: Project, rid: str) -> int:
 def pack(p: Project, ids) -> str:
     """What a blind reviewer sees: formulas and the dictionary, never the requirement sentence."""
     out, used, names = [], set(), set()
-    unknown = [i for i in ids if i not in p.reqs]
+    aims = p.aims()
+    unknown = [i for i in ids if i not in p.reqs and i not in aims]
     if unknown:
         raise SystemExit("unknown requirements: " + ", ".join(unknown))
-    for rid in ids or [i for i, r in p.reqs.items() if r.raw.get("contracts")]:
+    for rid in ids or [*[i for i, r in p.reqs.items() if r.raw.get("contracts")], *aims]:
+        defs, sigs = p.uses(rid)
+        used, names = used | set(defs), names | set(sigs)
+        if rid in aims:
+            out.append(f"{rid} (property: true in every step)\n  {p.property(rid)['expr']}")
+            continue
         r = p.reqs[rid]
         out.append(f"{rid} (actor: {r.get('actor')}, priority: {r.get('priority')})")
         for c in r.get("contracts", []):
             body = f"then {c['then']}" if "then" in c else f"may {c['may']}" if "may" in c else \
                 f"report {c.get('on', p.arbiter)} = {c['raises']}"
             out.append(f"  when {c.get('when', True)}\n    {body}")
-        defs, sigs = p.uses(rid)
-        used, names = used | set(defs), names | set(sigs)
     text = "\n".join(out)
     defs = [f"  {n} := {d['expr']}  -- {d.get('desc', '')}" for n, d in p.defs.items() if n in used]
     sigs = [f"  {n}: {p.signals[n].ty.show()} ({'fixed setting, never changes' if p.signals[n].owner == 'config' or p.signals[n].owner == 'cfg' else 'set by ' + p.signals[n].owner}) -- {p.signals[n].desc}" for n in sorted(names)]
@@ -236,23 +262,83 @@ def pack(p: Project, ids) -> str:
 
 def record(p: Project, file: Path, by: str) -> int:
     import yaml
-    new = yaml.safe_load(file.read_text(encoding="utf-8")) or {}
-    bad = [i for i in new if i not in p.reqs]
+    new, aims = yaml.safe_load(file.read_text(encoding="utf-8")) or {}, p.aims()
+    bad = [i for i in new if i not in p.reqs and i not in aims]
     if bad:
         print("unknown requirements:", ", ".join(bad))
         return 1
     by_spec: dict[str, dict] = {}
     for rid, v in new.items():
-        by_spec.setdefault(p.reqs[rid].spec, {})[rid] = {
+        by_spec.setdefault(p.reqs[rid].spec if rid in p.reqs else p.property(rid)["spec"], {})[rid] = {
             "digest": p.digest(rid), "verdict": v.get("verdict", "mismatch"), "by": by,
             **{k: v[k] for k in ("back", "note") if v.get(k)}}
     (p.root / "reviews").mkdir(exist_ok=True)
     for sid, rows in by_spec.items():
         f = p.root / "reviews" / f"{sid}.yaml"
         old = yaml.safe_load(f.read_text(encoding="utf-8")) if f.exists() else {}
-        merged = {k: v for k, v in {**(old or {}), **rows}.items() if k in p.reqs}
+        merged = {k: v for k, v in {**(old or {}), **rows}.items() if k in p.reqs or k in aims}
         f.write_text(yaml.safe_dump(dict(sorted(merged.items())), allow_unicode=True, sort_keys=False, width=200), encoding="utf-8")
     print(f"recorded {len(new)} reviews")
+    return 0
+
+
+def show_situations(p: Project, a) -> int:
+    """The questions for a person. Comments say why a situation is worth asking about; they are not stored."""
+    res = verify.verify(p, jobs=a.jobs)
+    st = situations(p, res)
+    broken = [i for i in confirm.issues(p, st, missing=False) if i.level == "error"]
+    if any(c["verdict"] not in ("proved", "conditional") for c in res["components"]) or broken:
+        report(verify.issues(res) + broken)
+        print("fix these first: examples from contradicting contracts, or next to answers that no longer hold, would mislead", file=sys.stderr)
+        return 1
+    b = st["board"]
+    cases = [] if b is None else b.wanted()[0] if a.all else st["missing"]
+    if a.ids:
+        cases = [c for c in cases if set(c.reqs) & set(a.ids)]
+    chosen = b.choose(cases) if cases else []
+    flow = lambda v: json.dumps(v, ensure_ascii=False) if not isinstance(v, dict) else "{" + ", ".join(f"{k}: {json.dumps(x, ensure_ascii=False)}" for k, x in v.items()) + "}"
+    used, n = set(p.situations()), {}
+    for x in chosen:
+        spec = p.reqs[x.cases[0].reqs[0]].spec
+        n[spec] = n.get(spec, 0) + 1
+        while f"{spec}-S{n[spec]}" in used:
+            n[spec] += 1
+        print(f"{spec}-S{n[spec]}:")
+        for note in x.notes:
+            print("  #", note)
+        print(f"  given: {flow(x.given)}\n  expect: {flow(x.expect)}" + (f"  # {', '.join(f'{k}: {v}' for k, v in x.by.items() if v)}" if x.by else ""))
+        if x.open:
+            print(f"  open: {json.dumps(x.open)}  # nothing determines these here")
+    print(f"{len(chosen)} situations show {len(cases)} cases; {st['cases'] - len(st['missing'])} of {st['cases']} cases are already recorded", file=sys.stderr)
+    return 0
+
+
+def situation_record(p: Project, file: Path, by: str | None, date: str | None) -> int:
+    import yaml
+    new = yaml.safe_load(file.read_text(encoding="utf-8")) or {}
+    specs = {s.id for s in p.specs}
+    files: dict[str, dict] = {}
+    for i, x in new.items():
+        m = re.fullmatch(r"(.+)-S\d+", str(i))
+        if not m or m[1] not in specs:
+            print(f"`{i}` must be <spec id>-S<number>")
+            return 1
+        if not isinstance(x, dict) or not (x.get("expect") or x.get("open")):
+            print(f"{i}: `expect` is missing")
+            return 1
+        row = {k: x[k] for k in ("text", "given", "expect", "open", "note") if x.get(k) or k == "expect"}
+        files.setdefault(m[1], {})[i] = {**row, "status": confirm.APPROVED if by else confirm.OPEN,
+                                         **({"by": by} if by else {}), **({"date": date} if by and date else {})}
+    (p.root / "situations").mkdir(exist_ok=True)
+    for spec, rows in files.items():
+        f = p.root / "situations" / f"{spec}.yaml"
+        old = (yaml.safe_load(f.read_text(encoding="utf-8")) if f.exists() else {}) or {}
+        for i in rows:
+            was = old.get(i) or rows[i]
+            if any(was.get(k) != rows[i].get(k) for k in ("given", "expect")):
+                print(f"{i} replaces an answer ({was.get('status')}): {was.get('given')} -> {was.get('expect')}")
+        f.write_text(yaml.safe_dump({**old, **rows}, allow_unicode=True, sort_keys=False, width=200, default_flow_style=None), encoding="utf-8")
+    print(f"recorded {len(new)} situations")
     return 0
 
 

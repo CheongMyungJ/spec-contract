@@ -65,17 +65,17 @@ def reviews(p: Project) -> tuple[dict, list[Issue]]:
         for rid, v in (p._yaml(f) or {}).items():
             rec[rid] = v
     out, ok, stale = [], 0, 0
-    for rid, r in p.reqs.items():
+    for rid in [*p.reqs, *p.aims()]:
         v = rec.get(rid)
         if not v:
             out.append(Issue("error", "review-missing", rid, "no back-translation review recorded"))
-        elif v.get("digest") != p.digest(r.id):
+        elif v.get("digest") != p.digest(rid):
             stale += 1
             out.append(Issue("error", "review-stale", rid, "changed after it was reviewed"))
         elif v.get("verdict") != "match":
             out.append(Issue("error", "review-open", rid, f"review found: {v.get('note', '')}"))
         else:
-            ok += 1
+            ok += rid in p.reqs
     return {"reviewed": ok, "stale": stale, "total": len(p.reqs)}, out
 
 

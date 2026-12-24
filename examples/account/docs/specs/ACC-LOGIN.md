@@ -80,3 +80,20 @@
 | ACC-P1 | 관리자 해제 없이는 잠긴 계정이 풀리지 않는다 | `implies(pre(IsLocked) and not AdminUnlock, IsLocked)` | 증명됨 (1단계 귀납) |
 | ACC-P2 | 잠긴 계정은 로그인에 성공하지 못한다 | `implies(pre(IsLocked), Result != 'Ok')` | 증명됨 (1단계 귀납) |
 | ACC-P3 | 실패 횟수는 허용 횟수를 넘지 않는다 | `Failures <= MaxFail` | 증명됨 (1단계 귀납) |
+
+## 확인한 상황
+
+솔버가 조건마다 경계의 안팎을 골라 사람에게 보여 준 예입니다. 빌드할 때마다 계약이 지금도 같은 결과를 내는지 다시 증명합니다.
+
+| ID | 상황 | 결과 | 사람 확인 |
+|---|---|---|---|
+| ACC-LOGIN-S1 | 허용 횟수 6, 이미 6번 틀려 잠긴 계정에 틀린 비밀번호로 로그인 → 잠김으로 거부하고 횟수는 6 그대로 (`MaxFail`=6, `Login`=참, `PasswordOk`=거짓, `AdminUnlock`=거짓, `pre(Failures)`=6) | `Failures`=6, `Result`=Locked | 확인 필요 |
+| ACC-LOGIN-S2 | 허용 횟수 6, 잠긴 계정에 아무 요청도 없음 → 응답이 없고 계속 잠겨 있다 (`MaxFail`=6, `Login`=거짓, `AdminUnlock`=거짓, `pre(Failures)`=6) | `Failures`=6, `Result`=None | 확인 필요 |
+| ACC-LOGIN-S3 | 허용 횟수 6, 5번 틀린 계정에 또 틀린 비밀번호 → 비밀번호 불일치로 응답하고 횟수가 6이 되어 잠긴다 (`MaxFail`=6, `Login`=참, `PasswordOk`=거짓, `AdminUnlock`=거짓, `pre(Failures)`=5) | `Failures`=6, `Result`=BadPassword | 확인 필요 |
+| ACC-LOGIN-S4 | 허용 횟수 6, 잠긴 계정에 로그인과 관리자 해제가 동시에 들어옴 → 해제만 처리해 횟수가 0이 되고, 로그인에는 답하지 않는다 (`MaxFail`=6, `Login`=참, `AdminUnlock`=참, `pre(Failures)`=6) | `Failures`=0, `Result`=None | 확인 필요 |
+| ACC-LOGIN-S5 | 허용 횟수 6, 5번 틀린 계정에 아무 요청도 없음 (비밀번호 칸이 틀린 값) → 응답이 없고 횟수는 5 그대로 (`MaxFail`=6, `Login`=거짓, `PasswordOk`=거짓, `AdminUnlock`=거짓, `pre(Failures)`=5) | `Failures`=5, `Result`=None | 확인 필요 |
+| ACC-LOGIN-S6 | 허용 횟수 6, 5번 틀린 계정에 올바른 비밀번호 → 로그인에 성공하고 횟수가 0이 된다 (`MaxFail`=6, `Login`=참, `PasswordOk`=참, `AdminUnlock`=거짓, `pre(Failures)`=5) | `Failures`=0, `Result`=Ok | 확인 필요 |
+| ACC-LOGIN-S7 | 허용 횟수 6, 5번 틀린 계정에 틀린 비밀번호와 관리자 해제가 동시에 들어옴 → 횟수가 0이 되고, 로그인에는 답하지 않는다 (`MaxFail`=6, `Login`=참, `PasswordOk`=거짓, `AdminUnlock`=참, `pre(Failures)`=5) | `Failures`=0, `Result`=None | 확인 필요 |
+| ACC-LOGIN-S8 | 허용 횟수 6, 5번 틀린 계정에 아무 요청도 없음 (비밀번호 칸이 올바른 값) → 응답이 없고 횟수는 5 그대로 (`MaxFail`=6, `Login`=거짓, `PasswordOk`=참, `AdminUnlock`=거짓, `pre(Failures)`=5) | `Failures`=5, `Result`=None | 확인 필요 |
+| ACC-LOGIN-S9 | 허용 횟수 6, 잠긴 계정에 올바른 비밀번호 → 그래도 잠김으로 거부하고 횟수는 6 그대로 (`MaxFail`=6, `Login`=참, `PasswordOk`=참, `AdminUnlock`=거짓, `pre(Failures)`=6) | `Failures`=6, `Result`=Locked | 확인 필요 |
+| ACC-LOGIN-S10 | 허용 횟수 6, 5번 틀린 계정에 올바른 비밀번호와 관리자 해제가 동시에 들어옴 → 횟수가 0이 되고, 로그인에는 답하지 않는다 (`MaxFail`=6, `Login`=참, `PasswordOk`=참, `AdminUnlock`=참, `pre(Failures)`=5) | `Failures`=0, `Result`=None | 확인 필요 |

@@ -5,7 +5,7 @@ import csv
 import io
 from collections import Counter, defaultdict
 
-from . import ears
+from . import confirm, ears
 from .expr import TRUE, show
 from .model import Project
 from .trace import REASONS
@@ -90,6 +90,7 @@ def render(p: Project, res: dict, tr: dict, rv: dict, issues: list) -> dict[str,
                 o.append(f"| {q['id']} | {_cell(q.get('text'))} | `{_cell(q['expr'])}` | "
                          f"{'증명됨 (' + str(x.get('k')) + '단계 귀납)' if x.get('verdict') == 'proved' else x.get('verdict')} |")
             o.append("")
+        o += _situations(p, s.id)
         files[f"specs/{s.id}.md"] = "\n".join(o)
     files["dictionary.md"] = _dictionary(p)
     files["verification.md"] = _verification(p, res, tr, rv, issues, st)
@@ -98,10 +99,44 @@ def render(p: Project, res: dict, tr: dict, rv: dict, issues: list) -> dict[str,
     return files
 
 
+def _situations(p, spec) -> list[str]:
+    """What a person was shown, in the words shown if they were kept."""
+    rows = {i: x for i, x in p.situations().items() if i.rpartition("-S")[0] == spec}
+    if not rows:
+        return []
+    val = lambda v: {True: "참", False: "거짓"}[v] if isinstance(v, bool) else v
+    says = lambda d: ", ".join(f"`{k}`={val(v)}" for k, v in d.items())
+    o = ["## 확인한 상황\n", "솔버가 조건마다 경계의 안팎을 골라 사람에게 보여 준 예입니다. 빌드할 때마다 계약이 지금도 같은 결과를 내는지 다시 증명합니다.\n",
+         "| ID | 상황 | 결과 | 사람 확인 |\n|---|---|---|---|"]
+    for i, x in rows.items():
+        want = {"forbidden": "허용 안 됨", "allowed": "허용됨"}.get(x["expect"]) if isinstance(x.get("expect"), str) else \
+            ", ".join(filter(None, [says(x.get("expect") or {}), *[f"`{n}`: 구현에 맡김" for n in x.get("open") or []]]))
+        given = says(x.get("given") or {}) or "항상"
+        o.append(f"| {i} | {_cell(x['text'] + ' (' + given + ')' if x.get('text') else given)} | {_cell(want)} | {_who(x)} |")
+    return o + [""]
+
+
+def _who(x) -> str:
+    return _cell(" · ".join(str(v) for v in (x.get("status", confirm.OPEN), x.get("by"), x.get("date")) if v))
+
+
+def _goals(p) -> list[str]:
+    if not p.goals():
+        return []
+    o = ["## 요청의 목적\n", "요청문이 이루거나 막으려는 것입니다. 연결된 성질이 증명되어야 합격합니다.\n",
+         "| ID | 목적 | 요청 | 확인 방법 | 사람 확인 |\n|---|---|---|---|---|"]
+    for g in p.goals():
+        how = ", ".join(f"성질 {q}" for q in g.get("proved_by") or []) or f"증명 밖: {g.get('noproof', '')}"
+        src = g.get("src") or []
+        o.append(f"| {g.get('id')} | {_cell(g.get('text'))} | {', '.join([src] if isinstance(src, str) else src)} | {_cell(how)} | {_who(g)} |")
+    return o + [""]
+
+
 def _index(p, live, res, tr, rv, issues) -> str:
     errs = sum(i.level == "error" for i in issues)
+    wait = confirm.pending(p)
     o = [HEAD + f"# {p.cfg.get('title', p.cfg.get('id', ''))}\n", str(p.cfg.get("purpose", "")).strip() + "\n",
-         f"**판정: {'합격' if errs == 0 else f'불합격 (오류 {errs}건)'}** · [검증 보고서](verification.md) · [신호 사전](dictionary.md) · [추적표](traceability.csv)\n",
+         f"**판정: {'합격' if errs == 0 else f'불합격 (오류 {errs}건)'}**{' · 사람 확인 필요: ' + ', '.join(f'{k} {n}건' for k, n in wait.items()) if wait else ''} · [검증 보고서](verification.md) · [신호 사전](dictionary.md) · [추적표](traceability.csv)\n",
          "| Spec | 제목 | 요구사항 | 계약 있음 | 상태 |\n|---|---|---:|---:|---|"]
     for s in live:
         o.append(f"| [{s.id}](specs/{s.id}.md) | {_cell(s.title)} | {len(s.reqs)} | "
@@ -109,6 +144,8 @@ def _index(p, live, res, tr, rv, issues) -> str:
     old = [s for s in p.specs if s.status == "superseded"]
     if old:
         o.append("\n대체된 Spec: " + ", ".join(s.id for s in old))
+    if p.goals():
+        o += ["", *_goals(p)[:-1]]
     return "\n".join(o) + "\n"
 
 
@@ -172,6 +209,7 @@ def metrics(p, res, tr, rv, issues) -> dict:
         "permissions": len(res["permissions"]), "permissions_proved": sum(c["verdict"] == "proved" for c in res["permissions"]),
         "signals": len(p.signals), "implied": sum(f["code"] == "implied" for c in comps for f in c.get("findings", [])),
         **{k: tr[k] for k in ("statements", "covered", "excluded", "missing")}, "reviewed": rv["reviewed"], "audited": rv.get("audited", 0),
+        "goals": len(p.goals()), "situations": len(p.situations()), "waiting": sum(confirm.pending(p).values()),
         "errors": sum(i.level == "error" for i in issues), "warnings": sum(i.level == "warn" for i in issues)}
 
 
@@ -192,7 +230,7 @@ def _verification(p, res, tr, rv, issues, st) -> str:
          f"| 허용 사항 | {m['permissions_proved']}/{m['permissions']} 가로막는 의무 없음 |",
          f"| 여러 단계에 걸친 성질 | {m['properties_proved']}/{m['properties']} 증명 |",
          f"| 원문 대조 감사 (문장마다 모든 의무가 옮겨졌는지) | {m['audited']}/{m['statements']} |",
-         f"| 역번역 검토 (계약이 요구사항 문장과 같은지) | {m['reviewed']}/{m['requirements']} |", "",
+         f"| 역번역 검토 (계약이 요구사항 문장과 같은지) | {m['reviewed']}/{m['requirements']} |", *_confirmed(p, res), "",
          "## 이 보고서가 보장하는 것\n",
          "- **충돌 없음:** 정의된 모든 입력에 대해, 동시에 적용되는 의무를 모두 만족하는 출력이 존재합니다.",
          "- **빈틈 없음:** `total`로 선언한 출력은 모든 상황에서 결정됩니다. 나머지 출력은 사전에 적힌 규칙(유지, 기본값, 구현 재량)을 따릅니다.",
@@ -200,6 +238,8 @@ def _verification(p, res, tr, rv, issues, st) -> str:
          "- **헛된 계약 없음:** 모든 조건은 다른 계약을 모두 지키면서도 발생할 수 있고, 모든 의무는 위반될 수 있습니다.",
          "- **시작할 수 있음:** 증명이 기댄 상태 계약을 처음부터 모두 지키는 첫 상태가 있습니다. 초깃값을 적은 신호는 그 값으로, 적지 않은 신호는 "
          f"만드는 쪽이 고를 수 있는 값으로 보았습니다 (첫 상태로 확인한 계약 {len(res['start']['contracts'])}개, {VERDICT.get(res['start']['verdict'])}).",
+         *(["- **목적을 해치지 않음:** 요청의 목적에 연결한 성질은 시작 상태에서 이어지는 모든 실행에서 성립합니다.",
+            "- **확인한 상황이 그대로임:** 기록한 상황마다 계약이 내는 결과가 기록과 같습니다. 나중에 쌓인 Spec이 결과를 바꾸면 불합격이 됩니다."] if p.goals() or p.situations() else []),
          "- **조건부 증명:** 표에 적힌 다른 주체의 의무나 직전 상태가 지켜질 때만 성립합니다.\n",
          "보장하지 않는 것: 계약이 원문의 의도와 같다는 것은 증명이 아니라 원문 대조 감사, 역번역 검토, 사람의 승인으로 확인합니다. "
          "사전에 없는 상황과 `계약 없음` 요구사항은 증명 범위 밖입니다.\n",
@@ -209,7 +249,7 @@ def _verification(p, res, tr, rv, issues, st) -> str:
          f"| BP3 분석 (정확성, 실현 가능성, 상호 의존) | 솔버 증명 | {none(*[c for c in by if c.startswith(('conflict', 'start', 'unproved', 'incomplete', 'vacu', 'taut', 'property', 'permission', 'contract', 'duplicate', 'signal', 'output'))])} |",
          f"| BP4 운영 환경 영향 | 호스트 의무 분리, 조건부 증명의 가정 목록 | {none('contract-owner', 'contract-causality')} |",
          f"| BP5 일관성과 양방향 추적성 | 원문 문장 전수 대조와 감사 | {none(*[c for c in by if c.startswith(('trace', 'exclusion', 'audit'))])} |",
-         f"| BP6 합의와 전달 | 검토 기록이 현재 내용과 일치 | {none('review-missing', 'review-stale', 'review-open')} |",
+         f"| BP6 합의와 전달 | 검토 기록이 현재 내용과 일치 | {none('review-missing', 'review-stale', 'review-open', *[c for c in by if c.startswith(('goal', 'situation'))])} |",
          "\n사람의 최종 승인은 이 표에 포함되지 않습니다.\n"]
     if by:
         o.append("## 남은 오류\n\n| 종류 | 건수 |\n|---|---:|")
@@ -240,6 +280,17 @@ def _verification(p, res, tr, rv, issues, st) -> str:
         s = c.get("solvers", {})
         o.append(f"| {c.get('name')} | {len(c.get('clauses', []))} | {VERDICT.get(c['verdict'], c['verdict'])} | {s.get('z3', '-')} | {s.get('cvc5', '-')} | {c.get('key', '')} |")
     return "\n".join(o) + "\n"
+
+
+def _confirmed(p, res) -> list[str]:
+    """Rows about goals and situations, for projects that start from people's requests."""
+    if not confirm.requests(p):
+        return []
+    g, s, st = p.goals(), p.situations().values(), res["situations"]
+    ok = lambda xs: sum(x.get("status") == confirm.APPROVED for x in xs)
+    return [f"| 요청의 목적 | {len(g)} (증명한 성질에 연결 {sum(bool(x.get('proved_by')) for x in g)}, 사람이 승인 {ok(g)}) |",
+            f"| 구체적인 상황 | {len(s)} (계약이 기록과 같은 결과를 냄 {sum(x['verdict'] == 'proved' for x in st['recorded'])}, 사람이 승인 {ok(s)}) |",
+            f"| 상황으로 보여 줄 경우 (조건마다 경계의 안과 밖) | {st['cases'] - len(st['missing'])}/{st['cases']} |"]
 
 
 def _matrix(p, tr) -> str:

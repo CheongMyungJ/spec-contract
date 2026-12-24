@@ -99,7 +99,8 @@ FIELDS = {k: set(v.split()) for k, v in {
     "requirement": "id title type priority src derived where while when if actor shall why verify contracts noncontract needs status rationale",
     "contract": "when then raises may on invariant", "verify": "method criteria", "property": "id text expr why",
     "decision": "id topic question choice status affects by date", "source": "section page note", "exclusion": "reason of note",
-    "request": "text date by"}.items()}
+    "request": "text date by", "goal": "id text src proved_by noproof status by date note",
+    "situation": "text given expect open status by date note"}.items()}
 
 
 def _tuple(v) -> tuple:
@@ -132,7 +133,9 @@ class Project:
         self._check_dictionary()
         self._load_specs()
         self.check_decisions()
-        for kind, rel in (("source", "sources/extra"), ("exclusion", "sources/exclusions")):
+        for g in self.goals():
+            self.fields("goal", g.get("id", "?"), g)
+        for kind, rel in (("source", "sources/extra"), ("exclusion", "sources/exclusions"), ("situation", "situations")):
             for i, x in self._merged(rel).items():
                 self.fields(kind, i, x)
         self._axioms()
@@ -150,17 +153,34 @@ class Project:
                 self.err("field-unknown", where, f"unknown {kind} field `{str(k)[:60]}`; quote the text before it if a comma cut it")
 
     def uses(self, rid: str) -> tuple[list[str], list[str]]:
-        """Definitions (also the nested ones) and signals that the contracts of a requirement rely on."""
-        r, used, names = self.reqs[rid], set(), set()
-        todo = [str(c.get(k, "")) for c in r.raw.get("contracts") or [] for k in ("when", "then", "raises", "may")]
+        """Definitions (also the nested ones) and signals that the contracts of a requirement, or a property, rely on."""
+        used, names = set(), set()
+        if rid in self.reqs:
+            r = self.reqs[rid]
+            todo = [str(c.get(k, "")) for c in r.raw.get("contracts") or [] for k in ("when", "then", "raises", "may")]
+            for c in r.clauses:
+                names |= {n for n, _ in c.guard.vars() | getattr(c, "code", c.then).vars()}
+        else:
+            q = self.property(rid)
+            todo, names = [str(q["expr"])], {n for n, _ in q["e"].vars()}
         while todo:
             for n in set(re.findall(r"[A-Za-z_][\w.]*", todo.pop())):
                 if n in self.defs and n not in used:
                     used.add(n)
                     todo.append(str(self.defs[n]["expr"]))
-        for c in r.clauses:
-            names |= {n for n, _ in c.guard.vars() | getattr(c, "code", c.then).vars()}
         return [n for n in self.defs if n in used], sorted(names)
+
+    def property(self, i: str) -> dict:
+        return next(q for q in self.properties if q["id"] == i)
+
+    def aims(self) -> dict[str, list[dict]]:
+        """The properties that stand for a goal, with these goals. A property that says something else would prove nothing."""
+        known, out = {q["id"] for q in self.properties}, {}
+        for g in self.goals():
+            for q in _tuple(g.get("proved_by")):
+                if q in known:
+                    out.setdefault(q, []).append(g)
+        return out
 
     def meanings(self, names) -> dict[str, dict]:
         """What the values of the named types of these signals stand for."""
@@ -168,9 +188,14 @@ class Project:
         return {t: dict(self.types[t]["values"]) for t in sorted(used)}
 
     def digest(self, rid: str) -> str:
-        """Identity of what a reviewer signs off: the requirement and the meaning of every name in its contracts."""
+        """Identity of what a reviewer signs off: the requirement, or the property of a goal, and the meaning of every name in it."""
         defs, names = self.uses(rid)
-        keep = [self.reqs[rid].digest, self.reqs[rid].get("derived"), [(n, str(self.defs[n]["expr"])) for n in defs],
+        if rid in self.reqs:
+            says = [self.reqs[rid].digest, self.reqs[rid].get("derived")]
+        else:
+            q = self.property(rid)
+            says = [str(q["expr"]), [q.get("text"), *[g.get("text") for g in self.aims().get(rid, [])]]]
+        keep = [*says, [(n, str(self.defs[n]["expr"])) for n in defs],
                 [(n, self.signals[n].ty.show(), self.signals[n].owner, self.signals[n].desc) for n in names]]
         if values := {t: vs for t, vs in self.meanings(names).items() if any(vs.values())}:
             keep.append(values)
@@ -433,6 +458,8 @@ class Project:
     # -- sources ----------------------------------------------------------
     def inventory(self) -> dict:
         """Source statements: extracted from a document (inventory.json) or typed by people (requests.yaml)."""
+        if "inventory" in self._read:
+            return self._read["inventory"]
         p = self.root / "sources" / "inventory.json"
         inv = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"statements": []}
         q = self.root / "sources" / "requests.yaml"
@@ -445,6 +472,7 @@ class Project:
         for i, x in self._merged("sources/extra").items():
             inv["statements"].append({"id": i, "section": str(x.get("section")), "page": x.get("page"), "kw": "description",
                                       "lead": x.get("note", "")})
+        self._read["inventory"] = inv
         return inv
 
     def _merged(self, rel: str) -> dict:
@@ -479,7 +507,19 @@ class Project:
                     self.err("decision-ref", i, f"unknown requirement {r}")
 
     def decisions(self) -> list:
-        out = []
-        for f in [self.root / "decisions.yaml"] + sorted((self.root / "decisions").glob("*.yaml")):
-            out += ((self._yaml(f) or {}).get("decisions") or []) if f.exists() else []
-        return out
+        return self._listed("decisions")
+
+    def goals(self) -> list:
+        """What the requests are meant to achieve or prevent, in the words a person agreed to."""
+        return self._listed("goals")
+
+    def situations(self) -> dict:
+        """Concrete examples with the outcome a person was shown, or corrected."""
+        return self._merged("situations")
+
+    def _listed(self, name: str) -> list:
+        """The list `name:` of `name.yaml` and of every file in the folder `name/`."""
+        if f"list:{name}" not in self._read:
+            files = [self.root / f"{name}.yaml"] + sorted((self.root / name).glob("*.yaml"))
+            self._read[f"list:{name}"] = [x for f in files if f.exists() for x in (self._yaml(f) or {}).get(name) or []]
+        return self._read[f"list:{name}"]

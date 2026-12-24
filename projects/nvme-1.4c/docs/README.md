@@ -4,7 +4,7 @@
 
 NVM Express Base Specification 1.4c(2021-03-09)의 규범 문장을 하나씩 요청문으로 보고 정제한 요구사항과 계약입니다. 원문 문장은 저장소에 넣지 않고 절, 쪽, 해시로만 가리킵니다. 원문 저작권: © 2007 to 2021 NVM Express, Inc. ALL RIGHTS RESERVED.
 
-**판정: 합격** · [검증 보고서](verification.md) · [신호 사전](dictionary.md) · [추적표](traceability.csv)
+**판정: 합격** · 사람 확인 필요: 해석 결정 97건 · [검증 보고서](verification.md) · [신호 사전](dictionary.md) · [추적표](traceability.csv)
 
 | Spec | 제목 | 요구사항 | 계약 있음 | 상태 |
 |---|---|---:|---:|---|

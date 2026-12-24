@@ -10,13 +10,15 @@ sources/requests.yaml   사람이 쓴 요청문과 답변
 sources/inventory.json  규격 문서에서 뽑은 문장 목록 (있을 때)
 sources/extra.yaml      규범 키워드가 없지만 동작을 정하는 문장의 위치
 sources/exclusions.yaml 요구사항으로 만들지 않는 문장과 사유
+goals.yaml              요청이 이루거나 막으려는 것과 그것을 증명하는 성질
 decisions.yaml          해석이 갈려 선택한 내용
+situations/*.yaml       사람에게 보여 준 구체적인 상황과 답 (specc situation-record가 작성)
 reviews/*.yaml          역번역 검토 기록 (specc record가 작성)
 audits/*.yaml           원문 문장마다 모든 의무가 옮겨졌는지 감사한 기록 (specc audit-record가 작성)
 proof/, docs/           specc가 생성 (직접 수정 금지)
 ```
 
-`extra`, `exclusions`, `decisions`는 커지면 같은 이름의 폴더로 나눠 `exclusions/ch5.yaml`처럼 둘 수 있다.
+`extra`, `exclusions`, `goals`, `decisions`는 커지면 같은 이름의 폴더로 나눠 `exclusions/ch5.yaml`처럼 둘 수 있다.
 
 ## project.yaml
 
@@ -27,7 +29,7 @@ proof/, docs/           specc가 생성 (직접 수정 금지)
 ```yaml
 signals:
   Temp: {t: -40..150, unit: degC, owner: input, desc: 측정된 온도}
-  Mode: {t: [Off, Run, Fault], owner: ecu, cover: total, init: Off, desc: 동작 상태}
+  Mode: {t: ['Off', Run, Fault], owner: ecu, cover: total, init: 'Off', desc: 동작 상태}
 ```
 
 개발 대상이 소유한 신호에는 `cover`가 필요하다. 어떤 계약도 말하지 않는 상황에서의 동작을 뜻한다.
@@ -93,7 +95,35 @@ properties:
   - {id: FAN-P1, text: 설명, expr: "implies(pre(Fault) and not Service, Fault)", why: 근거}
 ```
 
-`init`에서 시작하는 모든 실행에서 성립함을 귀납법으로 증명한다.
+`init`에서 시작하는 모든 실행에서 성립함을 귀납법으로 증명한다. 다른 주체가 정하는 값(입력)이 나오는 성질은 첫 단계부터, 저장된 값만 나오는 성질은 시작 상태부터 성립해야 한다. 계약과 관계없이 늘 참이거나 조건이 절대 생기지 않는 성질은 `property-vacuous`로 거부된다.
+
+## 목적
+
+```yaml
+goals:
+  - {id: G-1, text: 과열로 장비가 손상되는 것을 막는다, src: [REQ-1], proved_by: [FAN-P2], status: 승인, by: 김담당, date: 2026-01-02}
+  - {id: G-2, text: 소음이 거슬리지 않는다, src: [REQ-1], noproof: 사용자 평가로 확인, status: 확인 필요}
+```
+
+`sources/requests.yaml`의 요청마다 목적이 하나 이상 있어야 한다. 답변(`REQ-1-A1`)에는 필요 없다. `status`는 `확인 필요`나 `승인`이고, `승인`에는 `by`가 필요하다. `proved_by`에 적은 성질은 증명과 역번역 검토를 모두 통과해야 한다.
+
+## 상황
+
+```yaml
+FAN-CTRL-S6:                # <Spec ID>-S<번호>
+  text: 한계 80도, 지금 71도, 배터리 10%, 팬이 돌던 중 → 계속 돈다
+  given: {TempLimit: 80, Temp: 71, Batt: 10, SensorOk: true, pre(Fan): true}
+  expect: {Fan: true}       # 출력의 값, 또는 forbidden(허용 안 됨), allowed(허용됨)
+  open: [Lamp]              # 이 상황에서 정해지지 않은 출력
+```
+
+`specc situations`가 아직 보여 주지 않은 경우를 이 형식으로 내고, `specc situation-record`가 답과 함께 저장한다. `given`에는 결과를 정하는 데 필요한 조건만 들어 있으므로, 적히지 않은 신호는 어떤 값이어도 결과가 같다. 모든 출력이 정해지지 않으면 `expect: {}`와 `open`을 함께 적고, 그래도 괜찮은지 묻는다. 'Off'처럼 YAML이 참·거짓으로 읽는 낱말은 따옴표로 감싼다.
+
+요청문에서 나온 요구사항은 다음이 모두 상황으로 기록되어야 `gate`를 통과한다.
+
+- 조건식의 각 조건이 참일 때와 거짓일 때. 매번 그 조건만으로 적용 여부가 갈리고, 수치 조건이면 경계 바로 안팎이어야 한다 (일어날 수 있는 경우만).
+- 출력의 값을 정하지 않고 범위만 제한하는 계약은 한계 바로 안쪽과 바깥쪽.
+- 유지나 기본값 규칙이 있는 출력에 아무 요구사항도 적용되지 않을 때.
 
 ## 결정 기록
 
