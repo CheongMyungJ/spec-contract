@@ -456,12 +456,36 @@ class Board:
         s.pop()
         return {"id": i, **out}
 
-    def shows(self, i: str, c: Case) -> bool:
-        said = self.recorded[i]["expect"]
-        if (said if isinstance(said, str) else "do") != c.kind:
-            return False
-        s = self.s if c.kind == "do" else self._bare()
-        return s.check(*self.known[i][0], z3.Not(c.z)) == z3.unsat
+    def unseen(self, cases: list[Case], ids) -> list[Case]:
+        """The cases that no recorded situation shows. A situation shows a case that holds in every example of it."""
+        left = list(cases)
+        for i in ids:
+            said = self.recorded[i]["expect"]
+            kind = said if isinstance(said, str) else "do"
+            maybe = [c for c in left if c.kind == kind]
+            if not maybe:
+                continue
+            s = self.s if kind == "do" else self._bare()
+            s.push()
+            s.add(*self.known[i][0])
+            shown = {id(c) for c in self._always(s, maybe)}
+            s.pop()
+            left = [c for c in left if id(c) not in shown]
+        return left
+
+    @staticmethod
+    def _always(s, cases: list[Case]) -> list[Case]:
+        """The cases that hold in every model of `s`. Asked together, because one model rules out most of them at once."""
+        while cases:
+            r = s.check(z3.Not(_all([c.z for c in cases])))
+            if r == z3.unsat:
+                return cases
+            model = s.model() if r == z3.sat else None
+            rest = [c for c in cases if model is not None and not z3.is_false(model.eval(c.z, model_completion=True))]
+            if model is None or len(rest) == len(cases):        # no usable answer: one question for each case
+                return [c for c in cases if s.check(z3.Not(c.z)) == z3.unsat]
+            cases = rest
+        return []
 
     def _bare(self):
         if not hasattr(self, "_b"):
@@ -479,8 +503,7 @@ def assess(m: Model, res: dict, cases=True) -> dict:
     told = [b.judge(i) for i in b.recorded]
     wanted, unknown = b.wanted() if cases else ([], [])
     good = [x["id"] for x in told if x["verdict"] == "proved"]
-    missing = [c for c in wanted if not any(b.shows(i, c) for i in good)]
-    return {"recorded": told, "cases": len(wanted), "missing": missing, "unknown": unknown, "board": b}
+    return {"recorded": told, "cases": len(wanted), "missing": b.unseen(wanted, good), "unknown": unknown, "board": b}
 
 
 def issues(p: Project, a: dict, missing=True) -> list[Issue]:

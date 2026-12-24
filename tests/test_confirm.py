@@ -7,6 +7,7 @@ import sys
 
 import pytest
 import yaml
+import z3
 
 from speccontract import cli, confirm, trace, verify
 from speccontract.model import Project
@@ -77,6 +78,37 @@ def test_answers_close_the_gap_and_stay_proved(tmp_path):
     assert not codes(iss) and not st["missing"]
     assert all(x["verdict"] == "proved" and x["cvc5"] == "unsat" for x in st["recorded"])
     assert not confirm.pending(p)
+
+
+def test_unseen_cases_are_those_that_no_single_answer_shows(tmp_path):
+    root = project(tmp_path, contracts=(HOT, LOW, {"when": "batt < 10", "then": "beeps <= 3"}),
+                   signals={"beeps": {"t": "0..9", "owner": "dev", "cover": "free", "why": "the maker chooses", "desc": "warning tones"}})
+    answer(root, state(root)[2])
+    b = state(root)[2]["board"]
+    wanted = b.wanted()[0]
+    assert {c.kind for c in wanted} == {"do", "allowed", "forbidden"} and len(b.recorded) > 3
+
+    def shows(i, c):                                          # the definition, one question for each pair
+        said = b.recorded[i]["expect"]
+        s = b.s if c.kind == "do" else b._bare()
+        return (said if isinstance(said, str) else "do") == c.kind and s.check(*b.known[i][0], z3.Not(c.z)) == z3.unsat
+
+    for ids in [[], *[[i] for i in b.recorded], list(b.recorded)[1:], list(b.recorded)]:
+        assert [id(c) for c in b.unseen(wanted, ids)] == [id(c) for c in wanted if not any(shows(i, c) for i in ids)]
+    assert not b.unseen(wanted, b.recorded) and b.unseen(wanted, []) == wanted
+
+
+def test_a_solver_without_an_answer_leaves_the_case_unseen(tmp_path, monkeypatch):
+    root = project(tmp_path)
+    answer(root, state(root)[2])
+    b = state(root)[2]["board"]
+    wanted, check = b.wanted()[0], z3.Solver.check
+    monkeypatch.setattr(z3.Solver, "check", lambda s, *a: z3.unknown)
+    assert b.unseen(wanted, b.recorded) == wanted
+    many = lambda q: z3.is_not(q) and z3.is_and(q.arg(0)) and any(q.arg(0).arg(0).eq(c.z) for c in wanted)
+    asked = []
+    monkeypatch.setattr(z3.Solver, "check", lambda s, *a: asked.append(many(a[0])) or (z3.unknown if asked[-1] else check(s, *a)))
+    assert not b.unseen(wanted, b.recorded) and {True, False} == set(asked)       # asked again for each case alone
 
 
 def test_a_wrong_number_in_the_request_shows_up_as_a_wrong_answer(tmp_path):
