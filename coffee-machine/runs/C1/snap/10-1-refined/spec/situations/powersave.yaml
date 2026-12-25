@@ -1,0 +1,293 @@
+powersave-S1:
+  text: 절전 켜짐, 91.0℃로 히터가 켜져 있던 준비 상태에서 에스프레소 버튼을 누름, 직전 주기에 첫째 예약 없음 → 동작 중으로 표시하고 바로 히터를 끄며 그라인더는 아직 멈춰 있다
+  given: {btn_power: 0, btn_espresso: 1, tank_present: 1, tank_level_ml: 1000, tray_present: 1, tray_full: 0, grounds_present: 1, milk_present: 1, unit_at_home: 1, unit_at_press: 0, boiler_temp_dc: 910,
+    power_save_sw: 1, pre(espresso_seen): 0, pre(machine_state): 2, pre(fault_code): 0, pre(rinse_owed): 0, pre(idle_ms): 0, pre(grounds_count): 0, pre(bean_ms): 0, pre(grinder_on): 0, pre(phase): Idle,
+    pre(pump_on): 0, pre(heater_off_ms): 0, pre(queue1): Empty}
+  expect: {machine_state: 3, heater_on: 0, grinder_on: 0, load_w: 0}
+  note: 열 번째 요청으로 예약에 관한 조건을 더했다. 결과는 그대로이다
+  status: 확인 필요
+powersave-S2:
+  text: 절전 켜짐, 히터가 이미 1초 이상 꺼져 있던 준비 상태에서 에스프레소 버튼을 누름, 직전 주기에 첫째 예약 없음 → 기다리지 않고 바로 그라인더가 돈다
+  given: {btn_power: 0, btn_espresso: 1, tank_present: 1, tank_level_ml: 1000, tray_present: 1, tray_full: 0, grounds_present: 1, milk_present: 1, unit_at_home: 1, unit_at_press: 0, boiler_temp_dc: 910,
+    power_save_sw: 1, pre(espresso_seen): 0, pre(machine_state): 2, pre(fault_code): 0, pre(rinse_owed): 0, pre(idle_ms): 0, pre(grounds_count): 0, pre(bean_ms): 0, pre(grinder_on): 0, pre(phase): Idle,
+    pre(pump_on): 0, pre(heater_off_ms): 1000, pre(queue1): Empty}
+  expect: {machine_state: 3, heater_on: 0, grinder_on: 1, load_w: 250}
+  note: 열 번째 요청으로 예약에 관한 조건을 더했다. 결과는 그대로이다
+  status: 확인 필요
+powersave-S3:
+  text: 절전 켜짐, 분쇄를 기다리는 중 히터가 꺼진 지 0.9초 → 그라인더는 아직 멈춰 있다
+  given: {tank_present: 1, tank_level_ml: 1000, tray_present: 1, tray_full: 0, grounds_present: 1, unit_at_home: 1, unit_at_press: 0, boiler_temp_dc: 910, strength: 2, pre(phase): Grind, pre(fault_code): 0,
+    pre(bean_ms): 0, pre(cup_ground): 0, pre(grind_ms): 7000, pre(two_cup): 0, pre(grinder_on): 0, pre(unit_tries): 0, pre(pump_on): 0, pre(unit_goal): 0, power_save_sw: 1, pre(heater_off_ms): 900}
+  expect: {grinder_on: 0, heater_on: 0, bean_ms: 0, cup_ground: 0}
+  status: 확인 필요
+powersave-S4:
+  text: 절전 켜짐, 분쇄를 기다리는 중 히터가 꺼진 지 1.0초 → 그라인더가 돌기 시작한다
+  given: {tank_present: 1, tank_level_ml: 1000, tray_present: 1, tray_full: 0, grounds_present: 1, unit_at_home: 1, unit_at_press: 0, boiler_temp_dc: 910, strength: 2, pre(phase): Grind, pre(fault_code): 0,
+    pre(bean_ms): 0, pre(cup_ground): 0, pre(grind_ms): 7000, pre(two_cup): 0, pre(grinder_on): 0, pre(unit_tries): 0, pre(pump_on): 0, pre(unit_goal): 0, power_save_sw: 1, pre(heater_off_ms): 1000}
+  expect: {grinder_on: 1, heater_on: 0, load_w: 250}
+  status: 확인 필요
+powersave-S5:
+  text: 절전 켜짐, 원두를 다 갈고 히터는 1초 이상 꺼져 있음 → 기다리지 않고 바로 유닛을 압착 위치로 보낸다
+  given: {tank_present: 1, tank_level_ml: 1000, tray_present: 1, tray_full: 0, grounds_present: 1, unit_at_home: 1, unit_at_press: 0, boiler_temp_dc: 900, power_save_sw: 1, pre(phase): Grind, pre(fault_code): 0,
+    pre(bean_ms): 7000, pre(grind_ms): 7000, pre(heater_off_ms): 1000, pre(unit_tries): 0, pre(pump_on): 0, pre(unit_goal): 0}
+  expect: {grinder_on: 0, unit_motor: 1, heater_on: 0, load_w: 200}
+  status: 확인 필요
+powersave-S6:
+  text: 절전 켜짐, 분쇄 전 1초를 기다리는 동안 다이얼을 3단으로 돌림, 직전 주기에 예약해 만드는 농도 없음 → 실제로 갈기 시작하는 순간의 3단(9초)을 따른다
+  given: {tank_present: 1, tank_level_ml: 1000, tray_present: 1, tray_full: 0, grounds_present: 1, unit_at_home: 1, unit_at_press: 0, boiler_temp_dc: 910, strength: 3, pre(phase): Grind, pre(fault_code): 0,
+    pre(bean_ms): 0, pre(cup_ground): 0, pre(grind_ms): 7000, pre(two_cup): 0, pre(grinder_on): 0, pre(unit_tries): 0, pre(pump_on): 0, pre(unit_goal): 0, power_save_sw: 1, pre(heater_off_ms): 1000, pre(cup_strength): 0}
+  expect: {grinder_on: 1, grind_ms: 9000}
+  note: 열 번째 요청으로 예약에 관한 조건을 더했다. 결과는 그대로이다
+  status: 확인 필요
+powersave-S7:
+  text: 절전 켜짐, 분쇄 전 1초를 기다리는 중 물통이 빠짐 → 취소하며 원두를 쓴 잔으로 치지 않는다
+  given: {tank_present: 0, tank_level_ml: 1000, tray_present: 1, tray_full: 0, grounds_present: 1, unit_at_home: 1, unit_at_press: 0, boiler_temp_dc: 910, strength: 2, pre(phase): Grind, pre(fault_code): 0,
+    pre(bean_ms): 0, pre(cup_ground): 0, pre(grind_ms): 7000, pre(two_cup): 0, pre(grinder_on): 0, pre(unit_tries): 0, pre(pump_on): 0, pre(unit_goal): 0, power_save_sw: 1, pre(heater_off_ms): 500}
+  expect: {grinder_on: 0, phase: Return, cup_ground: 0}
+  status: 확인 필요
+powersave-S8:
+  text: 절전 켜짐, 분쇄 3초째에 찌꺼기통이 빠져 멈춤, 91.0℃ → 멈춘 동안 히터는 평소대로 켜진다
+  given: {tank_present: 1, tray_present: 1, unit_at_home: 1, unit_at_press: 0, boiler_temp_dc: 910, power_save_sw: 1, strength: 2, pre(phase): Grind, pre(fault_code): 0, pre(bean_ms): 3000, pre(cup_ground): 1,
+    pre(grind_ms): 7000, pre(two_cup): 0, pre(grinder_on): 0, pre(unit_tries): 0, pre(pump_on): 0, pre(unit_goal): 0, grounds_present: 0, pre(heater_off_ms): 1000}
+  expect: {grinder_on: 0, heater_on: 1, load_w: 1300}
+  status: 확인 필요
+powersave-S9:
+  text: 절전 켜짐, 분쇄 3초째에 멈췄다가 찌꺼기통을 끼움, 히터가 켜져 있었음 → 히터를 끄고 그라인더는 1초 뒤에 돈다
+  given: {tank_present: 1, tray_present: 1, unit_at_home: 1, unit_at_press: 0, boiler_temp_dc: 910, power_save_sw: 1, strength: 2, pre(phase): Grind, pre(fault_code): 0, pre(bean_ms): 3000, pre(cup_ground): 1,
+    pre(grind_ms): 7000, pre(two_cup): 0, pre(grinder_on): 0, pre(unit_tries): 0, pre(pump_on): 0, pre(unit_goal): 0, grounds_present: 1, pre(heater_off_ms): 0}
+  expect: {grinder_on: 0, heater_on: 0, bean_ms: 3000}
+  status: 확인 필요
+powersave-S10:
+  text: 분쇄 전 1초를 기다리는 중 절전 스위치를 끔, 91.0℃ → 바로 그라인더가 돌고 히터도 켜진다
+  given: {tank_present: 1, tank_level_ml: 1000, tray_present: 1, tray_full: 0, grounds_present: 1, unit_at_home: 1, unit_at_press: 0, boiler_temp_dc: 910, strength: 2, pre(phase): Grind, pre(fault_code): 0,
+    pre(bean_ms): 0, pre(cup_ground): 0, pre(grind_ms): 7000, pre(two_cup): 0, pre(grinder_on): 0, pre(unit_tries): 0, pre(pump_on): 0, pre(unit_goal): 0, power_save_sw: 0, pre(heater_off_ms): 300}
+  expect: {grinder_on: 1, heater_on: 1, load_w: 1550}
+  status: 확인 필요
+powersave-S11:
+  text: 히터와 그라인더가 함께 도는 중 절전 스위치를 켬 → 히터만 바로 꺼지고 그라인더는 계속 돈다
+  given: {tank_present: 1, tank_level_ml: 1000, tray_present: 1, tray_full: 0, grounds_present: 1, unit_at_home: 1, unit_at_press: 0, boiler_temp_dc: 910, strength: 2, pre(phase): Grind, pre(fault_code): 0,
+    pre(bean_ms): 3000, pre(cup_ground): 1, pre(grind_ms): 7000, pre(two_cup): 0, pre(grinder_on): 1, pre(unit_tries): 0, pre(pump_on): 0, pre(unit_goal): 0, power_save_sw: 1, pre(heater_off_ms): 0}
+  expect: {grinder_on: 1, heater_on: 0, load_w: 250}
+  status: 확인 필요
+powersave-S12:
+  text: 절전 켜짐, 91.0℃로 히터가 켜진 채 아메리카노 추출이 끝나고 2초가 됨 → 히터를 끄고 유닛은 아직 멈춰 있으며 온수는 바로 나온다
+  given: {tank_present: 1, tray_present: 1, grounds_present: 1, unit_at_home: 0, unit_at_press: 1, boiler_temp_dc: 910, power_save_sw: 1, pre(phase): Rest, pre(phase_ms): 1900, pre(pour): Wait, pre(drink_type): 2,
+    pre(pump_off_ms): 2000, pre(heater_off_ms): 0, pre(fault_code): 0, pre(unit_motor): 0, pre(unit_goal): 0, pre(unit_tries): 0, pre(two_cup): 0}
+  expect: {phase: Return, heater_on: 0, unit_motor: 0, valve_hot_water: 1, pump_on: 1, load_w: 60}
+  status: 확인 필요
+powersave-S13:
+  text: 절전 켜짐, 커피 뒤 유닛을 돌리려고 기다리는 중 히터가 꺼진 지 1.0초 → 유닛이 원위치로 돌기 시작한다
+  given: {tank_present: 1, tray_present: 1, grounds_present: 1, unit_at_home: 0, unit_at_press: 1, boiler_temp_dc: 910, power_save_sw: 1, pre(phase): Return, pre(pour): NoPour, pre(milk): NoMilk, pre(pump_off_ms): 2000,
+    pre(heater_off_ms): 1000, pre(fault_code): 0, pre(unit_tries): 0, pre(unit_goal): 2, pre(unit_paused): 1, pre(move_ms): 0, pre(unit_back): 0, pre(pump_on): 0}
+  expect: {unit_motor: 2, heater_on: 0, move_ms: 0, load_w: 200}
+  status: 확인 필요
+powersave-S14:
+  text: 절전 켜짐, 91.0℃에서 라떼 추출이 끝나고 2초가 됨, 유닛은 압착 위치 → 유닛을 그대로 두고 바로 우유용 스팀을 데운다
+  given: {tank_present: 1, tray_present: 1, grounds_present: 1, unit_at_home: 0, unit_at_press: 1, boiler_temp_dc: 910, power_save_sw: 1, pre(phase): Rest, pre(phase_ms): 1900, pre(milk): MilkWait, pre(latte_active): 1,
+    pre(fault_code): 0, pre(unit_goal): 0, pre(unit_tries): 0, pre(pump_off_ms): 2000, pre(two_cup): 0, pre(pump_on): 0, pre(pour): NoPour}
+  expect: {phase: Return, milk_state: 1, unit_motor: 0, heater_on: 1, load_w: 1300}
+  status: 확인 필요
+powersave-S15:
+  text: 절전 켜짐, 1잔 라떼의 우유 거품 20초가 끝남, 히터는 1초 이상 꺼져 있음, 유닛은 압착 위치 → 우유를 멈추고 유닛을 원위치로 돌린다
+  given: {tank_present: 1, tray_present: 1, grounds_present: 1, unit_at_home: 0, unit_at_press: 1, boiler_temp_dc: 1300, power_save_sw: 1, milk_present: 1, pre(phase): Return, pre(milk): Froth, pre(milk_ms): 19900,
+    pre(valve_milk): 1, pre(latte_active): 1, pre(two_cup): 0, pre(milk_line): InUse, pre(fault_code): 0, pre(unit_goal): 0, pre(unit_paused): 0, pre(unit_tries): 0, pre(heater_off_ms): 1000, pre(pump_off_ms): 2000,
+    pre(pump_on): 0}
+  expect: {milk_state: 0, unit_motor: 2, heater_on: 0, load_w: 200}
+  status: 확인 필요
+powersave-S16:
+  text: 절전 켜짐, 스팀 준비 중 124.0℃로 식었는데 유닛 모터가 원위치로 도는 중 → 스팀 준비로 표시한 채 히터는 꺼 둔다
+  given: {btn_power: 0, btn_steam: 0, boiler_temp_dc: 1240, unit_at_home: 0, unit_at_press: 0, power_save_sw: 1, unit_hold: 0, pre(service_state): 3, pre(service_ms): 1000, pre(machine_state): 3, pre(fault_code): 0,
+    pre(unit_goal): 2, pre(unit_motor): 2, pre(unit_paused): 0, pre(unit_back): 0, pre(unit_tries): 0, pre(move_ms): 1000, pre(heater_off_ms): 1000, pre(pump_off_ms): 2000, pre(rinse): NoRinse, pre(pump_on): 0}
+  expect: {service_state: 3, heater_on: 0, unit_motor: 2}
+  status: 확인 필요
+powersave-S17:
+  text: 절전 켜짐, 91.0℃이고 유닛이 원위치에 없는 채 전원을 켬, 직전 주기에 석회 제거 단계 없음 → 데우지 않고 먼저 유닛을 원위치로 돌린다
+  given: {btn_power: 1, btn_ack: 0, boiler_temp_dc: 910, unit_at_home: 0, unit_at_press: 0, tray_present: 1, grounds_present: 1, power_save_sw: 1, pre(power_seen): 0, pre(machine_state): 0, pre(fault_code): 0,
+    pre(unit_hold): 0, pre(unit_goal): 0, pre(unit_tries): 0, pre(pump_off_ms): 2000, pre(heater_off_ms): 1000, pre(pump_on): 0, pre(descale): NoDescale}
+  expect: {machine_state: 1, heater_on: 0, unit_motor: 2, load_w: 200}
+  status: 확인 필요
+powersave-S18:
+  text: 절전 켜짐, 유닛이 걸려 압착 방향으로 빼다가 끝에 닿아 모터가 멈춤, 91.0℃ → 히터는 계속 꺼 둔다
+  given: {tank_present: 1, tray_present: 1, grounds_present: 1, unit_at_home: 0, unit_at_press: 1, boiler_temp_dc: 910, power_save_sw: 1, pre(phase): Return, pre(pour): NoPour, pre(milk): NoMilk, pre(fault_code): 0,
+    pre(unit_goal): 2, pre(unit_back): 1, pre(unit_tries): 1, pre(unit_paused): 0, pre(move_ms): 300, pre(unit_motor): 1, pre(heater_off_ms): 1000, pre(pump_off_ms): 2000, pre(pump_on): 0}
+  expect: {unit_motor: 0, heater_on: 0, load_w: 0}
+  status: 확인 필요
+powersave-S19:
+  text: 절전 꺼짐, 91.0℃에서 아메리카노 온수가 나오면서 유닛이 돌아오는 중 → 히터, 유닛 모터, 펌프가 함께 켜지고 합계는 1560W이다
+  given: {tank_present: 1, tray_present: 1, grounds_present: 1, unit_at_home: 0, unit_at_press: 0, boiler_temp_dc: 910, power_save_sw: 0, flow_dml: 5, pre(phase): Return, pre(pour): Pour, pre(pour_dml): 100,
+    pre(pour_ms): 2000, pre(drink_type): 2, pre(two_cup): 0, pre(valve_hot_water): 1, pre(fault_code): 0, pre(unit_goal): 2, pre(unit_back): 0, pre(unit_tries): 0, pre(unit_paused): 0, pre(unit_motor): 2,
+    pre(move_ms): 1000, pre(pump_off_ms): 2000, pre(dry_ms): 0}
+  expect: {heater_on: 1, unit_motor: 2, pump_on: 1, load_w: 1560}
+  status: 확인 필요
+powersave-S9022:
+  text: 보일러 95.1℃, 찌꺼기통 끼워짐, 절전 켜짐, 물받이 표시 꺼짐, 라떼를 만드는 중, 직전 주기에 정한 분쇄 시간 5.001초, 직전 주기에 유닛에 든 원두 5초, 직전 주기에 이번 음료에서 분쇄함, 직전 주기에 우유 단계 추출이 끝나기를 기다림 → 온수·스팀 상태 없음, 커피 단계 분쇄, 유닛 목표 없음, 통을 끼울 때까지 유닛을 멈춰 두는
+    중 아님, 정한 분쇄 시간 5.001초, 우유 단계 추출이 끝나기를 기다림, 절전이 아니어도 히터가 꺼져 있을 때
+  given: {boiler_temp_dc: 951, grounds_present: 1, power_save_sw: 1, need_tray: 0, latte_active: 1, pre(grind_ms): 5001, pre(bean_ms): 5000, pre(cup_ground): 1, pre(milk): MilkWait}
+  expect: {service_state: 0, phase: Grind, unit_goal: 0, unit_hold: 0, grind_ms: 5001, milk: MilkWait, heat_want: 0}
+  status: 확인 필요
+powersave-S9023:
+  text: 보일러 129.9℃, 물통 끼워짐, 찌꺼기통 빠짐, 절전 켜짐, 물받이 표시 꺼짐, 유닛을 멈춰 둠, 이번 음료에서 분쇄함, 우유 라인 표시 없음, 직전 주기에 통을 끼울 때까지 유닛을 멈춰 두는 중 아님, 직전 주기에 우유 단계 추출이 끝나기를 기다림 → 온수·스팀 상태 없음, 커피 단계 압착 위치로 이동, 유닛 목표 압착 위치, 통을 끼울 때까지
+    유닛을 멈춰 두는 중 아님, 정한 분쇄 시간 0초, 우유 단계 추출이 끝나기를 기다림, 절전이 아니어도 히터가 꺼져 있을 때
+  given: {boiler_temp_dc: 1299, tank_present: 1, grounds_present: 0, power_save_sw: 1, need_tray: 0, unit_paused: 1, cup_ground: 1, milk_state: 0, pre(unit_hold): 0, pre(milk): MilkWait}
+  expect: {service_state: 0, phase: Press, unit_goal: 1, unit_hold: 0, grind_ms: 0, milk: MilkWait, heat_want: 0}
+  status: 확인 필요
+powersave-S9024:
+  text: 보일러 129.9℃, 찌꺼기통 끼워짐, 농도 다이얼 고장 값 4, 절전 켜짐, 물받이 표시 꺼짐, 1잔, 이번 음료에서 분쇄 안 함, 라떼를 만드는 중, 직전 주기에 커피 단계 분쇄, 직전 주기에 유닛에 든 원두 7초, 직전 주기에 우유 단계 추출이 끝나기를 기다림, 직전 주기에 예약해 만드는 농도 없음 → 온수·스팀 상태 없음, 커피 단계 분쇄,
+    유닛 목표 없음, 통을 끼울 때까지 유닛을 멈춰 두는 중 아님, 정한 분쇄 시간 7초, 우유 단계 추출이 끝나기를 기다림, 절전이 아니어도 히터가 꺼져 있을 때
+  given: {boiler_temp_dc: 1299, grounds_present: 1, strength: 4, power_save_sw: 1, need_tray: 0, two_cup: 0, cup_ground: 0, latte_active: 1, pre(phase): Grind, pre(bean_ms): 7000, pre(milk): MilkWait, pre(cup_strength): 0}
+  expect: {service_state: 0, phase: Grind, unit_goal: 0, unit_hold: 0, grind_ms: 7000, milk: MilkWait, heat_want: 0}
+  note: 열 번째 요청으로 예약에 관한 조건을 더했다. 결과는 그대로이다
+  status: 확인 필요
+powersave-S9025:
+  text: 보일러 129.9℃, 절전 켜짐, 유닛 모터 원위치 방향, 반대쪽으로 빼는 중, 직전 주기에 우유 단계 추출이 끝나기를 기다림 → 온수·스팀 상태 없음, 커피 단계 압착 위치로 이동, 유닛 목표 압착 위치, 통을 끼울 때까지 유닛을 멈춰 두는 중 아님, 정한 분쇄 시간 0초, 우유 단계 추출이 끝나기를 기다림, 절전이 아니어도 히터가 꺼져 있을
+    때
+  given: {boiler_temp_dc: 1299, power_save_sw: 1, unit_motor: 2, unit_back: 1, pre(milk): MilkWait}
+  expect: {service_state: 0, phase: Press, unit_goal: 1, unit_hold: 0, grind_ms: 0, milk: MilkWait, heat_want: 0}
+  status: 확인 필요
+powersave-S9026:
+  text: 전원 버튼 안 눌림, 보일러 130.1℃, 스팀 버튼 눌림, 물받이 빠짐, 확인 버튼 안 눌림, 절전 켜짐, 반대쪽으로 빼는 중, 직전 주기에 온수·스팀 상태 식히는 중, 직전 주기에 통을 끼울 때까지 유닛을 멈춰 두는 중 아님, 직전 주기에 기억한 스팀 버튼 안 눌림, 직전 주기에 헹굼과 관계없음, 직전 주기에 첫째 예약 없음 → 온수·스팀 상태
+    스팀 데우는 중, 커피 단계 없음, 유닛 목표 원위치, 통을 끼울 때까지 유닛을 멈춰 두는 중 아님, 정한 분쇄 시간 0초, 우유 단계 없음, 절전이 아니어도 히터가 꺼져 있을 때
+  given: {btn_power: 0, boiler_temp_dc: 1301, btn_steam: 1, tray_present: 0, btn_ack: 0, power_save_sw: 1, unit_back: 1, pre(service_state): 5, pre(unit_hold): 0, pre(steam_seen): 0, pre(rinse): NoRinse,
+    pre(queue1): Empty}
+  expect: {service_state: 2, phase: Idle, unit_goal: 2, unit_hold: 0, grind_ms: 0, milk: NoMilk, heat_want: 0}
+  note: 열 번째 요청으로 예약에 관한 조건을 더했다. 결과는 그대로이다
+  status: 확인 필요
+powersave-S9027:
+  text: 스팀 버튼 눌림, 물받이 빠짐, 절전 켜짐, 히터 꺼짐, 반대쪽으로 빼는 중, 직전 주기에 온수·스팀 상태 식히는 중, 직전 주기에 고장 번호 4(유닛 걸림), 직전 주기에 기억한 스팀 버튼 안 눌림, 직전 주기에 헹굼과 관계없음, 직전 주기에 첫째 예약 없음 → 온수·스팀 상태 스팀 데우는 중, 커피 단계 없음, 유닛 목표 원위치, 통을 끼울
+    때까지 유닛을 멈춰 두는 중, 정한 분쇄 시간 0초, 우유 단계 없음, 절전이 아니어도 히터가 꺼져 있을 때
+  given: {btn_steam: 1, tray_present: 0, power_save_sw: 1, heater_on: 0, unit_back: 1, pre(service_state): 5, pre(fault_code): 4, pre(steam_seen): 0, pre(rinse): NoRinse, pre(queue1): Empty}
+  expect: {service_state: 2, phase: Idle, unit_goal: 2, unit_hold: 1, grind_ms: 0, milk: NoMilk, heat_want: 0}
+  note: 열 번째 요청으로 예약에 관한 조건을 더했다. 결과는 그대로이다
+  status: 확인 필요
+powersave-S9028:
+  text: 보일러 95.1℃, 물받이 빠짐, 절전 켜짐, 스팀 밸브 열림, 반대쪽으로 빼는 중, 유닛을 멈춰 두지 않음 → 온수·스팀 상태 스팀 분출 중, 커피 단계 없음, 유닛 목표 원위치, 통을 끼울 때까지 유닛을 멈춰 두는 중 아님, 정한 분쇄 시간 0초, 우유 단계 없음, 절전이 아니면 히터가 켜져 있을 때
+  given: {boiler_temp_dc: 951, tray_present: 0, power_save_sw: 1, valve_steam: 1, unit_back: 1, unit_paused: 0}
+  expect: {service_state: 4, phase: Idle, unit_goal: 2, unit_hold: 0, grind_ms: 0, milk: NoMilk, heat_want: 1}
+  status: 확인 필요
+powersave-S9029:
+  text: 보일러 91.9℃, 히터 꺼짐, 유닛 모터 정지, 반대쪽으로 빼는 중 아님, 유닛을 멈춰 두지 않음, 2잔, 직전 주기에 유닛에 든 원두 9.999초, 직전 주기에 우유 단계 추출이 끝나기를 기다림 → 온수·스팀 상태 없음, 커피 단계 분쇄, 유닛 목표 없음, 통을 끼울 때까지 유닛을 멈춰 두는 중 아님, 정한 분쇄 시간 10초, 우유 단계 추출이
+    끝나기를 기다림, 절전이 아니면 히터가 켜져 있을 때
+  given: {boiler_temp_dc: 919, heater_on: 0, unit_motor: 0, unit_back: 0, unit_paused: 0, two_cup: 1, pre(bean_ms): 9999, pre(milk): MilkWait}
+  expect: {service_state: 0, phase: Grind, unit_goal: 0, unit_hold: 0, grind_ms: 10000, milk: MilkWait, heat_want: 1}
+  status: 확인 필요
+powersave-S9030:
+  text: 보일러 0.1℃, 원위치 스위치 1, 물통 끼워짐, 찌꺼기통 끼워짐, 절전 켜짐, 히터 켜짐, 물받이 표시 꺼짐, 2잔, 직전 주기에 커피 단계 원위치 대기, 직전 주기에 우유 단계 추출이 끝나기를 기다림 → 온수·스팀 상태 없음, 커피 단계 분쇄, 유닛 목표 없음, 통을 끼울 때까지 유닛을 멈춰 두는 중 아님, 정한 분쇄 시간 10초, 우유 단계
+    추출이 끝나기를 기다림, 절전이 아니면 히터가 켜져 있을 때
+  given: {boiler_temp_dc: 1, unit_at_home: 1, tank_present: 1, grounds_present: 1, power_save_sw: 1, heater_on: 1, need_tray: 0, two_cup: 1, pre(phase): WaitHome, pre(milk): MilkWait}
+  expect: {service_state: 0, phase: Grind, unit_goal: 0, unit_hold: 0, grind_ms: 10000, milk: MilkWait, heat_want: 1}
+  status: 확인 필요
+powersave-S9031:
+  text: 보일러 129.0℃, 원위치 스위치 0, 물받이 빠짐, 확인 버튼 안 눌림, 절전 켜짐, 스팀 밸브 열림, 고장 번호 없음, 직전 주기에 통을 끼울 때까지 유닛을 멈춰 두는 중 아님, 직전 주기에 추출이 멈춘 시간 2초, 직전 주기에 절전이 아니어도 히터가 꺼져 있을 때 → 히터 꺼짐, 온수·스팀 상태 스팀 분출 중, 커피 단계 없음, 유닛 목표
+    원위치, 통을 끼울 때까지 유닛을 멈춰 두는 중 아님, 정한 분쇄 시간 0초, 우유 단계 없음, 절전이 아니어도 히터가 꺼져 있을 때
+  given: {boiler_temp_dc: 1290, unit_at_home: 0, tray_present: 0, btn_ack: 0, power_save_sw: 1, valve_steam: 1, fault_code: 0, pre(unit_hold): 0, pre(pump_off_ms): 2000, pre(heat_want): 0}
+  expect: {heater_on: 0, service_state: 4, phase: Idle, unit_goal: 2, unit_hold: 0, grind_ms: 0, milk: NoMilk, heat_want: 0}
+  status: 확인 필요
+powersave-S9032:
+  text: 절전 꺼짐, 히터 켜짐, 절전이 아니어도 히터가 꺼져 있을 때 → 이렇게 되지 않는다
+  given: {power_save_sw: 0, heater_on: 1, heat_want: 0}
+  expect: forbidden
+  status: 확인 필요
+powersave-S9055:
+  text: 절전 켜짐, 그라인더 회전, 직전 주기에 정한 분쇄 시간 9.902초, 직전 주기에 유닛에 든 원두 9.901초, 직전 주기에 이번 음료에서 분쇄함 → 히터 꺼짐, 커피 단계 분쇄, 유닛 목표 없음, 통을 끼울 때까지 유닛을 멈춰 두는 중 아님, 정한 분쇄 시간 9.902초
+  given: {power_save_sw: 1, grinder_on: 1, pre(grind_ms): 9902, pre(bean_ms): 9901, pre(cup_ground): 1}
+  expect: {heater_on: 0, phase: Grind, unit_goal: 0, unit_hold: 0, grind_ms: 9902}
+  status: 확인 필요
+powersave-S9056:
+  text: 원위치 스위치 1, 물통 끼워짐, 물받이 끼워짐, 찌꺼기통 끼워짐, 농도 다이얼 3단, 절전 켜짐, 상태 동작 중, 1잔, 히터가 꺼진 시간 0.1초, 직전 주기에 커피 단계 원위치 대기, 직전 주기에 유닛에 든 원두 9초, 직전 주기에 예약해 만드는 농도 없음 → 히터 꺼짐, 커피 단계 분쇄, 유닛 목표 없음, 통을 끼울 때까지 유닛을 멈춰 두는
+    중 아님, 정한 분쇄 시간 9초
+  given: {unit_at_home: 1, tank_present: 1, tray_present: 1, grounds_present: 1, strength: 3, power_save_sw: 1, machine_state: 3, two_cup: 0, heater_off_ms: 100, pre(phase): WaitHome, pre(bean_ms): 9000,
+    pre(cup_strength): 0}
+  expect: {heater_on: 0, phase: Grind, unit_goal: 0, unit_hold: 0, grind_ms: 9000}
+  note: 열 번째 요청으로 예약에 관한 조건을 더했다. 결과는 그대로이다
+  status: 확인 필요
+powersave-S9057:
+  text: 원위치 스위치 0, 물받이 빠짐, 절전 켜짐, 고장 번호 없음, 헹굼 단계 켤 때 헹굼 예정, 절전이 아니어도 히터가 꺼져 있을 때, 직전 주기에 고장 번호 4(유닛 걸림), 직전 주기에 추출이 멈춘 시간 2초 → 히터 꺼짐, 커피 단계 없음, 유닛 목표 원위치, 통을 끼울 때까지 유닛을 멈춰 두는 중, 정한 분쇄 시간 0초
+  given: {unit_at_home: 0, tray_present: 0, power_save_sw: 1, fault_code: 0, rinse: Due, heat_want: 0, pre(fault_code): 4, pre(pump_off_ms): 2000}
+  expect: {heater_on: 0, phase: Idle, unit_goal: 2, unit_hold: 1, grind_ms: 0}
+  status: 확인 필요
+powersave-S9058:
+  text: 히터 꺼짐, 그라인더 정지, 유닛 모터 압착 방향, 펌프 정지, 전력 합계 199W → 이렇게 되지 않는다
+  given: {heater_on: 0, grinder_on: 0, unit_motor: 1, pump_on: 0, load_w: 199}
+  expect: forbidden
+  status: 확인 필요
+powersave-S20:
+  text: 절전 켜짐, 추출이 멈춘 지 1초 만에 껐다 켬, 90.5℃, 유닛이 원위치에 없음, 직전 주기에 석회 제거 단계 없음 → 예열 중으로 표시하고 히터는 꺼 둔 채 압력이 빠지기를 기다린다
+  given: {btn_power: 1, btn_ack: 0, boiler_temp_dc: 905, unit_at_home: 0, unit_at_press: 1, tray_present: 1, grounds_present: 1, power_save_sw: 1, pre(power_seen): 0, pre(machine_state): 0, pre(fault_code): 0,
+    pre(unit_hold): 0, pre(unit_goal): 0, pre(unit_tries): 0, pre(pump_off_ms): 1000, pre(heater_off_ms): 1000, pre(pump_on): 0, pre(descale): NoDescale}
+  expect: {machine_state: 1, heater_on: 0, unit_motor: 0, load_w: 0}
+  status: 확인 필요
+powersave-S21:
+  text: 절전 켜짐, 켠 뒤 압력이 빠지기를 기다린 지 2초가 됨, 90.5℃ → 히터는 꺼 둔 채 유닛을 원위치로 돌린다
+  given: {btn_power: 0, btn_ack: 0, boiler_temp_dc: 905, unit_at_home: 0, unit_at_press: 1, tray_present: 1, grounds_present: 1, power_save_sw: 1, pre(machine_state): 1, pre(fault_code): 0, pre(unit_hold): 0,
+    pre(unit_goal): 0, pre(unit_motor): 0, pre(unit_tries): 0, pre(pump_off_ms): 2000, pre(heater_off_ms): 1000, pre(pump_on): 0, pre(idle_ms): 0}
+  expect: {machine_state: 1, heater_on: 0, unit_motor: 2, load_w: 200}
+  status: 확인 필요
+powersave-S22:
+  text: 절전 켜짐, 켠 뒤 돌아오던 유닛이 원위치에 닿음, 90.5℃ → 모터가 멈추고 바로 히터를 켜서 예열한다
+  given: {boiler_temp_dc: 905, unit_at_home: 1, unit_at_press: 0, tray_present: 1, grounds_present: 1, power_save_sw: 1, btn_power: 0, btn_ack: 0, pre(machine_state): 1, pre(fault_code): 0, pre(unit_hold): 0,
+    pre(rinse): Due, pre(rinse_owed): 0, pre(unit_goal): 2, pre(unit_motor): 2, pre(unit_tries): 0, pre(unit_back): 0, pre(unit_paused): 0, pre(move_ms): 1000, pre(pump_off_ms): 2000, pre(heater_off_ms): 1000,
+    pre(pump_on): 0, pre(idle_ms): 0}
+  expect: {machine_state: 1, heater_on: 1, unit_motor: 0, load_w: 1300}
+  status: 확인 필요
+powersave-S9121:
+  text: 보일러 93.1℃, 원위치 스위치 0, 절전 켜짐, 우유 세척 표시 꺼짐, 씻지 않고 지난 시간 1200초, 직전 주기에 상태 예열 중, 직전 주기에 유닛 모터 정지, 직전 주기에 고장 번호 없음, 직전 주기에 통을 끼울 때까지 유닛을 멈춰 두는 중 아님, 직전 주기에 추출이 멈춘 시간 0.1초 → 상태 꺼짐, 히터 꺼짐, 온수·스팀 상태 없음,
+    고장 번호 없음, 커피 단계 없음, 유닛 목표 없음, 통을 끼울 때까지 유닛을 멈춰 두는 중 아님, 정한 분쇄 시간 0초, 우유 단계 없음, 절전이 아니어도 히터가 꺼져 있을 때
+  given: {boiler_temp_dc: 931, unit_at_home: 0, power_save_sw: 1, need_milk_clean: 0, milk_dirty_ms: 1200000, pre(machine_state): 1, pre(unit_motor): 0, pre(fault_code): 0, pre(unit_hold): 0, pre(pump_off_ms): 100}
+  expect: {machine_state: 0, heater_on: 0, service_state: 0, fault_code: 0, phase: Idle, unit_goal: 0, unit_hold: 0, grind_ms: 0, milk: NoMilk, heat_want: 0}
+  status: 확인 필요
+powersave-S9122:
+  text: 전원 버튼 안 눌림, 보일러 160.1℃, 원위치 스위치 0, 절전 켜짐, 직전 주기에 상태 예열 중, 직전 주기에 고장 번호 없음, 직전 주기에 통을 끼울 때까지 유닛을 멈춰 두는 중 아님, 직전 주기에 추출이 멈춘 시간 0.1초, 직전 주기에 켠 뒤로 준비가 된 적 없음 → 상태 예열 중, 히터 꺼짐, 온수·스팀 상태 없음, 고장 번호 1(온도
+    센서), 커피 단계 없음, 유닛 목표 없음, 통을 끼울 때까지 유닛을 멈춰 두는 중 아님, 정한 분쇄 시간 0초, 우유 단계 없음, 절전이 아니어도 히터가 꺼져 있을 때
+  given: {btn_power: 0, boiler_temp_dc: 1601, unit_at_home: 0, power_save_sw: 1, pre(machine_state): 1, pre(fault_code): 0, pre(unit_hold): 0, pre(pump_off_ms): 100, pre(ready_seen): 0}
+  expect: {machine_state: 1, heater_on: 0, service_state: 0, fault_code: 1, phase: Idle, unit_goal: 0, unit_hold: 0, grind_ms: 0, milk: NoMilk, heat_want: 0}
+  status: 확인 필요
+powersave-S9123:
+  text: 절전 켜짐, 취소 뒤 유닛 복귀를 기다림, 헹굼 단계 관계없음, 직전 주기에 통을 끼울 때까지 유닛을 멈춰 두는 중 아님, 직전 주기에 추출이 멈춘 시간 1.999초, 직전 주기에 헹굼 단계 켤 때 헹굼 예정 → 상태 예열 중, 온수·스팀 상태 없음, 고장 번호 없음, 커피 단계 없음, 유닛 목표 없음, 통을 끼울 때까지 유닛을 멈춰 두는 중 아님,
+    정한 분쇄 시간 0초, 우유 단계 없음, 절전이 아니어도 히터가 꺼져 있을 때
+  given: {power_save_sw: 1, return_wait: 1, rinse: NoRinse, pre(unit_hold): 0, pre(pump_off_ms): 1999, pre(rinse): Due}
+  expect: {machine_state: 1, service_state: 0, fault_code: 0, phase: Idle, unit_goal: 0, unit_hold: 0, grind_ms: 0, milk: NoMilk, heat_want: 0}
+  status: 확인 필요
+powersave-S9124:
+  text: 원위치 스위치 0, 절전 켜짐, 켠 뒤로 준비가 된 적 있음, 직전 주기에 상태 예열 중, 직전 주기에 고장 번호 없음, 직전 주기에 이번 유닛 동작 시간 0.999초, 직전 주기에 통을 끼울 때까지 유닛을 멈춰 두는 중 아님, 직전 주기에 추출이 멈춘 시간 0.1초, 직전 주기에 켠 뒤로 준비가 된 적 없음 → 상태 준비, 온수·스팀 상태 없음,
+    고장 번호 없음, 커피 단계 없음, 유닛 목표 없음, 통을 끼울 때까지 유닛을 멈춰 두는 중 아님, 정한 분쇄 시간 0초, 우유 단계 없음, 절전이 아니어도 히터가 꺼져 있을 때
+  given: {unit_at_home: 0, power_save_sw: 1, ready_seen: 1, pre(machine_state): 1, pre(fault_code): 0, pre(move_ms): 999, pre(unit_hold): 0, pre(pump_off_ms): 100, pre(ready_seen): 0}
+  expect: {machine_state: 2, service_state: 0, fault_code: 0, phase: Idle, unit_goal: 0, unit_hold: 0, grind_ms: 0, milk: NoMilk, heat_want: 0}
+  status: 확인 필요
+powersave-S9125:
+  text: 보일러 93.1℃, 원위치 스위치 1, 절전 켜짐, 헹굼 단계 켤 때 헹굼을 기다림, 직전 주기에 고장 번호 없음, 직전 주기에 통을 끼울 때까지 유닛을 멈춰 두는 중 아님, 직전 주기에 추출이 멈춘 시간 0.1초 → 상태 예열 중, 온수·스팀 상태 없음, 고장 번호 없음, 커피 단계 없음, 유닛 목표 없음, 통을 끼울 때까지 유닛을 멈춰 두는
+    중 아님, 정한 분쇄 시간 0초, 우유 단계 없음, 절전이 아니어도 히터가 꺼져 있을 때
+  given: {boiler_temp_dc: 931, unit_at_home: 1, power_save_sw: 1, rinse: StartWait, pre(fault_code): 0, pre(unit_hold): 0, pre(pump_off_ms): 100}
+  expect: {machine_state: 1, service_state: 0, fault_code: 0, phase: Idle, unit_goal: 0, unit_hold: 0, grind_ms: 0, milk: NoMilk, heat_want: 0}
+  status: 확인 필요
+powersave-S9126:
+  text: 보일러 94.9℃, 물받이 빠짐, 절전 켜짐, 유닛을 멈춰 두지 않음, 취소 뒤 유닛 복귀를 기다림, 쓰지 않은 시간 18.045초, 직전 주기에 온수·스팀 상태 없음, 직전 주기에 고장 번호 없음, 직전 주기에 통을 끼울 때까지 유닛을 멈춰 두는 중 → 상태 예열 중, 온수·스팀 상태 없음, 고장 번호 없음, 커피 단계 없음, 유닛 목표 없음,
+    통을 끼울 때까지 유닛을 멈춰 두는 중, 정한 분쇄 시간 0초, 우유 단계 없음, 절전이 아니어도 히터가 꺼져 있을 때
+  given: {boiler_temp_dc: 949, tray_present: 0, power_save_sw: 1, unit_paused: 0, return_wait: 1, idle_ms: 18045, pre(service_state): 0, pre(fault_code): 0, pre(unit_hold): 1}
+  expect: {machine_state: 1, service_state: 0, fault_code: 0, phase: Idle, unit_goal: 0, unit_hold: 1, grind_ms: 0, milk: NoMilk, heat_want: 0}
+  status: 확인 필요
+powersave-S9127:
+  text: 보일러 0.0℃, 원위치 스위치 0, 남은 물 99mL, 절전 켜짐, 물 보충 표시 꺼짐, 직전 주기에 상태 꺼짐, 직전 주기에 고장 번호 없음, 직전 주기에 통을 끼울 때까지 유닛을 멈춰 두는 중 아님, 직전 주기에 추출이 멈춘 시간 0.1초 → 상태 꺼짐, 온수·스팀 상태 없음, 고장 번호 없음, 커피 단계 없음, 유닛 목표 없음, 통을 끼울
+    때까지 유닛을 멈춰 두는 중 아님, 정한 분쇄 시간 0초, 우유 단계 없음, 절전이 아니어도 히터가 꺼져 있을 때
+  given: {boiler_temp_dc: 0, unit_at_home: 0, tank_level_ml: 99, power_save_sw: 1, need_water: 0, pre(machine_state): 0, pre(fault_code): 0, pre(unit_hold): 0, pre(pump_off_ms): 100}
+  expect: {machine_state: 0, service_state: 0, fault_code: 0, phase: Idle, unit_goal: 0, unit_hold: 0, grind_ms: 0, milk: NoMilk, heat_want: 0}
+  status: 확인 필요
+powersave-S9128:
+  text: 보일러 0.0℃, 원위치 스위치 0, 절전 켜짐, 헹굼 단계 켤 때 헹굼 예정, 직전 주기에 고장 번호 1(온도 센서), 직전 주기에 통을 끼울 때까지 유닛을 멈춰 두는 중 아님, 직전 주기에 추출이 멈춘 시간 0.1초 → 상태 예열 중, 온수·스팀 상태 없음, 고장 번호 1(온도 센서), 커피 단계 없음, 유닛 목표 없음, 통을 끼울 때까지 유닛을
+    멈춰 두는 중 아님, 정한 분쇄 시간 0초, 우유 단계 없음, 절전이 아니어도 히터가 꺼져 있을 때
+  given: {boiler_temp_dc: 0, unit_at_home: 0, power_save_sw: 1, rinse: Due, pre(fault_code): 1, pre(unit_hold): 0, pre(pump_off_ms): 100}
+  expect: {machine_state: 1, service_state: 0, fault_code: 1, phase: Idle, unit_goal: 0, unit_hold: 0, grind_ms: 0, milk: NoMilk, heat_want: 0}
+  status: 확인 필요
+powersave-S9129:
+  text: 보일러 92.9℃, 원위치 스위치 0, 절전 켜짐, 켠 뒤로 준비가 된 적 없음, 직전 주기에 상태 예열 중, 직전 주기에 유닛 모터 정지, 직전 주기에 고장 번호 없음, 직전 주기에 통을 끼울 때까지 유닛을 멈춰 두는 중 아님, 직전 주기에 추출이 멈춘 시간 0.1초, 직전 주기에 켠 뒤로 준비가 된 적 있음 → 상태 꺼짐, 온수·스팀 상태 없음,
+    고장 번호 없음, 커피 단계 없음, 유닛 목표 없음, 통을 끼울 때까지 유닛을 멈춰 두는 중 아님, 정한 분쇄 시간 0초, 우유 단계 없음, 절전이 아니어도 히터가 꺼져 있을 때
+  given: {boiler_temp_dc: 929, unit_at_home: 0, power_save_sw: 1, ready_seen: 0, pre(machine_state): 1, pre(unit_motor): 0, pre(fault_code): 0, pre(unit_hold): 0, pre(pump_off_ms): 100, pre(ready_seen): 1}
+  expect: {machine_state: 0, service_state: 0, fault_code: 0, phase: Idle, unit_goal: 0, unit_hold: 0, grind_ms: 0, milk: NoMilk, heat_want: 0}
+  status: 확인 필요
+powersave-S30001:
+  text: 에스프레소 버튼 안 눌림, 보일러 92.0℃, 원위치 스위치 1, 온수 버튼 안 눌림, 스팀 버튼 안 눌림, 물통 끼워짐, 남은 물 160mL, 물받이 끼워짐, 물받이 가득 차지 않음, 라떼 버튼 안 눌림, 우유 세척 버튼 안 눌림, 절전 켜짐, 석회 제거 버튼 안 눌림, 히터 꺼짐, 헹굼 단계 켤 때 헹굼 기다림, 직전 주기에 추출이 멈춘 시간
+    0.1초, 직전 주기에 찌꺼기 잔 수 10잔, 직전 주기에 켠 뒤로 준비가 된 적 있음, 직전 주기에 쓰지 않은 시간 1799.9초 → 상태 예열 중, 온수·스팀 상태 없음, 고장 번호 없음, 커피 단계 없음, 유닛 목표 없음, 통을 끼울 때까지 유닛 멈춤 아님, 미룬 켤 때 헹굼이 남음 아님, 정한 분쇄 시간 0초, 우유 단계 없음, 절전이 아니어도
+    히터가 꺼져 있을 때, 석회 제거 단계 없음
+  given: {btn_espresso: 0, boiler_temp_dc: 920, unit_at_home: 1, btn_hot_water: 0, btn_steam: 0, tank_present: 1, tank_level_ml: 160, tray_present: 1, tray_full: 0, btn_latte: 0, btn_milk_clean: 0, power_save_sw: 1,
+    btn_descale: 0, heater_on: 0, rinse: StartWait, pre(pump_off_ms): 100, pre(grounds_count): 10, pre(ready_seen): 1, pre(idle_ms): 1799900}
+  expect: {machine_state: 1, service_state: 0, fault_code: 0, phase: Idle, unit_goal: 0, unit_hold: 0, rinse_owed: 0, grind_ms: 0, milk: NoMilk, heat_want: 0, descale: NoDescale}
+  status: 확인 필요

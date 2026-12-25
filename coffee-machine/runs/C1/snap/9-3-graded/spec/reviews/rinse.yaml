@@ -1,0 +1,169 @@
+RIN-001:
+  digest: c2073426f5cdcf3a
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 안전 정지(SafetyStop)도 고장 중 끄기(FaultOff)도 아니고 다음 중 하나이면, 제어기는 rinse를 Due로 한다. (1) 직전 주기에 꺼짐이었고 전원 버튼을 새로 눌렀으며 직전 주기의 descale이 NoDescale이고 보일러가 60.0℃ 미만이다. (2) 전원 버튼 누름도 자동 꺼짐도 아니고 직전 주기의 machine_state가
+    1이며, 직전 주기의 rinse가 Due인데 보일러가 93.0℃ 미만이거나 이번 주기의 고장 번호가 1~3이거나, 직전 주기의 rinse가 StartWait인데 보일러가 88.0℃ 미만이거나 이번 주기의 고장 번호가 1~3이다. (3) 전원 버튼 누름이 아니고 직전 주기의 rinse가 StartCool인데 이번 주기의 고장 번호가 1~3이다. (4) 석회
+    제거가 끝나 미룬 헹굼을 할 차례(DescaleRinse)이고 보일러가 95.0℃ 이하이다.
+RIN-002:
+  digest: 004c7f99cdcc7310
+  verdict: match
+  by: back-translator
+  back: StartHeated이고 RinseOk이면 rinse는 StartRinse, machine_state는 3, service_state는 0이어야 한다.
+RIN-003:
+  digest: 632d8151f15fbbab
+  verdict: match
+  by: back-translator
+  back: StartHeated인데 RinseOk도 RinseSkip도 아니면 rinse는 StartWait, machine_state는 1이어야 한다.
+RIN-004:
+  digest: e660d1500fcf7d8a
+  verdict: match
+  by: back-translator
+  back: 직전 rinse가 StartRinse이고 RinseDone이며 PowerPress와 WorkStop이 모두 아닐 때, 보일러가 88.0℃ 이상이면 machine_state는 2, 88.0℃ 미만이면 1이어야 한다.
+RIN-005:
+  digest: 46c53b506b3398d8
+  verdict: match
+  by: back-translator
+  back: OffCooling이면 rinse는 OffCool, service_state는 5여야 한다.
+RIN-006:
+  digest: b2e7c319c99d235c
+  verdict: match
+  by: back-translator
+  back: OffTurn이고 RinseOk이면 rinse는 OffRinse, machine_state는 3, service_state는 0이어야 한다.
+RIN-007:
+  digest: b4909f6d596a4d23
+  verdict: match
+  by: back-translator
+  back: OffTurn인데 RinseOk도 OffTimeout도 아니면 rinse는 OffWait, machine_state는 3, service_state는 0이어야 한다.
+RIN-008:
+  digest: f094f44305fa54d9
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 OffTimeout이면, 제어기는 machine_state를 0으로 한다.
+RIN-009:
+  digest: c4e81ab3ef96f372
+  verdict: match
+  by: back-translator
+  back: 직전 rinse가 OffRinse였고 이번 주기에 RinseDone이면, 제어기는 machine_state를 0으로 한다.
+RIN-010:
+  digest: 7b6fa2abc6bd0db5
+  verdict: match
+  by: back-translator
+  back: RinseStay이면 rinse는 직전 값을 유지하고 machine_state는 3, service_state는 0이어야 한다.
+RIN-011:
+  digest: 8190b931bba00add
+  verdict: match
+  by: back-translator
+  back: 직전 rinse가 StartRinse였고 이번 주기에 PowerPress이면, 제어기는 machine_state를 0으로 한다.
+RIN-012:
+  digest: c270088865823edf
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 켤 때 헹굼 예정(StartDue), 켤 때 헹구기 전 식히기(StartCooling), 유닛 걸림으로 생략되지 않은 켤 때 헹굴 차례(StartHeated이고 RinseSkip이 아님), 끄기 전 식히기(OffCooling), 헹굼 계속(RinseStay), 건너뛴 헹굼을 할 차례(OwedRinse), 60초 기다림이 끝나지 않은
+    끄기 전 헹굴 차례(OffTurn이고 OffTimeout이 아님)가 모두 아니면, 제어기는 rinse를 NoRinse로 한다.
+RIN-013:
+  digest: 773a4000091d092e
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 rinse가 StartRinse나 OffRinse이면 제어기는 이번 주기에 rinse_active를 1로 하고, 그 밖의 값(NoRinse, Due, StartCool, StartWait, OffCool, OffWait)이면 0으로 한다.
+RIN-014:
+  digest: 1c6b3921f2256837
+  verdict: match
+  by: back-translator
+  back: 제어기는 이번 주기와 직전 주기의 rinse_active가 모두 1이면 rinse_dml을 직전 값에 이번 주기의 유량을 더한 값(최대 320, 즉 32.0mL)으로 하고, 그 밖이면 0으로 한다.
+RIN-015:
+  digest: 8b8f7efd26c238a3
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 rinse가 직전 주기의 값과 다르면 제어기는 이번 주기에 rinse_ms를 0 ms로 한다. 같으면 rinse_ms를 직전 주기의 rinse_ms에 100 ms를 더한 값과 60000 ms 중 작은 값으로 한다.
+RIN-016:
+  digest: b3983949d30a6393
+  verdict: match
+  by: back-translator
+  back: 이번 주기와 직전 주기에 모두 기기가 켜져 있고(machine_state가 0이 아님), 직전 주기의 coffee_made가 1이었거나 이번 주기의 phase가 Brew이면서 valve_brew가 1이면, 제어기는 coffee_made를 1로 한다. 그 밖에는 모두 0으로 하므로, 꺼진 주기와 꺼짐에서 막 켜진 주기에도 0이다.
+RIN-017:
+  digest: c5fc65deec513ee7
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 machine_state가 0이 아니고, 직전 주기의 ready_seen이 1이었거나 이번 주기의 machine_state가 2(준비)이면, 제어기는 ready_seen을 1로 한다. 그렇지 않으면 0으로 한다. 즉 한 번 1이 되면 rinse 값과 관계없이 꺼질 때까지 1이다.
+RIN-018:
+  digest: fb106b1dd8a40fe2
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 machine_state가 1 또는 2이거나 idle_cool이 1이고, 직전 주기에도 machine_state가 1 또는 2이거나 idle_cool이 1이었으며, 직전 ready_seen이 1이고 OwedRinse가 아니면 idle_ms는 직전 값에 100 ms를 더하되 최대 1800000 ms이고, 그렇지 않으면서 직전 ready_seen이
+    1이고 이번 machine_state가 0이 아니며 OwedRinse이거나 이번 또는 직전 rinse가 StartCool이나 StartRinse이면 직전 idle_ms를 유지하고, 그 밖의 경우에는 0 ms여야 한다.
+RIN-019:
+  digest: 22ce7f9021490aed
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 rinse가 Due나 StartWait이면 제어기는 machine_state를 1(예열 중), coffee_made를 0으로 하고, StartRinse, OffWait, OffRinse이면 machine_state를 3, service_state를 0으로 한다. rinse가 StartRinse나 StartCool이면 coffee_made를
+    0으로 하고, OffCool이나 StartCool이면 service_state를 5(식히는 중)로 한다.
+RIN-020:
+  digest: 8c05b494e3ea6ef2
+  verdict: match
+  by: back-translator
+  back: 직전 rinse가 OffCool이나 OffWait였고 이번 주기에 PowerPress이면, 제어기는 machine_state를 0으로 한다.
+RIN-021:
+  digest: 58fe28c0e3828d07
+  verdict: match
+  by: back-translator
+  back: RinseSkip일 때 보일러가 88.0℃ 이상이면 machine_state는 2, 88.0℃ 미만이면 1이어야 한다.
+RIN-022:
+  digest: 681764a5c6ee68af
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 WorkStop이 아니고 보일러가 95.0℃를 넘으며 다음 중 하나이면, 제어기는 rinse를 StartCool, service_state를 5(식히는 중)로 한다. (1) 전원 버튼 누름이 아니고 직전 주기의 rinse가 StartCool이다. (2) 전원 버튼 누름이 아니고, 고장 번호 1~3으로 예열 중 표시에 멈춰 있다가 풀렸는데
+    95.0℃를 넘으며 직전 주기의 descale이 NoDescale이고(ReleaseHot), 직전 주기의 bean_ms가 0이고 직전 주기의 rinse가 Due나 StartWait이다. (3) 석회 제거가 끝나 미룬 헹굼을 할 차례(DescaleRinse)이다.
+RIN-023:
+  digest: d92bfa03ff15079f
+  verdict: match
+  by: back-translator
+  back: '이번 주기에 machine_state가 0이 아니고, 이번 주기에 유닛 걸림으로 켤 때 헹굼을 생략하거나(RinseSkip: 헹굴 차례인데 이번 주기의 고장 번호가 4이고 유닛이 원위치에 없음), 직전 주기에 기기가 켜져 있었고 직전 주기의 rinse_owed가 1이었으며 이번 주기가 건너뛴 헹굼을 할 차례(OwedRinse)가 아니면, 제어기는
+    rinse_owed를 1로 한다. 이 조건이 아니면 rinse_owed를 0으로 한다. rinse_owed가 1이면 rinse는 NoRinse, phase는 Idle, coffee_made는 0이다.'
+RIN-024:
+  digest: 7b586750453cfa08
+  verdict: match
+  by: back-translator
+  back: 직전 주기의 rinse_owed가 1이고 rinse가 NoRinse이며 machine_state가 1이나 2였고, 이번 주기의 고장 번호가 0이며, 전원 버튼 누름, 자동 꺼짐, WorkStop, ReleaseHot이 모두 아니고, 직전 주기의 descale이 NoDescale이며, 물통이 끼워져 있고 물이 100mL 이상이며, 물받이가 끼워져
+    있고 가득 차지 않았으며, 찌꺼기통이 끼워져 있으면(OwedRinse), 제어기는 rinse를 StartWait, machine_state를 1(예열 중)로 한다.
+RIN-P1:
+  digest: 42611333bc2bfb3c
+  verdict: match
+  by: back-translator
+  back: 모든 주기에서, 직전 주기의 coffee_made가 1이고 이번 주기에 machine_state가 0이며 WorkStop이 아니면 다음 중 하나이다. 직전 rinse가 OffRinse였고 RinseDone이다. OffTimeout(직전 rinse가 OffWait이고 기다린 지 60초 이상인데 RinseOk가 아님)이다. 직전 rinse가 OffCool이나
+    OffWait였고 이번 주기에 전원 버튼을 새로 눌렀다. 직전 bean_ms가 0보다 컸다. DescaleIdleOff이다. 그리고 모든 주기에서 StateOk(내부 값들이 정의대로 앞뒤가 맞음)가 성립하며, 여기에는 이제 descale_rinse가 1이면 descale이 NoDescale이 아니고 machine_state가 0이 아니며 coffee_made와
+    bean_ms가 0이라는 조건도 든다.
+RIN-P2:
+  digest: 7823a6943f1bb64a
+  verdict: match
+  by: back-translator
+  back: 모든 주기에서, 직전 주기의 rinse가 Due, StartCool, StartWait 중 하나였는데 이번 주기의 machine_state가 2(준비)이거나 phase가 Idle이 아니면, 직전 주기의 bean_ms가 0보다 컸거나 이번 주기의 fault_code가 4(유닛 걸림)이다. 또한 StateOk가 항상 성립한다.
+RIN-P3:
+  digest: 0deff457edb9f195
+  verdict: match
+  by: back-translator
+  back: 모든 주기에서, rinse_active가 1이면 유닛은 원위치에 있고 유닛 모터는 정지해 있으며, 물통과 물받이가 끼워져 있고, rinse_dml은 30.0mL 미만이고 rinse_ms는 60000 ms 미만이다. 또한 StateOk가 항상 성립한다.
+RIN-P4:
+  digest: e1fe86c4c38e0e93
+  verdict: match
+  by: back-translator
+  back: 매 주기, ready_seen이 1이면 idle_ms는 1800000 ms 미만이고, StateOk이다.
+RIN-P5:
+  digest: a72aa6bfa5b797cd
+  verdict: match
+  by: back-translator
+  back: 모든 주기에서, 이번 주기의 rinse_active가 1이고 직전 주기의 service_state가 0이 아니었거나 직전 주기의 latte_active가 1이었으면, 이번 주기의 보일러 온도 측정값은 95.0℃ 이하이다. 또한 StateOk가 항상 성립한다.
+RIN-P6:
+  digest: 7a779b210fae025d
+  verdict: match
+  by: back-translator
+  back: 모든 주기에서, 이번 주기나 직전 주기의 rinse_owed가 1이면 이번 주기의 phase는 Idle이다. 이와 별도로 rinse_owed와 관계없이 모든 주기에서 StateOk가 참이다. StateOk는 이번 주기의 내부 값이 서로 맞는다는 조건 전부로, 다음과 같다. phase가 Idle이 아닌 것은 machine_state 3, service_state
+    0, rinse NoRinse, milk가 Wash 아님, descale NoDescale이 모두 맞는 것과 같다. Idle과 WaitHome에서는 cup_ground가 0이다. Grind에서는 grind_ms가 5000 ms 이상이고 cup_ground가 1이면 bean_ms가 grind_ms+100 ms 미만이다. pump_off_ms는 bean_ms와
+    2000 ms 중 작은 값 이상이다. pour가 Wait이면 아메리카노의 WaitHome~Rest이고 Pour이면 아메리카노의 Return이다. rinse가 Due나 StartWait이면 machine_state는 1이고, StartRinse, OffWait, OffRinse이면 machine_state 3에 service_state 0이며, OffCool이나
+    StartCool이면 service_state는 5이다. rinse가 NoRinse도 Due도 아니면 bean_ms는 0이고, Due, StartCool, StartWait, StartRinse이면 coffee_made는 0이다. 준비이거나 phase가 Idle이 아니거나 coffee_made가 1이면 ready_seen은 1이다. 고장 번호가 0이 아니면
+    phase는 Idle이고, 1~3이면 machine_state는 0이나 1이다. return_wait이 1이면 machine_state는 0도 2도 아니고 phase는 Idle, ready_seen은 1, 고장 번호는 4가 아니며 유닛은 원위치에 없다. rinse_owed가 1이면 켜져 있고 phase Idle, rinse NoRinse, bean_ms
+    0, coffee_made 0, return_wait 0이다. unit_goal이 1이면 phase는 Press이다. unit_back이 1이면 unit_goal은 0이 아니고 unit_tries는 1 이상이며 move_ms는 1000 ms 미만이다. unit_goal이 0이면 unit_tries는 0이다. off_pending이 1이면 phase는 Idle이
+    아니다. pump_on이 0이면 dry_ms는 0이다. latte_active가 1이면 phase는 Idle이 아니고 drink_type은 0이다. milk가 MilkWait이면 라떼의 WaitHome~Rest이고, MilkHeat, Froth, MilkGap이면 라떼의 Return이며 pour는 NoPour이고, Wash이면 machine_state
+    3, service_state 0, rinse NoRinse, phase Idle이다. idle_cool이 1이면 service_state 5에 rinse NoRinse이다. milk_line이 InUse이면 latte_active는 1이다. descale이 NoDescale이 아니면 phase Idle, service_state 0, rinse NoRinse,
+    milk NoMilk, return_wait 0이고 machine_state는 0이나 3, 또는 고장 번호 1~3일 때의 1이다. descale이 NewWater이고 machine_state가 3이면 descale_ms는 30분 미만이다. Dose나 Flush에서 온수 밸브가 열려 있으면 descale_dml은 Dose이면 100.0mL, Flush이면
+    300.0mL 미만이다. descale_swap이 1이면 descale은 NewWater이다. descale_rinse가 1이면 descale은 NoDescale이 아니고 켜져 있으며 coffee_made와 bean_ms는 0이다.

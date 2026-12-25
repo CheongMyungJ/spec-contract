@@ -1,0 +1,144 @@
+FLT-001:
+  digest: 5d51817cc1e82f56
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 FaultScan이고 FaultKeep이 아니며 SensorBad이면, 제어기는 이번 주기의 fault_code를 1로 한다.
+FLT-002:
+  digest: 18c4b3ad669b0f51
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 FaultScan이고 FaultKeep이 아니며 OverHot이면, 제어기는 이번 주기의 fault_code를 2로 한다.
+FLT-003:
+  digest: 5d85d40212ae69c2
+  verdict: match
+  by: back-translator
+  back: FaultScan(직전 주기에 켜져 있었거나, 이번 주기에 전원 버튼을 새로 눌렀고 SafetyStop이 아님)이고, FaultKeep(직전 고장 1~3이 해제되지 않음), SensorBad(보일러 0.0℃ 이하 또는 160.0℃ 초과), OverHot(145.0℃ 초과 160.0℃ 이하)이 모두 아니며, FlowFail(이번 주기의 유량이 0이고
+    직전 주기에 펌프가 돌았으며 직전 dry_ms에 100 ms를 더한 값이 3000 ms 이상)이면 fault_code는 3이다.
+FLT-004:
+  digest: 1082b9400376a6c1
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 FaultScan이고 FaultKeep과 HardCause가 모두 아니며 UnitJam이면, 제어기는 이번 주기의 fault_code를 4로 한다.
+FLT-005:
+  digest: 99b643ec5e5c7a7d
+  verdict: match
+  by: back-translator
+  back: FaultKeep(직전 주기 fault_code가 1, 2, 3 중 하나이고 이번 주기에 FaultClear가 아님)이면, 제어기는 이번 주기 fault_code를 직전 주기 값과 같게 둔다.
+FLT-006:
+  digest: fa998c4252d3e941
+  verdict: match
+  by: back-translator
+  back: 직전 주기의 fault_code가 4이고 이번 주기에 FaultClear도 HardCause도 아니면, 제어기는 이번 주기의 fault_code를 4로 둔다.
+FLT-007:
+  digest: 601f43565d4b4ed1
+  verdict: match
+  by: back-translator
+  back: '직전 주기의 고장 번호가 0이거나 이번 주기에 고장 해제(FaultClear)이고, 이번 주기에 기기를 멈추는 고장의 원인(HardCause: 고장을 찾는 때이면서 센서 이상, 과열, 물이 안 흐름 중 하나)이 없으며, 고장을 찾는 때(FaultScan: 직전 주기에 켜져 있었거나 안전 정지 없이 전원 버튼으로 켬)의 유닛 걸림(UnitJam)도
+    아니면, 제어기는 fault_code를 0으로 한다.'
+FLT-008:
+  digest: 666a973012713982
+  verdict: match
+  by: back-translator
+  back: 조건 없이 매 주기, 제어기는 ack_seen(다음 주기에 비교할 확인 버튼 값)을 이번 주기 btn_ack 값과 같게 한다.
+FLT-009:
+  digest: 4cbfbbc12138c765
+  verdict: match
+  by: back-translator
+  back: HardFault이고 SafetyStop과 FaultOff가 모두 아니며 직전 machine_state가 0이 아니거나 PowerPress이면, 제어기는 machine_state를 1로 해야 한다.
+FLT-010:
+  digest: 118f2dca3e5820db
+  verdict: match
+  by: back-translator
+  back: 직전 주기에 기기가 켜져 있었고, 직전 주기나 이번 주기의 고장 번호가 0이 아니며(1~4 모두), 이번 주기에 전원 버튼을 새로 눌렀거나 자동 꺼짐(AutoOff)이거나 직전 주기의 off_pending이 1이거나 직전 주기의 rinse가 OffCool, OffWait, OffRinse 중 하나이면(FaultOff), 제어기는 machine_state를
+    0(꺼짐)으로 한다.
+FLT-011:
+  digest: 9dc288e54d101882
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 fault_code가 1, 2, 3 중 하나이면(HardFault), 제어기는 이번 주기에 히터, 그라인더, 펌프, 유닛 모터를 모두 끄고 추출, 온수, 스팀, 우유 밸브를 모두 닫는다. 기기가 켜져 있는지는 따지지 않는다.
+FLT-012:
+  digest: 5c5a0ad6ced32941
+  verdict: match
+  by: back-translator
+  back: ReleaseHot이면, 즉 직전 주기에 machine_state가 1이고 고장 번호가 1, 2, 3 중 하나였으며 descale이 NoDescale이었고, 이번 주기에 WorkStop이 아니며 보일러가 95.0℃를 넘으면, service_state는 5이다.
+FLT-013:
+  digest: 40f48bee8b3aa180
+  verdict: match
+  by: back-translator
+  back: JamCancel이고 LatteCooling이 아니면, 제어기는 machine_state를 보일러가 88.0℃ 이상일 때 2로, 88.0℃ 미만일 때 1로 해야 한다.
+FLT-014:
+  digest: c55f5df26928c4fa
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 machine_state가 0이 아니고 unit_at_home이 0이고 fault_code가 4가 아니며, 직전 주기의 return_wait이 1이었거나 직전 주기의 phase가 Idle이 아니었는데 이번 주기에 HardFault이면, 제어기는 return_wait을 1로 둔다. 이 조건이 하나라도 깨지면 return_wait을 0으로
+    둔다.
+FLT-015:
+  digest: 24af2fbe2f9e09a2
+  verdict: match
+  by: back-translator
+  back: 직전 주기의 machine_state가 1이고 이번 주기의 return_wait이 1이며, PowerPress, AutoOff, WorkStop, ReleaseHot, StartHeated, DescalePending이 모두 아니고 보일러가 93.0℃ 이상이면 machine_state는 1이다.
+FLT-016:
+  digest: b5f447ebd49f6268
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 fault_code가 0이고 phase가 Press이며 유닛이 압착 위치에 없으면 unit_goal은 1(압착 위치)이다. fault_code가 0이고 유닛이 원위치에 없으며 직전 주기의 pump_off_ms가 2000 ms 이상이고 LatteKeep이 아니며, machine_state가 1이나 2이거나 service_state가 0이
+    아니거나 rinse가 NoRinse가 아니거나 phase가 WaitHome이나 Return이거나 milk가 Wash이거나 Descaling이면 unit_goal은 2(원위치)이다. 두 조건이 모두 아니면 0이다.
+FLT-017:
+  digest: ee60c4452edf5d1e
+  verdict: match
+  by: back-translator
+  back: 목표가 있는데 phase가 Idle이 아니고 통이 빠졌거나 unit_hold가 1이거나, 그렇지 않더라도 절전이 켜져 있고 직전 heater_off_ms가 1초 미만이며 직전 주기에 유닛 모터가 멈춰 있었으면 unit_paused를 1로, 그 밖에는 0으로 한다
+FLT-018:
+  digest: 814a89795942609f
+  verdict: match
+  by: back-translator
+  back: 목표가 있고 직전과 같으면서, 빼는 중이 아니었고 뺀 횟수가 2 미만이며 동작 시간이 8초 이상이거나, 빼는 중이었고 동작 시간이 1초 미만이면 unit_back을 1로, 그 밖에는 0으로 한다
+FLT-019:
+  digest: 6ba373d249e1b77c
+  verdict: match
+  by: back-translator
+  back: 목표가 있고 직전과 같으면 빼기를 시작하는 주기에 뺀 횟수를 1 늘리고 아니면 유지하며, 목표가 없거나 바뀌면 0으로 한다
+FLT-020:
+  digest: 493d7a9eff739250
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 fault_code가 4이면, 제어기는 이번 주기에 phase를 Idle로 두고 그라인더와 유닛 모터를 정지시킨다.
+FLT-021:
+  digest: 03358746898cd164
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 BrewHold(물받이나 찌꺼기통이 빠져 있음)이고, 이번 주기에 FaultClear가 일어났거나 직전 주기의 unit_hold가 1이었으면, 제어기는 이번 주기의 unit_hold를 1로 하고, 그 밖의 모든 경우에는 0으로 한다.
+FLT-P1:
+  digest: 3fd4928b972e8a34
+  verdict: match
+  by: back-translator
+  back: 모든 주기에서, 이번 주기의 fault_code가 1, 2, 3 중 하나이면 히터, 그라인더, 펌프, 유닛 모터, 추출 밸브, 온수 밸브, 스팀 밸브, 우유 밸브가 모두 0(꺼짐, 정지, 닫힘)이다. fault_code가 4이면 유닛 모터와 그라인더가 정지해 있다. 또한 StateOk가 항상 성립한다.
+FLT-P2:
+  digest: cc67269d6c5b6e02
+  verdict: match
+  by: back-translator
+  back: 모든 주기에서, 펌프가 돌고 있으면 이번 주기의 dry_ms(유량이 0인 채 이어진 시간)는 3000 ms 미만이다. 또한 StateOk가 항상 성립한다.
+FLT-P3:
+  digest: aa8f377af30866ed
+  verdict: match
+  by: back-translator
+  back: 모든 주기에서, 직전 주기의 fault_code가 0이 아니었는데 이번 주기에 0(고장 없음)이면, 이번 주기에 AckPress(확인 버튼 새로 누름)이다.
+  note: '검토자 의견: 확인 버튼이 필요하다는 것만 말하며, 누르면 풀린다거나 고장 원인이 없어져야 한다고는 하지 않는다.'
+FLT-P4:
+  digest: a571b5469f8bac5e
+  verdict: match
+  by: back-translator
+  back: machine_state가 0이 아닌데 보일러 온도가 0.0℃ 이하이거나 145.0℃를 초과하면 fault_code가 0이 아니다. phase가 Idle이 아니다가 이번에 Idle이 되었고 machine_state가 0이 아니며, 직전 phase가 Return이고 지금 유닛이 원위치에 있는 경우가 아니면 fault_code가 0이 아니다.
+FLT-P5:
+  digest: 45f8c42cdebcd055
+  verdict: match
+  by: back-translator
+  back: 모든 스텝에서, 현재 fault_code가 4(추출 유닛 걸림)이고 직전 fault_code가 4가 아니었다면(즉 이번 스텝에 4로 바뀌었다면), 직전 unit_tries가 정확히 2이고 직전 unit_back이 0(반대쪽으로 빼는 중이 아님)이며, 또한 직전 unit_goal이 1(압착 위치)이면서 현재 unit_at_press가 0(압착 위치에
+    있지 않음)이거나 직전 unit_goal이 2(원위치)이면서 현재 unit_at_home이 0(원위치에 있지 않음)이어야 한다.
+  note: '검토자 의견: 걸림 고장이 새로 설정될 때의 필요조건만 말하며, 이 조건이 갖춰지면 반드시 fault_code가 4가 되어야 한다는 역방향은 말하지 않는다. 목표에 닿기까지 기다린 시간에 대한 조건이 식에 없어, 두 번 뺀 뒤 다시 목표로 보내기 시작한 직후에 바로 고장이 나도 식은 참이다. 사전에 따르면 unit_goal은 물받이나 찌꺼기통이
+    빠져 멈춘 동안에도 유지되는데, 그렇게 멈춘 동안의 고장 설정을 식이 배제하지 않는다. 직전 fault_code가 0이 아닌 다른 고장(1~3)에서 4로 바뀌는 것도 허용한다.'
+FLT-P6:
+  digest: dd110355c89ea34f
+  verdict: match
+  by: back-translator
+  back: 매 주기, 이번 주기에 물받이나 찌꺼기통이 빠져 있고, 직전 fault_code가 0이 아니었다가 이번에 0이거나 직전 unit_hold가 1이면, 이번 unit_motor는 0이다.

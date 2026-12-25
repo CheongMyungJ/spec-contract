@@ -1,0 +1,51 @@
+PSV-001:
+  digest: f99fe6c42a401fc9
+  verdict: match
+  by: back-translator
+  back: HeatHold이면 제어기는 heater_on을 0으로 해야 한다.
+PSV-002:
+  digest: fc91ba5c08fe5e8d
+  verdict: match
+  by: back-translator
+  back: 히터가 켜져 있으면 heater_off_ms를 0으로, 꺼져 있으면 직전 값에 100 ms를 더한 값과 1000 ms 중 작은 값으로 한다
+PSV-003:
+  digest: ce03adef132b0d51
+  verdict: match
+  by: back-translator
+  back: HeatHold인 주기에 service_state가 5이거나 보일러 온도가 HeatGoal 이상이면 heat_want는 0이고, service_state가 5가 아니고 온도가 HeatFloor 미만이면 1이며, service_state가 5가 아니고 HeatFloor 이상 HeatGoal 미만이면 직전 heat_want를 유지하고, HeatHold가
+    아니면 heat_want는 이번 주기의 heater_on과 같아야 한다.
+PSV-004:
+  digest: 136ec5067520a0fe
+  verdict: match
+  by: back-translator
+  back: 모든 주기에 load_w를 히터가 켜져 있으면 1300, 그라인더가 돌면 250, 유닛 모터가 어느 방향으로든 돌면 200, 펌프가 가동 중이면 60을 더한 합으로 한다
+PSV-P1:
+  digest: 7de8470a9f3473aa
+  verdict: match
+  by: back-translator
+  back: 매 주기, 절전 스위치가 1이면 히터 1300 W, 그라인더 250 W, 유닛 모터 200 W(정지가 아닐 때), 펌프 60 W 중 켜진 것의 합이 1400 W 이하이고, 스위치와 관계없이 StateOk이다.
+PSV-P2:
+  digest: e33141d2a897a6cd
+  verdict: match
+  by: back-translator
+  back: 매 주기, 절전 스위치가 1이고 그라인더나 유닛 모터가 직전의 정지에서 이번에 돌기 시작하면 히터는 이번과 직전 주기 모두 꺼져 있고 직전 heater_off_ms가 1000 ms 이상이며, 스위치와 관계없이 heater_on이 1이면 heater_off_ms는 0 ms이다.
+PSV-P3:
+  digest: 8481813a11f05eb7
+  verdict: match
+  by: back-translator
+  back: 매 주기, GrindReady인데 그라인더가 꺼져 있거나 MoveReady인데 unit_paused가 1이면, 절전 스위치가 1이고 히터가 꺼져 있으며 직전 heater_off_ms가 1000 ms 미만이고 이번 heater_off_ms는 직전 값에 100 ms를 더한 값(최대 1000 ms)이다.
+PSV-P4:
+  digest: 0d0887a4e1aa50ff
+  verdict: match
+  by: back-translator
+  back: 매 주기, load_w가 1300 이상인 것과 heater_on이 1인 것이 동치이고, load_w가 0인 것과 히터, 그라인더, 유닛 모터, 펌프가 모두 꺼진 것이 동치이며, machine_state가 0이면 load_w는 0이고, StateOk이다.
+PSV-P5:
+  digest: 8d1ca62f15a31228
+  verdict: match
+  by: back-translator
+  back: 매 주기, 절전 스위치가 1이고 이번 milk가 MilkHeat, Froth, MilkGap 중 하나이며 '직전 unit_goal이 2이고 직전 unit_paused가 0'인 경우가 아니면, unit_motor는 0이고 HeatHold가 아니다.
+PSV-P6:
+  digest: f9d0ca8f7aa8225f
+  verdict: match
+  by: back-translator
+  back: 매 주기, 절전 스위치가 1이고 machine_state가 1 또는 2이며 유닛이 원위치에 없고 fault_code와 unit_hold가 모두 0이면 heater_on은 0이다.
