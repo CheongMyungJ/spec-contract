@@ -58,6 +58,6 @@ scripts/specc -C examples/fan situations --all  # 사람에게 보여 줄 상황
 - [projects/nvme-1.4c](projects/nvme-1.4c/docs/README.md): NVMe Base Specification 1.4c의 규범 문장 전체를 요청문으로 보고 정제한 Spec
 - [examples/fan](examples/fan/docs/README.md): 임베디드 예제 · [examples/account](examples/account/docs/README.md): 일반 소프트웨어 예제
 
-증명은 입력에 대한 식으로 쓴 출력(증인)을 찾아 한정자 없는 질의로 바꾼 뒤 Z3로 판정하고, 같은 질의를 cvc5에 다시 묻습니다. `specc -C <폴더> check --fresh --dump-smt <폴더>`로 판정에 쓴 질의를 SMT-LIB 파일로 받아 다른 도구로 재확인할 수 있습니다.
+증명은 입력에 대한 식으로 쓴 출력(증인)을 찾아 한정자 없는 질의로 바꾼 뒤 Z3로 판정하고, 같은 질의를 cvc5에 다시 묻습니다. 상황 하나하나는 Z3가 반박에 쓴 전제만 추려 cvc5에 묻고(전제가 적은 질문에서 불가능하면 전체에서도 불가능합니다), 답이 없으면 전체 질의로 다시 묻습니다. `specc -C <폴더> check --fresh --dump-smt <폴더>`로 판정에 쓴 질의를 SMT-LIB 파일로 받아 다른 도구로 재확인할 수 있습니다.
 
 개발할 때는 `pip install -e '.[dev]'` 후 `pytest`를 실행합니다.

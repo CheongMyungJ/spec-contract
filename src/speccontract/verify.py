@@ -1061,6 +1061,10 @@ def structural(p: Project) -> list[Issue]:
     return out
 
 
+def workers(jobs=None) -> int:
+    return jobs or max(1, (os.cpu_count() or 2) - 1)
+
+
 def verify(p: Project, jobs=None, fresh=False, only=None) -> dict:
     global _M
     _M = m = Model(p)
@@ -1085,7 +1089,7 @@ def verify(p: Project, jobs=None, fresh=False, only=None) -> dict:
     # Largest components first, so the last worker is not left with the longest job.
     todo.sort(key=lambda j: -len(m.components[j[1]].clauses) if j[0] == "c" else 0)
     perms, props = [None] * len(mays), [None] * len(p.properties)
-    jobs = jobs or max(1, (os.cpu_count() or 2) - 1)
+    jobs = workers(jobs)
     t0 = time.time()
 
     def put(r):

@@ -56,17 +56,17 @@ def gate(p: Project, a) -> tuple[dict, list, dict, dict]:
     iss += [Issue("error", "signal-similar", f"{x} / {y}", "may be the same signal; merge or set `distinct_from`")
             for x, y, _ in similar(p)]
     asked = not getattr(a, "no_review", False)
-    st = res["situations"] = situations(p, res, cases=asked)
+    st = res["situations"] = situations(p, res, cases=asked, jobs=a.jobs)
     iss += confirm.issues(p, st)
     if asked:
         iss += ri + ai + confirm.check_goals(p)
     return res, iss, tr, {**rv, **au}
 
 
-def situations(p: Project, res: dict, cases=True) -> dict:
+def situations(p: Project, res: dict, cases=True, jobs=None) -> dict:
     """Judges recorded situations. New ones are worth showing only when the contracts do not contradict each other."""
     clean = all(c["verdict"] in ("proved", "conditional") for c in res["components"])
-    return confirm.assess(verify.Model(p), res, cases and clean)
+    return confirm.assess(verify.Model(p), res, cases and clean, jobs)
 
 
 def report(iss, limit=40, quiet_info=True):
@@ -177,7 +177,7 @@ def main(argv=None) -> int:
         return int(bool(iss))
     if a.cmd == "check":
         res = verify.verify(p, jobs=a.jobs, fresh=a.fresh)
-        iss = list(p.issues) + verify.structural(p) + verify.issues(res) + confirm.issues(p, situations(p, res, cases=False))
+        iss = list(p.issues) + verify.structural(p) + verify.issues(res) + confirm.issues(p, situations(p, res, cases=False, jobs=a.jobs))
         report(iss, a.limit, not a.info)
         verify.save(p, res)
         note_goals(p, res)
@@ -292,17 +292,17 @@ def record(p: Project, file: Path, by: str) -> int:
 def show_situations(p: Project, a) -> int:
     """The questions for a person. Comments say why a situation is worth asking about; they are not stored."""
     res = verify.verify(p, jobs=a.jobs)
-    st = situations(p, res)
+    st = situations(p, res, jobs=a.jobs)
     broken = [i for i in confirm.issues(p, st, missing=False) if i.level == "error"]
     if any(c["verdict"] not in ("proved", "conditional") for c in res["components"]) or broken:
         report(verify.issues(res) + broken)
         print("fix these first: examples from contradicting contracts, or next to answers that no longer hold, would mislead", file=sys.stderr)
         return 1
     b = st["board"]
-    cases = [] if b is None else b.wanted()[0] if a.all else st["missing"]
+    cases = [] if b is None else b.wanted(a.jobs)[0] if a.all else st["missing"]
     if a.ids:
         cases = [c for c in cases if set(c.reqs) & set(a.ids)]
-    chosen = b.choose(cases) if cases else []
+    chosen = b.choose(cases, a.jobs) if cases else []
     flow = lambda v: json.dumps(v, ensure_ascii=False) if not isinstance(v, dict) else "{" + ", ".join(f"{k}: {json.dumps(x, ensure_ascii=False)}" for k, x in v.items()) + "}"
     used, n = set(p.situations()), {}
     for x in chosen:

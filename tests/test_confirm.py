@@ -111,6 +111,91 @@ def test_a_solver_without_an_answer_leaves_the_case_unseen(tmp_path, monkeypatch
     assert not b.unseen(wanted, b.recorded) and {True, False} == set(asked)       # asked again for each case alone
 
 
+MANY = (HOT, LOW, {"when": "batt < 10", "then": "beeps <= 3"}, {"when": "temp > lim and batt >= 90 or temp - batt == 7", "then": "beeps >= 2"},
+        {"when": "pre(fan) and temp % 5 == 1", "then": "beeps != 6"}, {"when": "batt == 50 or batt == 60 and temp < 0", "then": "beeps <= 8"}, {"then": "mode == 'Quiet' if batt < 20 and not pre(fan) else mode == 'Loud' if temp > 90 else mode == 'Off'"})
+MORE = {"beeps": {"t": "0..9", "owner": "dev", "cover": "free", "why": "the maker chooses", "desc": "warning tones"},
+        "mode": {"t": "Mode", "owner": "dev", "cover": "total", "desc": "tone"}}
+
+
+def many(tmp_path):
+    root = project(tmp_path, MANY, signals=MORE)
+    (root / "dictionary" / "e.yaml").write_text(yaml.safe_dump({"types": {"Mode": {"desc": "tone", "values": {"Off": "none", "Quiet": "low", "Loud": "high"}}}}))
+    return root
+
+
+def test_examples_are_grouped_as_if_each_case_had_been_asked_alone(tmp_path):
+    st = state(many(tmp_path))[2]
+    b, cases = st["board"], st["missing"]
+    assert len(cases) > 32                                    # enough for more than one process
+    inputs = lambda c: {x for x in c.names if x[1] or not b._output(c, x[0])}
+    want, rest = [], list(cases)
+    while rest:                                               # the definition: whatever still fits joins the first
+        first, *rest = rest
+        group, s = [first], b._with(first.clauses[0].id if first.kind == "forbidden" else "")
+        s.add(first.z)
+        for c in rest:
+            if first.kind == c.kind == "do" and inputs(c) & inputs(first) and s.check(c.z) == z3.sat:
+                s.add(c.z)
+                group.append(c)
+        rest = [c for c in rest if not any(c is x for x in group)]
+        want.append([id(c) for c in group])
+    one, more = b.choose(cases), b.choose(cases, jobs=3)
+    assert [[id(c) for c in x.cases] for x in one] == [[id(c) for c in x.cases] for x in more] == want
+    for x in more:                                            # what is written down shows each of its cases, and leads to the stated outcome
+        given, expect = b._read({"given": x.given, "expect": x.expect, "open": x.open})
+        s = b.s if x.cases[0].kind == "do" else b._bare()
+        assert all(s.check(*map(b.env, given), z3.Not(c.z)) == z3.unsat for c in x.cases)
+        assert expect is None or all(b.s.check(*map(b.env, given), z3.Not(b.env(e))) == z3.unsat for e in expect)
+
+
+def test_several_processes_give_the_answers_of_one(tmp_path):
+    root = many(tmp_path)
+    rows = answer(root, state(root)[2])
+    f = root / "situations" / "S.yaml"
+    some = {i: x for n, (i, x) in enumerate(yaml.safe_load(f.read_text()).items()) if n % 3}
+    f.write_text(yaml.safe_dump({f"{i}{k}": x for k in range(1, 5) for i, x in some.items()}))
+    p, res, one, _ = state(root)
+    more = confirm.assess(verify.Model(p), res, jobs=3)
+    assert len(one["recorded"]) > 32 and one["recorded"] == more["recorded"] and 0 < len(one["missing"]) < one["cases"] == more["cases"]
+    seen = lambda st: [(c.kind, confirm.show(c.e), c.why, [x.id for x in c.clauses]) for c in st["missing"]]
+    assert seen(one) == seen(more) and rows
+
+
+def test_examples_at_hand_are_read_as_the_solver_reads_them(tmp_path):
+    root = many(tmp_path)
+    answer(root, state(root)[2])
+    b = state(root)[2]["board"]
+    ids, cases = list(b.samples), b.wanted()[0]
+    bits = b._bits([b.samples[i] for i in ids])
+    for n, i in enumerate(ids):
+        s = confirm._solver([b._is(k, v) for k, v in zip(b.keys, b.samples[i])])
+        assert all((s.check(c.z) == z3.sat) == bool(bits(c.e) >> n & 1) for c in cases)
+    b.samples.clear()                                         # without them every question goes to the solver
+    assert [(c.kind, c.e, c.why) for c in b.wanted()[0]] == [(c.kind, c.e, c.why) for c in cases]
+
+
+def test_the_second_solver_gets_only_what_the_first_one_used(tmp_path, monkeypatch):
+    root = many(tmp_path)
+    answer(root, state(root)[2])
+    b, asked = state(root)[2]["board"], []
+    real = confirm.second.check
+    monkeypatch.setattr(confirm.second, "check", lambda q: asked.append(q) or real(q))
+    full = len(b.s.to_smt2())
+    said = {i: x["expect"] for i, x in b.recorded.items()}
+    assert {"allowed", "forbidden"} <= {x for x in said.values() if isinstance(x, str)}
+    assert all(b.judge(i)["cvc5"] == ("sat" if said[i] == "allowed" else "unsat") for i in said) and len(asked) == len(said)
+    asked.clear()
+    settled = [i for i, x in said.items() if x != "allowed"]        # an example that is allowed needs every rule
+    assert all(b.judge(i)["verdict"] == "proved" for i in settled) and max(map(len, asked)) < full
+    # A second solver that finds a way out of the smaller question is heard; one without an answer gets the whole question.
+    i = settled[0]
+    monkeypatch.setattr(confirm.second, "check", lambda q: "sat")
+    assert b.judge(i)["verdict"] == "solver-disagreement"
+    asked.clear()
+    monkeypatch.setattr(confirm.second, "check", lambda q: asked.append(len(q)) or ("unknown" if len(asked) == 1 else "unsat"))
+    assert b.judge(i)["cvc5"] == "unsat" and len(asked) == 2 and asked[1] > full > asked[0]
+
+
 def test_a_wrong_number_in_the_request_shows_up_as_a_wrong_answer(tmp_path):
     """The request said 10 where 20 was meant. Nothing contradicts it; only the person can tell."""
     root = project(tmp_path)

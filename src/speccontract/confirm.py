@@ -8,15 +8,16 @@ What the person answers is kept and proved again with every build: a later requi
 """
 from __future__ import annotations
 
+import multiprocessing as mp
 import re
 from dataclasses import dataclass, field
 
 import z3
 
 from . import second
-from .expr import BOOL, FALSE, TRUE, E, ExprError, Z3Env, evaluate, neg, shift_pre, show
+from .expr import BOOL, FALSE, TRUE, E, ExprError, Z3Env, _int, evaluate, neg, shift_pre, show
 from .model import Clause, Issue, Project
-from .verify import Model, _fmt, _imp, _label, _names, _solver
+from .verify import Model, _fmt, _imp, _label, _names, _solver, workers
 
 STATUS = ("확인 필요", "승인")
 OPEN, APPROVED = STATUS
@@ -31,6 +32,14 @@ def requests(p: Project) -> set[str]:
 def _all(zs):
     """cvc5 cannot read a conjunction of nothing."""
     return z3.And(*zs) if zs else z3.BoolVal(True)
+
+
+def _and(*es: E) -> E:
+    return E("and", es, BOOL) if len(es) > 1 else es[0]
+
+
+def _not(e: E) -> E:
+    return E("not", (e,), BOOL)
 
 
 def _src(x) -> list[str]:
@@ -130,7 +139,8 @@ def settles(e: E, own) -> bool:
 class Case:
     """Something about a contract that a person should see once."""
     kind: str                       # do: what happens | forbidden, allowed: values beyond and at a limit
-    z: object
+    e: E                            # when it is present
+    env: Z3Env = field(repr=False, default=None)
     why: list = field(default_factory=list)         # (requirement, condition shown, how it matters)
     clauses: list = field(default_factory=list)
     names: set = field(default_factory=set)
@@ -140,6 +150,10 @@ class Case:
         self.names |= c.guard.vars() | getattr(c, "code", c.then).vars()
         self.why += [(r, atom, how) for r in reqs or [c.req]]
         return self
+
+    @property
+    def z(self):
+        return self.env(self.e)
 
     @property
     def reqs(self):
@@ -194,6 +208,8 @@ class Board:
         self.known = {i: ([self.env(e) for e in g], x if x is None else [self.env(e) for e in x]) for i, (g, x) in self.facts.items()}
         self.domain = self.env.domain()
         self.s = self._with()
+        self.keys = list(self.env.consts)
+        self.samples: dict[str, tuple] = {}         # one example of each recorded situation, as the values of `keys`
 
     def _before(self, proved: list[E], start: set) -> list:
         """What is known about the previous step: it kept the contracts, or it is what was stored before the first step."""
@@ -206,7 +222,8 @@ class Board:
             sig = p.signals[n]
             if pre and sig.init is not None:
                 first.append(self.env(E("eq", (E("var", (n, True), sig.ty), E("const", (sig.init,), sig.ty)), BOOL)))
-        return shift([e for e in proved if not self.m.reacts(e)]) + ([z3.Or(_all(later), _all(first))] if first else later)
+        self._past = shift([e for e in proved if not self.m.reacts(e)]), later, first
+        return self._past[0] + ([z3.Or(_all(later), _all(first))] if first else later)
 
     def _with(self, without: str = ""):
         return _solver(self.domain + self.before + [z for i, z in self.rules.items() if i != without])
@@ -224,48 +241,51 @@ class Board:
         return [one(k, v) for k, v in (x.get("given") or {}).items()], None if isinstance(want, str) else [one(k, v) for k, v in (want or {}).items()]
 
     # -- what has to be shown ---------------------------------------------------
-    def _edge(self, a: E):
+    @staticmethod
+    def _edge(a: E) -> E | None:
         """As close to changing its truth value as whole numbers allow."""
         if a.op not in ("lt", "le", "eq") or a.args[0].ty.kind != "int":
             return None
-        x, y = self.env(a.args[0]), self.env(a.args[1])
+        x, y = a.args
+        near = {d: E("eq", (x, E(op, (y, _int(1)), y.ty)), BOOL) for d, op in ((1, "add"), (-1, "sub"))}
+        at = E("eq", (x, y), BOOL)
         if a.op == "eq":
-            return z3.Or(x == y, x == y + 1, x == y - 1)
-        return z3.If(self.env(a), x == y - 1, x == y) if a.op == "lt" else z3.If(self.env(a), x == y, x == y + 1)
+            return E("or", (at, near[1], near[-1]), BOOL)
+        return E("ite", (a, near[-1], at) if a.op == "lt" else (a, at, near[1]), BOOL)
 
     def _wanted(self, c: Clause):
         """(kind, formulas, condition whose limit matters, how it matters) of everything worth showing about a contract.
 
         The first formula that can hold counts: a condition that fails is best shown where the outcome differs, too.
         """
-        env, g, then = self.env, c.guard, getattr(c, "code", c.then)
+        g, then = c.guard, getattr(c, "code", c.then)
         own = lambda e: any(not pre and self.p.signals[n].owner == c.party for n, pre in e.vars())
-        zg, zt, kind = env(g), env(then), "allowed" if c.kind == "may" else "do"
+        kind = "allowed" if c.kind == "may" else "do"
         when = atoms(g)
         # Only where the outputs always have one definite value; the choice must not depend on what a solver happens to pick.
         clear = c.kind == "contract" and all(self._definite(n) for n, pre in then.vars() if not pre and self.p.signals[n].owner == c.party)
         for a in when:
-            other = env(swap(g, a))
-            yield kind, [z3.And(zg, z3.Not(other), *([zt] if kind == "allowed" else []))], a, "on"
+            other = swap(g, a)
+            yield kind, [_and(g, _not(other), *([then] if kind == "allowed" else []))], a, "on"
             if kind == "do":
-                off = z3.And(z3.Not(zg), other)
-                yield kind, [z3.And(off, z3.Not(zt)), off] if clear else [off], a, "off"
+                off = _and(_not(g), other)
+                yield kind, [_and(off, _not(then)), off] if clear else [off], a, "off"
         if not when and c.kind != "contract":
-            yield kind, [z3.And(zg, zt)], None, "always"
+            yield kind, [_and(g, then)], None, "always"
         if c.kind != "contract":
             return
         inside = [a for a in deep_atoms(then) if not own(a)]
         for a in inside:
-            yield kind, [z3.And(zg, env(a))], a, "in"
-            yield kind, [z3.And(zg, z3.Not(env(a)))], a, "in"
+            yield kind, [_and(g, a)], a, "in"
+            yield kind, [_and(g, _not(a))], a, "in"
         if settles(then, own):
             if not when and not inside:
-                yield kind, [zg], None, "always"
+                yield kind, [g], None, "always"
             return
         for a in [a for a in atoms(then) if own(a)] or [None]:
             if a is not None and a.op in ("lt", "le"):
-                yield "allowed", [z3.And(zg, zt)], a, "limit"
-            yield "forbidden", [z3.And(zg, z3.Not(zt))], a, "limit"
+                yield "allowed", [_and(g, then)], a, "limit"
+            yield "forbidden", [_and(g, _not(then))], a, "limit"
 
     def _definite(self, n: str) -> bool:
         """Does every situation give this output one value? Told from the form of the contracts that speak about it."""
@@ -275,73 +295,166 @@ class Board:
                 c.kind == "contract" and settles(c.then, own) for c in self.cone if c.kind != "frame" and (n, False) in c.then.vars())
         return self._sure[n]
 
-    def wanted(self) -> tuple[list[Case], list[str]]:
+    def wanted(self, jobs=1) -> tuple[list[Case], list[str]]:
         """Every case that can occur, at its limit where possible; and the contracts for which no answer was found."""
         got: dict = {}
         unknown = []
+        self._asks = []
         for r in self.reqs:
             for c in r.clauses:
-                free = None
-                for kind, zs, a, how in self._wanted(c):
-                    if kind == "forbidden":
-                        s = free = free or self._with(c.id)
-                    else:
-                        s = self.s
+                for kind, es, a, how in self._wanted(c):
                     edge = self._edge(a) if a is not None else None
-                    for t in [x for z in zs for x in ([z3.And(z, edge)] if edge is not None else []) + [z]]:
-                        k = (kind, t.sexpr(), c.id if kind == "forbidden" else "")
-                        if k in got:
-                            got[k].add(c, a, how)
-                            break
-                        v = s.check(t)
-                        if v == z3.sat:
-                            got[k] = Case(kind, t).add(c, a, how)
-                            break
-                        if v == z3.unknown:
-                            unknown.append(c.id)
+                    self._asks.append((c, kind, [x for e in es for x in ([_and(e, edge)] if edge is not None else []) + [e]], a, how))
+        self._seen = self._bits(list(self.samples.values()))
+        with Crew(self, jobs, len(self._asks)) as crew:
+            for (c, kind, es, a, how), (n, lost) in zip(self._asks, crew.map("_first", range(len(self._asks)), 64)):
+                if lost:
+                    unknown.append(c.id)
+                if n is not None:
+                    k = (kind, es[n], c.id if kind == "forbidden" else "")
+                    if k not in got:
+                        got[k] = Case(kind, es[n], self.env)
+                    got[k].add(c, a, how)
         for c in self.cone:                                 # what happens to an output when nobody speaks about it
             if c.kind == "frame":
                 n = c.id.split(":")[1]
                 reqs = [r.id for r in self.reqs if any((n, False) in getattr(x, "code", x.then).vars() for x in r.clauses)]
-                z = self.env(c.guard)
-                if reqs and self.s.check(z) == z3.sat:
-                    got["idle", n] = Case("do", z).add(c, None, "idle", reqs)
+                if reqs and self.s.check(self.env(c.guard)) == z3.sat:
+                    got["idle", n] = Case("do", c.guard, self.env).add(c, None, "idle", reqs)
         order = {"safety": 0, "security": 0}
         return sorted(got.values(), key=lambda x: min(order.get(self.p.reqs[r].get("type"), 1) for r in x.reqs)), list(dict.fromkeys(unknown))
 
+    def _first(self, i: int) -> tuple[int | None, bool]:
+        """Which formula of a question is the first that can hold, and was any left undecided?"""
+        c, kind, es, _, _ = self._asks[i]
+        lost = False
+        for n, e in enumerate(es):
+            if kind != "forbidden" and self._seen(e):       # an example is at hand
+                return n, lost
+            if kind != "forbidden":
+                s = self.s
+            elif getattr(self, "_free", ("",))[0] == c.id:
+                s = self._free[1]
+            else:
+                _, s = self._free = c.id, self._with(c.id)
+            v = s.check(self.env(e))
+            if v == z3.sat:
+                return n, lost
+            lost |= v == z3.unknown
+        return None, lost
+
+    def _bits(self, examples: list[tuple]):
+        """For a formula, the examples in which it is true: bit n stands for the n-th one."""
+        full, memo = (1 << len(examples)) - 1, {}
+        cols = dict(zip(self.keys, zip(*examples)))
+
+        def bits(e: E) -> int:
+            if e not in memo:
+                memo[e] = go(e)
+            return memo[e]
+
+        def go(e: E) -> int:
+            if e.op == "const":
+                return full if e.args[0] else 0
+            if e.op == "not":
+                return full & ~bits(e.args[0])
+            if e.op == "and":
+                r = full
+                for a in e.args:
+                    r &= bits(a)
+                    if not r:
+                        break
+                return r
+            if e.op == "or":
+                r = 0
+                for a in e.args:
+                    r |= bits(a)
+                return r
+            if e.op == "ite":
+                a = bits(e.args[0])
+                return a & bits(e.args[1]) | full & ~a & bits(e.args[2])
+            if e.op == "eq" and e.args[0].ty.kind == "bool":
+                return full & ~(bits(e.args[0]) ^ bits(e.args[1]))
+            ks, says = list(e.vars()), {}               # a condition: worked out once for each combination of values
+            rows = list(zip(*[cols[k] for k in ks]))
+            for row in set(rows):
+                at = dict(zip(ks, row))
+                says[row] = "1" if evaluate(e, lambda n, pre: at[n, pre]) else "0"
+            return int("".join([says[row] for row in reversed(rows)]), 2)
+        return bits if examples else lambda e: 0
+
     # -- choosing examples --------------------------------------------------------
-    def choose(self, cases: list[Case]) -> list[Situation]:
+    def choose(self, cases: list[Case], jobs=1) -> list[Situation]:
         """Few examples that together show every case."""
-        out, rest = [], list(cases)
+        self._cases, groups, rest = cases, [], list(range(len(cases)))
+        inputs = [{x for x in c.names if x[1] or not self._output(c, x[0])} for c in cases]
         while rest:
-            first = rest.pop(0)
-            s = self._with(first.clauses[0].id) if first.kind == "forbidden" else self.s
-            s.push()
-            s.add(first.z)
-            s.check()
-            model, shown = s.model(), [first]
-            inputs = lambda c: {x for x in c.names if x[1] or not self._output(c, x[0])}
-            if first.kind == "do":
-                for c in rest:
-                    if c.kind != "do" or not inputs(c) & inputs(first):
-                        continue
-                    if not z3.is_true(model.eval(c.z, model_completion=True)):
-                        if s.check(c.z) != z3.sat:
-                            continue
-                        model = s.model()
-                    s.add(c.z)
-                    shown.append(c)
-            names = set().union(*[c.names for c in shown])
-            for soft in self._plain(names | {(n, True) for n, _ in names if (n, True) in self.env.consts}):
-                if not z3.is_true(model.eval(soft, model_completion=True)):
-                    if s.check(soft) != z3.sat:
-                        continue
-                    model = s.model()
-                s.add(soft)
-            s.pop()
-            rest = [c for c in rest if not any(c is x for x in shown)]
-            out.append(self._describe(shown, {k: self.env.value(model, k) for k in self.env.consts}))
+            first, *rest = rest
+            groups.append([first])
+            if cases[first].kind == "do":
+                groups[-1] += self._along(first, [n for n in rest if cases[n].kind == "do" and inputs[n] & inputs[first]])
+                gone = set(groups[-1])
+                rest = [n for n in rest if n not in gone]
+        with Crew(self, jobs, len(groups)) as crew:
+            return [Situation(given, expect, [cases[n] for n in g], *more) for g, (given, expect, *more) in zip(groups, crew.map("_example", groups, 1))]
+
+    def _along(self, first: int, rest: list[int]) -> list[int]:
+        """The cases that one example can show together with the first: each one that still fits, in this order."""
+        s, out, at, size = self.s, [], 0, 32
+        s.push()
+        s.add(self._cases[first].z)
+        s.check()
+        true = self._true(s.model())
+        while at < len(rest):
+            k, block = 0, rest[at:at + size]
+            if not true(rest[at]):
+                k, true = self._fits(s, block, true)
+            if k is None:
+                at, size = at + len(block), min(2 * size, 512)
+                continue
+            out.append(rest[at + k])
+            s.add(self._cases[out[-1]].z)
+            at, size = at + k + 1, 32
+        s.pop()
         return out
+
+    def _fits(self, s, block: list[int], true) -> tuple:
+        """The first of these cases that can hold, with an example of it. Asked together, because most of them cannot."""
+        found = None, true
+        while block:
+            r = s.check(z3.Or(*[self._cases[n].z for n in block]))
+            if r == z3.unsat:
+                break
+            shows = self._true(s.model()) if r == z3.sat else lambda n: False
+            k = next((k for k, n in enumerate(block) if shows(n)), None)
+            if k is None:                               # no usable answer: one question for each case
+                k = next((k for k, n in enumerate(block) if s.check(self._cases[n].z) == z3.sat), None)
+                return found if k is None else (k, self._true(s.model()))
+            found, block = (k, shows), block[:k]        # is there an earlier one?
+        return found
+
+    def _true(self, model):
+        """Which cases does this one example show?"""
+        bits = self._bits([tuple(self.env.value(model, k) for k in self.keys)])
+        return lambda n: bits(self._cases[n].e)
+
+    def _example(self, group: list[int]) -> tuple:
+        shown = [self._cases[n] for n in group]
+        s = self._with(shown[0].clauses[0].id) if shown[0].kind == "forbidden" else self.s
+        s.push()
+        s.add(*[c.z for c in shown])
+        s.check()
+        model = s.model()
+        names = set().union(*[c.names for c in shown])
+        for soft in self._plain(names | {(n, True) for n, _ in names if (n, True) in self.env.consts}):
+            if not z3.is_true(model.eval(soft, model_completion=True)):
+                if s.check(soft) != z3.sat:
+                    continue
+                model = s.model()
+            s.add(soft)
+        s.pop()
+        x = self._describe(shown, {k: self.env.value(model, k) for k in self.env.consts})
+        return x.given, x.expect, x.by, x.open, x.notes
 
     def _output(self, case: Case, name: str) -> bool:
         """Is this signal a result in the example? Of settings, only those that the obligation speaks about."""
@@ -379,8 +492,11 @@ class Board:
             return Situation(tidy(given), kind, shown, notes=notes)
         outs = {(n, False) for c in shown for n, pre in c.names if not pre and self._output(c, n)}
         fixed = [k for k in vals if k not in outs]
-        forced = {k for k in outs if s.check(*[on[x] for x in fixed], z3.Not(self._is(k, vals[k]))) == z3.unsat}
-        told = {k for c in shown for k in self._vars(c.z)}
+        s.push()
+        s.add(*[on[x] for x in fixed])
+        forced = {k for k in outs if s.check(z3.Not(self._is(k, vals[k]))) == z3.unsat}
+        s.pop()
+        told = {k for c in shown for k in c.e.vars()}
         fixed += [k for k in outs - forced if k in told]    # the case itself depends on a value that is up to the implementation
         goal = z3.Or(*[z3.Not(self._is(k, vals[k])) for k in sorted(forced)], *[z3.Not(c.z) for c in shown])
         given = self._needed(s, [goal], fixed, on) or fixed
@@ -392,25 +508,12 @@ class Board:
             by[k[0]] = ", ".join(dict.fromkeys(reqs)) or {"hold": "keeps its previous value", "default": "its default"}.get(self.p.signals[k[0]].cover, "")
         return Situation(tidy(given), tidy(forced), shown, by, sorted(n for n, _ in outs - forced if (n, False) not in told), notes)
 
-    def _vars(self, z) -> set:
-        todo, seen, out = [z], set(), set()
-        back = {c.get_id(): k for k, (c, _) in self.env.consts.items()}
-        while todo:
-            x = todo.pop()
-            if x.get_id() in seen:
-                continue
-            seen.add(x.get_id())
-            if x.get_id() in back:
-                out.add(back[x.get_id()])
-            todo += x.children()
-        return out
-
     def _needed(self, s, goal, fixed, on) -> list | None:
         """The facts that matter: without any one of them the answer would no longer follow. None: it does not follow at all."""
         if s.check(*goal, *[on[k] for k in fixed]) != z3.unsat:
             return None
-        core = {str(b) for b in s.unsat_core()}
-        keep = [k for k in fixed if str(on[k]) in core]
+        core = {b.get_id() for b in s.unsat_core()}
+        keep = [k for k in fixed if on[k].get_id() in core]
         for k in sorted(keep, key=lambda k: (not k[1], self.p.is_constant(k[0]), k[0])):     # rather forget the past than the present
             less = [x for x in keep if x != k]
             if s.check(*goal, *[on[x] for x in less]) == z3.unsat:
@@ -420,12 +523,22 @@ class Board:
     # -- what was answered ----------------------------------------------------------
     def judge(self, i: str) -> dict:
         """Do the contracts still lead to what was recorded?"""
+        out, sample = self._judge(i)
+        if sample:
+            self.samples[i] = sample
+        return out
+
+    def _judge(self, i: str) -> tuple[dict, tuple | None]:
         if i in self.bad:
-            return {"id": i, "verdict": "invalid", "error": self.bad[i]}
+            return {"id": i, "verdict": "invalid", "error": self.bad[i]}, None
         (given, want), said, s = self.known[i], self.recorded[i]["expect"], self.s
         s.push()
         s.add(*given)
-        r = s.check()
+        r, claim = s.check(), given
+        sample = None
+        if r == z3.sat:
+            model = s.model()
+            sample = tuple(self.env.value(model, k) for k in self.keys)
         if said == "allowed":
             out = {"verdict": {"sat": "proved", "unsat": "broken"}.get(str(r), "unknown"), "actual": "forbidden"}
         elif said == "forbidden":
@@ -433,7 +546,8 @@ class Board:
         elif r == z3.unsat:
             out = {"verdict": "impossible"}
         else:
-            s.add(z3.Not(_all(want)))
+            claim = [*given, z3.Not(_all(want))]
+            s.add(claim[-1])
             r = s.check()
             out = {"verdict": {"unsat": "proved", "sat": "broken"}.get(str(r), "unknown")}
             if r == z3.sat:
@@ -450,28 +564,69 @@ class Board:
                 out["when"] = {_label(k): vals[k] for k in sorted(why or [])}
         if out["verdict"] == "proved":
             out.pop("actual", None)
-            out["cvc5"] = second.check(s.to_smt2())
+            out["cvc5"] = second.check(s.to_smt2()) if said == "allowed" else self._again(s, claim)
             if out["cvc5"] == ("unsat" if said == "allowed" else "sat"):
                 out["verdict"] = "solver-disagreement"
         s.pop()
-        return {"id": i, **out}
+        return {"id": i, **out}, sample
 
-    def unseen(self, cases: list[Case], ids) -> list[Case]:
+    def _again(self, s, claim: list) -> str:
+        """Asks the second solver what Z3 refuted, without the premises that the refutation did not use.
+
+        What is impossible under fewer premises is impossible under all of them.
+        """
+        if not hasattr(self, "_t"):
+            always, later, first = self._past
+            t, n = _solver([]), iter(range(1 << 30))
+            mark = lambda zs: [(z3.Bool(f"__use{next(n)}"), z) for z in zs]
+            fixed = mark(self.domain + list(self.rules.values()) + always + ([] if first else later))
+            later, first = mark(later if first else []), mark(first)
+            for b, z in fixed:
+                t.assert_and_track(z, b)
+            if first:                                   # one of two pasts: only inside each can premises be left out
+                on = {b.get_id(): z3.Bool(f"__on{b}") for b, _ in later + first}
+                t.add(z3.Or(*[_all([z3.Implies(on[b.get_id()], z) for b, z in xs]) for xs in (later, first)]))
+                for b, _ in later + first:
+                    t.assert_and_track(on[b.get_id()], b)
+            self._t = t, fixed, later, first
+        t, fixed, later, first = self._t
+        t.push()
+        t.add(*claim)
+        r = t.check()
+        core = {b.get_id() for b in t.unsat_core()} if r == z3.unsat else ()
+        t.pop()
+        if r == z3.unsat:
+            used = lambda xs: [z for b, z in xs if b.get_id() in core]
+            v = second.check(_solver(used(fixed) + ([z3.Or(_all(used(later)), _all(used(first)))] if first else []) + claim).to_smt2())
+            if v != "unknown":
+                return v
+        return second.check(s.to_smt2())
+
+    def unseen(self, cases: list[Case], ids, jobs=1) -> list[Case]:
         """The cases that no recorded situation shows. A situation shows a case that holds in every example of it."""
-        left = list(cases)
-        for i in ids:
-            said = self.recorded[i]["expect"]
-            kind = said if isinstance(said, str) else "do"
-            maybe = [c for c in left if c.kind == kind]
-            if not maybe:
-                continue
-            s = self.s if kind == "do" else self._bare()
-            s.push()
-            s.add(*self.known[i][0])
-            shown = {id(c) for c in self._always(s, maybe)}
-            s.pop()
-            left = [c for c in left if id(c) not in shown]
-        return left
+        ids = list(ids)
+        self._cases, left = cases, dict.fromkeys(range(len(cases)))
+        have = [i for i in ids if i in self.samples]
+        bits, at = self._bits([self.samples[i] for i in have]), {i: n for n, i in enumerate(have)}
+        kinds = {i: x if isinstance(x := self.recorded[i]["expect"], str) else "do" for i in ids}
+        true = [bits(c.e) for c in cases]
+        with Crew(self, jobs, len(ids)) as crew:
+            step = 8 * crew.jobs
+            for k in range(0, len(ids), step):
+                ask = [(i, [n for n in left if cases[n].kind == kinds[i] and (i not in at or true[n] >> at[i] & 1)]) for i in ids[k:k + step]]
+                for got in crew.map("_shown", [x for x in ask if x[1]], 1):
+                    for n in got:
+                        left.pop(n, None)
+        return [cases[n] for n in left]
+
+    def _shown(self, job) -> list[int]:
+        i, maybe = job
+        s = self.s if self.recorded[i]["expect"] not in WORDS else self._bare()
+        s.push()
+        s.add(*self.known[i][0])
+        shown = {id(c) for c in self._always(s, [self._cases[n] for n in maybe])}
+        s.pop()
+        return [n for n in maybe if id(self._cases[n]) in shown]
 
     @staticmethod
     def _always(s, cases: list[Case]) -> list[Case]:
@@ -493,17 +648,54 @@ class Board:
         return self._b
 
 
-def assess(m: Model, res: dict, cases=True) -> dict:
+_BOARD = None
+
+
+def _work(job):
+    return getattr(_BOARD, job[0])(job[1])
+
+
+class Crew:
+    """Asks a board many questions at once. Every answer stands on its own, so the order of asking does not matter."""
+
+    def __init__(self, b: Board, jobs: int | None, size: int):
+        self.b, self.jobs, self.pool = b, workers(jobs) if size > 32 else 1, None
+
+    def __enter__(self):
+        global _BOARD
+        if self.jobs > 1:
+            _BOARD = self.b
+            self.pool = mp.get_context("fork").Pool(self.jobs)
+        return self
+
+    def __exit__(self, *_):
+        global _BOARD
+        _BOARD = None
+        if self.pool:
+            self.pool.terminate()
+
+    def map(self, name: str, items, chunk: int) -> list:
+        if not self.pool:
+            return [getattr(self.b, name)(x) for x in items]
+        return self.pool.map(_work, [(name, x) for x in items], chunk)
+
+
+def assess(m: Model, res: dict, cases=True, jobs=None) -> dict:
     """Judges every recorded situation and finds what no person has been shown yet."""
     proved = {x["id"] for x in res["properties"] if x["verdict"] == "proved"}
     start = res["start"]["contracts"] if res["start"]["verdict"] == "proved" else ()
     if not requests(m.p) and not m.p.situations():
         return {"recorded": [], "cases": 0, "missing": [], "unknown": [], "board": None}
     b = Board(m, proved, start)
-    told = [b.judge(i) for i in b.recorded]
-    wanted, unknown = b.wanted() if cases else ([], [])
+    with Crew(b, jobs, len(b.recorded)) as crew:
+        told = []
+        for x, sample in crew.map("_judge", list(b.recorded), 16):
+            told.append(x)
+            if sample:
+                b.samples[x["id"]] = sample
+    wanted, unknown = b.wanted(jobs) if cases else ([], [])
     good = [x["id"] for x in told if x["verdict"] == "proved"]
-    return {"recorded": told, "cases": len(wanted), "missing": b.unseen(wanted, good), "unknown": unknown, "board": b}
+    return {"recorded": told, "cases": len(wanted), "missing": b.unseen(wanted, good, jobs), "unknown": unknown, "board": b}
 
 
 def issues(p: Project, a: dict, missing=True) -> list[Issue]:
