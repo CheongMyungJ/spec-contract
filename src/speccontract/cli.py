@@ -149,8 +149,11 @@ def main(argv=None) -> int:
         return 0
     p = Project(root)
     if a.cmd == "similar":
-        for x in similar(p):
+        found = similar(p)
+        for x in found:
             print(*x)
+        if not found:
+            print("no two names or descriptions look alike; that does not prove that none mean the same", file=sys.stderr)
         return 0
     if a.cmd == "digest":
         for i in a.ids or p.reqs:
@@ -289,6 +292,10 @@ def record(p: Project, file: Path, by: str) -> int:
     if bad:
         print("unknown requirements:", ", ".join(bad))
         return 1
+    bare = [i for i in new if i in p.reqs and not p.reqs[i].raw.get("contracts")]
+    if bare:
+        print("no contracts, so there is nothing to compare and nothing to record:", ", ".join(bare))
+        return 1
     by_spec: dict[str, dict] = {}
     for rid, v in new.items():
         by_spec.setdefault(p.reqs[rid].spec if rid in p.reqs else p.property(rid)["spec"], {})[rid] = {
@@ -298,7 +305,7 @@ def record(p: Project, file: Path, by: str) -> int:
     for sid, rows in by_spec.items():
         f = p.root / "reviews" / f"{sid}.yaml"
         old = yaml.safe_load(f.read_text(encoding="utf-8")) if f.exists() else {}
-        merged = {k: v for k, v in {**(old or {}), **rows}.items() if k in p.reqs or k in aims}
+        merged = {k: v for k, v in {**(old or {}), **rows}.items() if k in aims or k in p.reqs and p.reqs[k].raw.get("contracts")}
         f.write_text(yaml.safe_dump(dict(sorted(merged.items())), allow_unicode=True, sort_keys=False, width=200), encoding="utf-8")
     print(f"recorded {len(new)} reviews")
     return 0
@@ -357,14 +364,15 @@ def ask(p: Project, spot: int, limit: int = 10) -> str:
 
     def part(title, rows):
         if rows := list(rows):
-            out.extend([f"## {title} ({len(rows)})", *rows[:limit], *([f"- … {len(rows) - limit}개 더 있음"] if len(rows) > limit else []), ""])
+            more = max(len(rows) - limit, 0)                        # what was added last is what the person asked for last
+            out.extend([f"## {title} ({len(rows)})", *([f"- … 먼저 적은 {more}개 더 있음 (`--limit {len(rows)}`이면 모두 나옴)"] if more else []), *rows[more:], ""])
     part("꼭 결정할 것", (f"- {d['id']} {d['topic']}\n  - 질문: {d['question']}\n  - 지금 정한 것: {d['choice']}" for d in by[1]))
     part("이렇게 정했습니다. 다르면 알려 주세요", map(line, by[2]))
     if by[3] and spot > 0:
         some = random.Random("|".join(d["id"] for d in by[3])).sample(by[3], min(spot, len(by[3])))
         out += [f"## 기록만 한 것 {len(by[3])}개 가운데 무작위 {len(some)}개", *map(line, sorted(some, key=by[3].index)), ""]
     part("목적이 맞나요?", (f"- {x['id']} {x['text']}" for x in p.goals() if x.get("status") == confirm.OPEN))
-    told = sorted((not x.get("text"), n, i) for n, (i, x) in enumerate(p.situations().items()) if x.get("status") == confirm.OPEN)      # those put into words first
+    told = sorted((bool(x.get("text")), n, i) for n, (i, x) in enumerate(p.situations().items()) if x.get("status") == confirm.OPEN)      # those put into words last
     part("이 결과가 맞나요?", (f"- {i} {x.get('text') or str(x.get('given')) + ' → ' + str(x.get('expect'))}" for _, _, i in told for x in [p.situations()[i]]))
     return "\n".join(out).rstrip() or "사람에게 물을 것이 없습니다."
 

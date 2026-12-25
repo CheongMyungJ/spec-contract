@@ -109,8 +109,9 @@ def reviews(p: Project) -> tuple[dict, list[Issue]]:
     for f in sorted(d.glob("*.yaml")) if d.exists() else []:
         for rid, v in (p._yaml(f) or {}).items():
             rec[rid] = v
-    out, ok, stale = [], 0, 0
-    for rid in [*p.reqs, *p.aims()]:
+    out, ok, stale, who = [], 0, 0, {}
+    todo = [i for i, r in p.reqs.items() if r.raw.get("contracts")]        # without a formula there is nothing to compare
+    for rid in [*todo, *p.aims()]:
         v = rec.get(rid)
         if not v:
             out.append(Issue("error", "review-missing", rid, "no back-translation review recorded"))
@@ -121,7 +122,8 @@ def reviews(p: Project) -> tuple[dict, list[Issue]]:
             out.append(Issue("error", "review-open", rid, f"review found: {v.get('note', '')}"))
         else:
             ok += rid in p.reqs
-    return {"reviewed": ok, "stale": stale, "total": len(p.reqs)}, out
+            who[v.get("by")] = who.get(v.get("by"), 0) + 1
+    return {"reviewed": ok, "stale": stale, "total": len(todo), "by": who}, out
 
 
 def audit_digest(p: Project, s: dict, exc: dict, fwd: dict) -> str:

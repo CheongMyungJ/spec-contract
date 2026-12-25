@@ -330,6 +330,9 @@ def test_superseded_spec_is_ignored(tmp_path):
     assert "spec-superseded" in {i.code for i in Project(root).issues}
     f = root / "specs/fan.yaml"
     f.write_text(f.read_text().replace("status: active", "status: superseded"))
+    assert [(i.code, i.where) for i in Project(root).issues] == [("decision-ref", "D-001")]      # a decision has to follow to the new Spec
+    d = root / "decisions.yaml"
+    d.write_text(d.read_text(encoding="utf-8").replace("FAN-007", "FAN2-007"), encoding="utf-8")
     p = Project(root)
     assert not p.issues and len(p.reqs) == 7
 
@@ -489,11 +492,25 @@ def test_agreement_is_not_reported_as_reached_while_a_person_has_not_answered(tm
     def row():
         assert cli.main(["-C", str(root), "--jobs", "1", "build"]) == 0
         return next(x for x in (root / "docs/verification.md").read_text(encoding="utf-8").splitlines() if x.startswith("| BP6"))
-    assert "사람 확인 대기 (목적 3, 상황 9)" in row()
-    for f in [root / "goals.yaml", *(root / "situations").glob("*.yaml")]:
+    assert "사람 확인 대기 (해석 결정 1, 목적 3, 상황 9)" in row()
+    for f in [root / "goals.yaml", root / "decisions.yaml", *(root / "situations").glob("*.yaml")]:
         t = f.read_text(encoding="utf-8")
-        f.write_text(t.replace("status: 확인 필요}", "status: 승인, by: Kim}").replace("  status: 확인 필요\n", "  status: 승인\n  by: Kim\n"), encoding="utf-8")
+        f.write_text(t.replace("status: 확인 필요}", "status: 승인, by: Kim}").replace("    status: 확인 필요\n", "    status: 승인\n    by: Kim\n").replace("\n  status: 확인 필요\n", "\n  status: 승인\n  by: Kim\n"), encoding="utf-8")
     assert row().endswith("| 충족 |")
+
+
+def test_a_requirement_without_a_formula_is_not_reported_as_compared(tmp_path, capsys):
+    root = tmp_path / "p"
+    shutil.copytree(ROOT / "examples/fan", root, ignore=shutil.ignore_patterns("proof", "docs"))
+    f = root / "specs/fan.yaml"
+    d = yaml.safe_load(f.read_text(encoding="utf-8"))
+    quiet = {**{k: v for k, v in d["requirements"][0].items() if k != "contracts"}, "id": "FAN-099", "title": "소음", "noncontract": "사람이 듣고 평가한다"}
+    f.write_text(yaml.safe_dump({**d, "requirements": [*d["requirements"], quiet]}, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    p = Project(root)
+    told, iss = trace.reviews(p)
+    assert not iss and told["reviewed"] == told["total"] == len(p.reqs) - 1 and sum(told["by"].values()) == told["total"] + len(p.aims())
+    (root / "r.yaml").write_text("FAN-099: {verdict: match}\n")
+    assert cli.main(["-C", str(root), "record", str(root / "r.yaml"), "--by", "me"]) == 1 and "FAN-099" in capsys.readouterr().out
 
 
 def test_blind_review_pack_shows_nested_definitions_but_no_sentence(tmp_path):

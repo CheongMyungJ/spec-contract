@@ -67,7 +67,7 @@ axioms:
   when: …하면             # 이벤트
   if: …이면               # 이상 상황
   actor: 팬 제어기
-  shall: `Fan`을 켜야 한다
+  shall: "`Fan`을 켜야 한다"   # 백틱으로 시작하는 문장은 따옴표로 감싼다
   why: 근거
   verify: {method: test, criteria: 합격 기준}
   contracts: [{when: 조건식, then: 보장식}]
@@ -75,9 +75,10 @@ axioms:
 
 문장 속 신호와 용어는 백틱으로 감싼다. 계약으로 쓸 수 없으면 `contracts` 대신 `noncontract: 이유`를 쓴다.
 
-출처와 다르게 적은 것이 있으면 `derived: 까닭`을 더한다. 다음은 까닭이 없으면 `check`가 알린다.
+출처와 다르게 적은 것이 있으면 `derived: 까닭`을 더한다. 다음은 까닭이 없으면 `gate`가 알린다.
 
 - `strength-differs`(오류): 규격서에서 온 요구사항의 `priority`가 출처 문장들에 나오는 강도(`inventory.json`의 `says`)에 없다. 표에서 온 강도이면 어느 표인지 적는다.
+- `derived-undecided`(경고): 요청에서 온 요구사항에 `derived`가 있는데 이 요구사항을 `affects`에 적은 결정이 없다. 스스로 정한 것이 사람에게 보이지 않는다는 뜻이다.
 - `number-unsourced`(경고): 요청에서 온 요구사항의 `shall` 등에 단위가 있는 수치가 있는데 출처로 적은 요청과 답변에는 없다. 대개 답변(`REQ-1-A1`)을 `src`에 빠뜨린 것이다.
 
 ## 계약

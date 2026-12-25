@@ -106,10 +106,10 @@ def _situations(p, spec) -> list[str]:
     also = [f"사람이 보지 않고 자동 보관한 상황 {len(kept)}개는 `situations/{spec}.yaml`에 있습니다. 결과가 바뀌면 빌드가 알려 줍니다.\n"] if kept else []
     rows = {i: x for i, x in rows.items() if i not in kept}
     if not rows:
-        return ["## 확인한 상황\n", *also] if kept else []
+        return ["## 상황 예\n", *also] if kept else []
     val = lambda v: {True: "참", False: "거짓"}[v] if isinstance(v, bool) else v
     says = lambda d: ", ".join(f"`{k}`={val(v)}" for k, v in d.items())
-    o = ["## 확인한 상황\n", "솔버가 조건마다 경계의 안팎을 골라 사람에게 보여 준 예입니다. 빌드할 때마다 계약이 지금도 같은 결과를 내는지 다시 증명합니다.\n",
+    o = ["## 상황 예\n", "솔버가 조건마다 경계의 안팎에서 고른 예이고, 마지막 칸은 사람이 확인했는지입니다. 빌드할 때마다 계약이 지금도 같은 결과를 내는지 다시 증명합니다.\n",
          "| ID | 상황 | 결과 | 사람 확인 |\n|---|---|---|---|"]
     for i, x in rows.items():
         want = {"forbidden": "허용 안 됨", "allowed": "허용됨"}.get(x["expect"]) if isinstance(x.get("expect"), str) else \
@@ -214,7 +214,7 @@ def metrics(p, res, tr, rv, issues) -> dict:
         "properties": len(res["properties"]), "properties_proved": sum(c["verdict"] == "proved" for c in res["properties"]),
         "permissions": len(res["permissions"]), "permissions_proved": sum(c["verdict"] == "proved" for c in res["permissions"]),
         "signals": len(p.signals), "implied": sum(f["code"] == "implied" for c in comps for f in c.get("findings", [])),
-        **{k: tr[k] for k in ("statements", "covered", "excluded", "missing")}, "reviewed": rv["reviewed"], "audited": rv.get("audited", 0),
+        **{k: tr[k] for k in ("statements", "covered", "excluded", "missing")}, "reviewed": rv["reviewed"], "reviewers": rv.get("by", {}), "audited": rv.get("audited", 0),
         "goals": len(p.goals()), "situations": len(p.situations()), "waiting": sum(confirm.pending(p).values()),
         "errors": sum(i.level == "error" for i in issues), "warnings": sum(i.level == "warn" for i in issues)}
 
@@ -241,7 +241,11 @@ def _verification(p, res, tr, rv, issues, st) -> str:
          f"| 허용 사항 | {m['permissions_proved']}/{m['permissions']} 가로막는 의무 없음 |",
          f"| 여러 단계에 걸친 성질 | {m['properties_proved']}/{m['properties']} 증명 |",
          f"| 원문 대조 감사 (문장마다 모든 의무가 옮겨졌는지) | {m['audited']}/{m['statements']} |",
-         f"| 역번역 검토 (계약이 요구사항 문장과 같은지) | {m['reviewed']}/{m['requirements']} |", *_confirmed(p, res), "",
+         f"| 역번역 검토 (계약이 요구사항 문장과 같은지) | {m['reviewed']}/{m['with_contracts']}"
+         + (f". 계약 없는 {m['without_contracts']}개는 비교할 식이 없어 대상이 아님" if m["without_contracts"] else "") + " |",
+         *([f"| 역번역을 한 검토자 (목적의 성질 포함) | {_cell(', '.join(f'{k or chr(63)} {n}' for k, n in m['reviewers'].items()))} |"] if m["reviewers"] else []),
+         *([f"| 모든 증명이 전제하는 정의 규칙 | {len(p.axioms)} ([사전](dictionary.md)의 `정의 규칙`. 틀리면 증명도 의미가 없으므로 사람이 읽어 보아야 함) |"] if p.axioms else []),
+         *_confirmed(p, res), "",
          "## 이 보고서가 보장하는 것\n",
          "- **충돌 없음:** 정의된 모든 입력에 대해, 동시에 적용되는 의무를 모두 만족하는 출력이 존재합니다.",
          "- **빈틈 없음:** `total`로 선언한 출력은 모든 상황에서 결정됩니다. 나머지 출력은 사전에 적힌 규칙(유지, 기본값, 구현 재량)을 따릅니다.",
@@ -250,7 +254,7 @@ def _verification(p, res, tr, rv, issues, st) -> str:
          "- **시작할 수 있음:** 증명이 기댄 상태 계약을 처음부터 모두 지키는 첫 상태가 있습니다. 초깃값을 적은 신호는 그 값으로, 적지 않은 신호는 "
          f"만드는 쪽이 고를 수 있는 값으로 보았습니다 (첫 상태로 확인한 계약 {len(res['start']['contracts'])}개, {VERDICT.get(res['start']['verdict'])}).",
          *(["- **목적을 해치지 않음:** 요청의 목적에 연결한 성질은 시작 상태에서 이어지는 모든 실행에서 성립합니다.",
-            "- **확인한 상황이 그대로임:** 기록한 상황마다 계약이 내는 결과가 기록과 같습니다. 나중에 쌓인 Spec이 결과를 바꾸면 불합격이 됩니다."] if p.goals() or p.situations() else []),
+            "- **기록한 상황이 그대로임:** 기록한 상황마다 계약이 내는 결과가 기록과 같습니다. 나중에 쌓인 Spec이 결과를 바꾸면 불합격이 됩니다."] if p.goals() or p.situations() else []),
          "- **조건부 증명:** 표에 적힌 다른 주체의 의무나 직전 상태가 지켜질 때만 성립합니다.\n",
          "보장하지 않는 것: 계약이 원문의 의도와 같다는 것은 증명이 아니라 원문 대조 감사, 역번역 검토, 사람의 승인으로 확인합니다. "
          "사전에 없는 상황과 `계약 없음` 요구사항은 증명 범위 밖입니다.\n",

@@ -76,6 +76,9 @@ def check_decisions(p: Project) -> list[Issue]:
             out.append(Issue("error", "decision-level", i, "say in `why` why it matters little which way this goes; otherwise a person should see it"))
         elif level(d) == 1 and d.get("status") == SHOWN:
             out.append(Issue("error", "decision-level", i, f"silence does not settle this; ask, then record `{APPROVED}` or `{LEFT}`"))
+    told, asked = {r for d in p.decisions() for r in d.get("affects") or []}, requests(p)
+    out += [Issue("warn", "derived-undecided", i, "`derived` says that something was added to the request, but no decision in `decisions.yaml` lists this requirement in `affects`")
+            for i, r in p.reqs.items() if r.get("derived") and i not in told and asked & set(r.get("src") or [])]
     return out
 
 
@@ -523,7 +526,11 @@ class Board:
         told = {k for c in shown for k in c.e.vars()}
         fixed += [k for k in outs - forced if k in told]    # the case itself depends on a value that is up to the implementation
         goal = z3.Or(*[z3.Not(self._is(k, vals[k])) for k in sorted(forced)], *[z3.Not(c.z) for c in shown])
+        seen = [k for k in fixed if k[1] or self.p.signals[k[0]].owner not in {c.party for c in shown[0].clauses}]
         given = self._needed(s, [goal], fixed, on) or fixed
+        if any(k not in seen for k in given):           # "the fan is off" is a riddle where "it is 60 degrees" would do
+            plain = self._needed(s, [goal], seen, on)
+            given = plain if plain and len(plain) <= len(given) + 3 else given
         s.pop()
         by = {}
         for k in sorted(forced, key=lambda k: order[k[0]]):

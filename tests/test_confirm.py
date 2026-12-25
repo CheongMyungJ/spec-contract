@@ -363,12 +363,33 @@ def test_a_long_list_is_cut_and_says_so(tmp_path):
     root = project(tmp_path)
     (root / "situations").mkdir()
     rows = {f"S-S{n}": {"given": {"temp": n}, "expect": {"fan": True}, "status": "확인 필요", **({"text": f"case {n}"} if n > 28 else {})} for n in range(1, 31)}
-    (root / "situations" / "S.yaml").write_text(yaml.safe_dump(rows, allow_unicode=True))
+    (root / "situations" / "S.yaml").write_text(yaml.safe_dump(rows, allow_unicode=True, sort_keys=False))
     p, _ = decide(root, *[{"status": "확인 필요"}] * 12)
     said = cli.ask(p, 3)
-    assert "꼭 결정할 것 (12)" in said and "D-10 " in said and "D-11 " not in said and "2개 더 있음" in said
+    assert "꼭 결정할 것 (12)" in said and "D-12 " in said and "D-3 " in said and "D-2 " not in said and "먼저 적은 2개 더 있음" in said
     part = said.split("이 결과가 맞나요? (30)")[1].strip().splitlines()
-    assert part[0] == "- S-S29 case 29" and part[1] == "- S-S30 case 30" and part[2].startswith("- S-S1 ") and part[-1] == "- … 20개 더 있음"
+    assert part[0].startswith("- … 먼저 적은 20개") and part[1].startswith("- S-S21 ") and part[-2:] == ["- S-S29 case 29", "- S-S30 case 30"]
+
+
+def test_an_addition_without_a_decision_is_pointed_out(tmp_path):
+    root = project(tmp_path)
+    f = root / "specs" / "s.yaml"
+    d = yaml.safe_load(f.read_text())
+    d["requirements"][0]["derived"] = "the request does not say how hot"
+    f.write_text(yaml.safe_dump(d))
+    assert [(i.where, i.level, i.code) for i in confirm.check_decisions(Project(root))] == [("T-1", "warn", "derived-undecided")]
+    assert decide(root, {"status": "확인 필요"})[1] == set()                      # `affects` names T-1
+
+
+def test_an_example_is_told_by_what_goes_in(tmp_path):
+    """That the fan is off says that it is not hot. A person should read the temperature instead."""
+    slow = {"slow": {"t": "bool", "owner": "dev", "cover": "total", "init": False, "desc": "runs slowly"},
+            "night": {"t": "bool", "owner": "host", "desc": "it is night"}}
+    root = project(tmp_path, [{"then": "iff(fan, temp > lim)"}, {"when": "night and temp <= lim", "then": "slow"},
+                              {"when": "not night or temp > lim", "then": "not slow"}], signals=slow)
+    _, _, st, _ = state(root)
+    seen = st["board"].choose(st["missing"])
+    assert seen and not [x.given for x in seen if {"fan", "slow"} & set(x.given)]
 
 
 def test_what_nobody_saw_neither_waits_nor_counts_as_agreed(tmp_path):
@@ -428,7 +449,7 @@ def test_documents_say_what_waits_for_a_person(tmp_path):
     cli.main(["-C", str(root), "build"])
     read = lambda f: (root / "docs" / f).read_text(encoding="utf-8")
     assert "사람 확인 필요: 목적 1건" in read("README.md") and "never overheat" in read("README.md")
-    assert "## 확인한 상황" in read("specs/S.md") and "| S-S1 |" in read("specs/S.md")
+    assert "## 상황 예" in read("specs/S.md") and "| S-S1 |" in read("specs/S.md")
     assert json.loads((root / "proof" / "ledger.json").read_text())["situations"]
 
 

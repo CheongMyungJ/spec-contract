@@ -4,7 +4,7 @@
 
 임베디드 제어 소프트웨어를 대상으로 한 작은 예제입니다.
 
-**판정: 합격** · 사람 확인 필요: 목적 3건, 상황 9건 · [검증 보고서](verification.md) · [신호 사전](dictionary.md) · [추적표](traceability.csv)
+**판정: 합격** · 사람 확인 필요: 해석 결정 1건, 목적 3건, 상황 9건 · [검증 보고서](verification.md) · [신호 사전](dictionary.md) · [추적표](traceability.csv)
 
 | Spec | 제목 | 요구사항 | 계약 있음 | 상태 |
 |---|---|---:|---:|---|
