@@ -2947,14 +2947,14 @@ S5.2-06:
     - NVME-AER-012
   note: 응답이 다른 같은 유형까지 넓힌 것과 뺀 경우가 모두 derived에 설명되어 있고 98쪽, 238쪽과 맞음
 S5.2.1-01:
-  digest: 0d49c6a4ee06e6f4
+  digest: 9ae9b418b167993d
   verdict: complete
   by: AI 감사자 (사람 아님), 원문 대조
   duties:
-  - duty: 지속적 내부 오류를 받으면 호스트가 7.3절의 리셋을 수행 (권고)
+  - duty: 지속되는 내부 오류가 이벤트로 알려지면 호스트가 7.3절에 있는 리셋을 하도록 권고
     by:
     - NVME-AER-016
-  note: CSTS.CFS를 1로 둘 수 있다는 부분은 허용이며 근거 설명에 적혀 있음
+  note: 앞부분(이 오류를 알릴 때 CSTS.CFS가 1이 될 수 있음)은 may이고 컨트롤러가 지켜야 할 것이 없다. 요구사항으로 만들지 않은 까닭이 derived에 있고 99쪽과 맞다. 7.3절이 여러 리셋을 다루고 원문이 하나를 고르지 않는다는 설명도 293-294쪽과 맞다
 S5.2.1-02:
   digest: b5a5ab1f32776738
   verdict: complete
@@ -4235,13 +4235,14 @@ S5.23-03:
     by:
     - NVME-FMT-006
 S5.23-04:
-  digest: 8b1e06dc69e5610b
+  digest: c59b82ae939a429e
   verdict: complete
   by: AI 감사자 (사람 아님), 원문 대조
   duties:
-  - duty: 전체 범위의 보안 삭제인데 서브시스템에 네임스페이스가 없으면 오류 없이 완료
+  - duty: NSID가 FFFFFFFFh이고 보안 삭제를 요청한 포맷에서 FNA 비트 1이 1이고 서브시스템에 네임스페이스가 없으면 오류 없이 완료
     by:
     - NVME-FMT-007
+  note: 보안 삭제를 요청하면 FNA 비트 1을, 아니면 비트 0을 본다는 설명은 Figure 331의 주 1(235쪽)과 맞음
 S5.23-05:
   digest: 0d68e71e484c88e6
   verdict: complete
@@ -4251,13 +4252,14 @@ S5.23-05:
     by:
     - NVME-FMT-008
 S5.23-06:
-  digest: 46e1ea2e2a3254d1
+  digest: f82def99364e9036
   verdict: complete
   by: AI 감사자 (사람 아님), 원문 대조
   duties:
-  - duty: 전체 범위의 포맷인데 서브시스템에 네임스페이스가 없으면 오류 없이 완료
+  - duty: NSID가 FFFFFFFFh이고 보안 삭제를 요청하지 않은 포맷에서 FNA 비트 0이 1이고 서브시스템에 네임스페이스가 없으면 오류 없이 완료
     by:
     - NVME-FMT-007
+  note: 조건의 범위는 236쪽의 앞 문장과 Figure 331에 맞음
 S5.23-07:
   digest: b55c22600a7bd3bb
   verdict: complete
@@ -4424,21 +4426,23 @@ S5.24-09:
     by:
     - NVME-SNC-013
 S5.24-10:
-  digest: c9ca53c6e1269a2c
+  digest: 69073157975bcf7a
   verdict: complete
   by: AI 감사자 (사람 아님), 원문 대조
   duties:
-  - duty: Firmware Commit이 돌려준 리셋 요구 상태 코드와 같은 코드로 Sanitize를 중단하는 것이 권고됨
+  - duty: 대기 중인 활성화를 만든 Firmware Commit이 세 가지 리셋 필요 상태 가운데 하나로 끝났으면 Sanitize를 같은 상태 코드로 중단하는 것이 권고됨
     by:
     - NVME-SNC-014
+  note: 앞부분의 조건은 238쪽에서 확인함. 상태 코드 0Bh, 10h, 11h의 대응이 맞음
 S5.24-11:
-  digest: 021c0a5f3c05e7d2
+  digest: 1bb4c35bc51ba253
   verdict: complete
   by: AI 감사자 (사람 아님), 원문 대조
   duties:
-  - duty: Firmware Commit이 성공했거나 세 코드가 아닌 상태로 끝났으면 Controller Level Reset 요구 코드로 중단하는 것이 권고됨
+  - duty: 그 Firmware Commit이 성공했거나 세 상태가 아닌 다른 상태로 끝났으면 Sanitize를 Firmware Activation Requires Controller Level Reset으로 중단하는 것이 권고됨
     by:
     - NVME-SNC-014
+  note: 성공(0h/00h)과 그 밖의 상태를 Controller Level Reset으로 묶은 derived가 239쪽과 맞음
 S5.24-12:
   digest: 294b563b51602659
   verdict: complete
@@ -4560,38 +4564,40 @@ S5.24.1-02:
     by:
     - NVME-SOP-014
 S5.24.1-03:
-  digest: 4195e2c79c9f61f1
+  digest: 61f1ede119430f65
   verdict: complete
   by: AI 감사자 (사람 아님), 원문 대조
   duties:
-  - duty: 펌웨어 활성화가 기다리는 중이면 Sanitize 작업을 시작하지 않음
+  - duty: 펌웨어 활성화가 리셋을 기다리고 있으면 sanitize 작업을 시작하지 않고 명령을 오류로 끝냄
     by:
     - NVME-SNC-013
-  - duty: Conventional Reset이 필요하면 0Bh로 알림
+  - duty: 기다리는 리셋이 Conventional Reset이면 그것을 뜻하는 상태 코드로 알림
     by:
     - NVME-SNC-014
+  note: 코드 선택을 should로 둔 까닭(5.24절이 should로 권고하고 5.24.1절은 코드의 뜻만 정함)과 Firmware Commit의 결과로 기다리는 리셋을 정한 것은 238-239쪽과 맞다
 S5.24.1-04:
-  digest: 5999eec041cd9642
+  digest: 627195cf283b1042
   verdict: complete
   by: AI 감사자 (사람 아님), 원문 대조
   duties:
-  - duty: 펌웨어 활성화가 기다리는 중이면 Sanitize 작업을 시작하지 않음
+  - duty: 펌웨어 활성화가 리셋을 기다리고 있으면 sanitize 작업을 시작하지 않고 명령을 오류로 끝냄
     by:
     - NVME-SNC-013
-  - duty: NVM Subsystem Reset이 필요하면 10h로 알림
+  - duty: 기다리는 리셋이 NVM Subsystem Reset이면 그것을 뜻하는 상태 코드로 알림
     by:
     - NVME-SNC-014
 S5.24.1-05:
-  digest: e06f75c5a5e910a6
+  digest: 94d2073662e3c1e4
   verdict: complete
   by: AI 감사자 (사람 아님), 원문 대조
   duties:
-  - duty: 펌웨어 활성화가 기다리는 중이면 Sanitize 작업을 시작하지 않음
+  - duty: 펌웨어 활성화가 리셋을 기다리고 있으면 sanitize 작업을 시작하지 않고 명령을 오류로 끝냄
     by:
     - NVME-SNC-013
-  - duty: Controller Level Reset이 필요하면 11h로 알림
+  - duty: 앞의 두 리셋으로 한정되지 않고 Controller Level Reset이면 되는 경우 그것을 뜻하는 상태 코드로 알림
     by:
     - NVME-SNC-014
+  note: Firmware Commit이 성공했거나 세 코드가 아닌 상태로 끝난 경우를 이 코드에 넣은 것은 239쪽과 맞다
 S5.24.1-06:
   digest: 35db129bf31604dc
   verdict: complete

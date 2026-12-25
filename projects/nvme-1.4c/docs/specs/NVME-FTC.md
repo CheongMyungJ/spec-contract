@@ -487,16 +487,16 @@ Get LBA Status 기능(8.22), 제출 큐와 NVM Set의 연결(8.23), 공급사 �
 
 ### NVME-FTC-037 네임스페이스 권장값의 성능 효과
 
-**Where** `IDNS.NSFEAT_OPTPERF`가 1인 경우, 컨트롤러는 스트림을 쓰지 않는 작업 부하에서 권장 크기와 정렬을 지킨 쪽의 처리량이 어긴 쪽보다 낮지 않게 권장값을 보고하는 것이 권고된다
+**Where** `IDNS.NSFEAT_OPTPERF`가 1이고 쓰기나 할당 해제의 권장 크기나 권장 정렬이나 최적 쓰기 크기(NOWS)가 블록 하나보다 크거나, 최적 I/O 경계(NOIOB)나 원자 경계(NABSN)를 보고하는 경우, 컨트롤러는 스트림을 쓰지 않는 작업 부하에서 이 속성들을 지킨 쪽의 처리량이 어긴 쪽보다 높게 속성 값을 보고하는 것이 권고된다
 
 - **분류:** 성능 · 권고 · EARS 선택 기능
 - **근거:** 효과가 없는 권장값은 호스트의 I/O 크기만 제한한다
-- **검증:** 시험: 같은 양을 권장 크기와 정렬로 쓴 부하와 정렬을 한 블록 어긋나게 쓴 부하를 각각 10분 실행하면 앞의 처리량이 뒤의 처리량 이상이다
+- **검증:** 시험: 같은 양을 보고된 속성을 모두 지켜 쓰거나 할당 해제한 부하와 시작 위치를 한 블록 어긋나게 해 속성을 어긴 부하를 각각 10분 실행하면 앞의 처리량이 뒤의 처리량보다 높다
 - **출처:** S8.25.1-03
 
 | 계약 | 조건 | 보장 | 판정 |
 |---|---|---|---|
-| C1 | `IDNS.NSFEAT_OPTPERF` | `Impl.IopsAligned >= Impl.IopsUnaligned` | 증명됨 |
+| C1 | `(IDNS.NSFEAT_OPTPERF and (IDNS.NPWG > 0 or IDNS.NPWA > 0 or IDNS.NPDG > 0 or IDNS.NPDA > 0 or IDNS.NOWS > 0)) or IDNS.NOIOB > 0 or IDNS.NABSN > 0` | `Impl.IopsAligned > Impl.IopsUnaligned` | 증명됨 |
 
 ### NVME-FTC-038 NVM Set 구성에서의 최적 쓰기 크기
 

@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections import defaultdict
 
+from .ears import sentence
 from .model import Issue, Project
 
 # Why a normative-looking source statement may legitimately have no requirement.
@@ -18,14 +20,56 @@ REASONS = {
 }
 
 
+# Unit: what it measures, and its size in the smallest unit used here.
+UNITS = {"ms": ("time", 1), "밀리초": ("time", 1), "초": ("time", 1000), "분": ("time", 60_000), "시간": ("time", 3_600_000),
+         "mL": ("volume", 1), "ml": ("volume", 1), "L": ("volume", 1000), "리터": ("volume", 1000), "℃": ("heat", 1), "°C": ("heat", 1), "도": ("heat", 1),
+         "%": ("share", 1), "퍼센트": ("share", 1), "mV": ("voltage", 1), "V": ("voltage", 1000), "mA": ("current", 1), "A": ("current", 1000), "W": ("power", 1),
+         "mm": ("length", 1), "cm": ("length", 10), "g": ("weight", 1), "kg": ("weight", 1000), "KiB": ("data", 1), "MiB": ("data", 1024)}
+QUANTITY = re.compile(r"(?<![\w.])(\d+(?:,\d{3})*(?:\.\d+)?)\s*(만|천)?\s*(" + "|".join(sorted(UNITS, key=len, reverse=True)) + r")?(?![A-Za-z])")
+
+
+def quantities(text: str) -> dict:
+    """Numbers as (what is measured, amount), with the words they were read from. A number without a unit measures nothing in particular."""
+    out = {}
+    for m in QUANTITY.finditer(re.sub(r"`[^`]*`", " ", text)):
+        kind, size = UNITS.get(m[3], ("", 1))
+        out.setdefault((kind, round(float(m[1].replace(",", "")) * {"만": 10_000, "천": 1000}.get(m[2], 1) * size, 6)), m[0].strip())
+    return out
+
+
+def sources(r) -> list[str]:
+    src = r.get("src") or []
+    return [src] if isinstance(src, str) else src
+
+
+def wording(p: Project) -> list[Issue]:
+    """What a comparison of words can tell without understanding them: strength against a document, quantities against a request."""
+    inv, out = {s["id"]: s for s in p.inventory().get("statements", [])}, []
+    for rid, r in p.reqs.items():
+        said = [inv.get(s, {}) for s in sources(r)]
+        if not said or r.get("derived"):
+            continue
+        if all("says" in s for s in said):
+            says = set().union(*(s["says"] for s in said))
+            if r.get("priority") not in says:
+                out.append(Issue("error", "strength-differs", rid, f"`{r.get('priority')}`, but the cited source speaks with {' / '.join(sorted(says)) or 'no strength'}; "
+                                 "explain in `derived` or correct it"))
+        elif all(s.get("kw") == "request" for s in said):
+            asked = quantities(" / ".join(str(s.get("lead")) for s in said))
+            bare = {n for kind, n in asked if not kind}
+            new = [w for (kind, n), w in quantities(sentence(r.raw)).items() if kind and n and (kind, n) not in asked and n / UNITS[QUANTITY.fullmatch(w)[3]][1] not in bare]
+            if new:
+                out.append(Issue("warn", "number-unsourced", rid, f"{', '.join(new)}: not in the cited requests; cite the one that says so, or explain in `derived`"))
+    return out
+
+
 def analyse(p: Project) -> tuple[dict, list[Issue]]:
     out: list[Issue] = []
     inv = {s["id"]: s for s in p.inventory().get("statements", [])}
     exc = p.exclusions()
     fwd = defaultdict(list)
     for rid, r in p.reqs.items():
-        src = r.get("src", [])
-        src = [src] if isinstance(src, str) else src
+        src = sources(r)
         if not src and not r.get("derived"):
             out.append(Issue("error", "trace-orphan", rid, "no `src`; if it was added on purpose, explain in `derived`"))
         for s in src:
@@ -53,6 +97,7 @@ def analyse(p: Project) -> tuple[dict, list[Issue]]:
     by_reason = defaultdict(int)
     for x in exc.values():
         by_reason[x.get("reason")] += 1
+    out += wording(p)
     return {"statements": len(inv), "covered": len([s for s in inv if s in fwd]), "excluded": len([s for s in exc if s in inv]),
             "missing": len(missing), "reasons": dict(by_reason), "forward": dict(fwd)}, out
 
@@ -111,6 +156,8 @@ def audits(p: Project, fwd: dict) -> tuple[dict, list[Issue]]:
             by = x.get("by") or []
             if not by or set(by) - set(cites):
                 out.append(Issue("error", "audit-gap", sid, f"“{x.get('duty', '')}” is not carried by a requirement citing this statement ({', '.join(by) or 'none'})"))
+        for x in v.get("added") or []:
+            out.append(Issue("error", "audit-added", sid, f"{', '.join(x.get('by') or ['?'])} adds “{x.get('duty', '')}”, which no source says; drop it or explain it in `derived`"))
         idle = sorted({r for r in cites if not p.reqs[r].get("derived")} - {r for x in duties for r in x.get("by") or []})
         if idle:
             out.append(Issue("error", "audit-link", sid, f"cited without carrying any of its duties: {', '.join(idle)}"))

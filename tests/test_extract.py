@@ -22,6 +22,13 @@ def test_every_keyword_is_found_and_plain_text_is_not(monkeypatch):
     assert {x["section"] for x in s} == {"1"} and [x["id"] for x in s][:2] == ["S1-01", "S1-02"]
 
 
+def test_every_strength_of_a_sentence_is_kept():
+    says = {"The device shall stop.": "must", "It shall stop and may restart.": "must may", "The host should wait.": "should", "Checks are not required.": "may",
+            "A reset is not permitted.": "must", "Only a reset is allowed.": "must may", "Support is required.": "must", "Although strongly encouraged, it is not required.": "should may",
+            "The marshall sleeps.": ""}
+    assert {s: " ".join(X.strengths(s)) for s in says} == says
+
+
 def test_sentence_split_over_lines_and_pages_is_joined(monkeypatch):
     s = run(monkeypatch, "2  Behaviour\n\nIf the queue is full and no entry can be released in time, the controller", "shall report an error (e.g. the first one) to the host.")
     assert len(s) == 1 and s[0]["text"].endswith("to the host.") and s[0]["page"] == 2

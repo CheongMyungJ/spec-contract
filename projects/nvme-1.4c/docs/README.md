@@ -34,7 +34,7 @@ NVM Express Base Specification 1.4c(2021-03-09)의 규범 문장을 하나씩 �
 | [NVME-FMT](specs/NVME-FMT.md) | Format NVM 명령 | 25 | 25 | active |
 | [NVME-SNC](specs/NVME-SNC.md) | Sanitize 명령 | 25 | 25 | active |
 | [NVME-SEC](specs/NVME-SEC.md) | Security Send와 Receive 그리고 Get LBA Status | 22 | 22 | active |
-| [NVME-IOC](specs/NVME-IOC.md) | NVM Command Set의 공통 규칙과 읽기·비교·할당 해제·Flush | 76 | 76 | active |
+| [NVME-IOC](specs/NVME-IOC.md) | NVM Command Set의 공통 규칙과 읽기·비교·할당 해제·Flush | 77 | 77 | active |
 | [NVME-IOD](specs/NVME-IOD.md) | 예약 명령과 Verify·Write·Write Uncorrectable·Write Zeroes | 35 | 35 | active |
 | [NVME-DIR](specs/NVME-DIR.md) | 지시어와 스트림 | 49 | 49 | active |
 | [NVME-FTB](specs/NVME-FTB.md) | Host Memory Buffer, 부트 파티션, Telemetry, 읽기 복구 수준 | 22 | 18 | active |

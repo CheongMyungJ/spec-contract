@@ -924,12 +924,29 @@ def prove_permission(m: Model, c: Clause) -> dict:
 
 
 # -- multi-step properties ----------------------------------------------------
+def property_cone(m: Model, prop: dict) -> list[Clause]:
+    return m.cone(_names(prop["e"]), [c for c in m.p.clauses if c.kind != "may" and c.strength == "must"])
+
+
+def property_key(m: Model, prop: dict) -> str:
+    """Identity of a property's proof: the property and everything in the contracts and signals that its proof reads."""
+    p, cone = m.p, property_cone(m, prop)
+    h = hashlib.sha256(f"{ENGINE}|{p.order[-1]}|{sorted(m.first)}|{prop['id'] in p.aims()}|{show(prop['e'])}\n".encode())
+    names = _names(prop["e"])
+    for c in sorted(cone, key=lambda c: c.id):
+        names = names | _names(c.guard) | _names(c.then)
+        h.update(f"{c.id}|{c.req}|{c.party}|{c.kind}|{show(c.guard)}|{show(c.then)}\n".encode())
+    for n in sorted(names):
+        s = p.signals[n]
+        h.update(f"{n}|{s.ty}|{s.owner}|{s.init}\n".encode())
+    return h.hexdigest()[:24]
+
+
 def prove_property(m: Model, prop: dict, kmax=4) -> dict:
     p, e = m.p, prop["e"]
-    pool = [c for c in p.clauses if c.kind != "may" and c.strength == "must"]
-    cone = m.cone(_names(e), pool)
+    cone = property_cone(m, prop)
     has_pre = any(pre for _, pre in e.vars())
-    out = {"id": prop["id"], "spec": prop["spec"], "contracts": len(cone), "solvers": {}}
+    out = {"id": prop["id"], "spec": prop["spec"], "key": property_key(m, prop), "contracts": len(cone), "solvers": {}}
 
     def step(i):
         return lambda n, pre: n if p.is_constant(n) else f"{n}#{i - 1 if pre else i}"
@@ -1069,12 +1086,13 @@ def verify(p: Project, jobs=None, fresh=False, only=None) -> dict:
     global _M
     _M = m = Model(p)
     ledger = p.root / "proof" / "ledger.json"
-    old = {}
+    old, known = {}, {}
     if ledger.exists():
         prev = json.loads(ledger.read_text(encoding="utf-8"))
         m.recorded = {c["key"]: c["assumes"] for c in prev.get("components", []) if c.get("assumes")}
         if prev.get("engine") == ENGINE and not fresh:
             old = {c["key"]: c for c in prev.get("components", []) if c["verdict"] in ("proved", "conditional")}
+            known = {c["id"]: c for c in prev.get("properties", []) if c["verdict"] == "proved" and c.get("key")}
     comps: list = [None] * len(m.components)
     todo = []
     for i, k in enumerate(m.components):
@@ -1085,10 +1103,16 @@ def verify(p: Project, jobs=None, fresh=False, only=None) -> dict:
             todo.append(("c", i))
     n_reused = len(comps) - len(todo)
     mays = [c for c in p.clauses if c.kind == "may"]
-    todo += [("m", i) for i in range(len(mays))] + [("p", i) for i in range(len(p.properties))]
+    perms, props = [None] * len(mays), [None] * len(p.properties)
+    for i, q in enumerate(p.properties):
+        hit = known.get(q["id"])
+        if hit and hit["key"] == property_key(m, q):
+            props[i] = {**hit, "spec": q["spec"]}
+        else:
+            todo.append(("p", i))
+    todo += [("m", i) for i in range(len(mays))]
     # Largest components first, so the last worker is not left with the longest job.
     todo.sort(key=lambda j: -len(m.components[j[1]].clauses) if j[0] == "c" else 0)
-    perms, props = [None] * len(mays), [None] * len(p.properties)
     jobs = workers(jobs)
     t0 = time.time()
 

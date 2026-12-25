@@ -220,6 +220,9 @@ def _verification(p, res, tr, rv, issues, st) -> str:
     m = metrics(p, res, tr, rv, issues)
     by = Counter(i.code for i in issues if i.level == "error")
     none = lambda *codes: "충족" if not any(by[c] for c in codes) else "미충족"
+    agreed, wait = none("review-missing", "review-stale", "review-open", *[c for c in by if c.startswith(("goal", "situation"))]), confirm.pending(p)
+    if agreed == "충족" and wait:
+        agreed = f"사람 확인 대기 ({', '.join(f'{k} {n}' for k, n in wait.items())})"
     o = [HEAD + "# 검증 보고서\n",
          f"**판정: {'합격' if m['errors'] == 0 else '불합격'}** · 오류 {m['errors']} · 경고 {m['warnings']} · "
          f"엔진 {res['engine']} · Z3 {res['z3']} · cvc5 {res['cvc5']}\n",
@@ -251,9 +254,9 @@ def _verification(p, res, tr, rv, issues, st) -> str:
          f"| BP2 구조화 | Spec 단위 분류, 유형, 우선순위 | {none('swe1-attribute', 'title-dup', 'req-dup')} |",
          f"| BP3 분석 (정확성, 실현 가능성, 상호 의존) | 솔버 증명 | {none(*[c for c in by if c.startswith(('conflict', 'start', 'unproved', 'incomplete', 'vacu', 'taut', 'property', 'permission', 'contract', 'duplicate', 'signal', 'output'))])} |",
          f"| BP4 운영 환경 영향 | 호스트 의무 분리, 조건부 증명의 가정 목록 | {none('contract-owner', 'contract-causality')} |",
-         f"| BP5 일관성과 양방향 추적성 | 원문 문장 전수 대조와 감사 | {none(*[c for c in by if c.startswith(('trace', 'exclusion', 'audit'))])} |",
-         f"| BP6 합의와 전달 | 검토 기록이 현재 내용과 일치 | {none('review-missing', 'review-stale', 'review-open', *[c for c in by if c.startswith(('goal', 'situation'))])} |",
-         "\n사람의 최종 승인은 이 표에 포함되지 않습니다.\n"]
+         f"| BP5 일관성과 양방향 추적성 | 원문 문장 전수 대조와 감사 | {none(*[c for c in by if c.startswith(('trace', 'exclusion', 'audit', 'strength'))])} |",
+         f"| BP6 합의와 전달 | 검토 기록이 현재 내용과 일치, 해석 결정과 목적과 상황을 사람이 승인 | {agreed} |",
+         "\n`합격`은 사람의 최종 승인을 뜻하지 않습니다. `사람 확인 대기`는 승인하지 않은 항목이 남아 있다는 뜻입니다.\n"]
     if by:
         o.append("## 남은 오류\n\n| 종류 | 건수 |\n|---|---:|")
         o += [f"| {k} | {v} |" for k, v in by.most_common()] + [""]

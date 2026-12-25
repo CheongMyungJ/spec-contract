@@ -73,7 +73,7 @@ EARS 문형으로 쓰고 SWE.1 속성(유형, 우선순위, 근거, 검증 방�
 ### 7. 원문 대조 감사와 역번역 검토
 두 검토는 서로 다른 틀림을 잡는다. 감사는 원문의 의무가 요구사항에 빠짐없이 옮겨졌는지, 역번역은 계약이 요구사항 문장과 같은 뜻인지 본다.
 
-**원문 대조 감사:** `specc audit-pack`의 출력만 `source-auditor` 에이전트에게 준다. 결과를 `specc audit-record <파일> --by <감사자>`로 기록한다. `incomplete`, `audit-gap`(옮겨지지 않은 의무), `audit-link`(의무를 하나도 옮기지 않은 출처 표기)는 고친 뒤 다시 감사한다. 직접 감사했으면 `--by author`로 적는다.
+**원문 대조 감사:** `specc audit-pack`의 출력만 `source-auditor` 에이전트에게 준다. 결과를 `specc audit-record <파일> --by <감사자>`로 기록한다. `incomplete`, `audit-gap`(옮겨지지 않은 의무), `audit-link`(의무를 하나도 옮기지 않은 출처 표기), `audit-added`(원문에 없는데 더한 의무)는 고친 뒤 다시 감사한다. 더한 의무가 필요하면 지우지 말고 까닭을 `derived`에 적는다. 직접 감사했으면 `--by author`로 적는다.
 
 **역번역 검토:** 요구사항과, 목적에 연결한 성질이 대상이다. `specc pack <ID들>`의 출력만 `back-translator` 에이전트에게 준다. 돌아온 문장을 요구사항 문장(성질이면 `text`와 목적)과 비교해 조건, 경계, 주체, 의무가 모두 같으면 `match`, 하나라도 다르면 `mismatch`와 차이를 적어 `specc record <파일> --by <검토자>`로 기록한다. `mismatch`는 고친 뒤 다시 검토한다.
 

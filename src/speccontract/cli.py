@@ -116,7 +116,7 @@ def main(argv=None) -> int:
     s.add_argument("ids", nargs="*", help="statement ids or section prefixes such as S3.1.5; default: all")
     s.add_argument("--open", action="store_true", help="only statements without a valid audit")
     s = sub.add_parser("audit-record", help="store audit results and bind them to the current content")
-    s.add_argument("file", help="YAML: {STATEMENT-ID: {verdict: complete|incomplete, duties: [{duty: text, by: [REQ-ID]}], note: text}}")
+    s.add_argument("file", help="YAML: {STATEMENT-ID: {verdict: complete|incomplete, duties: [{duty: text, by: [REQ-ID]}], added: [the same, for duties that no source says], note: text}}")
     s.add_argument("--by", required=True, help="who audited")
     s = sub.add_parser("extract", help="list every normative sentence of a specification PDF")
     s.add_argument("pdf")
@@ -357,7 +357,7 @@ def audit_pack(p: Project, ids, only_open=False) -> str:
     tr, _ = trace.analyse(p)
     exc = p.exclusions()
     todo = {i.where for i in trace.audits(p, tr["forward"])[1]} if only_open else None
-    out, shown = [], {}
+    out, shown, told, also = [], {}, set(), []
     for s in p.inventory().get("statements", []):
         sid, sec = s["id"], str(s.get("section"))
         if ids and not any(sid == i or sec == i.lstrip("S") or sec.startswith(i.lstrip("S") + ".") for i in ids):
@@ -366,6 +366,7 @@ def audit_pack(p: Project, ids, only_open=False) -> str:
         if (todo is not None and sid not in todo) or not (cites or sid in exc):
             continue
         out.append(f"## {sid} p.{s.get('page')} [{s.get('kw')}]\n{text.get(sid) or s.get('lead')}")
+        told.add(sid)
         if sid in exc:
             x = exc[sid]
             out.append(f"  EXCLUDED {x.get('reason')} ({REASONS.get(x.get('reason'), '?')}) {x.get('of', '')} {x.get('note', '')}".rstrip())
@@ -375,7 +376,12 @@ def audit_pack(p: Project, ids, only_open=False) -> str:
                 out.append(f"  {rid}: shown under {shown[rid]}")
                 continue
             shown[rid] = sid
-            out.append(f"  {rid} [{r.get('priority')}] {ears.sentence(r.raw)}" + (f"\n    derived: {r.get('derived')}" if r.get("derived") else ""))
+            more = [s for s in trace.sources(r) if s != sid]
+            also += more
+            out.append(f"  {rid} [{r.get('priority')}] {ears.sentence(r.raw)}" + (f"\n    also cites: {', '.join(more)}" if more else "") + (f"\n    derived: {r.get('derived')}" if r.get("derived") else ""))
+    lead = {s["id"]: text.get(s["id"]) or s.get("lead") for s in p.inventory().get("statements", [])}
+    rest = [f"  {s}: {lead[s]}" for s in dict.fromkeys(also) if s not in told and lead.get(s)]
+    out += ["", "ALSO CITED (to judge what a requirement adds; no verdict needed)"] + rest if rest else []
     named = {n for r in shown for n in re.findall(r"`([A-Za-z_][\w.]*)`", ears.sentence(p.reqs[r].raw) + str(p.reqs[r].get("derived") or ""))}
     known = [f"  {n}: {p.signals[n].desc if n in p.signals else p.defs[n].get('desc', '')}" for n in sorted(named) if n in p.signals or n in p.defs]
     return "\n".join(out + (["", "NAMES"] + known if known else []))
@@ -394,7 +400,7 @@ def audit_record(p: Project, file: Path, by: str) -> int:
     for sid, v in new.items():
         files.setdefault(str(inv[sid].get("section")).split(".")[0], {})[sid] = {
             "digest": trace.audit_digest(p, inv[sid], exc, tr["forward"]), "verdict": v.get("verdict", "incomplete"), "by": by,
-            **{k: v[k] for k in ("duties", "note") if v.get(k)}}
+            **{k: v[k] for k in ("duties", "added", "note") if v.get(k)}}
     (p.root / "audits").mkdir(exist_ok=True)
     for name, rows in files.items():
         f = p.root / "audits" / f"{name}.yaml"

@@ -15,6 +15,10 @@ from pathlib import Path
 KEYWORDS = [("shall", r"\b[Ss]hall\b"), ("should", r"\b[Ss]hould\b"), ("must", r"\b[Mm]ust\b"),
             ("mandatory", r"\bmandatory\b|\b(?:is|are) required\b|\brequired to\b"),
             ("prohibited", r"\bprohibited\b|\bnot (?:permitted|allowed)\b")]
+# Every strength a sentence speaks with; `kw` is only the first keyword found in it.
+STRENGTH = {"must": r"\b(?:shall|must|mandatory|prohibited)\b|\bnot (?:permitted|allowed)\b|(?<!not )(?<!all )\brequired\b|\bonly\b.*\ballowed\b",
+            "should": r"\b(?:should|recommended|encouraged)\b",
+            "may": r"\b(?:may|can|optional|optionally)\b|(?<!not )\b(?:permitted|allowed)\b|\bnot (?:\w+ )?required\b"}
 BULLET = re.compile(r"^(?:[•o▪–]|\(?[a-z0-9]{1,3}[.)]|[ivx]+[.)])(?:\s+|$)")
 HEADING = re.compile(r"^\s{0,3}((?:[A-Z]|\d{1,2})(?:\.\d{1,2}){1,5}|[A-Z]|\d{1,2})\s+(\S.*)$")
 ABBR = re.compile(r"\b(i\.e|e\.g|etc|vs|Inc|No|approx)\.$", re.I)
@@ -87,6 +91,10 @@ def _items(lay, no, lead, header, nth=1):
     return items
 
 
+def strengths(text: str) -> list[str]:
+    return [k for k, rx in STRENGTH.items() if re.search(rx, text, re.I | re.S)]
+
+
 def norm(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
 
@@ -139,7 +147,7 @@ def extract(pdf: Path, first: int, last: int, header: str) -> list[dict]:
                 s += "".join("\n  - " + x for x in _items(lay, no, s, header, leads[key]))
             sec, title = section(no, s)
             seen_n[sec] += 1
-            out.append({"id": f"S{sec}-{seen_n[sec]:02d}", "section": sec, "title": title, "page": no, "kw": kw, "items": s.count("\n  - "),
+            out.append({"id": f"S{sec}-{seen_n[sec]:02d}", "section": sec, "title": title, "page": no, "kw": kw, "says": strengths(s), "items": s.count("\n  - "),
                         "sha256": hashlib.sha256(norm(s).encode()).hexdigest()[:16], "text": s})
         i += 1
     return out

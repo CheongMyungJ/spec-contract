@@ -1,6 +1,6 @@
 types:
   RecEffort: {desc: 컨트롤러가 명령을 오류로 끝내기 전에 한 오류 복구의 정도, values: {None: 복구를 시도하지 않음, Limited: 정해 둔 한도 안에서만 시도함, Full: 복구에 성공하거나 쓸 수 있는 복구 수단을 모두 쓸 때까지 시도함}}
-  ReadAge: {desc: 읽기가 돌려준 데이터를 쓴 명령, values: {Latest: 읽기를 제출하기 전에 완료된 마지막 쓰기, Older: 그보다 앞선 쓰기}}
+  ReadAge: {desc: 읽기가 돌려준 데이터가 어느 명령의 결과인지, values: {Latest: 읽기를 제출하기 전에 완료된 마지막 쓰기, Older: 더 오래된 쓰기. 완료된 뒤에 시작된 다른 명령이 읽기를 제출하기 전에 그 블록을 바꾸거나 지우고 완료된 쓰기이다, Concurrent: 마지막 쓰기나 읽기와 겹쳐 처리된 명령 가운데 더 오래된 쓰기가 아닌 것 (이런 명령 여럿의 데이터가 섞인 것도 여기에 든다), Other: 어느 명령의 결과도 아닌 데이터}}
   ByteFill: {desc: 한 논리 블록에서 돌려준 데이터와 보호 정보를 뺀 메타데이터의 값, values: {Zeroes: 모든 바이트가 0h, Ones: 모든 바이트가 FFh, Other: 그 밖의 값}}
   DeallocValue: {desc: 할당 해제된 블록에서 읽는 값의 표시 (DLFEAT 비트 2:0), values: {NotReported: 000b 알리지 않음, Zeroes: 001b 모든 바이트가 0h, Ones: 010b 모든 바이트가 FFh, Reserved: 011b~111b}}
   GuardForm: {desc: 돌려주거나 기록한 Guard 필드의 값, values: {Zero: 0h, AllOnes: FFFFh, Crc: 데이터와 보호 대상 메타데이터로 계산한 CRC-16, Other: 그 밖의 값}}
@@ -34,7 +34,8 @@ signals:
   Cw.WriteFailed: {t: bool, owner: env, desc: 이 Compare와 짝인 결합 명령의 Write가 실패함, ref: 6.2.1}
   Write.CwSplit: {t: bool, owner: ctrl, cover: free, desc: 이 Compare and Write의 비교와 쓰기 사이에 같은 블록을 바꾸는 다른 명령이 처리됨, ref: 6.2.1, why: 원자성을 보장하지 않는 크기에서는 처리 순서에 달려 있다}
   Read.FailedCrosses: {t: bool, owner: env, desc: 고른 그 실패한 쓰기 명령이 전원 차단 때의 원자 경계(NABSPF)를 넘었음, ref: 6.4.3}
-  Raw.Exists: {t: bool, owner: env, desc: 이 Read를 제출하기 전에 같은 블록에 대한 쓰기 명령이 성공으로 완료되었고 그 뒤로 그 블록을 바꾸거나 지운 명령이 없음}
+  Raw.Exists: {t: bool, owner: env, desc: '이 Read를 제출하기 전에 그 블록을 바꾸거나 지운 명령 가운데 마지막으로 완료된 것이 성공한 쓰기이고, 그 뒤로 이 Read가 끝날 때까지 실패하면서 그 블록을 바꾸거나 지운 명령이 없으며, 그 쓰기나 이 Read와 겹쳐 처리된 그 블록을 바꾸거나 지우는 다른 명령이 없음'}
+  Raw.Overlap: {t: bool, owner: env, distinct_from: [Raw.Exists], desc: '이 Read를 제출하기 전에 그 블록을 바꾸거나 지운 명령 가운데 마지막으로 완료된 것이 성공한 쓰기이고, 그 뒤로 이 Read가 끝날 때까지 실패하면서 그 블록을 바꾸거나 지운 명령이 없으며, 그 쓰기나 이 Read와 겹쳐 처리된 그 블록을 바꾸거나 지우는 다른 명령이 있음', ref: 6.4.2.1}
   Raw.CacheOn: {t: bool, owner: env, desc: 그 쓰기를 처리할 때 휘발성 쓰기 캐시가 켜져 있었음}
   Raw.Fua: {t: bool, owner: env, desc: 그 쓰기의 FUA 비트가 1이었음}
   Raw.Flushed: {t: bool, owner: env, desc: 그 쓰기가 완료된 뒤 컨트롤러가 종료되기 전에 같은 네임스페이스에 대한 Flush가 성공함}

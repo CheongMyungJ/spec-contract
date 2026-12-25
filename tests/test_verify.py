@@ -273,6 +273,41 @@ def test_injected_defects_are_caught(tmp_path, old, new, code):
     assert (code in codes) if code else not codes
 
 
+def test_a_property_is_proved_again_only_when_something_it_reads_has_changed(tmp_path, monkeypatch):
+    root = tmp_path / "p"
+    signals, both = root / "dictionary" / "d.yaml", [(D, {"when": "go", "then": "out"}), (D, {"when": "not go", "then": "not out"})]
+    props = [{"id": "Q-1", "expr": "implies(go, out)", "text": "t"}, {"id": "Q-2", "expr": "lvl <= 5", "text": "t"}]
+    level = (D, {"then": "lvl == 3"})
+    assert not build(tmp_path, [*both, level], props=props)[0]
+    ran, prove = [], verify.prove_property
+    monkeypatch.setattr(verify, "prove_property", lambda m, q, *a: ran.append(q["id"]) or prove(m, q, *a))
+
+    def again():
+        ran.clear()
+        p = Project(root)
+        res = verify.verify(p, jobs=1)
+        verify.save(p, res)
+        assert [q["verdict"] for q in res["properties"]] == ["proved", "proved"]
+        return ran[:]
+    assert again() == ["Q-1", "Q-2"]
+    first = json.loads((root / "proof" / "ledger.json").read_text())["properties"]
+    assert again() == [] and json.loads((root / "proof" / "ledger.json").read_text())["properties"] == first
+
+    def change(path, a, b):
+        text = path.read_text()
+        assert text.count(a) == 1
+        path.write_text(text.replace(a, b))
+    change(root / "specs" / "s.yaml", "lvl == 3", "lvl == 4")
+    assert again() == ["Q-2"]                       # only its contracts changed
+    change(root / "specs" / "s.yaml", "lvl <= 5", "lvl <= 6")
+    assert again() == ["Q-2"]                       # the property itself changed
+    change(signals, "t: 0..20", "t: 0..19")
+    assert again() == ["Q-2"]                       # a range that it relies on changed
+    assert verify.verify(Project(root), jobs=1, fresh=True) and ran == ["Q-2", "Q-1", "Q-2"]
+    change(root / "specs" / "s.yaml", "lvl == 4", "lvl == 9")
+    assert [q["verdict"] for q in verify.verify(Project(root), jobs=1)["properties"]] == ["proved", "violated"]
+
+
 def test_cache_reuses_only_unchanged_components(tmp_path):
     root = tmp_path / "fan"
     shutil.copytree(ROOT / "examples/fan", root, ignore=shutil.ignore_patterns("proof", "docs"))
@@ -415,9 +450,50 @@ def test_source_audit_demands_a_carrier_for_every_duty(tmp_path):
             "REQ-3": {"verdict": "incomplete", "duties": [{"duty": "100ms", "by": ["FAN-006"]}], "note": "x"}}
     # FAN-007 explains itself in `derived`, so it may cite REQ-1 without carrying a duty of it.
     assert codes(rows) == ["audit-gap REQ-1-A1", "audit-link REQ-1-A1", "audit-link REQ-2", "audit-open REQ-3"]
+    # Nothing is lost, and still the requirement says more than its source: the auditor's finding must not end in a note.
+    more = {**rows["REQ-2"], "added": [{"duty": "within 1 s", "by": ["FAN-004"]}]}
+    assert codes({"REQ-2": more}) == ["audit-added REQ-2", "audit-gap REQ-1-A1", "audit-link REQ-1-A1", "audit-link REQ-2", "audit-open REQ-3"]
     f = next((root / "specs").glob("*.yaml"))
     f.write_text(f.read_text(encoding="utf-8").replace("100ms 이하로", "90ms 이하로"), encoding="utf-8")
     assert "audit-stale REQ-3" in codes()
+
+
+def test_words_are_compared_with_the_source(tmp_path):
+    """No understanding needed: the strength of a standard's sentence, and quantities that no cited request mentions."""
+    root = tmp_path / "p"
+    shutil.copytree(ROOT / "examples/fan", root, ignore=shutil.ignore_patterns("proof", "docs", "audits"))
+    f, inv = root / "specs" / "x.yaml", root / "sources" / "inventory.json"
+    inv.write_text(json.dumps({"statements": [{"id": f"S1-{n}", "section": "1", "page": 1, "kw": "shall", "says": says}
+                                              for n, says in enumerate((["must"], ["should"], ["must", "may"], []))]}))
+    reqs = yaml.safe_load((root / "sources" / "requests.yaml").read_text(encoding="utf-8"))
+    reqs["REQ-9"] = {"text": "88도 아래면 3분 뒤에 끄고, 물은 1.5L까지, 5 이상이면 알림"}
+    (root / "sources" / "requests.yaml").write_text(yaml.safe_dump(reqs, allow_unicode=True), encoding="utf-8")
+
+    def found(src, shall, prio="must", **more):
+        f.write_text(yaml.safe_dump({"spec": "X", "title": "x", "status": "active", "requirements": [
+            {"id": "X-1", "title": "t", "priority": prio, "src": src, "actor": "x", "shall": shall, **more}]}, allow_unicode=True), encoding="utf-8")
+        return [(i.code, i.msg.split(":")[0]) for i in trace.wording(Project(root)) if i.where == "X-1"]
+    assert not found(["S1-0"], "a") and not found(["S1-0", "S1-1"], "a", "should") and not found("S1-2", "a", "may")
+    assert [c for c, _ in found(["S1-1"], "a")] == [c for c, _ in found(["S1-0"], "a", "should")] == [c for c, _ in found(["S1-3"], "a")] == ["strength-differs"]
+    assert not found(["S1-1"], "a", derived="the table on page 3 makes it mandatory")
+    assert not found(["REQ-9"], "880(88.0℃) 미만이면 180초 뒤에 끄고 180000 ms와 1500 mL를 넘지 않아야 한다. 상태는 3(동작 중)이고 `Temp90`과 0 ms와 5초도 된다")
+    assert found(["REQ-9"], "89.0℃ 미만이면 2분 뒤에 꺼야 한다") == [("number-unsourced", "89.0℃, 2분")]
+    assert not found(["REQ-9"], "89.0℃ 미만이면 꺼야 한다", derived="the sensor is off by one")
+    assert not found(["S1-0"], "10초 안에 꺼야 한다")                 # a standard keeps many of its numbers in tables
+
+
+def test_agreement_is_not_reported_as_reached_while_a_person_has_not_answered(tmp_path):
+    root = tmp_path / "p"
+    shutil.copytree(ROOT / "examples/fan", root, ignore=shutil.ignore_patterns("proof", "docs"))
+
+    def row():
+        assert cli.main(["-C", str(root), "--jobs", "1", "build"]) == 0
+        return next(x for x in (root / "docs/verification.md").read_text(encoding="utf-8").splitlines() if x.startswith("| BP6"))
+    assert "사람 확인 대기 (목적 3, 상황 9)" in row()
+    for f in [root / "goals.yaml", *(root / "situations").glob("*.yaml")]:
+        t = f.read_text(encoding="utf-8")
+        f.write_text(t.replace("status: 확인 필요}", "status: 승인, by: Kim}").replace("  status: 확인 필요\n", "  status: 승인\n  by: Kim\n"), encoding="utf-8")
+    assert row().endswith("| 충족 |")
 
 
 def test_blind_review_pack_shows_nested_definitions_but_no_sentence(tmp_path):

@@ -114,7 +114,7 @@
 
 ### NVME-EXE-011 Fabrics에서 인터럽트 기능 미지원
 
-**Where** NVMe over Fabrics를 따르는 경우, 컨트롤러는 Interrupt Coalescing 기능과 Interrupt Vector Configuration 기능을 지원하지 않아야 한다
+**Where** NVMe over Fabrics를 따르는 I/O 컨트롤러나 Administrative 컨트롤러인 경우, 컨트롤러는 Interrupt Coalescing 기능과 Interrupt Vector Configuration 기능을 지원하지 않아야 한다
 
 - **분류:** 기능 · 필수 · EARS 선택 기능
 - **근거:** 두 기능은 PCIe 인터럽트 벡터에만 의미가 있다
@@ -123,7 +123,7 @@
 
 | 계약 | 조건 | 보장 | 판정 |
 |---|---|---|---|
-| C1 | `Impl.Transport == 'Fabrics' and FV.FID in {'IntCoalescing','IntVectorCfg'}` | `not FV.Supported` | 증명됨 |
+| C1 | `Impl.Transport == 'Fabrics' and IDC.CNTRLTYPE in {'IO','Admin'} and FV.FID in {'IntCoalescing','IntVectorCfg'}` | `not FV.Supported` | 증명됨 |
 
 ### NVME-EXE-012 I/O 컨트롤러가 영속 로그에 남기지 않는 기능
 

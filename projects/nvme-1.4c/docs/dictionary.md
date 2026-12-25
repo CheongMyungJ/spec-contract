@@ -397,8 +397,8 @@
 | `Impl.HostId128` | bool | 128비트 Host Identifier를 지원함 |  |
 | `Impl.HostId64` | bool | 컨트롤러가 64비트 Host Identifier를 지원함 |  |
 | `Impl.IoQueues` | bool | 컨트롤러가 I/O 큐를 지원함 |  |
-| `Impl.IopsAligned` | 0..4294967295 | 스트림을 쓰지 않고 네임스페이스의 권장 크기와 정렬을 지킨 작업 부하에서 잰 초당 처리 블록 수 |  |
-| `Impl.IopsUnaligned` | 0..4294967295 | 스트림을 쓰지 않고 권장 크기와 정렬만 어긴 같은 작업 부하에서 잰 초당 처리 블록 수 |  |
+| `Impl.IopsAligned` | 0..4294967295 | 스트림을 쓰지 않고 네임스페이스가 보고한 성능 속성(권장 크기와 정렬, 최적 쓰기 크기, 최적 I/O 경계, 원자 경계)을 모두 지킨 작업 부하에서 잰 초당 처리 블록 수 |  |
+| `Impl.IopsUnaligned` | 0..4294967295 | 스트림을 쓰지 않고 이 성능 속성을 지키지 않은 것만 다른 같은 작업 부하에서 잰 초당 처리 블록 수 |  |
 | `Impl.KaHasMax` | bool | 전송 방식의 바인딩 규격이 Keep Alive Timeout의 최댓값을 정함. PCIe는 정하지 않음 | 7.12 |
 | `Impl.KaMax` | 1..4294967295 ms | 전송 방식의 바인딩 규격이 정한 Keep Alive Timeout의 최댓값 |  |
 | `Impl.KaMin` | 0..4294967295 ms | 전송 방식이나 구현이 지원하는 Keep Alive Timeout의 최솟값 |  |
@@ -1059,10 +1059,11 @@
 | `RPMB.ReqNonce` | 0..340282366920938463463374607431768211455 | 이 Security Receive가 응답을 받으려는 요청 프레임의 Nonce 필드 | Figure 471 |
 | `RPMB.ReqSectors` | 0..4294967295 | 이 Security Receive가 응답을 받으려는 요청 프레임의 Sector Count 필드 | Figure 471 |
 | `Raw.CacheOn` | bool | 그 쓰기를 처리할 때 휘발성 쓰기 캐시가 켜져 있었음 |  |
-| `Raw.Exists` | bool | 이 Read를 제출하기 전에 같은 블록에 대한 쓰기 명령이 성공으로 완료되었고 그 뒤로 그 블록을 바꾸거나 지운 명령이 없음 |  |
+| `Raw.Exists` | bool | 이 Read를 제출하기 전에 그 블록을 바꾸거나 지운 명령 가운데 마지막으로 완료된 것이 성공한 쓰기이고, 그 뒤로 이 Read가 끝날 때까지 실패하면서 그 블록을 바꾸거나 지운 명령이 없으며, 그 쓰기나 이 Read와 겹쳐 처리된 그 블록을 바꾸거나 지우는 다른 명령이 없음 |  |
 | `Raw.Flushed` | bool | 그 쓰기가 완료된 뒤 컨트롤러가 종료되기 전에 같은 네임스페이스에 대한 Flush가 성공함 |  |
 | `Raw.Fua` | bool | 그 쓰기의 FUA 비트가 1이었음 |  |
 | `Raw.OnMedia` | bool | 그 쓰기의 데이터가 그 종료 전에 비휘발성 매체에 기록되어 있었음 | 6.4.2.1 |
+| `Raw.Overlap` | bool | 이 Read를 제출하기 전에 그 블록을 바꾸거나 지운 명령 가운데 마지막으로 완료된 것이 성공한 쓰기이고, 그 뒤로 이 Read가 끝날 때까지 실패하면서 그 블록을 바꾸거나 지운 명령이 없으며, 그 쓰기나 이 Read와 겹쳐 처리된 그 블록을 바꾸거나 지우는 다른 명령이 있음 | 6.4.2.1 |
 | `Raw.UncleanStop` | bool | 그 쓰기가 완료된 뒤 이 Read를 처리하기 전에 7.6.2절의 정상 종료나 급속 종료 절차를 끝내지 못한 컨트롤러 종료가 있었음 |  |
 | `Read.AfterFailedWrite` | bool | 이 Read가 지정한 블록 가운데 마지막으로 보낸 쓰기 명령이 실패한 블록이 있음. 그런 쓰기 명령 하나를 임의로 골라 그 명령이 마지막 쓰기인 블록들만 살펴봄 |  |
 | `Read.FailedCrosses` | bool | 고른 그 실패한 쓰기 명령이 전원 차단 때의 원자 경계(NABSPF)를 넘었음 | 6.4.3 |
@@ -1336,7 +1337,7 @@
 | `Host.QRepair` | QRepair | 손상된 I/O 큐를 되살리는 호스트의 단계. 심각한 오류로 큐가 손상되면 Delete가 되고 그 큐의 삭제가 성공하면 Create가 되며 다시 생성이 성공하거나 리셋이 일어나면 Normal이 된다 |  |
 | `Host.ReadsNid` | bool | 호스트가 이 단계에서 식별 서술자 목록의 서술자 자리 하나를 해석함 |  |
 | `Host.ReclaimsHmb` | bool | 호스트가 이 단계에서 컨트롤러에 빌려준 Host Memory Buffer 영역을 다른 용도로 돌림 |  |
-| `Host.Recovery` | Recovery | 호스트가 보고받은 오류에 대해 고른 복구 방법 |  |
+| `Host.Recovery` | Recovery | 호스트가 보고받은 오류에 대해 수행하는 복구 |  |
 | `Host.ReinitLeft` | bool | 치명적 오류 때문에 Controller Level Reset을 한 뒤 아직 CC.EN을 다시 1로 쓰지 않음 |  |
 | `Host.ResetPlan` | ResetPlan | 호스트가 이 단계에서 NSSR이나 PCI Express의 수단으로 하는 리셋. Controller Reset은 `CC.EN`으로 나타난다 |  |
 | `Host.RetryEvery` | 0..255000 ms | 같은 컨트롤러에 다시 보낼 때 호스트가 쓰는 시도 간격 |  |
@@ -3822,12 +3823,14 @@ Reservation Acquire의 동작 (RACQA)
 
 ### ReadAge
 
-읽기가 돌려준 데이터를 쓴 명령
+읽기가 돌려준 데이터가 어느 명령의 결과인지
 
 | 값 | 설명 |
 |---|---|
 | `Latest` | 읽기를 제출하기 전에 완료된 마지막 쓰기 |
-| `Older` | 그보다 앞선 쓰기 |
+| `Older` | 더 오래된 쓰기. 완료된 뒤에 시작된 다른 명령이 읽기를 제출하기 전에 그 블록을 바꾸거나 지우고 완료된 쓰기이다 |
+| `Concurrent` | 마지막 쓰기나 읽기와 겹쳐 처리된 명령 가운데 더 오래된 쓰기가 아닌 것 (이런 명령 여럿의 데이터가 섞인 것도 여기에 든다) |
+| `Other` | 어느 명령의 결과도 아닌 데이터 |
 
 ### ReadOrigin
 
@@ -3852,13 +3855,13 @@ Read가 돌려준 데이터가 어느 쓰기에서 왔는지
 
 ### Recovery
 
-호스트가 보고받은 오류에 대해 고른 복구 방법
+호스트가 보고받은 오류에 대해 수행하는 복구
 
 | 값 | 설명 |
 |---|---|
 | `None` | 복구하지 않음 |
 | `Retry` | 명령만 다시 보냄 |
-| `Reset` | 컨트롤러를 리셋함 |
+| `Reset` | 7.3절의 리셋 가운데 하나를 함 |
 
 ### RegName
 

@@ -4,7 +4,7 @@ types:
   NsCause: {desc: 이 단계에 네임스페이스 정보가 바뀐 원인, values: {None: 바뀌지 않음, NUSE: Namespace Utilization만 바뀜, ANAGRPID: ANAGRPID 필드만 바뀜, CapacityByAna: ANA 상태 변화 때문에 NUSE와 NVMCAP만 바뀜, FPI: Format Progress Indicator만 바뀜, Attach: 네임스페이스 연결, Detach: 네임스페이스 분리, Delete: 네임스페이스 삭제, Other: 그 밖의 변화}}
   RelCause: {desc: 신뢰성 저하로 볼 수 있는 상황의 원인, values: {None: 없음, MediaError: 많은 매체 오류, InternalError: 내부 오류, ReadOnlyFault: 매체 이상으로 읽기 전용이 됨, ReadOnlyByWp: 네임스페이스 쓰기 보호 상태가 바뀌어 읽기 전용이 됨, BackupFail: 휘발성 메모리 백업 장치 고장}}
   AeStep: {desc: 호스트가 보고받은 이벤트를 처리하는 단계, values: {Idle: 처리 중인 이벤트 없음, Disabling: 보고를 끄는 Set Features의 완료를 기다림, Reading: 로그를 읽는 Get Log Page의 완료를 기다림, Parsed: 로그 분석을 마침}}
-  Recovery: {desc: 호스트가 보고받은 오류에 대해 고른 복구 방법, values: {None: 복구하지 않음, Retry: 명령만 다시 보냄, Reset: 컨트롤러를 리셋함}}
+  Recovery: {desc: 호스트가 보고받은 오류에 대해 수행하는 복구, values: {None: 복구하지 않음, Retry: 명령만 다시 보냄, Reset: 7.3절의 리셋 가운데 하나를 함}}
 signals:
   IDC.AERL: {t: 0..255, owner: cfg, desc: 동시에 남아 있을 수 있는 Asynchronous Event Request의 최대 수 (0부터 세는 값), ref: Figure 251}
   cmd.RAE: {t: bool, owner: host, desc: Get Log Page의 Retain Asynchronous Event 비트. 0이면 이벤트를 지움, ref: Figure 191}
@@ -25,7 +25,7 @@ signals:
   FCAP.SanitizeConfig_Supported: {t: bool, owner: cfg, desc: Sanitize Config 기능을 지원함}
   Impl.AE_SanUnexpDealloc: {t: bool, owner: cfg, desc: 뜻하지 않은 할당 해제를 동반한 Sanitize 완료 이벤트를 지원함, ref: Figure 150}
   Host.TimedOutOp: {t: Op, owner: host, desc: 호스트가 완료가 늦다는 이유로 실패 처리하는 명령의 종류}
-  Host.Recovery: {t: Recovery, owner: host, desc: 호스트가 보고받은 오류에 대해 고른 복구 방법}
+  Host.Recovery: {t: Recovery, owner: host, desc: 호스트가 보고받은 오류에 대해 수행하는 복구}
   Host.AeStep: {t: AeStep, owner: host, init: Idle, desc: 호스트가 보고받은 이벤트를 처리하는 단계, ref: "7.7"}
   AE.SetDone: {t: bool, owner: env, desc: 이벤트 보고를 끄려고 보낸 Set Features의 완료를 호스트가 확인함}
   AE.ReadDone: {t: bool, owner: env, desc: 이벤트의 로그를 읽으려고 보낸 Get Log Page의 완료를 호스트가 확인함}
