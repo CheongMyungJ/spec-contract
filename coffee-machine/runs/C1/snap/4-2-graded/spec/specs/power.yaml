@@ -1,0 +1,180 @@
+title: 전원, 상태 표시, 히터
+requirements:
+  - id: PWR-001
+    title: 켜면서 예열 시작
+    type: functional
+    priority: must
+    src: [REQ-1, REQ-9-A2, REQ-2-A3, REQ-5-A5, REQ-8-A1]
+    while: 직전 주기의 `machine_state`가 0(꺼짐)이고 `boiler_temp_dc`가 930(93.0℃) 미만이며 `SafetyStop`이 아닌 동안
+    when: "`PowerPress`가 일어나면"
+    actor: 제어기
+    shall: 같은 주기에 `machine_state`를 1(예열 중)로 해야 한다
+    why: 보일러를 데우는 동안 아직 커피를 만들 수 없음을 알린다
+    verify: {method: test, criteria: "꺼짐에서 25.0℃와 92.9℃로 전원 버튼을 누른 주기에 1이 나온다"}
+    contracts: [{when: "pre(machine_state) == 0 and PowerPress and boiler_temp_dc < 930 and not SafetyStop", then: "machine_state == 1"}]
+  - id: PWR-002
+    title: 이미 데워진 채로 켜기
+    type: functional
+    priority: must
+    src: [REQ-1, REQ-2-A1, REQ-2-A3, REQ-9-A2, REQ-2-A4, REQ-5-A5, REQ-8-A1, REQ-16-A2, REQ-13-A2]
+    while: 직전 주기의 `machine_state`가 0(꺼짐)이고 `boiler_temp_dc`가 930(93.0℃) 이상 950(95.0℃) 이하이며 `SafetyStop`이 아닌 동안
+    when: "`PowerPress`가 일어나면"
+    actor: 제어기
+    shall: 같은 주기에 `machine_state`를 2(준비)로 해야 한다
+    why: 준비 표시의 조건은 93도뿐이므로 이미 뜨거우면 예열을 거칠 까닭이 없다. 95.0℃를 넘으면 SVC-018에 따라 먼저 식힌다
+    verify: {method: test, criteria: "꺼짐에서 93.0℃와 95.0℃로 전원 버튼을 누른 주기에 2가 나온다"}
+    contracts: [{when: "pre(machine_state) == 0 and PowerPress and boiler_temp_dc >= 930 and boiler_temp_dc <= 950 and not SafetyStop", then: "machine_state == 2"}]
+  - id: PWR-003
+    title: 끄기
+    type: functional
+    priority: must
+    src: [REQ-9, REQ-9-A2, REQ-2-A4, REQ-8-A1, REQ-10-A3, REQ-26-A15]
+    while: 직전 주기의 `machine_state`가 1(예열 중) 또는 2(준비)인 동안
+    when: "`PowerPress`가 일어나면"
+    actor: 제어기
+    shall: 같은 주기에 다른 버튼과 관계없이 `machine_state`를 0(꺼짐)으로 해야 한다
+    why: 만들고 있지 않으면 끝낼 잔이 없으므로 바로 꺼도 된다
+    verify: {method: test, criteria: "예열 중과 준비에서 전원 버튼을 누른 주기에 0이 나온다. 에스프레소, 아메리카노, 온수, 스팀 버튼을 함께 눌러도 같다"}
+    contracts: [{when: "pre(machine_state) in {1, 2} and PowerPress", then: "machine_state == 0"}]
+  - id: PWR-004
+    title: 다 데워지면 준비 표시
+    type: functional
+    priority: must
+    src: [REQ-2, REQ-2-A1, REQ-2-A2, REQ-2-A4, REQ-8-A1]
+    while: 직전 주기의 `machine_state`가 1(예열 중)이고 `PowerPress`와 `SafetyStop`이 모두 아닌 동안
+    when: "`boiler_temp_dc`가 930(93.0℃) 이상이면"
+    actor: 제어기
+    shall: 유닛 위치와 관계없이 `machine_state`를 2(준비)로 해야 한다
+    why: 커피를 주문할 수 있음을 알린다
+    verify: {method: test, criteria: "예열 중 92.9℃에서는 1, 93.0℃가 된 주기에는 2가 나온다. 유닛이 원위치에 없어도 같다"}
+    contracts: [{when: "pre(machine_state) == 1 and not PowerPress and not SafetyStop and boiler_temp_dc >= 930", then: "machine_state == 2"}]
+  - id: PWR-005
+    title: 식으면 예열 중으로 복귀
+    type: functional
+    priority: must
+    src: [REQ-2-A2, REQ-20-A2, REQ-3-A2]
+    while: 직전 주기의 `machine_state`가 2(준비)이고 `PowerPress`와 `OrderPress`와 `SafetyStop`이 모두 아닌 동안
+    when: "`boiler_temp_dc`가 880(88.0℃) 미만이면"
+    actor: 제어기
+    shall: "`machine_state`를 1(예열 중)로 해야 한다"
+    why: 식은 보일러를 준비로 알리지 않는다
+    derived: 같은 주기에 받는 주문이 있으면 준비 상태에서 누른 것이므로 BREW-001, BREW-025, SVC-001, SVC-002에 따라 시작한다. 막힌 버튼은 `OrderPress`에 들지 않으므로 누르지 않은 때와 같다
+    verify: {method: test, criteria: "준비에서 88.0℃이면 2, 87.9℃이면 1이 나온다"}
+    contracts: [{when: "pre(machine_state) == 2 and not PowerPress and not OrderPress and not SafetyStop and boiler_temp_dc < 880", then: "machine_state == 1"}]
+  - id: PWR-006
+    title: 꺼진 동안 히터 끔
+    type: safety
+    priority: must
+    src: [REQ-9, REQ-1-A3, REQ-7-A1]
+    while: "`machine_state`가 0(꺼짐)인 동안"
+    actor: 제어기
+    shall: "`heater_on`을 0으로 해야 한다"
+    why: 꺼진 기기가 가열되지 않게 한다
+    verify: {method: test, criteria: "꺼진 주기부터 온도와 관계없이 히터 출력이 0이다"}
+    contracts: [{when: "machine_state == 0", then: "heater_on == 0"}]
+  - id: PWR-007
+    title: 히터 끄는 온도
+    type: functional
+    priority: must
+    src: [REQ-1, REQ-1-A2, REQ-1-A6]
+    while: "`machine_state`가 1, 2, 3 중 하나이고 `service_state`가 0 또는 1인 동안"
+    when: "`boiler_temp_dc`가 930(93.0℃) 이상이면"
+    actor: 제어기
+    shall: "`heater_on`을 0으로 해야 한다"
+    why: 목표 온도를 넘겨 데우지 않는다. 스팀과 식히기의 히터는 SVC-019부터 SVC-023이 정한다
+    verify: {method: test, criteria: "예열 중, 준비, 동작 중 모두 93.0℃에서 히터가 꺼진다"}
+    contracts: [{when: "machine_state != 0 and service_state in {0, 1} and boiler_temp_dc >= 930", then: "heater_on == 0"}]
+  - id: PWR-008
+    title: 히터 켜는 온도
+    type: functional
+    priority: must
+    src: [REQ-1, REQ-1-A2, REQ-1-A6]
+    while: "`machine_state`가 1, 2, 3 중 하나이고 `service_state`가 0 또는 1인 동안"
+    when: "`boiler_temp_dc`가 920(92.0℃) 미만이면"
+    actor: 제어기
+    shall: "`heater_on`을 1로 해야 한다"
+    why: 추출 온도로 데우고 유지한다
+    verify: {method: test, criteria: "예열 중, 준비, 동작 중 모두 91.9℃에서 히터가 켜진다"}
+    contracts: [{when: "machine_state != 0 and service_state in {0, 1} and boiler_temp_dc < 920", then: "heater_on == 1"}]
+  - id: PWR-009
+    title: 히터 직전 상태 유지
+    type: functional
+    priority: must
+    src: [REQ-1, REQ-1-A2, REQ-1-A6]
+    while: 직전 주기와 이번 주기의 `machine_state`가 모두 1, 2, 3 중 하나이고 이번 주기의 `service_state`가 0 또는 1인 동안
+    when: "`boiler_temp_dc`가 920(92.0℃) 이상 930(93.0℃) 미만이면"
+    actor: 제어기
+    shall: "`heater_on`을 직전 주기의 값으로 유지해야 한다"
+    why: 히터가 자주 켜지고 꺼지지 않게 한다
+    derived: 꺼짐에서 켜지는 주기는 뺐다. 그 주기의 히터는 PWR-012가 정한다
+    verify: {method: test, criteria: "92.0℃와 92.9℃에서 켜져 있던 히터는 켜진 채, 꺼져 있던 히터는 꺼진 채 남는다"}
+    contracts: [{when: "pre(machine_state) != 0 and machine_state != 0 and service_state in {0, 1} and boiler_temp_dc >= 920 and boiler_temp_dc < 930", then: "heater_on == pre(heater_on)"}]
+  - id: PWR-010
+    title: 전원 버튼 직전 값 기억
+    type: functional
+    priority: must
+    src: [REQ-8-A1, REQ-1-A5]
+    actor: 제어기
+    shall: 매 주기 `power_seen`을 이번 주기의 `btn_power` 값으로 해야 한다
+    why: 누르고 있는 동안 켜짐과 꺼짐이 되풀이되지 않게 누르는 순간만 가려낸다
+    verify: {method: test, criteria: "전원 버튼을 3초 누르고 있어도 한 번만 인정한다. 첫 주기부터 눌려 있던 버튼은 뗐다가 다시 눌러야 인정한다"}
+    contracts: [{when: "True", then: "power_seen == btn_power"}]
+  - id: PWR-011
+    title: 에스프레소 버튼 직전 값 기억
+    type: functional
+    priority: must
+    src: [REQ-8-A1, REQ-1-A5, REQ-20-A2, REQ-10-A3, REQ-13-A2]
+    actor: 제어기
+    shall: 매 주기 `espresso_seen`을 이번 주기의 `btn_espresso` 값으로 해야 한다
+    why: 예열 중부터 누르고 있던 버튼이 준비가 되는 순간 주문으로 바뀌지 않게 한다
+    verify: {method: test, criteria: "예열 중부터 누르고 있으면 준비가 되어도 시작하지 않고, 뗐다가 다시 누르면 시작한다"}
+    contracts: [{when: "True", then: "espresso_seen == btn_espresso"}]
+  - id: PWR-012
+    title: 켤 때 바로 데우기
+    type: functional
+    priority: must
+    src: [REQ-1-A6, REQ-1]
+    while: "`boiler_temp_dc`가 930(93.0℃) 미만인 동안"
+    when: "`machine_state`가 0(꺼짐)에서 0이 아닌 값으로 바뀌면"
+    actor: 제어기
+    shall: 같은 주기에 `heater_on`을 1로 해야 한다
+    why: 92.0℃와 93.0℃ 사이에서 켜도 식기를 기다리지 않고 93.0℃까지 데운다. 켜진 히터는 PWR-009에 따라 93.0℃까지 유지된다
+    verify: {method: test, criteria: "92.0℃와 92.9℃에서 켠 주기에 히터가 켜지고 93.0℃가 될 때까지 켜져 있다. 93.0℃에서 켜면 히터는 꺼져 있다"}
+    contracts: [{when: "pre(machine_state) == 0 and machine_state != 0 and boiler_temp_dc < 930", then: "heater_on == 1"}]
+  - id: PWR-013
+    title: 꺼짐 유지
+    type: functional
+    priority: must
+    src: [REQ-9, REQ-1-A5, REQ-2-A3, REQ-5-A5, REQ-10-A3]
+    while: 직전 주기의 `machine_state`가 0(꺼짐)이고 `PowerPress`가 아닌 동안
+    actor: 제어기
+    shall: "`machine_state`를 0(꺼짐)으로 유지해야 한다"
+    why: 전원 버튼을 새로 누르기 전에는 고장이 사라져도 저절로 켜지지 않는다
+    verify: {method: test, criteria: "고장으로 꺼진 뒤 입력이 정상으로 돌아와도 0이 유지되고, 전원 버튼을 새로 눌러야 켜진다"}
+    contracts: [{when: "pre(machine_state) == 0 and not PowerPress", then: "machine_state == 0"}]
+  - id: PWR-014
+    title: 예열 중 유지
+    type: functional
+    priority: must
+    src: [REQ-2, REQ-2-A2, REQ-8-A1, REQ-10-A3, REQ-26-A9]
+    while: 직전 주기의 `machine_state`가 1(예열 중)이고 `PowerPress`와 `SafetyStop`이 모두 아니며 `boiler_temp_dc`가 930(93.0℃) 미만인 동안
+    actor: 제어기
+    shall: "`btn_espresso`, `btn_americano`, `btn_hot_water`, `btn_steam`의 값과 관계없이 `machine_state`를 1(예열 중)로 유지해야 한다"
+    why: 다 데워지기 전에 준비로 알리지 않는다
+    verify: {method: test, criteria: "예열 중 92.9℃에서 에스프레소, 아메리카노, 온수, 스팀 버튼을 눌러도 1이 유지된다"}
+    contracts: [{when: "pre(machine_state) == 1 and not PowerPress and not SafetyStop and boiler_temp_dc < 930", then: "machine_state == 1"}]
+  - id: PWR-015
+    title: 준비 유지
+    type: functional
+    priority: must
+    src: [REQ-2-A2, REQ-8-A1, REQ-20-A2, REQ-24-A2, REQ-26-A9, REQ-26-A7]
+    while: 직전 주기의 `machine_state`가 2(준비)이고 `PowerPress`와 `OrderPress`와 `SafetyStop`이 모두 아니며 `boiler_temp_dc`가 880(88.0℃) 이상인 동안
+    actor: 제어기
+    shall: "`machine_state`를 2(준비)로 유지해야 한다"
+    why: 표시가 자주 바뀌지 않고, 새로 누르지 않은 커피를 만들지 않는다
+    derived: 물통, 물받이, 찌꺼기통, 아메리카노에 모자라는 물 때문에 막힌 버튼은 `OrderPress`에 들지 않으므로 누르지 않은 때와 같다. 커피나 온수가 막혀 있어도 준비로 두는 것은 맡겨져 정한 것이고 결정 D-034에 있다
+    verify: {method: test, criteria: "예열 중에 눌렀다 뗀 에스프레소 버튼은 준비가 된 뒤에도 만들기를 시작하지 않는다. 88.0℃에서 2가 유지된다. 물 보충 표시가 켜진 채 에스프레소, 아메리카노, 온수 버튼을 눌러도 2가 유지된다"}
+    contracts: [{when: "pre(machine_state) == 2 and not PowerPress and not OrderPress and not SafetyStop and boiler_temp_dc >= 880", then: "machine_state == 2"}]
+properties:
+  - {id: PWR-P1, text: "기기가 꺼져 있으면 히터, 그라인더, 유닛 모터, 펌프, 추출 밸브, 온수 밸브, 스팀 밸브가 모두 멈추거나 닫혀 있다", expr: "implies(machine_state == 0, heater_on == 0 and grinder_on == 0 and unit_motor == 0 and pump_on == 0 and valve_brew == 0 and valve_hot_water == 0 and valve_steam == 0)", why: 꺼진 기기가 움직이거나 가열되면 사람이 다칠 수 있다}
+  - {id: PWR-P2, text: "준비로 표시된 동안 보일러는 88.0℃ 이상이다", expr: "implies(machine_state == 2, boiler_temp_dc >= 880)", why: 식은 기기를 준비로 알리지 않는다}

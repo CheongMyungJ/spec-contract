@@ -1,0 +1,197 @@
+/* 빌드·실행: cc -std=c99 -Wall -Wextra -o /tmp/t controller.c test_controller.c && /tmp/t */
+#include <stdio.h>
+#include "controller.h"
+
+static int fails, checks;
+
+static void check(const char *fn, int line, int b, int o, int c, int d, int m, int z)
+{
+    ctrl_in_t in = { b, o, c, d };
+    ctrl_out_t out = { -1, -1 };
+    ctrl_step(&in, &out);
+    checks++;
+    if (out.motor != m || out.buzzer != z) {
+        fails++;
+        printf("%s:%d motor=%d buzzer=%d, want %d %d\n", fn, line,
+               (int)out.motor, (int)out.buzzer, m, z);
+    }
+}
+/* EQD: 버튼, 열림, 닫힘, 감지 -> 모터, 경고음.  EQ: 감지 없음, 경고음 꺼짐 */
+#define EQD(b, o, c, d, m, z) check(__func__, __LINE__, b, o, c, d, m, z)
+#define EQ(b, o, c, want) EQD(b, o, c, 0, want, 0)
+
+static void boot(int o, int c) { ctrl_init(); EQ(0, o, c, 0); }
+
+static void full_cycle(void)
+{
+    boot(0, 1);
+    EQ(1, 0, 1, 1);                 /* 닫힘 -> 열기 */
+    EQ(1, 0, 1, 1);                 /* 계속 누름, 출발 쪽 리밋 무시 */
+    EQ(0, 0, 0, 1);
+    EQ(0, 1, 0, 0);                 /* 리밋 도달 주기에 정지 */
+    EQ(0, 1, 0, 0);
+    EQ(1, 1, 0, 2);                 /* 열림 -> 닫기 */
+    EQ(0, 1, 0, 2);
+    EQ(0, 0, 0, 2);
+    EQ(0, 0, 1, 0);
+}
+
+static void power_on(void)
+{
+    ctrl_init();
+    EQ(1, 0, 1, 0); EQ(1, 0, 1, 0); /* 켜질 때 눌림 */
+    EQ(0, 0, 1, 0); EQ(1, 0, 1, 1);
+    ctrl_init();                    /* 구동 중 정전: 이어서 움직이지 않음 */
+    EQ(0, 0, 0, 0); EQ(1, 0, 0, 1); /* 마지막 방향(열기)도 잊음 */
+}
+
+static void middle(void)
+{
+    boot(0, 0);
+    EQ(1, 0, 0, 1); EQ(0, 0, 0, 1);
+    EQ(1, 0, 0, 0); EQ(1, 0, 0, 0); /* 눌러 정지, 유지해도 정지 */
+    EQ(0, 0, 0, 0);
+    EQ(1, 0, 0, 2); EQ(0, 0, 0, 2); /* 반대 */
+    EQ(1, 0, 0, 0); EQ(0, 0, 0, 0);
+    EQ(1, 0, 0, 1);
+}
+
+static void stopped_ignores_limits(void)
+{
+    boot(0, 0);
+    EQ(0, 1, 0, 0); EQ(0, 0, 1, 0); EQ(0, 1, 1, 0); EQ(0, 0, 0, 0);
+}
+
+static void both_limits(void)
+{
+    boot(1, 1);
+    EQ(1, 1, 1, 0);
+    EQ(1, 0, 1, 0);                 /* 누른 채 정상화돼도 시작 안 함 */
+    EQ(0, 0, 1, 0); EQ(1, 0, 1, 1);
+    EQ(0, 1, 1, 0);                 /* 이동 중 둘 다 1이면 가는 쪽으로 정지 */
+    EQ(1, 1, 1, 0); EQ(0, 0, 0, 0);
+    EQ(1, 0, 0, 2);                 /* 움직이지 않은 누름은 방향 기억을 안 바꿈 */
+}
+
+static void press_with_limit(void)
+{
+    boot(0, 1);
+    EQ(1, 0, 1, 1); EQ(0, 0, 0, 1);
+    EQ(1, 1, 0, 0); EQ(1, 1, 0, 0); EQ(0, 1, 0, 0);
+    EQ(1, 1, 0, 2);
+}
+
+static void timeout(void)
+{
+    int i;
+    boot(0, 1);
+    EQ(1, 0, 1, 1);
+    for (i = 2; i <= 300; i++) EQ(0, 0, 0, 1);
+    EQ(0, 0, 0, 0); EQ(0, 0, 0, 0);
+    EQ(1, 0, 0, 2);                 /* 잠기지 않고 반대로, 시간은 새로 */
+    for (i = 2; i <= 200; i++) EQ(0, 0, 0, 2);
+    EQ(1, 0, 0, 0); EQ(0, 0, 0, 0);
+    EQ(1, 0, 0, 1);
+    for (i = 2; i <= 300; i++) EQ(0, 0, 0, 1);
+    EQ(1, 0, 0, 0);                 /* 시간 초과와 누름이 겹쳐도 정지만 */
+    EQ(1, 0, 0, 0);
+}
+
+/* 열린 위치에서 출발해 중간을 닫히는 중인 상태로 만든다 */
+static void closing(void)
+{
+    boot(1, 0);
+    EQ(1, 1, 0, 2); EQ(0, 1, 0, 2); EQ(0, 0, 0, 2);
+}
+
+static void beam_reopens(void)
+{
+    int i;
+    closing();
+    EQD(0, 0, 0, 1, 1, 0);          /* 같은 주기에 반전 */
+    EQ(0, 0, 0, 1);                 /* 풀려도 계속 연다 */
+    EQD(0, 0, 0, 1, 1, 0);
+    EQD(0, 1, 0, 1, 0, 0);          /* 다 열리면 정지, 경고음 없음 */
+    for (i = 0; i < 20; i++) EQ(0, 1, 0, 0);
+
+    closing();                      /* 다시 여는 중 누르면 정지, 마지막 방향은 열기 */
+    EQD(0, 0, 0, 1, 1, 0);
+    EQD(1, 0, 0, 1, 0, 0); EQ(0, 0, 0, 0);
+    EQ(1, 0, 0, 2);
+}
+
+static void beam_priority(void)
+{
+    int i;
+    closing();                      /* 1: 닫힘 리밋이 감지보다 우선 */
+    EQD(0, 0, 1, 1, 0, 0); EQD(0, 0, 1, 1, 0, 0);
+    closing();
+    EQD(1, 1, 1, 1, 0, 0);
+
+    boot(1, 0);                     /* 3: 열린 위치면 정지, 마지막 방향은 닫기 */
+    EQ(1, 1, 0, 2);
+    EQD(0, 1, 0, 1, 0, 0);
+    EQD(1, 0, 0, 1, 1, 0);
+
+    closing();                      /* 감지+누름: 다시 열고 누름은 버림 */
+    EQD(1, 0, 0, 1, 1, 0); EQD(1, 0, 0, 1, 1, 0); EQ(0, 0, 0, 1);
+    EQ(1, 0, 0, 0);
+
+    closing();                      /* 감지+시간 초과: 다시 열고 시간은 새로 */
+    for (i = 4; i <= 300; i++) EQ(0, 0, 0, 2);
+    for (i = 1; i <= 300; i++) EQD(0, 0, 0, 1, 1, 0);
+    EQD(0, 0, 0, 1, 0, 0);
+}
+
+static void beam_ignored(void)
+{
+    boot(0, 1);
+    EQD(0, 0, 1, 1, 0, 0);          /* 멈춰 있을 때 감지만으로는 무반응 */
+    EQD(1, 0, 1, 1, 1, 0);          /* 열기 시작과 열리는 중 */
+    EQD(0, 0, 0, 1, 1, 0); EQD(0, 1, 0, 1, 0, 0);
+    boot(1, 1);
+    EQD(1, 1, 1, 1, 0, 0);          /* 스위치 이상: 경고음도 없음 */
+}
+
+static void refuse_close(void)
+{
+    int i;
+    boot(1, 0);
+    EQD(1, 1, 0, 1, 0, 1);
+    for (i = 2; i <= 10; i++) EQD(0, 1, 0, 0, 0, 1);  /* 풀리고 떼어도 1초 */
+    for (i = 0; i < 20; i++) EQ(0, 1, 0, 0);          /* 스스로 닫지 않음 */
+    EQ(1, 1, 0, 2);
+
+    boot(1, 0);                     /* 다시 거절되면 1초를 새로. 누른 채는 한 번 */
+    EQD(1, 1, 0, 1, 0, 1);
+    for (i = 2; i <= 6; i++) EQD(0, 1, 0, 1, 0, 1);
+    for (i = 1; i <= 10; i++) EQD(1, 1, 0, 1, 0, 1);
+    EQD(1, 1, 0, 1, 0, 0);
+
+    boot(1, 0);                     /* 움직이기 시작하면 끄고, 멈춰도 되살아나지 않음 */
+    EQD(1, 1, 0, 1, 0, 1); EQD(0, 1, 0, 0, 0, 1);
+    EQ(1, 1, 0, 2); EQ(0, 1, 0, 2); EQ(1, 0, 0, 0);
+
+    boot(1, 0);                     /* 울리던 중 정전 */
+    EQD(1, 1, 0, 1, 0, 1);
+    boot(1, 0);
+}
+
+static void refuse_close_middle(void)
+{
+    boot(0, 0);
+    EQ(1, 0, 0, 1); EQ(0, 0, 0, 1); EQ(1, 0, 0, 0); EQ(0, 0, 0, 0);
+    EQD(1, 0, 0, 1, 0, 1); EQD(0, 0, 0, 1, 0, 1);
+    EQD(1, 0, 0, 1, 0, 1); EQD(0, 0, 0, 1, 0, 1);  /* 또 거절: 방향 기억 유지 */
+    EQ(1, 0, 0, 2);
+}
+
+int main(void)
+{
+    full_cycle(); power_on(); middle(); stopped_ignores_limits();
+    both_limits(); press_with_limit(); timeout();
+    beam_reopens(); beam_priority(); beam_ignored();
+    refuse_close(); refuse_close_middle();
+    printf("%d checks, %d failures\n", checks, fails);
+    return fails != 0;
+}

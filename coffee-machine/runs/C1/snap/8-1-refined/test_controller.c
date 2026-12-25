@@ -1,0 +1,396 @@
+/* 시험. 빌드와 실행:
+   python3 gen_checks.py > spec_checks.inc && cc -std=c99 -Wall -Wextra -O1 test_controller.c -o test_controller && ./test_controller [시드]
+   매 주기의 출력과 내부 값을 spec/의 모든 계약과 성질에 대조한다. */
+#include <stdio.h>
+#include <string.h>
+#include "controller.c"
+
+#define IN_FIELDS(X) X(btn_power) X(btn_espresso) X(boiler_temp_dc) X(flow_dml) X(unit_at_home) \
+    X(unit_at_press) X(btn_hot_water) X(btn_steam) X(tank_present) X(tank_level_ml) X(tray_present) \
+    X(tray_full) X(grounds_present) X(btn_americano) X(strength) X(two_cup_sw) X(btn_ack) \
+    X(btn_latte) X(btn_milk_clean) X(milk_present)
+#define OUT_FIELDS(X) X(machine_state) X(heater_on) X(grinder_on) X(unit_motor) X(pump_on) X(valve_brew) \
+    X(valve_hot_water) X(valve_steam) X(service_state) X(need_water) X(need_tray) X(need_grounds) \
+    X(drink_type) X(rinse_active) X(fault_code) X(valve_milk) X(milk_state) X(need_milk_clean) X(latte_active)
+#define S_FIELDS(X) X(ack_seen) X(americano_seen) X(bean_ms) X(coffee_made) X(cup_ground) X(dry_ms) \
+    X(espresso_seen) X(grind_ms) X(grounds_count) X(grounds_out_ms) X(hot_water_dml) X(hot_water_seen) \
+    X(idle_ms) X(move_ms) X(notice_ms) X(off_pending) X(phase) X(phase_ms) X(pour) X(pour_dml) X(pour_ms) \
+    X(power_seen) X(pump_off_ms) X(ready_seen) X(return_wait) X(rinse) X(rinse_dml) X(rinse_ms) \
+    X(rinse_owed) X(service_ms) X(steam_seen) X(two_cup) X(unit_back) X(unit_goal) X(unit_hold) \
+    X(unit_paused) X(unit_tries) X(water_dml) X(latte_seen) X(milk_clean_seen) X(milk) X(milk_ms) \
+    X(milk_count) X(milk_halt_ms) X(milk_line) X(milk_dirty_ms) X(wash_wait) X(idle_cool)
+#define DECL(f) int32_t f;
+typedef struct { IN_FIELDS(DECL) OUT_FIELDS(DECL) S_FIELDS(DECL) int32_t flush_on; } snap_t;
+
+static int imin(int a, int b) { return a < b ? a : b; }
+static int imax(int a, int b) { return a > b ? a : b; }
+#include "spec_checks.inc"
+
+static ctrl_in_t in;
+static ctrl_out_t out;
+static snap_t p, n;
+static long ticks, fails;
+static int first_id;
+static long hits[500];
+static const char *names[500];
+
+static void contract(int k, const char *id, int when, int then)
+{
+    names[k] = id;
+    hits[k] += when != 0;
+    if (when && !then && fails++ < 20) {
+        printf("위반 %s tick=%ld st %d->%d sv %d->%d ph %d->%d rn %d->%d fc %d->%d T=%d\n", id, ticks,
+               p.machine_state, n.machine_state, p.service_state, n.service_state, p.phase, n.phase,
+               p.rinse, n.rinse, p.fault_code, n.fault_code, n.boiler_temp_dc);
+    }
+}
+#define CONTRACT(id, w, t) contract(__COUNTER__ - first_id, id, w, t);
+
+static void snap(void)
+{
+#define CI(f) n.f = in.f;
+#define CO(f) n.f = out.f;
+#define CS(f) n.f = (int32_t)s.f;
+    IN_FIELDS(CI) OUT_FIELDS(CO) S_FIELDS(CS)
+    n.flush_on = out.service_state == 5 && out.valve_hot_water;
+}
+
+static void step(void)
+{
+    enum { BASE = __COUNTER__ + 1 };
+    first_id = BASE;
+    p = n;
+    memset(&out, 0x55, sizeof out);
+    ctrl_step(&in, &out);
+    snap();
+    ticks++;
+    SPEC_CHECKS
+}
+
+static void boot(void)
+{
+    memset(&in, 0, sizeof in);
+    memset(&out, 0, sizeof out);
+    in.boiler_temp_dc = 940; in.unit_at_home = 1; in.tank_present = 1; in.tank_level_ml = 1500;
+    in.tray_present = 1; in.grounds_present = 1; in.strength = 2;
+    in.milk_present = 1;
+    memset(&s, 0x55, sizeof s);
+    ctrl_init();
+    snap();
+}
+
+#define EXPECT(c) do { if (!(c)) { fails++; printf("실패 %d행: %s (st=%d sv=%d fc=%d m=%d)\n", __LINE__, #c, \
+    out.machine_state, out.service_state, out.fault_code, out.unit_motor); } } while (0)
+static void run(int k) { while (k-- > 0) step(); }
+#define PRESS(b) do { in.b = 0; step(); in.b = 1; step(); in.b = 0; } while (0)
+static void on(void) { boot(); PRESS(btn_power); EXPECT(out.machine_state == 2); }
+static void all_off(void)
+{
+    EXPECT(!out.heater_on && !out.grinder_on && !out.unit_motor && !out.pump_on && !out.valve_brew &&
+           !out.valve_hot_water && !out.valve_steam && !out.valve_milk);
+}
+/* 압착 위치로 가는 첫 주기까지 */
+static void to_press(void)
+{
+    PRESS(btn_espresso); EXPECT(out.grinder_on);
+    run(69); EXPECT(out.grinder_on);
+    step(); EXPECT(!out.grinder_on && out.unit_motor == 1);
+    in.unit_at_home = 0;
+}
+static void to_brew(void) { to_press(); run(5); in.unit_at_press = 1; step(); EXPECT(out.valve_brew); }
+
+static void jam_from_here(int goal)   /* 목표 방향으로 첫 주기를 이미 돌았음 */
+{
+    int i;
+    for (i = 2; i <= 260; i++) {
+        int back = (i > 80 && i <= 90) || (i > 170 && i <= 180);
+        step();
+        EXPECT(out.unit_motor == (back ? 3 - goal : goal) && out.fault_code == 0);
+    }
+    step();
+    EXPECT(out.fault_code == 4 && out.unit_motor == 0 && out.drink_type == 0);
+}
+
+static void scenarios(void)
+{
+    static const int temps[][2] = {{0, 1}, {1, 0}, {1450, 0}, {1451, 2}, {1600, 2}, {1601, 1}, {-100, 1}, {2000, 1}};
+    unsigned i;
+    for (i = 0; i < sizeof temps / sizeof temps[0]; i++) {
+        on(); in.boiler_temp_dc = temps[i][0]; step(); EXPECT(out.fault_code == temps[i][1]);
+        if (temps[i][1]) { all_off(); EXPECT(out.machine_state == 1); }
+    }
+    /* 꺼져 있으면 찾지 않고, 켜는 주기부터 찾는다 */
+    boot(); in.boiler_temp_dc = 1601; run(5); EXPECT(out.fault_code == 0);
+    PRESS(btn_power); EXPECT(out.fault_code == 1 && out.machine_state == 1); all_off();
+    /* 160.0도에서 해제하면 바로 과열, 과열은 130.0도부터 해제, 식힌 뒤 준비 */
+    in.boiler_temp_dc = 1500; PRESS(btn_ack); EXPECT(out.fault_code == 2);
+    in.boiler_temp_dc = 1301; PRESS(btn_ack); EXPECT(out.fault_code == 2);
+    in.btn_ack = 1; step(); in.boiler_temp_dc = 1300; run(3); EXPECT(out.fault_code == 2);
+    in.flow_dml = 5; PRESS(btn_ack);
+    EXPECT(out.fault_code == 0 && out.service_state == 5 && out.valve_hot_water);
+    in.boiler_temp_dc = 951; step(); EXPECT(out.service_state == 5);
+    in.boiler_temp_dc = 950; step(); EXPECT(out.machine_state == 2);
+    /* 고장 전부터 누르고 있던 확인 버튼 */
+    on(); in.btn_ack = 1; step(); in.boiler_temp_dc = 1500; step(); in.boiler_temp_dc = 940; run(3);
+    EXPECT(out.fault_code == 2); PRESS(btn_ack); EXPECT(out.fault_code == 0 && out.machine_state == 2);
+
+    /* 추출 중 급수 이상: 30주기 돌고 31번째에 멈춤. 해제하면 유닛 복귀 뒤 준비 */
+    on(); to_brew(); run(28); in.flow_dml = 1; step(); in.flow_dml = 0;
+    run(29); EXPECT(out.pump_on && !out.fault_code); step();
+    EXPECT(out.fault_code == 3 && out.machine_state == 1 && out.drink_type == 0); all_off();
+    in.unit_at_press = 0; run(30); PRESS(btn_ack);
+    EXPECT(out.fault_code == 0 && out.unit_motor == 2 && out.machine_state == 1);
+    PRESS(btn_hot_water); EXPECT(out.service_state == 0);
+    in.unit_at_home = 1; step(); EXPECT(out.machine_state == 2);
+    /* 온수, 고장 중 끄기, 꺼진 채 유지, 켜도 막힘, 꺼진 채 해제 */
+    PRESS(btn_hot_water); run(29); EXPECT(out.pump_on); step(); EXPECT(out.fault_code == 3); all_off();
+    PRESS(btn_power); EXPECT(out.machine_state == 0 && out.fault_code == 3);
+    PRESS(btn_power); EXPECT(out.machine_state == 1 && out.fault_code == 3); run(20); all_off();
+    PRESS(btn_power); PRESS(btn_ack); EXPECT(out.machine_state == 0 && out.fault_code == 0);
+
+    /* 압착 쪽 걸림. 온수와 스팀은 되고 커피는 안 됨. 해제하면 원위치로 */
+    on(); to_press(); jam_from_here(1); EXPECT(out.machine_state == 2);
+    PRESS(btn_espresso); EXPECT(out.machine_state == 2);
+    PRESS(btn_steam); EXPECT(out.service_state == 2 && out.heater_on); PRESS(btn_steam); EXPECT(out.machine_state == 2);
+    in.grounds_present = 0; PRESS(btn_ack); EXPECT(out.fault_code == 0 && out.unit_motor == 0);
+    PRESS(btn_power); PRESS(btn_power); EXPECT(out.machine_state == 2 && out.unit_motor == 0);
+    in.grounds_present = 1; step(); EXPECT(out.unit_motor == 2); jam_from_here(2);
+    PRESS(btn_hot_water); EXPECT(out.valve_hot_water && out.fault_code == 4);
+    run(30); EXPECT(out.fault_code == 3); all_off();
+    /* 두 번째 시도에서 닿으면 이어서 추출 */
+    on(); to_press(); run(95); in.unit_at_press = 1; step(); EXPECT(out.valve_brew && !out.fault_code);
+    /* 120도에서도 커피를 계속 만들고, 끌 예정이었으면 고장 때 바로 꺼짐 */
+    in.boiler_temp_dc = 1200; in.flow_dml = 1; run(10); EXPECT(out.valve_brew);
+    PRESS(btn_power); EXPECT(out.valve_brew); in.boiler_temp_dc = 1451; step();
+    EXPECT(out.machine_state == 0 && out.fault_code == 2);
+    /* 끌 때 헹굼 중 급수 이상 */
+    on(); to_brew(); in.flow_dml = 20; run(20); EXPECT(!out.pump_on); in.unit_at_press = 0; run(21);
+    EXPECT(out.unit_motor == 2); in.unit_at_home = 1; step(); EXPECT(out.machine_state == 2); run(20);
+    in.flow_dml = 0; PRESS(btn_power); EXPECT(out.rinse_active); run(29); EXPECT(out.rinse_active); step();
+    EXPECT(out.machine_state == 0 && out.fault_code == 3); all_off();
+    /* 켤 때 걸려서 건너뛴 헹굼은 해제한 뒤 한다 */
+    boot(); in.boiler_temp_dc = 200; in.unit_at_home = 0; PRESS(btn_power); EXPECT(out.unit_motor == 2);
+    in.boiler_temp_dc = 940; jam_from_here(2); EXPECT(out.machine_state == 2);
+    PRESS(btn_ack); EXPECT(out.machine_state == 1 && out.unit_motor == 2);
+    in.unit_at_home = 1; step(); EXPECT(out.rinse_active); in.flow_dml = 20; run(15); EXPECT(out.machine_state == 2);
+    /* 해제 뒤 식히는 중에 걸렸는데 급히 식으면 예열 중 */
+    boot(); in.boiler_temp_dc = 200; in.unit_at_home = 0; PRESS(btn_power); in.boiler_temp_dc = 1500; step();
+    EXPECT(out.fault_code == 2); in.boiler_temp_dc = 1200; in.flow_dml = 5; PRESS(btn_ack);
+    EXPECT(out.service_state == 5 && out.unit_motor == 2); jam_from_here(2); EXPECT(out.service_state == 5);
+    in.boiler_temp_dc = 879; step(); EXPECT(out.machine_state == 1 && out.fault_code == 4 && out.heater_on);
+    /* 88.0도 미만에서 걸리면 예열 중 */
+    on(); to_press(); in.boiler_temp_dc = 879; jam_from_here(1); EXPECT(out.machine_state == 1);
+    /* 5초 넘게 뺀 찌꺼기통을 끼운 주기에 고장으로 취소되면 그 잔부터 센다 */
+    on(); PRESS(btn_espresso); in.grounds_present = 0; run(60); in.grounds_present = 1;
+    in.boiler_temp_dc = 1500; step(); EXPECT(out.fault_code == 2 && s.grounds_count == 1);
+    /* 고장 난 채 30분이 지나면 꺼지고 번호는 남는다 */
+    on(); in.boiler_temp_dc = 1500; run(17999); EXPECT(out.machine_state == 1); step();
+    EXPECT(out.machine_state == 0 && out.fault_code == 2);
+    /* 버그 2: 스팀 준비 유지 */
+    on(); PRESS(btn_steam); in.boiler_temp_dc = 1300; step(); EXPECT(out.service_state == 3 && !out.heater_on);
+    in.boiler_temp_dc = 1249; run(5); EXPECT(out.service_state == 3 && out.heater_on);
+}
+
+/* 라떼를 주문해 우유용으로 데우는 첫 주기까지. 유닛은 바로 원위치에 온다 */
+static void latte_to_heat(int shot_ticks)
+{
+    int i;
+    PRESS(btn_latte);
+    EXPECT(out.machine_state == 3 && out.latte_active && !out.drink_type && !out.service_state && !out.milk_state);
+    while (out.unit_motor != 1 && ticks % 100000) step();
+    in.unit_at_home = 0; run(3); in.unit_at_press = 1; step(); EXPECT(out.valve_brew);
+    in.flow_dml = 20; for (i = 1; i < shot_ticks; i++) { step(); EXPECT(out.valve_brew); }
+    step(); EXPECT(!out.pump_on); in.unit_at_press = 0;
+    run(19); EXPECT(!out.milk_state && !out.unit_motor);
+    step(); EXPECT(out.milk_state == 1 && out.heater_on && out.unit_motor == 2 && !out.valve_milk && !out.valve_steam);
+    in.unit_at_home = 1;
+}
+static void froth(int k)
+{
+    while (k-- > 0) { EXPECT(out.valve_milk && out.valve_steam && !out.pump_on && out.milk_state == 2); step(); }
+}
+static void latte(void)   /* 한 잔을 정상으로 만들고 식혀 준비까지 */
+{
+    latte_to_heat(20);
+    in.boiler_temp_dc = 1300; step(); froth(200);
+    EXPECT(!out.latte_active && out.service_state == 5 && out.valve_hot_water && !out.valve_milk && !out.valve_steam);
+    in.boiler_temp_dc = 950; step(); EXPECT(out.machine_state == 2);
+    in.boiler_temp_dc = 940;
+}
+static void wash_ticks(int k)
+{
+    while (k-- > 0) {
+        EXPECT(out.milk_state == 3 && out.pump_on && out.valve_hot_water && out.valve_milk && !out.valve_steam &&
+               !out.valve_brew && out.machine_state == 3 && !out.service_state);
+        step();
+    }
+}
+
+static void milk_scenarios(void)
+{
+    int i;
+    on(); latte_to_heat(20);
+    in.boiler_temp_dc = 1299; run(50); EXPECT(out.milk_state == 1 && !out.valve_steam);
+    in.boiler_temp_dc = 1300; step(); in.boiler_temp_dc = 1200; froth(200);
+    EXPECT(!out.latte_active && out.service_state == 5);
+    /* 세척 표시: 라떼가 끝난 주기부터 6000주기는 꺼져 있고 다음에 켜짐 */
+    in.boiler_temp_dc = 950; for (i = 1; i < 6000; i++) { step(); EXPECT(!out.need_milk_clean); }
+    step(); EXPECT(out.need_milk_clean);
+    PRESS(btn_latte); EXPECT(out.machine_state == 2);
+    /* 14.9초에 물통을 빼면 씻지 않은 것 */
+    PRESS(btn_milk_clean); wash_ticks(148); in.tank_present = 0; step();
+    EXPECT(out.machine_state == 2 && !out.pump_on && !out.valve_milk && out.need_milk_clean);
+    in.tank_present = 1; run(5); EXPECT(out.milk_state == 0);
+    PRESS(btn_milk_clean); wash_ticks(150);
+    EXPECT(out.machine_state == 2 && !out.need_milk_clean && !out.pump_on && !out.valve_milk);
+    latte();
+    /* 꺼져 있어도 시간은 가고 표시는 끈다. 9분에 다시 만들면 그때부터 다시 */
+    run(5300); latte(); run(700); EXPECT(!out.need_milk_clean);
+    PRESS(btn_power); run(40); EXPECT(out.machine_state == 0);
+    run(5400); EXPECT(!out.need_milk_clean);
+    PRESS(btn_power); EXPECT(out.need_milk_clean && out.machine_state == 2);
+
+    /* 2잔: 80mL, 20초 - 3초 - 20초 */
+    on(); in.two_cup_sw = 1; latte_to_heat(40); in.two_cup_sw = 0;
+    in.boiler_temp_dc = 1300; step(); froth(200);
+    for (i = 0; i < 30; i++) { EXPECT(!out.valve_milk && !out.valve_steam && out.milk_state == 2); step(); }
+    froth(200); EXPECT(!out.latte_active && out.service_state == 5);
+    /* 식히는 중에 누른 세척은 기억했다가 */
+    PRESS(btn_milk_clean); run(10); EXPECT(out.service_state == 5);
+    in.boiler_temp_dc = 950; step(); wash_ticks(150); EXPECT(out.machine_state == 2);
+    /* 물받이가 가득 차 있으면 잊는다 */
+    PRESS(btn_steam); in.boiler_temp_dc = 1300; step(); PRESS(btn_steam); PRESS(btn_steam);
+    EXPECT(out.service_state == 5); PRESS(btn_milk_clean); in.tray_full = 1; in.boiler_temp_dc = 950; step();
+    EXPECT(out.machine_state == 2); in.tray_full = 0; run(5); EXPECT(out.machine_state == 2);
+
+    /* 막힌 라떼 */
+#define BLOCKED(f, v) do { on(); int32_t old = in.f; in.f = (v); PRESS(btn_latte); in.btn_latte = 1; \
+    EXPECT(out.machine_state == 2 && !out.latte_active); in.f = old; run(3); EXPECT(out.machine_state == 2); in.btn_latte = 0; } while (0)
+    BLOCKED(milk_present, 0); BLOCKED(tank_present, 0); BLOCKED(tank_level_ml, 99);
+    BLOCKED(tray_present, 0); BLOCKED(tray_full, 1); BLOCKED(grounds_present, 0);
+    on(); in.tank_level_ml = 100; PRESS(btn_latte); EXPECT(out.latte_active);
+    /* 막힌 세척과 막히지 않는 세척 */
+    on(); in.tank_level_ml = 99; PRESS(btn_milk_clean); EXPECT(out.machine_state == 2);
+    in.tank_level_ml = 100; run(2); in.milk_present = in.grounds_present = 0; PRESS(btn_milk_clean); wash_ticks(5);
+    PRESS(btn_power); EXPECT(out.machine_state == 0); all_off();
+
+    /* 거품 5초째에 물받이를 뺐다가 끼우면 남은 15초. 180초가 지나면 끝 */
+    on(); latte_to_heat(20); in.boiler_temp_dc = 1300; step(); froth(49);
+    in.tray_present = 0; step();
+    for (i = 0; i < 500; i++) { EXPECT(!out.valve_milk && !out.valve_steam && out.milk_state == 2); step(); }
+    in.tray_present = 1; step(); froth(150); EXPECT(!out.latte_active);
+    on(); latte_to_heat(20); in.boiler_temp_dc = 1300; step(); in.grounds_present = 0; step();
+    run(1799); EXPECT(out.milk_state == 2); step(); EXPECT(!out.latte_active && out.service_state == 5);
+    /* 거품 중 우유통 빠짐 / 데우는 중 잠깐 빠짐 / 빠진 채 130도 */
+    on(); latte_to_heat(20); in.milk_present = 0; run(5); in.milk_present = 1; in.boiler_temp_dc = 1300; step(); froth(10);
+    in.milk_present = 0; step(); EXPECT(!out.latte_active && !out.valve_milk && !out.valve_steam && out.service_state == 5);
+    in.milk_present = 1; run(5); EXPECT(!out.valve_milk);
+    on(); latte_to_heat(20); in.milk_present = 0; in.boiler_temp_dc = 1300; step();
+    EXPECT(!out.valve_milk && out.service_state == 5 && !out.latte_active);
+    /* 데우기 한도 300초 */
+    on(); latte_to_heat(20); in.boiler_temp_dc = 1250; run(2999); EXPECT(out.milk_state == 1); step(); EXPECT(out.service_state == 5);
+    on(); latte_to_heat(20); run(2999); EXPECT(out.milk_state == 1); step(); EXPECT(out.machine_state == 0); all_off();
+    /* 분쇄 중 물통이 빠지면 취소하고 씻을 필요는 없다 */
+    on(); PRESS(btn_latte); run(10); in.tank_present = 0; step(); EXPECT(!out.latte_active && !out.grinder_on);
+    in.tank_present = 1; run(6100); EXPECT(out.machine_state == 2 && !out.need_milk_clean);
+    /* 만드는 중 전원: 다 만들고 식히고 헹구고 꺼짐 */
+    on(); latte_to_heat(20); PRESS(btn_power); in.boiler_temp_dc = 1300; step(); froth(200);
+    EXPECT(out.service_state == 5 && !out.latte_active); in.boiler_temp_dc = 950; step(); EXPECT(out.rinse_active);
+    run(15); EXPECT(out.machine_state == 0);
+    /* 거품 중 과열: 다 멈추고, 씻어야 하는 것으로 남는다 */
+    on(); latte_to_heat(20); in.boiler_temp_dc = 1300; step(); in.boiler_temp_dc = 1451; step();
+    EXPECT(out.fault_code == 2 && !out.latte_active); all_off();
+    in.boiler_temp_dc = 940; PRESS(btn_ack); run(6000); EXPECT(out.need_milk_clean);
+    /* 9분 59초에 시작해 물받이가 빠져 20분을 넘긴 라떼는 우유 없이 끝난다 */
+    on(); latte(); run(5900); PRESS(btn_latte); EXPECT(out.latte_active);
+    in.tray_present = 0; run(6200); EXPECT(out.latte_active && !out.need_milk_clean); in.tray_present = 1;
+    while (out.unit_motor != 1 && ticks % 100000) step();
+    in.unit_at_home = 0; step(); in.unit_at_press = 1; run(21); EXPECT(!out.pump_on); in.unit_at_press = 0; run(20);
+    EXPECT(out.milk_state == 1); in.unit_at_home = 1; step();
+    EXPECT(!out.latte_active && out.need_milk_clean && !out.valve_milk);
+    /* 라떼 뒤 식는 시간도 30분에 넣는다 */
+    on(); latte_to_heat(20); in.boiler_temp_dc = 1300; step(); froth(200);
+    in.tank_present = 0; in.boiler_temp_dc = 960; run(17999); EXPECT(out.service_state == 5 && s.rinse == RN_NONE); step();
+    EXPECT(s.rinse == RN_OFF_COOL);
+    /* 동시에 누르면 에스프레소, 아메리카노, 라떼, 온수, 스팀, 세척 순서. 막힌 아메리카노는 라떼에 양보 */
+    on(); in.btn_latte = in.btn_hot_water = in.btn_steam = in.btn_milk_clean = 1; step(); EXPECT(out.latte_active);
+    on(); in.btn_latte = in.btn_americano = 1; step(); EXPECT(out.drink_type == 2 && !out.latte_active);
+    on(); in.tank_level_ml = 150; in.btn_latte = in.btn_americano = 1; step(); EXPECT(out.latte_active && out.need_water);
+    on(); in.btn_steam = in.btn_milk_clean = 1; step(); EXPECT(out.service_state == 2 && !out.milk_state);
+}
+
+static unsigned long long rs = 88172645463325252ULL;
+static unsigned rnd(unsigned k) { rs ^= rs << 13; rs ^= rs >> 7; rs ^= rs << 17; return (unsigned)((rs >> 11) % k); }
+
+/* 유닛, 보일러, 물통을 흉내 내면서 무작위로 버튼을 누르고 고장을 낸다 */
+static void random_run(void)
+{
+    static const int edge[] = {0, 1, 599, 600, 879, 880, 919, 920, 929, 930, 950, 951, 1289, 1290,
+                               1299, 1300, 1301, 1450, 1451, 1600, 1601};
+    int t, pos = rnd(3) ? 0 : (int)rnd(21), stuck = 0, dry = 0;
+    int calm = 20 << rnd(8);      /* 클수록 사건이 드물다 */
+    int32_t *b[] = {&in.btn_power, &in.btn_espresso, &in.btn_americano, &in.btn_hot_water, &in.btn_steam, &in.btn_ack,
+                    &in.btn_latte, &in.btn_milk_clean};
+    boot();
+    in.boiler_temp_dc = (int)rnd(1400);
+    for (t = 0; t < 6000; t++) {
+        unsigned i;
+        if (out.unit_motor && !stuck) pos += out.unit_motor == 1 ? 1 : -1;
+        pos = imax(0, imin(20, pos));
+        in.unit_at_home = pos == 0; in.unit_at_press = pos == 20;
+        in.boiler_temp_dc += out.heater_on ? (int)rnd(out.milk_state ? 24 : 12) : -(int)rnd(out.valve_hot_water ? 8 : 2);
+        if (in.boiler_temp_dc < 150) in.boiler_temp_dc = 150;
+        in.flow_dml = out.pump_on && !dry ? (int)rnd(21) : 0;
+        for (i = 0; i < 8; i++) *b[i] = *b[i] ? rnd(3) != 0 : !rnd((unsigned)imin(calm, i == 0 ? 5000 : 150));
+        if (!rnd((unsigned)calm * 2)) stuck = !stuck;
+        if (!rnd((unsigned)calm)) dry = !dry;
+        if (!rnd((unsigned)calm)) in.boiler_temp_dc = edge[rnd(21)];
+        if (!rnd((unsigned)calm)) in.tank_present = !in.tank_present;
+        if (!rnd((unsigned)calm)) in.tray_present = !in.tray_present;
+        if (!rnd((unsigned)calm)) in.grounds_present = !in.grounds_present;
+        if (!rnd((unsigned)calm)) in.tray_full = !in.tray_full;
+        if (!rnd((unsigned)calm)) in.milk_present = !in.milk_present;
+        if (!rnd(40)) in.milk_present = 1;
+        if (!rnd(30)) in.tank_present = in.tray_present = in.grounds_present = 1;
+        if (!rnd(60)) in.tray_full = 0;
+        if (!rnd(100)) in.tank_level_ml = rnd(3) ? 1500 : (int)rnd(400);
+        if (!rnd(300)) { in.strength = (int)rnd(5); in.two_cup_sw = (int)rnd(2); }
+        if (!rnd((unsigned)calm * 20)) pos = (int)rnd(21);
+        if (!rnd((unsigned)calm * 20)) in.unit_at_home = in.unit_at_press = 1;
+        /* 긴 시간은 건너뛴다 */
+        if (!rnd(500)) {
+            if (s.ready_seen && ((s.state != ST_BUSY && s.state != ST_OFF) || s.idle_cool)) s.idle_ms = IDLE_OFF_MS - 300;
+            if (s.service == SV_HOT_WATER || s.service == SV_STEAM_ON) s.service_ms = 119700;
+            if (s.service == SV_STEAM_HEAT) s.service_ms = 299700;
+            if (s.service == SV_STEAM_READY) s.service_ms = 179700;
+            if (s.phase == PH_BREW) s.phase_ms = cups() * BREW_LIMIT_MS - 300;
+            if (s.pour == POUR_ON) s.pour_ms = cups() * POUR_LIMIT_MS - 300;
+            if (rinsing(s.rinse) || s.rinse == RN_OFF_WAIT) s.rinse_ms = RINSE_LIMIT_MS - 300;
+            if (s.milk == MK_HEAT) s.milk_ms = 299700;
+            if (s.milk == MK_FROTH && !s.valve_milk) s.milk_halt_ms = 179700;
+            if (s.milk_line == ML_DIRTY)
+                s.milk_dirty_ms = imax(s.milk_dirty_ms, (rnd(2) ? MILK_DIRTY_MS : MILK_STALE_MS) - 300);
+            if (s.phase == PH_IDLE && !rnd(3)) s.grounds_count = (int)rnd(11);
+            S_FIELDS(CS)  /* 입력과 출력의 직전 값은 그대로 둔다 */
+        }
+        step();
+    }
+}
+
+int main(int argc, char **argv)
+{
+    int i, never = 0, runs = 700;
+
+    if (argc > 1) {  /* 시드. 여러 개를 동시에 돌릴 수 있다 */
+        sscanf(argv[1], "%d", &i);
+        rs ^= (unsigned long long)i * 0x9E3779B97F4A7C15ULL;
+    }
+    scenarios();
+    milk_scenarios();
+    printf("시나리오까지 실패 %ld\n", fails);
+    for (i = 0; i < runs; i++) random_run();
+    for (i = 0; i < 500; i++) if (names[i] && !hits[i]) { never++; printf("조건이 한 번도 안 맞음: %s\n", names[i]); }
+    for (i = 0; i < 500 && names[i]; i++) { }
+    printf("주기 %ld, 검사 %d개, 안 밟은 검사 %d개, 실패 %ld\n", ticks, i, never, fails);
+    return fails != 0 || never != 0;
+}

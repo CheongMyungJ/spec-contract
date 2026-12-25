@@ -1,0 +1,43 @@
+SAFE-003:
+  digest: 571d3d5767a413e1
+  verdict: match
+  by: back-translator
+  back: 제어기는 SameMove(이번 주기의 unit_goal이 0이 아니고 직전 주기와 같음)이고 BackStart도 BackEnd도 아니며 이번 주기의 unit_paused가 0이면 move_ms를 MoveTime(직전 주기의 unit_paused가 1이면 0 ms, 아니면 직전 move_ms + 100 ms)과 8000 ms 중 작은 값으로 하고,
+    그 밖의 경우에는 0 ms로 한다.
+SAFE-004:
+  digest: 11c269f7d8a49c77
+  verdict: match
+  by: back-translator
+  back: 제어기는 이번 주기의 machine_state가 3(동작 중)이고 직전 주기의 phase가 Brew(추출)였으며 StepTime이 BrewLimit(직전 two_cup이 0(1잔)이면 60초, 1(2잔)이면 120초) 이상이면, 이번 주기의 phase를 Rest(압력 빼기)로 한다.
+SAFE-005:
+  digest: 67b5650902efc9c7
+  verdict: match
+  by: back-translator
+  back: 제어기는 이번 주기의 machine_state가 3(동작 중)이고 직전 주기의 phase가 Brew(추출)였으며, 이번 주기에 BrewHold(물받이나 찌꺼기통이 빠짐)가 아니고 unit_at_press가 0(압착 위치에 없음)이면, 이번 주기의 phase를 Rest(압력 빼기)로 한다.
+  note: '검토자 의견: BrewHold인 동안에는 유닛이 압착 위치를 벗어나도 이 식은 아무것도 요구하지 않는다.'
+SAFE-006:
+  digest: 773b70ea0840833d
+  verdict: match
+  by: back-translator
+  back: 제어기는 이번 주기에 SwitchFault(원위치 스위치와 압착 위치 스위치가 모두 1)이면, 이번 주기의 machine_state를 0(꺼짐)으로 한다.
+SAFE-007:
+  digest: dcfbc13edc817bec
+  verdict: match
+  by: back-translator
+  back: 제어기는 이번 주기에 HeatFail이면(직전 service_state가 2(스팀 데우는 중)였고 직전 service_ms에 100ms를 더한 값이 300초 이상이며 이번 주기 보일러 온도가 95.0℃ 이하이면), 이번 주기의 machine_state를 0(꺼짐)으로 한다.
+SAFE-P1:
+  digest: 1cbb73829802905f
+  verdict: match
+  by: back-translator
+  back: 매 주기, 추출 밸브가 열려 있고 헹굼 표시가 0이면 지금 단계에서 지난 시간 phase_ms가 2잔이면 120초 미만, 1잔이면 60초 미만이다.
+  note: 헹굼 중 추출 밸브가 열려 있는 시간은 제한하지 않는다. phase_ms는 Brew에서 밸브가 열린 시간만 세므로 추출이 멈춘 시간은 들지 않는다.
+SAFE-P2:
+  digest: c494c936328608ee
+  verdict: match
+  by: back-translator
+  back: 매 주기, unit_motor가 0이 아니면 이번 주기의 move_ms는 8000 ms 미만이고, 또한 StateOk가 성립한다.
+SAFE-P3:
+  digest: be4b9e152324bcc8
+  verdict: match
+  by: back-translator
+  back: 매 주기, 보일러 온도가 0.0℃ 이하이거나 145.0℃를 넘으면 heater_on, valve_brew, valve_steam은 모두 0이고, 또한 StateOk가 성립한다.

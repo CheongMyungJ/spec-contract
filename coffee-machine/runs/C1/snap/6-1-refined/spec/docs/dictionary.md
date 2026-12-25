@@ -1,0 +1,167 @@
+<!-- specc가 생성한 문서입니다. 직접 고치지 말고 specs/, dictionary/의 YAML을 고치세요. -->
+
+# 신호 사전
+
+계약에 쓰이는 이름은 모두 여기서 한 번만 정의합니다.
+
+값은 한 단계(레지스터 접근 하나, 명령 하나의 처리, 리셋 같은 사건 하나)가 끝났을 때의 값이고 `pre(x)`는 직전 단계의 값입니다. '대상 …'이나 '살펴보는 …'은 임의로 고른 하나를 뜻하며 단계가 지나도 같은 것을 가리킵니다. 그래서 그렇게 쓴 계약은 모든 대상에서 성립합니다.
+
+## 소유자: input
+
+| 이름 | 형 | 설명 | 출처 |
+|---|---|---|---|
+| `boiler_temp_dc` | -100..2000 | 보일러 온도 센서 측정값. 0.1℃ 단위 (930 = 93.0℃) |  |
+| `btn_ack` | 0..1 | 이번 주기의 확인 버튼. 누르고 있는 동안 1, 아니면 0 |  |
+| `btn_americano` | 0..1 | 이번 주기의 아메리카노 버튼. 누르고 있는 동안 1, 아니면 0 |  |
+| `btn_espresso` | 0..1 | 이번 주기의 에스프레소 버튼. 누르고 있는 동안 1, 아니면 0 |  |
+| `btn_hot_water` | 0..1 | 이번 주기의 온수 버튼. 누르고 있는 동안 1, 아니면 0 |  |
+| `btn_power` | 0..1 | 이번 주기의 전원 버튼. 누르고 있는 동안 1, 아니면 0 |  |
+| `btn_steam` | 0..1 | 이번 주기의 스팀 버튼. 누르고 있는 동안 1, 아니면 0 |  |
+| `flow_dml` | 0..20 | 직전 100ms 동안 펌프를 지나간 물의 양. 0.1mL 단위 |  |
+| `grounds_present` | 0..1 | 찌꺼기통 장착 감지. 1 = 장착됨, 0 = 빠져 있음 |  |
+| `strength` | 0..4 | 농도 다이얼 위치. 1 = 연하게, 2 = 보통, 3 = 진하게. 그 밖의 값은 다이얼 고장이며, 증명에서는 0과 4가 그 밖의 모든 값을 대표한다 |  |
+| `tank_level_ml` | 0..1800 | 물통에 남은 물. mL 단위 |  |
+| `tank_present` | 0..1 | 물통 장착 감지. 1 = 장착됨, 0 = 빠져 있음 |  |
+| `tray_full` | 0..1 | 물받이 만수 감지. 1 = 가득 참 |  |
+| `tray_present` | 0..1 | 물받이 장착 감지. 1 = 장착됨, 0 = 빠져 있음 |  |
+| `two_cup_sw` | 0..1 | 2잔 스위치. 0 = 1잔, 1 = 2잔 |  |
+| `unit_at_home` | 0..1 | 추출 유닛 원위치 스위치. 1 = 원위치에 있음 |  |
+| `unit_at_press` | 0..1 | 추출 유닛 압착 위치 스위치. 1 = 압착 위치에 있음 |  |
+
+## 소유자: controller
+
+| 이름 | 형 | 설명 | 출처 | 언급이 없을 때 |
+|---|---|---|---|---|
+| `ack_seen` | 0..1 | 다음 주기에 비교할 확인 버튼 값 (내부 값). 처음 전기가 들어올 때는 눌려 있던 것으로 본다 |  | 없음 (항상 결정됨을 증명) |
+| `americano_seen` | 0..1 | 다음 주기에 비교할 아메리카노 버튼 값 (내부 값). 처음 전기가 들어올 때는 눌려 있던 것으로 본다 |  | 없음 (항상 결정됨을 증명) |
+| `bean_ms` | 0..10000 ms | 추출 유닛에 들어 있는 원두의 양을 간 시간으로 나타낸 값 (내부 값). 이번 주기에 그라인더가 돌면 이번 주기도 넣는다. 분쇄가 끊겨 남은 원두도 들며, 꺼진 동안에도 유지한다 |  | 없음 (항상 결정됨을 증명) |
+| `coffee_made` | 0..1 | 켠 뒤로 커피를 뽑았는지 (내부 값). 커피를 추출하려고 추출 밸브를 한 번이라도 열었으면 1 |  | 없음 (항상 결정됨을 증명) |
+| `cup_ground` | 0..1 | 지금 만드는 음료에서 원두를 썼는지 (내부 값). 그라인더가 한 번이라도 돌았거나 압착 단계에 들어갔으면 1 |  | 없음 (항상 결정됨을 증명) |
+| `drink_type` | 0..2 | 지금 만들고 있는 음료. 0 = 없음, 1 = 에스프레소, 2 = 아메리카노 |  | 없음 (항상 결정됨을 증명) |
+| `dry_ms` | 0..3000 ms | 펌프를 돌리는데 유량이 0인 채 이어진 시간 (내부 값). 커피 추출, 온수, 식히기, 아메리카노 온수, 헹굼에 함께 쓴다 |  | 없음 (항상 결정됨을 증명) |
+| `espresso_seen` | 0..1 | 다음 주기에 비교할 에스프레소 버튼 값 (내부 값). 처음 전기가 들어올 때는 눌려 있던 것으로 본다 |  | 없음 (항상 결정됨을 증명) |
+| `fault_code` | 0..4 | 고장 번호. 0 = 없음, 1 = 온도 센서 고장, 2 = 과열, 3 = 급수 이상, 4 = 추출 유닛 걸림. 꺼진 동안에도 유지한다 |  | 없음 (항상 결정됨을 증명) |
+| `flush_on` | 0..1 | 식히는 중에 물을 흘리고 있는지 (내부 값). 1 = 흘리는 중 |  | 없음 (항상 결정됨을 증명) |
+| `grind_ms` | 0..10000 ms | 이번 음료에 쓸 원두의 양을 가는 시간으로 나타낸 값 (내부 값). 유닛에 이미 남은 원두도 이 양에 든다. Grind가 아니면 0이다 |  | 없음 (항상 결정됨을 증명) |
+| `grinder_on` | 0..1 | 원두 그라인더 모터. 0 = 정지, 1 = 회전 |  | 없음 (항상 결정됨을 증명) |
+| `grounds_count` | 0..10 | 찌꺼기통을 비운 뒤 원두를 간 커피 잔 수 (내부 값). 2잔으로 만든 음료는 2로 세고 10에서 더 늘지 않는다. 도중에 취소된 잔도 든다. 꺼진 동안에도 유지한다 |  | 없음 (항상 결정됨을 증명) |
+| `grounds_out_ms` | 0..5000 ms | 찌꺼기통이 빠진 채 이어진 시간 (내부 값). 이번 주기를 포함하며 5000에서 더 늘지 않는다. 꺼진 동안에도 잰다 |  | 없음 (항상 결정됨을 증명) |
+| `heater_on` | 0..1 | 보일러 히터. 0 = 끔, 1 = 켬 |  | 이전 값 유지 |
+| `hot_water_dml` | 0..2020 | 이번 온수에서 지금까지 내보낸 물의 양 (내부 값). 0.1mL 단위 (2000 = 200.0mL) |  | 없음 (항상 결정됨을 증명) |
+| `hot_water_seen` | 0..1 | 다음 주기에 비교할 온수 버튼 값 (내부 값). 처음 전기가 들어올 때는 눌려 있던 것으로 본다 |  | 없음 (항상 결정됨을 증명) |
+| `idle_ms` | 0..1800000 ms | 아무것도 쓰지 않은 채 지난 시간 (내부 값). 처음 준비가 된 주기나 동작이 끝난 주기에 0이다 |  | 없음 (항상 결정됨을 증명) |
+| `machine_state` | 0..3 | 기기 상태 표시. 0 = 꺼짐, 1 = 예열 중 (고장 번호 1, 2, 3으로 멈춘 동안도 든다), 2 = 준비, 3 = 동작 중 (커피, 온수, 스팀, 식히기, 헹굼, 끄기 전 헹굼을 기다림) |  | 이전 값 유지 |
+| `move_ms` | 0..8000 ms | 추출 유닛을 보내는 지금 동작(목표 쪽으로 보내는 한 번의 시도, 또는 반대쪽으로 빼는 한 번)에서 지난 시간 (내부 값). 동작을 시작한 주기, 멈춰 있는 동안, 멈췄다가 다시 움직이는 첫 주기에는 0이다 |  | 없음 (항상 결정됨을 증명) |
+| `need_grounds` | 0..1 | 찌꺼기통 비우기 표시등. 0 = 꺼짐, 1 = 켜짐 |  | 없음 (항상 결정됨을 증명) |
+| `need_tray` | 0..1 | 물받이 표시등. 0 = 꺼짐, 1 = 켜짐 |  | 없음 (항상 결정됨을 증명) |
+| `need_water` | 0..1 | 물 보충 표시등. 0 = 꺼짐, 1 = 켜짐 |  | 없음 (항상 결정됨을 증명) |
+| `notice_ms` | 0..5000 ms | 아메리카노에 쓸 물이 모자라 켠 물 보충 표시를 이번 주기부터 더 켜 둘 시간 (내부 값). 0이면 이 까닭으로는 켜지 않는다 |  | 없음 (항상 결정됨을 증명) |
+| `off_pending` | 0..1 | 만드는 중에 전원 버튼을 눌러 이번 음료 뒤에 꺼질 예정인지 (내부 값). 1 = 꺼질 예정 |  | 없음 (항상 결정됨을 증명) |
+| `phase` | {Idle, WaitHome, Grind, Press, Brew, Rest, Return} | 커피 음료를 만드는 단계 (내부 값). Idle = 만들지 않음, WaitHome = 분쇄 전 원위치 대기, Grind = 분쇄, Press = 압착 위치로 이동, Brew = 추출, Rest = 압력 빼기, Return = 원위치로 복귀하고, 아메리카노이면 온수도 내보냄 |  | 이전 값 유지 |
+| `phase_ms` | 0..120000 ms | 지금 단계에서 지난 시간 (내부 값). 단계를 시작한 주기에 0이다. Grind에서는 그라인더가 돈 시간만, Brew에서는 추출 밸브가 열려 있던 시간만 센다 |  | 없음 (항상 결정됨을 증명) |
+| `pour` | {NoPour, Wait, Pour} | 아메리카노에 더할 온수의 상태 (내부 값). NoPour = 내보낼 온수가 없음(에스프레소이거나, 다 내보냈거나, 취소됨), Wait = 추출이 끝나기를 기다림, Pour = 내보내는 중(물받이나 찌꺼기통이 빠져 멈춘 동안도 든다) |  | 없음 (항상 결정됨을 증명) |
+| `pour_dml` | 0..2420 | 이번 아메리카노에서 지금까지 더한 온수의 양 (내부 값). 0.1mL 단위 (1200 = 120.0mL) |  | 없음 (항상 결정됨을 증명) |
+| `pour_ms` | 0..240000 ms | 이번 아메리카노의 온수를 내보낸 시간 (내부 값). 온수 밸브가 열려 있던 시간만 센다 |  | 없음 (항상 결정됨을 증명) |
+| `power_seen` | 0..1 | 다음 주기에 비교할 전원 버튼 값 (내부 값). 처음 전기가 들어올 때는 눌려 있던 것으로 본다 |  | 없음 (항상 결정됨을 증명) |
+| `pump_off_ms` | 0..2000 ms | 커피 추출이나 헹굼이 멈춘 뒤 지난 시간 (내부 값). 추출 쪽 밸브가 열린 동안 0이고 2000에서 더 늘지 않는다. 꺼진 동안에도 잰다. 온수나 식히기로 펌프가 도는 것은 관계없다 |  | 없음 (항상 결정됨을 증명) |
+| `pump_on` | 0..1 | 물 펌프. 0 = 정지, 1 = 가동 |  | 없음 (항상 결정됨을 증명) |
+| `ready_seen` | 0..1 | 켠 뒤로 한 번이라도 준비가 되었는지 (내부 값). 1 = 되었음. 켤 때 헹굼을 하거나 기다리는 동안에는 0이다 |  | 없음 (항상 결정됨을 증명) |
+| `return_wait` | 0..1 | 고장 번호 1, 2, 3으로 커피를 취소한 뒤 유닛이 원위치에 오기를 기다리는지 (내부 값). 1 = 기다리는 중. 이 동안 준비가 되지 않는다 |  | 없음 (항상 결정됨을 증명) |
+| `rinse` | {NoRinse, Due, StartCool, StartWait, StartRinse, OffCool, OffWait, OffRinse} | 자동 헹굼의 단계 (내부 값). NoRinse = 헹굼과 관계없음, Due = 켤 때 헹굼을 하기로 하고 예열이 끝나기를 기다림, StartCool = 켤 때 헹굼을 하기 전에 고장이 났다가 95.0℃를 넘은 채 해제되어 식히는 중, StartWait = 예열은 끝났고 물, 물받이, 유닛 위치가 갖춰지기를 기다림, StartRinse = 켤 때 헹구는 중, OffCool = 끄기 전에 헹구려고 보일러를 식히는 중, OffWait = 끄기 전에 물, 물받이, 유닛 위치가 갖춰지기를 기다림, OffRinse = 끄기 전에 헹구는 중 |  | 없음 (항상 결정됨을 증명) |
+| `rinse_active` | 0..1 | 추출 쪽 헹굼 표시. 0 = 아님, 1 = 헹구는 물을 흘리는 중 |  | 없음 (항상 결정됨을 증명) |
+| `rinse_dml` | 0..320 | 이번 헹굼에서 지금까지 흘린 물의 양 (내부 값). 0.1mL 단위 (300 = 30.0mL) |  | 없음 (항상 결정됨을 증명) |
+| `rinse_ms` | 0..60000 ms | `rinse`가 지금 값으로 바뀐 주기부터 지난 시간 (내부 값). 바뀐 주기에 0이고 60000에서 더 늘지 않는다 |  | 없음 (항상 결정됨을 증명) |
+| `rinse_owed` | 0..1 | 유닛 걸림 때문에 건너뛴 켤 때 헹굼이 남아 있는지 (내부 값). 1 = 남음. 꺼지면 0이다 |  | 없음 (항상 결정됨을 증명) |
+| `service_ms` | 0..300000 ms | `service_state`가 지금 값으로 바뀐 주기부터 지난 시간 (내부 값). 바뀐 주기에 0이고 300000에서 더 늘지 않는다 |  | 없음 (항상 결정됨을 증명) |
+| `service_state` | 0..5 | 온수와 스팀 상태 표시. 0 = 없음, 1 = 온수 나오는 중, 2 = 스팀 데우는 중, 3 = 스팀 준비, 4 = 스팀 분출 중, 5 = 추출 온도로 식히는 중 |  | 없음 (항상 결정됨을 증명) |
+| `steam_seen` | 0..1 | 다음 주기에 비교할 스팀 버튼 값 (내부 값). 처음 전기가 들어올 때는 눌려 있던 것으로 본다 |  | 없음 (항상 결정됨을 증명) |
+| `two_cup` | 0..1 | 지금 만드는 음료가 2잔인지 (내부 값). 1 = 2잔. 주문을 받은 주기의 `two_cup_sw`를 음료가 끝날 때까지 기억한다 |  | 없음 (항상 결정됨을 증명) |
+| `unit_back` | 0..1 | 목표에 닿지 못해 반대쪽으로 빼는 중인지 (내부 값). 1 = 빼는 중 |  | 없음 (항상 결정됨을 증명) |
+| `unit_goal` | 0..2 | 추출 유닛을 보내려는 위치 (내부 값). 0 = 없음, 1 = 압착 위치, 2 = 원위치. 반대쪽으로 빼는 동안이나 물받이나 찌꺼기통이 빠져 멈춘 동안에도 유지한다 |  | 없음 (항상 결정됨을 증명) |
+| `unit_hold` | 0..1 | 물받이나 찌꺼기통이 빠진 채 고장을 해제해 통을 모두 끼울 때까지 유닛을 멈춰 두는지 (내부 값). 1 = 멈춰 둠. 꺼진 동안에도 유지한다 |  | 없음 (항상 결정됨을 증명) |
+| `unit_motor` | 0..2 | 추출 유닛 모터. 0 = 정지, 1 = 압착 방향, 2 = 원위치 방향 |  | 없음 (항상 결정됨을 증명) |
+| `unit_paused` | 0..1 | 물받이나 찌꺼기통이 빠져 유닛 이동을 멈췄는지 (내부 값). 1 = 멈춤. 커피를 만드는 중이거나 `unit_hold`가 1일 때만 멈춘다 |  | 없음 (항상 결정됨을 증명) |
+| `unit_tries` | 0..2 | 지금 목표로 보내면서 반대쪽으로 뺀 횟수 (내부 값). 지금 빼는 중인 것도 센다 |  | 없음 (항상 결정됨을 증명) |
+| `valve_brew` | 0..1 | 추출 쪽 물 밸브. 0 = 닫힘, 1 = 열림 |  | 없음 (항상 결정됨을 증명) |
+| `valve_hot_water` | 0..1 | 온수 노즐 밸브. 0 = 닫힘, 1 = 열림 |  | 없음 (항상 결정됨을 증명) |
+| `valve_steam` | 0..1 | 스팀 밸브. 0 = 닫힘, 1 = 열림. 스팀은 보일러 압력으로 나오며 펌프와 무관하다 |  | 없음 (항상 결정됨을 증명) |
+| `water_dml` | 0..820 | 이번 추출에서 지금까지 내린 물의 양 (내부 값). 0.1mL 단위 (400 = 40.0mL). 아메리카노에 더하는 온수는 넣지 않는다 |  | 없음 (항상 결정됨을 증명) |
+
+## 정의식
+
+| 이름 | 식 | 설명 |
+|---|---|---|
+| `AckPress` | `btn_ack == 1 and pre(ack_seen) == 0` | 확인 버튼 누름. 직전 주기에 안 눌려 있던 확인 버튼이 이번 주기에 눌려 있다 |
+| `AmericanoOrder` | `AmericanoPress and not WaterLow and not AmericanoShort and not TrayBad and not GroundsBad and fault_code == 0` | 받는 아메리카노 주문. `AmericanoPress`가 일어났고 `WaterLow`, `AmericanoShort`, `TrayBad`, `GroundsBad`가 모두 아니며 이번 주기의 `fault_code`가 0이다 |
+| `AmericanoPress` | `btn_americano == 1 and pre(americano_seen) == 0` | 아메리카노 버튼 누름. 직전 주기에 안 눌려 있던 아메리카노 버튼이 이번 주기에 눌려 있다 |
+| `AmericanoShort` | `AmericanoPress and tank_present == 1 and tank_level_ml >= 100 and tank_level_ml < (320 if two_cup_sw == 1 else 160)` | 아메리카노 물 모자람. `AmericanoPress`가 일어났고, 물통이 끼워져 있고 남은 물이 100mL 이상이지만 음료에 들어갈 총량(이번 주기의 `two_cup_sw`가 0이면 160mL, 1이면 320mL)보다 적다 |
+| `AutoOff` | `pre(machine_state) in {1, 2} and pre(rinse) == 'NoRinse' and pre(ready_seen) == 1 and pre(idle_ms) + ms(100) >= ms(1800000) and not (pre(machine_state) == 2 and OrderPress and not HardFault)` | 자동 꺼짐. 직전 주기에 준비이거나, 한 번 준비가 된 뒤 다시 예열 중이었고(`rinse`는 NoRinse), 쓰지 않은 지 30분이 되었으며, 이번 주기에 준비 상태에서 받는 주문(`OrderPress`)이 없거나 `HardFault`이다 |
+| `BackEnd` | `SameMove and pre(unit_back) == 1 and MoveTime >= ms(1000)` | 빼기 끝. `SameMove`이고 빼는 중이었으며 `MoveTime`이 1초 이상이다 |
+| `BackStart` | `SameMove and pre(unit_back) == 0 and pre(unit_tries) < 2 and MoveTime >= ms(8000)` | 반대쪽으로 빼기 시작. `SameMove`이고 빼는 중이 아니었으며, 아직 두 번 빼지 않았는데 `MoveTime`이 8초 이상이다 |
+| `BinEmptied` | `grounds_present == 1 and pre(grounds_out_ms) >= ms(5000)` | 찌꺼기통 비움. 5초 이상 이어서 빠져 있던 찌꺼기통이 이번 주기에 끼워져 있다 |
+| `BrewFail` | `pre(phase) == 'Brew' and not BrewFull and (StepTime >= BrewLimit or (unit_at_press == 0 and not BrewHold))` | 추출 실패. 직전 주기에 Brew 단계였고 `BrewFull`이 아닌데, `StepTime`이 `BrewLimit` 이상이거나, `BrewHold`가 아니고 유닛이 압착 위치에 없다 |
+| `BrewFull` | `pre(phase) == 'Brew' and pre(valve_brew) == 1 and pre(water_dml) + flow_dml >= BrewTarget` | 추출량 채움. 직전 주기에 Brew 단계로 추출 밸브가 열려 있었고, 직전 주기의 `water_dml`에 이번 주기의 `flow_dml`을 더한 값이 `BrewTarget` 이상이다 |
+| `BrewHold` | `tray_present == 0 or grounds_present == 0` | 커피 멈춤 조건. 이번 주기에 물받이나 찌꺼기통이 빠져 있다. 물받이가 가득 찬 것은 들지 않는다 |
+| `BrewLimit` | `ms(120000) if pre(two_cup) == 1 else ms(60000)` | 추출 시간 한도. 직전 주기의 `two_cup`이 0이면 60000 ms, 1이면 120000 ms이다 |
+| `BrewTarget` | `800 if pre(two_cup) == 1 else 400` | 이번 추출에서 내릴 물의 양. 0.1mL 단위. 직전 주기의 `two_cup`이 0이면 400(40.0mL), 1이면 800(80.0mL)이다 |
+| `CupDone` | `pre(phase) == 'Return' and unit_at_home == 1 and (pre(pour) == 'NoPour' or PourDone or tank_present == 0)` | 음료 끝. 직전 주기에 Return 단계였고 이번 주기에 유닛이 원위치에 있으며, 내보낼 온수가 없다(직전 주기의 `pour`가 NoPour였거나, 이번 주기에 `PourDone`이거나, 물통이 빠져 있다) |
+| `DrinkCancel` | `tank_present == 0 and (pre(phase) in {'WaitHome', 'Grind', 'Press', 'Brew'} or pre(pour) != 'NoPour')` | 음료 취소. 이번 주기에 물통이 빠져 있고, 직전 주기의 단계가 WaitHome, Grind, Press, Brew 중 하나이거나 직전 주기에 내보낼 온수가 남아 있었다 |
+| `EspressoOrder` | `EspressoPress and not WaterLow and not TrayBad and not GroundsBad and fault_code == 0` | 받는 에스프레소 주문. `EspressoPress`가 일어났고 `WaterLow`, `TrayBad`, `GroundsBad`가 모두 아니며 이번 주기의 `fault_code`가 0이다 |
+| `EspressoPress` | `btn_espresso == 1 and pre(espresso_seen) == 0` | 에스프레소 버튼 누름. 직전 주기에 안 눌려 있던 에스프레소 버튼이 이번 주기에 눌려 있다 |
+| `FaultClear` | `AckPress and ((pre(fault_code) == 1 and not SensorBad) or (pre(fault_code) == 2 and boiler_temp_dc <= 1300) or pre(fault_code) in {3, 4})` | 고장 해제. `AckPress`가 일어났고, 직전 주기의 고장 번호가 1이면 `SensorBad`가 아니고, 2이면 보일러가 130.0℃ 이하이다. 3과 4이면 다른 조건이 없다. 꺼져 있을 때도 같다 |
+| `FaultKeep` | `pre(fault_code) in {1, 2, 3} and not FaultClear` | 멈춘 고장 유지. 직전 주기의 고장 번호가 1, 2, 3 중 하나이고 `FaultClear`가 아니다 |
+| `FaultOff` | `pre(machine_state) != 0 and (pre(fault_code) != 0 or fault_code != 0) and (PowerPress or AutoOff or pre(off_pending) == 1 or pre(rinse) in {'OffCool', 'OffWait', 'OffRinse'})` | 고장 중 끄기. 직전 주기에 기기가 켜져 있었고 직전 주기나 이번 주기의 `fault_code`가 0이 아닌데, 이번 주기에 `PowerPress`이거나 `AutoOff`이거나, 이미 끄는 중이었다(직전 주기의 `off_pending`이 1이거나 `rinse`가 OffCool, OffWait, OffRinse 중 하나) |
+| `FaultScan` | `pre(machine_state) != 0 or (PowerPress and not SafetyStop)` | 고장을 새로 찾는 때. 직전 주기에 기기가 켜져 있었거나, 꺼짐에서 이번 주기에 전원 버튼으로 켠다(`PowerPress`이고 `SafetyStop`이 아님) |
+| `FlowFail` | `flow_dml == 0 and pre(pump_on) == 1 and pre(dry_ms) + ms(100) >= ms(3000)` | 물이 안 흐름. 펌프를 돌리는데 유량 0이 3초 이어졌다. 이번 주기의 `flow_dml`이 0이고, 직전 주기에 펌프가 돌았고, 직전 주기의 `dry_ms`에 100 ms를 더한 값이 3000 ms 이상이다 |
+| `GroundsBad` | `grounds_present == 0 or (pre(grounds_count) >= 10 and not BinEmptied)` | 찌꺼기통 문제. 이번 주기에 찌꺼기통이 빠져 있거나, 직전 주기의 `grounds_count`가 10인데 이번 주기에 `BinEmptied`가 아니다 |
+| `HardCause` | `FaultScan and (SensorBad or OverHot or FlowFail)` | 기기를 멈추는 고장의 원인. `FaultScan`인데 `SensorBad`, `OverHot`, `FlowFail` 가운데 하나라도 맞다 |
+| `HardFault` | `fault_code in {1, 2, 3}` | 기기를 멈추는 고장. 이번 주기의 `fault_code`가 1, 2, 3 중 하나이다 |
+| `HeatFail` | `pre(service_state) == 2 and pre(service_ms) + ms(100) >= ms(300000) and boiler_temp_dc <= 950` | 가열 이상. 스팀을 데운 지 300초가 되었는데 보일러 온도 측정값이 95.0℃ 이하이다 |
+| `HotWaterDone` | `pre(service_state) == 1 and (pre(hot_water_dml) + flow_dml >= 2000 or HotWaterPress or pre(service_ms) + ms(100) >= ms(120000) or tank_present == 0 or tray_present == 0)` | 온수 끝. 직전 주기에 온수가 나오는 중이었고, 이번 주기의 유량을 더한 양이 200.0mL 이상이거나, 온수 버튼을 새로 눌렀거나, 시작한 지 120초가 되었거나, 물통이나 물받이가 빠져 있다 |
+| `HotWaterOrder` | `HotWaterPress and not WaterLow and not TrayBad` | 받는 온수 주문. `HotWaterPress`가 일어났고 `WaterLow`와 `TrayBad`가 모두 아니다. 찌꺼기통은 관계없다 |
+| `HotWaterPress` | `btn_hot_water == 1 and pre(hot_water_seen) == 0` | 온수 버튼 누름. 직전 주기에 안 눌려 있던 온수 버튼이 이번 주기에 눌려 있다 |
+| `JamCancel` | `pre(phase) != 'Idle' and fault_code == 4 and not WorkStop` | 유닛 걸림으로 커피 취소. 직전 주기에 커피를 만들고 있었고 이번 주기의 `fault_code`가 4이며 `WorkStop`이 아니다 |
+| `MoveTime` | `ms(0) if pre(unit_paused) == 1 else pre(move_ms) + ms(100)` | 유닛의 직전 동작에서 지금까지 지난 시간. 직전 주기의 `move_ms`에 100 ms를 더한 값이고, 직전 주기에 멈춰 있었으면(`unit_paused`가 1) 0 ms이다 |
+| `OffCooling` | `not WorkStop and boiler_temp_dc > 950 and ((pre(rinse) == 'OffCool' and not PowerPress) or (OffRequest and RinseNeeded and pre(service_state) != 0))` | 끄기 전 식히기. `WorkStop`이 아니고 보일러가 95.0℃를 넘으며, 직전 주기의 `rinse`가 OffCool이고 `PowerPress`가 아니거나, 온수, 스팀, 식히는 중에 `OffRequest`가 일어났고 `RinseNeeded`이다 |
+| `OffRequest` | `(pre(machine_state) in {1, 2} and (PowerPress or AutoOff)) or (CupDone and (pre(off_pending) == 1 or PowerPress)) or (pre(service_state) != 0 and pre(rinse) != 'OffCool' and PowerPress) or (pre(rinse) == 'StartRinse' and PowerPress)` | 끄기 시작. 예열 중이나 준비였는데 `PowerPress`이거나 `AutoOff`이다, 또는 `CupDone`이고 직전 주기의 `off_pending`이 1이거나 `PowerPress`이다, 또는 온수, 스팀, 식히는 중(끄려고 식히는 OffCool은 뺀다)에 `PowerPress`이다, 또는 켤 때 헹구는 중(StartRinse)에 `PowerPress`이다 |
+| `OffTimeout` | `pre(rinse) == 'OffWait' and pre(rinse_ms) + ms(100) >= ms(60000) and not RinseOk` | 끄기 전 기다림 끝. 직전 주기의 `rinse`가 OffWait였고 기다린 지 60초가 되었는데 이번 주기에도 `RinseOk`가 아니다 |
+| `OffTurn` | `not WorkStop and not OffCooling and ((pre(rinse) in {'OffCool', 'OffWait'} and not PowerPress) or (OffRequest and RinseNeeded))` | 끄기 전 헹굴 차례. `WorkStop`과 `OffCooling`이 모두 아니고, 직전 주기의 `rinse`가 OffCool 또는 OffWait이고 `PowerPress`가 아니거나, `OffRequest`가 일어났고 `RinseNeeded`이다 |
+| `OrderPress` | `EspressoOrder or AmericanoOrder or HotWaterOrder or SteamPress` | 받는 주문. `EspressoOrder`, `AmericanoOrder`, `HotWaterOrder`, `SteamPress` 가운데 하나라도 일어났다 |
+| `OverHot` | `boiler_temp_dc > 1450 and boiler_temp_dc <= 1600` | 과열. 보일러 온도 측정값이 145.0℃를 넘고 160.0℃ 이하이다 |
+| `OwedRinse` | `pre(rinse_owed) == 1 and pre(rinse) == 'NoRinse' and fault_code == 0 and pre(machine_state) in {1, 2} and not PowerPress and not AutoOff and not WorkStop and not ReleaseHot and not WaterLow and not TrayBad and grounds_present == 1` | 건너뛴 헹굼을 할 차례. 직전 주기의 `rinse_owed`가 1이고 `rinse`가 NoRinse였으며, 이번 주기의 `fault_code`가 0이며, 직전 주기에 예열 중이나 준비였고, `PowerPress`와 `AutoOff`와 `WorkStop`과 `ReleaseHot`이 모두 아니고, `WaterLow`와 `TrayBad`가 모두 아니며 찌꺼기통이 끼워져 있다 |
+| `PourDone` | `pre(pour) == 'Pour' and ((pre(valve_hot_water) == 1 and pre(pour_dml) + flow_dml >= (2400 if pre(two_cup) == 1 else 1200)) or (pre(valve_hot_water) == 1 and pre(pour_ms) + ms(100) >= (ms(240000) if pre(two_cup) == 1 else ms(120000))))` | 아메리카노 온수 끝. 직전 주기의 `pour`가 Pour였고 다음 중 하나이다. 직전 주기에 온수 밸브가 열려 있었고 이번 주기의 유량을 더한 온수가 1잔이면 120.0mL, 2잔이면 240.0mL 이상이다. 직전 주기에 온수 밸브가 열려 있었고 온수를 내보낸 시간이 1잔이면 120초, 2잔이면 240초가 되었다 |
+| `PowerPress` | `btn_power == 1 and pre(power_seen) == 0` | 전원 버튼 누름. 직전 주기에 안 눌려 있던 전원 버튼이 이번 주기에 눌려 있다 |
+| `ReleaseHot` | `pre(machine_state) == 1 and pre(fault_code) in {1, 2, 3} and not WorkStop and boiler_temp_dc > 950` | 고장을 해제했는데 뜨거움. 직전 주기에 고장 번호 1, 2, 3으로 멈춰 있었는데(`machine_state` 1) 이번 주기에 `WorkStop`이 아니고 보일러가 95.0℃를 넘는다 |
+| `RinseDone` | `pre(rinse) in {'StartRinse', 'OffRinse'} and (pre(rinse_dml) + flow_dml >= 300 or tank_present == 0 or tray_present == 0 or unit_at_home == 0 or pre(rinse_ms) + ms(100) >= ms(60000))` | 헹굼 끝. 직전 주기에 헹구는 중이었고(StartRinse 또는 OffRinse), 이번 주기의 유량을 더한 물이 30.0mL 이상이거나, 물통이나 물받이가 빠져 있거나, 유닛이 원위치에 없거나, 헹군 지 60초가 되었다 |
+| `RinseNeeded` | `pre(coffee_made) == 1 and pre(bean_ms) == 0` | 끌 때 헹굼 필요. 직전 주기의 `coffee_made`가 1이고 유닛에 남은 원두가 없다(직전 주기의 `bean_ms`가 0) |
+| `RinseOk` | `not WaterLow and not TrayBad and unit_at_home == 1` | 헹굴 수 있음. 이번 주기에 `WaterLow`와 `TrayBad`가 모두 아니고 유닛이 원위치에 있다. 찌꺼기통은 관계없다 |
+| `RinseSkip` | `StartHeated and fault_code == 4 and unit_at_home == 0` | 유닛 걸림으로 켤 때 헹굼 생략. `StartHeated`인데 이번 주기의 `fault_code`가 4이고 유닛이 원위치에 없다 |
+| `RinseStay` | `pre(rinse) in {'StartRinse', 'OffRinse'} and not WorkStop and not RinseDone and not (pre(rinse) == 'StartRinse' and PowerPress)` | 헹굼 계속. 직전 주기에 헹구는 중이었고(StartRinse 또는 OffRinse) `WorkStop`과 `RinseDone`이 모두 아니며, StartRinse이면 `PowerPress`도 아니다 |
+| `SafetyStop` | `SwitchFault or HeatFail` | 안전 정지 조건. 스위치 이상이나 가열 이상 가운데 하나라도 맞다. 고장 번호 없이 꺼진다 |
+| `SameMove` | `unit_goal != 0 and unit_goal == pre(unit_goal)` | 같은 위치로 계속 보내는 중. 이번 주기의 `unit_goal`이 0이 아니고 직전 주기와 같다 |
+| `SensorBad` | `boiler_temp_dc <= 0 or boiler_temp_dc > 1600` | 온도 센서 이상. 보일러 온도 측정값이 0.0℃ 이하이거나 160.0℃를 넘는다 |
+| `ServiceDone` | `HotWaterDone or (SteamEnd and boiler_temp_dc <= 950) or (pre(service_state) == 5 and not (pre(rinse) in {'OffCool', 'StartCool'}) and not SteamAgain and boiler_temp_dc <= 950)` | 온수와 스팀 기능이 모두 끝남. 온수가 끝났거나, 스팀이 끝났는데 95.0℃ 이하이거나, 식히는 중(헹구기 전에 식히는 OffCool과 StartCool은 뺀다)에 `SteamAgain`이 아니고 95.0℃ 이하가 되었다 |
+| `StartCooling` | `not WorkStop and not PowerPress and boiler_temp_dc > 950 and (pre(rinse) == 'StartCool' or (ReleaseHot and pre(bean_ms) == 0 and pre(rinse) in {'Due', 'StartWait'}))` | 켤 때 헹구기 전 식히기. `WorkStop`과 `PowerPress`가 모두 아니고 보일러가 95.0℃를 넘으며, 직전 주기의 `rinse`가 StartCool이거나, `ReleaseHot`인데 직전 주기의 `bean_ms`가 0이고 직전 주기의 `rinse`가 Due나 StartWait이다 |
+| `StartDue` | `not SafetyStop and not FaultOff and ((PowerPress and pre(machine_state) == 0 and boiler_temp_dc < 600) or (not PowerPress and pre(machine_state) == 1 and ((pre(rinse) == 'Due' and (boiler_temp_dc < 930 or HardFault)) or (pre(rinse) == 'StartWait' and (boiler_temp_dc < 880 or HardFault)))) or (not PowerPress and pre(rinse) == 'StartCool' and HardFault))` | 켤 때 헹굼 예정. `SafetyStop`과 `FaultOff`가 모두 아니고, 꺼짐에서 `PowerPress`가 일어난 주기에 보일러가 60.0℃ 미만이거나, 직전 주기에 예열 중이었고 `PowerPress`가 아니며 직전 주기의 `rinse`가 Due인데 93.0℃ 미만이거나 `HardFault`이거나, 직전 주기의 `rinse`가 StartWait인데 88.0℃ 미만이거나 `HardFault`이거나, `PowerPress`가 아니고 직전 주기의 `rinse`가 StartCool인데 `HardFault`이다 |
+| `StartHeated` | `not PowerPress and not WorkStop and not ReleaseHot and ((pre(machine_state) == 1 and ((pre(rinse) == 'Due' and pre(bean_ms) == 0 and boiler_temp_dc >= 930) or (pre(rinse) == 'StartWait' and boiler_temp_dc >= 880))) or (pre(rinse) == 'StartCool' and boiler_temp_dc <= 950))` | 켤 때 헹굴 차례. `PowerPress`와 `WorkStop`과 `ReleaseHot`이 모두 아니며, 직전 주기에 예열 중이었고 직전 주기의 `rinse`가 Due이고 직전 주기의 `bean_ms`가 0이고 보일러가 93.0℃ 이상이거나, 직전 주기에 예열 중이었고 직전 주기의 `rinse`가 StartWait이고 보일러가 88.0℃ 이상이거나, 직전 주기의 `rinse`가 StartCool이고 보일러가 95.0℃ 이하이다 |
+| `StateOk` | `iff(phase != 'Idle', machine_state == 3 and service_state == 0 and rinse == 'NoRinse') and implies(phase in {'Idle', 'WaitHome'}, cup_ground == 0) and implies(phase == 'Grind', grind_ms >= ms(5000) and implies(cup_ground == 1, bean_ms < grind_ms + ms(100))) and pump_off_ms >= min(bean_ms, ms(2000)) and implies(pour == 'Wait', drink_type == 2 and phase in {'WaitHome', 'Grind', 'Press', 'Brew', 'Rest'}) and implies(pour == 'Pour', drink_type == 2 and phase == 'Return') and implies(rinse in {'Due', 'StartWait'}, machine_state == 1) and implies(rinse in {'StartRinse', 'OffWait', 'OffRinse'}, machine_state == 3 and service_state == 0) and implies(rinse in {'OffCool', 'StartCool'}, service_state == 5) and implies(rinse != 'NoRinse' and rinse != 'Due', bean_ms == 0) and implies(rinse in {'Due', 'StartCool', 'StartWait', 'StartRinse'}, ready_seen == 0 and coffee_made == 0) and implies(machine_state == 2 or phase != 'Idle' or coffee_made == 1, ready_seen == 1) and implies(fault_code != 0, phase == 'Idle') and implies(HardFault, machine_state in {0, 1}) and implies(return_wait == 1, machine_state != 0 and machine_state != 2 and phase == 'Idle' and ready_seen == 1 and fault_code != 4 and unit_at_home == 0) and implies(rinse_owed == 1, machine_state != 0 and phase == 'Idle' and rinse == 'NoRinse' and bean_ms == 0 and coffee_made == 0 and return_wait == 0) and implies(unit_goal == 1, phase == 'Press') and implies(unit_back == 1, unit_goal != 0 and unit_tries >= 1) and implies(unit_goal == 0, unit_tries == 0) and implies(off_pending == 1, phase != 'Idle') and implies(pump_on == 0, dry_ms == ms(0)) and implies(unit_back == 1, move_ms < ms(1000))` | 내부 값의 앞뒤가 맞음. 커피 단계가 Idle이 아닌 것과 커피를 만드는 중(`machine_state` 3, `service_state` 0, `rinse` NoRinse)인 것이 같고, Idle과 WaitHome에서는 `cup_ground`가 0이고, Grind에서는 `grind_ms`가 5000 ms 이상이며 이번 음료에서 원두를 갈았으면 `bean_ms`가 `grind_ms`보다 100 ms 이상 크지 않고, `pump_off_ms`는 `bean_ms`와 2000 ms 중 작은 값 이상이고, 온수를 기다리는 중이면 아메리카노의 WaitHome부터 Rest까지이고, 내보내는 중이면 아메리카노의 Return이다. `rinse`가 Due나 StartWait이면 예열 중이고, StartRinse, OffWait, OffRinse이면 `machine_state`는 3, `service_state`는 0이며, OffCool이나 StartCool이면 식히는 중이다. `rinse`가 NoRinse와 Due가 아니면 유닛에 남은 원두가 없고, Due, StartCool, StartWait, StartRinse이면 켠 뒤로 준비가 된 적도 커피를 뽑은 적도 없다. 준비이거나 커피를 만드는 중이거나 커피를 뽑았으면 `ready_seen`이 1이다. 고장이면 커피 단계가 Idle이고, `HardFault`이면 꺼짐이나 예열 중이다. `return_wait`이 1이면 켜져 있고 준비가 아니며, 커피 단계가 Idle이고 준비가 된 적이 있고 유닛 걸림이 아니고 유닛이 원위치에 없다. `rinse_owed`가 1이면 켜져 있고 커피 단계가 Idle, `rinse`가 NoRinse이고 유닛에 남은 원두가 없으며 켠 뒤로 커피를 뽑지 않았고 `return_wait`이 0이다. 유닛의 목표가 압착 위치이면 Press이고, 빼는 중이면 목표가 있고 뺀 횟수가 1 이상이며 `move_ms`가 1000 ms 미만이고, 목표가 없으면 뺀 횟수가 0이다. 꺼질 예정(`off_pending` 1)이면 커피를 만드는 중이다. 펌프가 멈춰 있으면 `dry_ms`가 0이다 |
+| `SteamAgain` | `pre(service_state) == 5 and not (pre(rinse) in {'OffCool', 'StartCool'}) and SteamPress` | 식히는 중 다시 데우기. 직전 주기에 식히는 중이었고(헹구기 전에 식히는 OffCool과 StartCool은 뺀다) 이번 주기에 스팀 버튼을 새로 눌렀다 |
+| `SteamEnd` | `(pre(service_state) == 2 and (SteamPress or pre(service_ms) + ms(100) >= ms(300000))) or (pre(service_state) == 3 and pre(service_ms) + ms(100) >= ms(180000) and not SteamPress) or (pre(service_state) == 4 and (SteamPress or pre(service_ms) + ms(100) >= ms(120000)))` | 스팀 끝. 데우는 중에 스팀 버튼을 새로 눌렀거나 데운 지 300초가 되었다, 또는 스팀 준비가 된 지 180초가 되었고 이번 주기에 스팀 버튼을 새로 누르지 않았다, 또는 분출 중에 스팀 버튼을 새로 눌렀거나 분출한 지 120초가 되었다 |
+| `SteamPress` | `btn_steam == 1 and pre(steam_seen) == 0` | 스팀 버튼 누름. 직전 주기에 안 눌려 있던 스팀 버튼이 이번 주기에 눌려 있다 |
+| `StepDone` | `(pre(phase) == 'WaitHome' and unit_at_home == 1) or (pre(phase) == 'Grind' and pre(bean_ms) >= pre(grind_ms)) or (pre(phase) == 'Press' and unit_at_press == 1) or (pre(phase) == 'Brew' and (BrewFull or BrewFail)) or (pre(phase) == 'Rest' and StepTime >= ms(2000)) or (pre(phase) in {'WaitHome', 'Grind', 'Press', 'Brew'} and tank_present == 0)` | 단계가 끝나는 조건. 직전 주기의 단계에 따라 BREW-006부터 BREW-010, SAFE-004, SAFE-005, SUP-009, SUP-010 가운데 하나의 조건이 맞는다 |
+| `StepTime` | `pre(phase_ms) + (ms(0) if (pre(phase) == 'Grind' and pre(grinder_on) == 0) or (pre(phase) == 'Brew' and pre(valve_brew) == 0) else ms(100))` | 직전 주기의 단계에서 지금까지 지난 시간. 직전 주기의 `phase_ms`에 100 ms를 더한 값이다. 다만 직전 주기가 Grind인데 그라인더가 멈춰 있었거나 Brew인데 추출 밸브가 닫혀 있었으면 더하지 않는다 |
+| `SwitchFault` | `unit_at_home == 1 and unit_at_press == 1` | 스위치 이상. 원위치 스위치와 압착 위치 스위치가 이번 주기에 모두 1이다 |
+| `TrayBad` | `tray_present == 0 or tray_full == 1` | 물받이 문제. 이번 주기에 물받이가 빠져 있거나 가득 찼다 |
+| `UnitJam` | `pre(unit_back) == 0 and pre(unit_tries) == 2 and pre(unit_paused) == 0 and pre(move_ms) + ms(100) >= ms(8000) and ((pre(unit_goal) == 1 and unit_at_press == 0) or (pre(unit_goal) == 2 and unit_at_home == 0))` | 유닛 걸림. 반대쪽으로 두 번 뺀 뒤 목표 쪽으로 다시 보낸 지 8초가 되었는데 가려던 위치의 스위치가 이번 주기에도 0이다 |
+| `WaterLow` | `tank_present == 0 or tank_level_ml < 100` | 물 부족. 이번 주기에 물통이 빠져 있거나 남은 물이 100mL 미만이다 |
+| `WorkStop` | `SafetyStop or HardFault or FaultOff` | 하던 일 중단. `SafetyStop`, `HardFault`, `FaultOff` 가운데 하나라도 맞다. 유닛 걸림(고장 번호 4)만 난 것은 들지 않는다 |
+
+## 용어
+
+| 용어 | 뜻 |
+|---|---|
+| ctrl_init | `controller.h`의 함수. 전원이 들어올 때 한 번 불린다 |
+| ctrl_step | `controller.h`의 함수. 100ms마다 한 번 불린다 |
+| in | `ctrl_step`이 받는 입력 구조체 `ctrl_in_t` |
+| out | `ctrl_step`이 쓰는 출력 구조체 `ctrl_out_t` |
+| 주기 | `ctrl_step` 호출 한 번. 100ms이다 |

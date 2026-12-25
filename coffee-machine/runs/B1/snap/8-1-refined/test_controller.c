@@ -1,0 +1,731 @@
+/* 시험: gcc -std=c99 -Wall -Wextra controller.c test_controller.c -o /tmp/t && /tmp/t
+ * 유닛은 pos 0(원위치)~20(압착)으로 흉내 내고, 펌프가 돌면 flow만큼 흐른다. */
+#include "controller.h"
+#include <stdio.h>
+#include <string.h>
+
+static ctrl_in_t in; static ctrl_out_t o;
+static int pos, flow, fails, checks, jam;
+static int grind, water, dumped;   /* 켠 주기, 흐른 양, 압착 위치에 닿은 횟수 */
+static int brewed, hot;            /* 추출 쪽, 온수 쪽으로 흐른 양 */
+
+#define CK(c) do { checks++; if (!(c)) { fails++; \
+    printf("FAIL %s:%d %s (state=%d svc=%d)\n", __func__, __LINE__, #c, (int)o.machine_state, (int)o.service_state); } } while (0)
+
+/* 끌 때 헹굼 대기 */
+#define WAITING (o.machine_state == 3 && !o.service_state && !o.drink_type && !o.latte_active && !o.milk_state && !o.rinse_active)
+
+/* 정지 고장으로 켜진 채 멈춘 상태 */
+#define FAULTED(n) (o.fault_code == (n) && o.machine_state == 3)
+
+static void step(void)
+{
+    in.flow_dml = o.pump_on ? flow : 0;
+    if (!jam && o.unit_motor == 1 && pos < 20 && ++pos == 20) dumped++;
+    if (!jam && o.unit_motor == 2 && pos > 0) pos--;
+    in.unit_at_home = pos == 0; in.unit_at_press = pos == 20;
+    ctrl_step(&in, &o);
+    grind += o.grinder_on; water += o.pump_on ? flow : 0;
+    brewed += o.valve_brew ? flow : 0; hot += o.valve_hot_water ? flow : 0;
+    /* 언제나 지켜야 하는 것 */
+    CK(!(o.unit_motor == 1 && in.unit_at_press));
+    CK(!(o.unit_motor == 2 && in.unit_at_home));
+    CK(o.pump_on == (o.valve_brew || o.valve_hot_water));
+    CK(!(o.valve_brew && o.valve_hot_water));
+    CK(!((!in.tank_present || !in.tray_present) && o.pump_on));
+    CK(!(!in.grounds_present && (o.unit_motor || o.grinder_on || (o.valve_brew && !o.rinse_active))));
+    CK(o.fault_code >= 0 && o.fault_code <= 4);
+    CK(!(o.fault_code >= 1 && o.fault_code <= 3) || !(o.heater_on || o.unit_motor || o.pump_on || o.grinder_on ||
+        o.valve_steam || o.service_state || o.drink_type || o.rinse_active));
+    CK(o.fault_code != 4 || !(o.unit_motor || o.drink_type || o.rinse_active));
+    CK(o.machine_state || !(o.heater_on || o.unit_motor || o.pump_on || o.grinder_on ||
+        o.valve_steam || o.need_water || o.need_tray || o.need_grounds || o.service_state || o.drink_type || o.rinse_active));
+    CK(!o.drink_type || (o.machine_state == 3 && o.service_state == 0 && !o.rinse_active));
+    CK(!o.rinse_active || (o.machine_state == 3 && !o.service_state && !o.valve_hot_water && !o.grinder_on));
+    CK(!o.valve_milk || (o.valve_steam ? o.milk_state == 2 : (o.milk_state == 3 && o.valve_hot_water && o.pump_on)));
+    CK(o.milk_state != 3 || (o.valve_milk && !o.latte_active && !o.service_state));
+    CK(!o.valve_steam || o.valve_milk || o.service_state == 4);
+    CK(!(o.milk_state == 1 || o.milk_state == 2) || (o.latte_active && !o.pump_on && !o.unit_motor && !o.grinder_on));
+    CK(!o.latte_active || (o.machine_state == 3 && !o.drink_type && !o.service_state && !o.rinse_active && !o.valve_hot_water));
+    CK(!(o.latte_active || o.milk_state || o.valve_milk) || (o.machine_state == 3 && !(o.fault_code >= 1 && o.fault_code <= 3)));
+    CK(!o.need_milk_clean || o.machine_state);
+    CK(!(o.rinse_active && o.pump_on) || (in.unit_at_home && !o.unit_motor && o.valve_brew));
+}
+static void run(int n) { while (n-- > 0) step(); }
+static void press(int32_t *b) { *b = 1; step(); *b = 0; }
+static void boot(void)
+{
+    memset(&in, 0, sizeof in); memset(&o, 0, sizeof o);
+    in.boiler_temp_dc = 930; in.tank_present = in.tray_present = in.grounds_present = 1;
+    in.tank_level_ml = 1000; in.milk_present = 1; pos = 0; flow = 10; jam = grind = water = dumped = brewed = hot = 0; in.strength = 2;
+    ctrl_init(); step(); press(&in.btn_power); CK(o.machine_state == 1); step(); CK(o.machine_state == 2);
+}
+static int until(int st, int max) { int n = 0; while (o.machine_state != st && n < max) { step(); n++; } return n; }
+static void cup(void) { press(&in.btn_espresso); CK(o.machine_state == 3); until(2, 400); CK(o.machine_state == 2); }
+static void to_grind(int n) { press(&in.btn_espresso); run(n - 1); CK(o.grinder_on); }
+static void to_extract(int n) { press(&in.btn_espresso); while (!o.valve_brew && o.machine_state == 3) step(); run(n - 1); CK(o.valve_brew); }
+
+static void t_cup(void)
+{
+    boot(); press(&in.btn_espresso); CK(o.grinder_on); run(69); CK(o.grinder_on); step();
+    CK(!o.grinder_on && o.unit_motor == 1); while (!o.pump_on) step();
+    run(39); CK(o.pump_on); step(); CK(!o.pump_on && !o.valve_brew && !o.unit_motor);
+    run(19); CK(!o.unit_motor); step(); CK(o.unit_motor == 2); run(19); CK(o.machine_state == 3); step();
+    CK(o.machine_state == 2 && grind == 70 && water == 400);
+    run(50); CK(dumped == 1 && !o.unit_motor);
+}
+static void t_lamps_start(void)
+{
+    boot(); in.tank_level_ml = 99; step(); CK(o.need_water && o.machine_state == 2);
+    press(&in.btn_espresso); CK(o.machine_state == 2); step(); press(&in.btn_hot_water); CK(o.machine_state == 2);
+    in.tank_level_ml = 100; step(); CK(!o.need_water && o.machine_state == 2);
+    in.tray_full = 1; step(); CK(o.need_tray); press(&in.btn_espresso); CK(o.machine_state == 2);
+    press(&in.btn_hot_water); CK(o.machine_state == 2);
+    /* 막힌 버튼은 건너뛰고 스팀을 본다 */
+    step(); in.btn_espresso = in.btn_hot_water = in.btn_steam = 1; step(); CK(o.service_state == 2);
+    boot(); in.grounds_present = 0; step(); CK(!o.need_grounds); press(&in.btn_espresso); CK(o.machine_state == 2);
+    press(&in.btn_hot_water); CK(o.service_state == 1);
+    boot(); in.tank_present = 0; step(); CK(o.need_water); press(&in.btn_power); CK(!o.need_water && !o.machine_state);
+    step(); press(&in.btn_power); CK(o.need_water);
+}
+static void ten(void) { boot(); for (int i = 0; i < 10; i++) { CK(!o.need_grounds); cup(); step(); } CK(o.need_grounds); }
+static void t_count(void)
+{
+    ten(); press(&in.btn_espresso); CK(o.machine_state == 2); press(&in.btn_hot_water); CK(o.service_state == 1);
+    step(); press(&in.btn_hot_water); CK(o.machine_state == 2);
+    in.grounds_present = 0; run(49); CK(o.need_grounds); in.grounds_present = 1; step(); CK(o.need_grounds);
+    in.grounds_present = 0; run(50); CK(o.need_grounds); in.grounds_present = 1; step(); CK(!o.need_grounds);
+    ten(); press(&in.btn_power); in.grounds_present = 0; run(30); press(&in.btn_power); CK(o.need_grounds);
+    run(19); in.grounds_present = 1; step(); CK(!o.need_grounds);       /* 꺼짐에서 이어서 셈 */
+    /* 만드는 중에 비우면 그 잔이 1 */
+    boot(); for (int i = 0; i < 9; i++) { cup(); step(); }
+    to_grind(10); in.grounds_present = 0; run(60); in.grounds_present = 1; until(2, 400);
+    CK(!o.need_grounds && grind == 700); step();
+    for (int i = 0; i < 8; i++) { cup(); step(); } CK(!o.need_grounds); cup(); CK(o.need_grounds);
+    /* 취소, 이상도 센다 */
+    boot(); for (int i = 0; i < 9; i++) { cup(); step(); }
+    to_grind(5); in.tank_present = 0; step(); CK(o.machine_state == 2 && o.need_grounds);
+    boot(); for (int i = 0; i < 9; i++) { cup(); step(); }
+    to_grind(5); in.boiler_temp_dc = 1451; step(); CK(FAULTED(2) && o.need_grounds); in.boiler_temp_dc = 930;
+    press(&in.btn_ack); CK(o.machine_state == 2 && o.need_grounds);
+}
+static void t_cancel(void)
+{
+    boot(); to_grind(20); in.tank_present = 0; step(); CK(o.machine_state == 2 && !o.grinder_on && !o.unit_motor);
+    step(); CK(o.unit_motor == 1); run(80); CK(!o.unit_motor && pos == 0 && dumped == 1); /* 한 번만 버림 */
+    in.tank_present = 1; run(20); CK(o.machine_state == 2);
+    boot(); press(&in.btn_espresso); run(80); CK(o.unit_motor == 1); in.tank_present = 0; step(); CK(o.unit_motor == 2);
+    until(2, 50); CK(o.machine_state == 2 && pos == 0);
+    boot(); to_extract(5); in.tank_present = 0; step(); CK(!o.pump_on && !o.valve_brew && o.machine_state == 3);
+    run(19); CK(!o.unit_motor); step(); CK(o.unit_motor == 2); until(2, 50); CK(o.machine_state == 2);
+    /* 취소 + 물받이 빠짐: 압력 빼기부터 멈춤 */
+    boot(); to_extract(5); in.tank_present = in.tray_present = 0; run(50); CK(!o.unit_motor);
+    in.tray_present = 1; run(20); CK(!o.unit_motor); step(); CK(o.unit_motor == 2);
+    /* 예약 + 취소, 버리기는 다음에 켤 때 */
+    boot(); to_grind(5); press(&in.btn_power); CK(o.machine_state == 3); in.tank_present = 0; step(); CK(!o.machine_state);
+    run(5); press(&in.btn_power); step(); CK(o.unit_motor == 1);
+    /* 유닛 기다리기에서 취소: 세지 않고 정리는 이어짐 */
+    boot(); press(&in.btn_power); pos = 15; step(); press(&in.btn_power); step(); press(&in.btn_espresso);
+    CK(o.machine_state == 3 && o.unit_motor == 2 && !o.grinder_on);
+    in.tank_present = 0; step(); CK(o.machine_state == 2 && o.unit_motor == 2); run(30); CK(pos == 0 && !grind);
+}
+static void t_pause(void)
+{
+    int k; int32_t *c[2] = { &in.tray_present, &in.grounds_present };
+    /* 어느 시점에 멈춰도 결과가 같다 */
+    for (k = 0; k < 2; k++) for (int at = 1; at < 171; at++) {
+        boot(); press(&in.btn_espresso); run(at - 1); CK(o.machine_state == 3);
+        *c[k] = 0; step(); CK(o.machine_state == 3 && !o.unit_motor && !o.pump_on && !o.grinder_on && !o.valve_brew);
+        run(30); CK(o.machine_state == 3); press(&in.btn_power); CK(o.machine_state == 3);
+        *c[k] = 1; int n = until(0, 400);
+        CK(o.machine_state == 0 && grind == 70 && water == 700 && pos == 0 && dumped == 1);
+        CK(at + n >= 200 && at + n <= 202);     /* 끄기 예약: 헹굼 30주기 포함 */
+    }
+    boot(); to_extract(5); in.tray_present = 0; run(3); in.tank_present = 0; step(); in.tank_present = 1;
+    in.tray_present = 1; until(2, 100); CK(o.machine_state == 2 && water == 50);
+    boot(); to_grind(5); in.tank_level_ml = 50; in.tray_full = 1; until(2, 400); CK(water == 400 && o.need_tray && o.need_water);
+    boot(); to_grind(5); in.tray_present = 0; run(3); in.boiler_temp_dc = 1451; step(); CK(FAULTED(2));
+}
+static void t_dry(void)
+{
+    boot(); to_extract(5); flow = 0; run(29); CK(o.pump_on); step(); CK(FAULTED(3));
+    boot(); to_extract(5); flow = 0; in.tank_level_ml = 0; run(29); CK(o.pump_on); step(); CK(FAULTED(3));
+    boot(); to_extract(5); flow = 0; run(29); in.tank_present = 0; step(); CK(!o.fault_code && !o.pump_on); /* 물통이 빠지면 취소 */
+    until(2, 60); CK(o.machine_state == 2 && !o.fault_code);
+    boot(); to_extract(5); flow = 0; run(20); in.tray_present = 0; run(5); in.tray_present = 1; step(); CK(o.pump_on);
+    run(29); CK(o.pump_on); step(); CK(FAULTED(3));                /* 연속 수는 처음부터 */
+    boot(); to_extract(5); flow = 0; run(29); flow = 1; step(); flow = 0; run(29); CK(o.pump_on); step(); CK(FAULTED(3));
+    boot(); flow = 0; press(&in.btn_hot_water); run(29); CK(o.pump_on); step(); CK(FAULTED(3));
+    boot(); press(&in.btn_hot_water); in.tray_full = 1; in.tank_level_ml = 10; in.grounds_present = 0; until(2, 300); CK(water == 2000);
+    boot(); press(&in.btn_hot_water); in.tray_present = 0; step(); CK(o.machine_state == 2 && !o.pump_on);
+    boot(); press(&in.btn_hot_water); in.tank_present = 0; step(); CK(o.machine_state == 2 && !o.pump_on);
+}
+static void cool(void) { boot(); press(&in.btn_steam); in.boiler_temp_dc = 1300; step(); CK(o.service_state == 3); step();
+    press(&in.btn_steam); CK(o.valve_steam); step(); press(&in.btn_steam); CK(o.service_state == 5); }
+static void t_cool(void)
+{
+    cool(); CK(o.pump_on); in.tray_full = 1; step(); CK(!o.pump_on && o.service_state == 5); in.tray_full = 0; step(); CK(o.pump_on);
+    in.tank_level_ml = 99; step(); CK(!o.pump_on); in.tank_level_ml = 100; step(); CK(o.pump_on);
+    flow = 0; run(29); CK(o.pump_on); step(); CK(FAULTED(3));
+    /* 물 부족으로 멈췄다가 다시 흘리면 처음부터 센다 */
+    cool(); flow = 0; run(28); in.tank_level_ml = 0; run(5); in.tank_level_ml = 500; step(); CK(o.pump_on); run(29); CK(o.pump_on); step(); CK(FAULTED(3));
+    /* 물통 없이 스팀 가능, 켤 때 뜨거우면 식히기 */
+    boot(); in.tank_present = in.tray_present = in.grounds_present = 0; press(&in.btn_steam); CK(o.service_state == 2);
+    boot(); press(&in.btn_power); in.boiler_temp_dc = 1200; step(); press(&in.btn_power); step(); CK(o.service_state == 5);
+    in.boiler_temp_dc = 951; step(); CK(o.machine_state == 3); in.boiler_temp_dc = 950; step(); CK(o.machine_state == 2);
+}
+static void t_clean_hold(void)
+{
+    boot(); to_grind(5); in.tank_present = 0; step(); in.grounds_present = 0; run(60); CK(!o.unit_motor && pos == 0);
+    in.grounds_present = 1; step(); CK(o.unit_motor == 1); run(8); in.grounds_present = 0; step(); CK(!o.unit_motor);
+    run(150); CK(o.machine_state == 2); in.grounds_present = 1; step(); CK(o.unit_motor == 1); run(60); CK(pos == 0 && dumped == 1);
+    /* 버리는 중 누른 커피는 정리 뒤 시작 */
+    boot(); to_grind(5); in.tank_present = 0; step(); in.tank_present = 1; press(&in.btn_espresso);
+    CK(o.machine_state == 3 && !o.grinder_on && o.unit_motor == 1); until(2, 400); CK(grind == 75 && dumped == 2);
+    boot(); press(&in.btn_espresso); jam = 1; run(69 + 260); CK(o.drink_type == 1); step(); CK(o.machine_state == 2 && o.fault_code == 4);
+}
+static void t_heater(void)
+{
+    boot(); in.boiler_temp_dc = 920; step(); CK(!o.heater_on); in.boiler_temp_dc = 919; step(); CK(o.heater_on);
+    in.boiler_temp_dc = 929; step(); CK(o.heater_on); in.boiler_temp_dc = 930; step(); CK(!o.heater_on);
+    to_grind(3); in.tray_present = 0; in.boiler_temp_dc = 920; step(); CK(!o.heater_on);
+    in.boiler_temp_dc = 919; step(); CK(o.heater_on); in.boiler_temp_dc = 930; step(); CK(!o.heater_on);
+}
+/* 아메리카노를 시작해 온수 더하기(⑥)의 n번째 주기까지 */
+static void to_add(int n) { press(&in.btn_americano); while (!o.valve_hot_water && o.machine_state == 3) step(); run(n - 1); CK(o.valve_hot_water); }
+static void t_amounts(void)
+{
+    static const int g[5] = { 70, 50, 70, 90, 70 };
+    for (int am = 0; am < 2; am++) for (int two = 0; two < 2; two++) for (int st = 0; st < 5; st++) {
+        boot(); in.strength = st; in.two_cup_sw = two;
+        press(am ? &in.btn_americano : &in.btn_espresso); CK(o.drink_type == 1 + am);
+        in.strength = 3; in.two_cup_sw = !two;                  /* 시작한 뒤에는 영향 없음 */
+        until(2, 1000); CK(o.machine_state == 2 && dumped == 1 && pos == 0);
+        CK(grind == (two ? 100 : g[st]) && brewed == 400 * (two + 1) && hot == am * 1200 * (two + 1));
+    }
+    /* 복귀와 온수는 2초 뒤 같은 주기에 시작, 온수가 나중에 끝남 */
+    boot(); in.tank_level_ml = 160; press(&in.btn_americano); while (!o.valve_brew) step(); while (o.valve_brew) step();
+    run(19); CK(!o.unit_motor && !o.pump_on); step(); CK(o.unit_motor == 2 && o.valve_hot_water);
+    run(19); CK(o.unit_motor == 2); step(); CK(!o.unit_motor && o.pump_on);
+    press(&in.btn_hot_water); press(&in.btn_americano); CK(o.valve_hot_water);
+    pos = 1; step(); CK(!o.unit_motor); pos = 0;                /* 끝난 복귀는 다시 하지 않는다 */
+    run(96); CK(o.pump_on && hot == 1200); step(); CK(o.machine_state == 2 && !o.pump_on && !o.need_water);
+    /* 온수가 먼저 끝남 */
+    boot(); to_add(1); jam = 1; flow = 20; run(65); CK(!o.pump_on && o.unit_motor == 2 && o.drink_type == 2);
+    in.tank_present = 0; step(); CK(o.unit_motor == 2); jam = 0; until(2, 40); CK(o.machine_state == 2);
+    /* ⓪: 잔 수는 누를 때, 농도는 분쇄 시작 때 */
+    boot(); press(&in.btn_power); pos = 15; step(); press(&in.btn_power); step(); in.strength = 1;
+    press(&in.btn_espresso); CK(!o.grinder_on && o.drink_type == 1); in.two_cup_sw = 1; in.strength = 3;
+    until(2, 600); CK(grind == 90 && brewed == 400);
+    /* 순서 */
+    boot(); in.btn_americano = in.btn_hot_water = in.btn_steam = 1; step(); CK(o.drink_type == 2);
+    boot(); in.btn_americano = in.btn_espresso = 1; step(); CK(o.drink_type == 1);
+}
+static void t_short_water(void)
+{
+    for (int two = 0; two < 2; two++) {
+        boot(); in.two_cup_sw = two; in.tank_level_ml = 160 * (two + 1) - 1;
+        press(&in.btn_americano); CK(o.need_water && o.machine_state == 2);
+        in.tank_level_ml = 1000; run(49); CK(o.need_water); step(); CK(!o.need_water && o.machine_state == 2);
+        in.tank_level_ml = 160 * (two + 1); press(&in.btn_americano); CK(o.drink_type == 2 && !o.need_water);
+    }
+    boot(); in.tank_level_ml = 120; press(&in.btn_americano); run(20); press(&in.btn_americano);
+    run(49); CK(o.need_water); step(); CK(!o.need_water);       /* 다시 세기 */
+    press(&in.btn_americano); step(); press(&in.btn_espresso); CK(o.drink_type == 1 && o.need_water);
+    run(47); CK(o.need_water); step(); CK(!o.need_water);
+    boot(); in.tank_level_ml = 120; press(&in.btn_americano); press(&in.btn_power); step(); press(&in.btn_power); CK(o.machine_state == 1 && !o.need_water);
+    /* 앞선 버튼을 받았거나 온도로 무시되면 켜지 않는다. 막혀 있어도 켠다 */
+    boot(); in.tank_level_ml = 120; in.btn_espresso = in.btn_americano = 1; step(); CK(o.drink_type == 1 && !o.need_water);
+    boot(); in.tank_level_ml = 120; in.boiler_temp_dc = 879; press(&in.btn_americano); CK(o.machine_state == 1 && !o.need_water);
+    boot(); in.tank_level_ml = 120; in.tray_full = 1; press(&in.btn_americano); CK(o.need_water && o.need_tray);
+    boot(); in.tank_level_ml = 120; in.btn_americano = in.btn_hot_water = 1; step(); CK(o.service_state == 1 && o.need_water);
+    boot(); in.tank_present = 0; press(&in.btn_americano); CK(o.need_water); in.tank_present = 1; step(); CK(!o.need_water);
+}
+static void t_americano_cancel(void)
+{
+    /* ③, ④에서 취소: 온수 없음 */
+    boot(); press(&in.btn_americano); while (!o.valve_brew) step(); in.tank_present = 0; step(); CK(!o.pump_on);
+    in.tank_present = 1; until(2, 100); CK(!hot && o.machine_state == 2 && pos == 0);
+    for (int at = 1; at <= 20; at++) {
+        boot(); press(&in.btn_americano); while (!o.valve_brew) step(); while (o.valve_brew) step();
+        run(at - 1); in.tank_present = 0; step(); in.tank_present = 1;
+        CK(at + until(2, 100) == 40); CK(!hot && pos == 0);
+    }
+    /* ⑤+⑥, ⑥만 */
+    boot(); to_add(5); in.tank_present = 0; step(); CK(!o.pump_on && o.unit_motor == 2 && o.drink_type == 2);
+    in.tank_present = 1; until(2, 50); CK(hot == 50 && pos == 0);
+    boot(); to_add(5); in.tank_present = in.tray_present = 0; run(30); CK(!o.unit_motor && o.drink_type == 2);
+    in.tray_present = 1; step(); CK(o.unit_motor == 2 && !o.pump_on); until(2, 50); CK(o.machine_state == 2);
+    boot(); to_add(40); in.tank_present = in.tray_present = in.grounds_present = 0; step(); CK(o.machine_state == 2);
+    boot(); to_add(40); press(&in.btn_power); CK(o.pump_on); in.tank_present = 0; step(); CK(WAITING); run(599); CK(WAITING); step(); CK(!o.machine_state);
+    /* 바닥남, 물 안 나옴, 지연 */
+    boot(); to_add(40); flow = 0; in.tank_level_ml = 0; run(29); CK(o.pump_on); step(); CK(FAULTED(3));
+    for (int two = 0; two < 2; two++) {
+        int n = 1200 * (two + 1), v = 0, k;
+        /* 0.5초마다 1만 흐름: 물 안 나옴은 아니고 지연 */
+        boot(); in.two_cup_sw = two; press(&in.btn_americano); while (!o.valve_brew) step();
+        flow = 0; for (k = 1; o.pump_on && k < 9999; k++) { flow = k % 5 == 0; step(); }
+        CK(k - 1 == n / 2 && o.drink_type == 2 && !o.fault_code); until(2, 100); CK(!hot && pos == 0);
+        boot(); in.two_cup_sw = two; to_add(1);
+        for (k = 1; o.pump_on && k < 9999; k++) { flow = k % 5 == 0; v += flow; step(); }
+        CK(k - 1 == n * 3 / 2 && v < n && o.machine_state == 2 && !o.fault_code);
+    }
+}
+static void t_americano_pause(void)
+{
+    int32_t *c[2] = { &in.tray_present, &in.grounds_present };
+    boot(); press(&in.btn_americano); int total = until(2, 1000);
+    for (int k = 0; k < 2; k++) for (int at = 1; at <= total; at++) {
+        boot(); press(&in.btn_americano); run(at - 1); CK(o.drink_type == 2);
+        *c[k] = 0; step(); CK(o.drink_type == 2 && !o.unit_motor && !o.pump_on && !o.grinder_on);
+        in.strength = 3; run(20); press(&in.btn_power); *c[k] = 1; int n = until(0, 1000);
+        CK(o.machine_state == 0 && grind == 70 && brewed == 700 && hot == 1200 && pos == 0 && dumped == 1);
+        CK(at + n >= total + 30 && at + n <= total + 32);  /* 헹굼 포함 */
+    }
+}
+static void t_two_count(void)
+{
+    boot(); in.two_cup_sw = 1; for (int i = 0; i < 4; i++) { cup(); step(); }
+    in.two_cup_sw = 0; cup(); CK(!o.need_grounds); step();       /* 9 */
+    in.two_cup_sw = 1; press(&in.btn_americano); CK(o.drink_type == 2); while (o.machine_state == 3) { CK(!o.need_grounds); step(); }
+    CK(o.need_grounds); press(&in.btn_americano); CK(o.machine_state == 2);
+    boot(); in.two_cup_sw = 1; for (int i = 0; i < 4; i++) { cup(); step(); }
+    to_grind(5); in.tank_present = 0; step(); CK(o.need_grounds);  /* 취소한 2잔도 2 */
+}
+/* 차가운 채로 켜서 예열이 끝난 주기까지 */
+static void cold(int temp)
+{
+    boot(); press(&in.btn_power); CK(!o.machine_state); in.boiler_temp_dc = temp; step();
+    press(&in.btn_power); CK(o.machine_state == 1); water = brewed = 0;
+}
+static void t_start_rinse(void)
+{
+    int32_t *c[2] = { &in.tank_present, &in.tray_present };
+    cold(599); run(5); CK(o.machine_state == 1); in.boiler_temp_dc = 930; step();
+    CK(o.rinse_active && o.valve_brew); run(29); CK(o.valve_brew); step(); CK(o.machine_state == 2 && brewed == 300);
+    in.boiler_temp_dc = 870; step(); CK(o.machine_state == 1); in.boiler_temp_dc = 930; step(); CK(o.machine_state == 2);
+    press(&in.btn_power); CK(!o.machine_state);                    /* 안 뽑았으면 바로 꺼짐 */
+    cold(600); in.boiler_temp_dc = 500; run(3); in.boiler_temp_dc = 930; step(); CK(o.machine_state == 2 && !water);
+    /* 헹구다 식으면 예열 중, 다시 헹구지 않음 */
+    cold(200); in.boiler_temp_dc = 930; step(); in.boiler_temp_dc = 870; run(29); CK(o.rinse_active); step(); CK(o.machine_state == 1);
+    in.boiler_temp_dc = 930; step(); CK(o.machine_state == 2);
+    /* 헹굴 수 없으면 1로 끝없이 기다림 */
+    cold(200); in.tank_level_ml = 99; in.boiler_temp_dc = 930; run(20000); CK(o.machine_state == 1 && !o.rinse_active);
+    press(&in.btn_steam); press(&in.btn_hot_water); CK(o.machine_state == 1);
+    in.boiler_temp_dc = 919; step(); CK(o.heater_on); in.boiler_temp_dc = 879; step(); in.tank_level_ml = 100; step();
+    CK(o.machine_state == 1 && !o.rinse_active); in.boiler_temp_dc = 930; step(); CK(o.valve_brew);
+    press(&in.btn_power); CK(!o.machine_state);                    /* 켤 때 헹굼 중 전원 */
+    /* 어디서 빠져도 합쳐서 30mL, 100mL 밑이나 만수는 끝까지 */
+    for (int k = 0; k < 2; k++) for (int at = 1; at <= 30; at++) {
+        cold(200); in.boiler_temp_dc = 930; run(at); CK(o.rinse_active); *c[k] = 0; step();
+        if (at == 30) CK(o.machine_state == 2); else CK(o.machine_state == 1 && !o.pump_on);
+        run(30); *c[k] = 1; step(); until(2, 100); CK(o.machine_state == 2 && brewed == 300);
+    }
+    cold(200); in.boiler_temp_dc = 930; run(5); in.tank_level_ml = 50; in.tray_full = 1; in.grounds_present = 0;
+    in.strength = 3; in.two_cup_sw = 1; until(2, 100); CK(brewed == 300);
+    /* 유닛이 돌아온 다음 흘린다. 통이 빠져 정리를 못 하면 기다린다 */
+    cold(200); pos = 10; in.boiler_temp_dc = 930; step(); CK(o.rinse_active && !o.pump_on && o.unit_motor == 2);
+    in.grounds_present = 0; step(); CK(o.machine_state == 1 && !o.unit_motor); run(50); CK(o.machine_state == 1);
+    in.grounds_present = 1; step(); CK(o.rinse_active && o.unit_motor == 2); until(2, 100); CK(brewed == 300 && pos == 0);
+    /* 95도 넘게 식힌 물은 헹굼에 넣지 않는다 */
+    cold(200); in.boiler_temp_dc = 1000; run(10); CK(o.service_state == 5 && o.pump_on);
+    in.boiler_temp_dc = 950; step(); CK(o.rinse_active && o.valve_brew); until(2, 100); CK(brewed == 300);
+}
+static void t_rinse_faults(void)
+{
+    int k;
+    cold(200); in.boiler_temp_dc = 930; flow = 0; run(30); CK(o.pump_on); step(); CK(FAULTED(3));
+    /* 해제하면 예열 중을 거쳐 헹군다 */
+    flow = 10; press(&in.btn_ack); CK(o.machine_state == 1 && !o.fault_code); step(); CK(o.rinse_active); until(2, 40); CK(brewed == 300);
+    /* 도중에 끊기면 남은 양만 */
+    cold(200); in.boiler_temp_dc = 930; run(11); in.boiler_temp_dc = 0; step(); CK(FAULTED(1)); in.boiler_temp_dc = 930; run(5);
+    press(&in.btn_ack); until(2, 100); CK(brewed == 300);
+    cold(200); in.boiler_temp_dc = 930; run(30); in.boiler_temp_dc = 0; step(); in.boiler_temp_dc = 930; press(&in.btn_ack); until(2, 9); CK(brewed == 300 && o.machine_state == 2);
+    /* 너무 느리면 다 헹군 것으로 본다 */
+    cold(200); in.boiler_temp_dc = 930; step(); for (k = 1; o.rinse_active && k < 999; k++) { flow = k % 5 == 0; step(); }
+    CK(k - 1 == 450 && o.machine_state == 2 && !o.fault_code);
+    boot(); press(&in.btn_hot_water); for (k = 1; o.pump_on && k < 9999; k++) { flow = k % 5 == 0; step(); } CK(k - 1 == 3000 && o.machine_state == 2 && !o.fault_code);
+}
+static void t_off_rinse(void)
+{
+    boot(); cup(); water = 0; press(&in.btn_power); CK(o.rinse_active && o.valve_brew);
+    press(&in.btn_power); press(&in.btn_espresso); CK(o.rinse_active); run(27); CK(o.rinse_active); step(); CK(!o.machine_state && water == 300);
+    step(); press(&in.btn_power); step(); CK(o.machine_state == 2); press(&in.btn_power); CK(!o.machine_state);  /* 기억은 지워짐 */
+    /* 온수만 쓴 경우, 온수 도중에 끈 경우 */
+    boot(); press(&in.btn_hot_water); press(&in.btn_power); CK(!o.machine_state);
+    boot(); cup(); press(&in.btn_hot_water); run(5); brewed = 0; press(&in.btn_power); CK(o.rinse_active && !o.valve_hot_water); until(0, 100); CK(brewed == 300);
+    /* 추출 전 취소는 뽑은 것이 아니고, 추출 중 취소는 뽑은 것 */
+    boot(); to_grind(5); in.tank_present = 0; step(); in.tank_present = 1; press(&in.btn_power); CK(!o.machine_state);
+    boot(); to_extract(2); in.tank_present = 0; step(); until(2, 100); in.tank_present = 1; press(&in.btn_power); CK(o.rinse_active);
+    /* 60초 대기: 600번째에 풀리면 헹구고, 아니면 꺼짐. 물통이 다시 빠지면 새로 센다 */
+    for (int late = 0; late < 2; late++) {
+        boot(); cup(); in.tray_full = 1; press(&in.btn_power); CK(WAITING); press(&in.btn_power); run(598); CK(WAITING);
+        in.tray_full = late; step(); CK(late ? !o.machine_state : o.rinse_active);
+    }
+    in.tray_full = 0; boot(); cup(); brewed = 0; in.tank_present = 0; press(&in.btn_power); run(500); in.tank_present = 1; step(); CK(o.rinse_active);
+    run(9); in.tank_present = 0; step(); CK(WAITING); run(599); CK(WAITING); in.tank_present = 1; step(); until(0, 100); CK(brewed == 300);
+    /* 정리 중에 끔: 취소한 원두를 버린 다음 흘린다 */
+    boot(); cup(); to_grind(5); in.tank_present = 0; step(); in.tank_present = 1; run(20); press(&in.btn_power);
+    CK(o.rinse_active && !o.pump_on && o.unit_motor); until(0, 200); CK(pos == 0 && dumped == 2);
+    /* 정리의 모든 시점에서 (모터 방향 규칙은 step이 본다) */
+    for (int at = 0; at < 45; at++) { boot(); cup(); to_grind(5); in.tank_present = 0; step(); in.tank_present = 1; run(at);
+        brewed = 0; press(&in.btn_power); until(0, 200); CK(brewed == 300 && pos == 0 && dumped == 2); }
+    /* 스팀으로 뜨거우면 식히고 헹군다 */
+    boot(); cup(); press(&in.btn_steam); in.boiler_temp_dc = 1300; step(); step(); press(&in.btn_steam); CK(o.valve_steam); brewed = 0;
+    press(&in.btn_power); CK(o.service_state == 5 && o.valve_hot_water && !o.valve_steam); step(); press(&in.btn_power); CK(o.service_state == 5 && !o.heater_on);
+    in.tank_level_ml = 50; run(2000); CK(o.service_state == 5 && !o.pump_on); in.boiler_temp_dc = 951; step(); CK(o.service_state == 5);
+    in.boiler_temp_dc = 950; step(); CK(WAITING); run(599); CK(WAITING); in.tank_level_ml = 100; step(); CK(o.rinse_active);
+    until(0, 100); CK(brewed == 300);
+    cool(); press(&in.btn_power); CK(!o.machine_state);
+}
+static void t_auto_off(void)
+{
+    boot(); run(17999); CK(o.machine_state == 2); step(); CK(!o.machine_state);
+    boot(); cup(); run(17999); CK(o.machine_state == 2); press(&in.btn_espresso); CK(o.rinse_active); until(0, 100); CK(!o.machine_state);
+    /* 막힌 버튼과 예열 복귀는 사용이 아님, 온수는 사용 */
+    boot(); in.grounds_present = 0; run(9000); press(&in.btn_espresso); in.boiler_temp_dc = 870; run(10); in.boiler_temp_dc = 930; run(8988);
+    CK(o.machine_state == 2); step(); CK(!o.machine_state);
+    boot(); run(17000); press(&in.btn_hot_water); CK(o.service_state == 1); until(2, 300); run(17999); CK(o.machine_state == 2); step(); CK(!o.machine_state);
+    /* 스팀은 식히기에 들어간 때부터 */
+    cool(); run(100); in.boiler_temp_dc = 930; run(17899); CK(o.machine_state == 2); step(); CK(!o.machine_state);
+    /* 일시 정지 중에는 꺼지지 않음 */
+    boot(); to_grind(5); in.grounds_present = 0; run(20000); CK(o.drink_type == 1); in.grounds_present = 1; until(2, 400); CK(o.machine_state == 2 && grind == 70);
+}
+/* 7.1, 7.6 온도 고장의 경계와 해제 */
+static void t_temp_fault(void)
+{
+    static const int v[8][2] = { {1,0}, {0,1}, {-100,1}, {1450,0}, {1451,2}, {1600,2}, {1601,1}, {2000,1} };
+    for (int k = 0; k < 8; k++) {
+        boot(); in.boiler_temp_dc = v[k][0]; step(); CK(o.fault_code == v[k][1]);
+        boot(); press(&in.btn_power); in.boiler_temp_dc = v[k][0]; step(); CK(!o.fault_code);      /* 꺼짐: 보지 않음 */
+        press(&in.btn_power); CK(o.fault_code == v[k][1] && o.machine_state == (v[k][1] ? 3 : 1) && (!v[k][1] || !o.heater_on));
+    }
+    boot(); in.boiler_temp_dc = 1500; step(); in.boiler_temp_dc = 1700; step(); CK(FAULTED(2));
+    press(&in.btn_ack); CK(FAULTED(1)); in.boiler_temp_dc = 1500; step(); CK(FAULTED(1)); press(&in.btn_ack); CK(FAULTED(2));
+    in.boiler_temp_dc = 1450; run(50); CK(FAULTED(2)); press(&in.btn_ack); CK(FAULTED(2));
+    in.boiler_temp_dc = 1301; step(); press(&in.btn_ack); CK(FAULTED(2)); in.boiler_temp_dc = 1300; run(5); CK(FAULTED(2)); press(&in.btn_ack); CK(!o.fault_code && o.service_state == 5 && o.pump_on);
+    in.boiler_temp_dc = 950; step(); CK(o.machine_state == 2);
+    boot(); in.boiler_temp_dc = 1500; step(); in.boiler_temp_dc = 879; press(&in.btn_ack); CK(o.machine_state == 1 && o.heater_on);
+    /* 130도 기준은 과열에만 쓴다 */
+    boot(); in.boiler_temp_dc = 1700; step(); in.boiler_temp_dc = 1450; press(&in.btn_ack); CK(!o.fault_code && o.service_state == 5);
+    boot(); flow = 0; press(&in.btn_hot_water); run(30); CK(FAULTED(3)); in.boiler_temp_dc = 1450; press(&in.btn_ack); CK(!o.fault_code && o.service_state == 5);
+    /* 누르고 있던 확인 버튼은 누름이 아니다. 고장이 없을 때는 무시 */
+    boot(); in.btn_ack = 1; run(3); in.boiler_temp_dc = 0; step(); in.boiler_temp_dc = 930; run(3); CK(FAULTED(1));
+    in.btn_ack = 0; step(); press(&in.btn_ack); CK(o.machine_state == 2);
+    /* 막 난 고장은 같은 주기의 확인으로 지우지 않는다 */
+    boot(); in.boiler_temp_dc = 0; press(&in.btn_ack); CK(FAULTED(1));
+    boot(); in.tank_present = in.tray_present = 0; in.boiler_temp_dc = 0; step(); CK(FAULTED(1) && o.need_water && o.need_tray);
+    /* 스팀 중 */
+    boot(); press(&in.btn_steam); in.boiler_temp_dc = 1300; step(); step(); press(&in.btn_steam); CK(o.valve_steam);
+    in.boiler_temp_dc = 1451; step(); CK(FAULTED(2) && !o.valve_steam);
+    /* 5초 물 보충 표시는 이어지지 않는다 */
+    boot(); in.tank_level_ml = 120; press(&in.btn_americano); CK(o.need_water); in.boiler_temp_dc = 0; step(); CK(!o.need_water);
+    in.boiler_temp_dc = 930; press(&in.btn_ack); CK(o.machine_state == 2 && !o.need_water);
+}
+/* 7.6 커피의 모든 주기에서 고장이 났다가 해제 */
+static void t_fault_in_brew(void)
+{
+    for (int am = 0; am < 2; am++) for (int at = 1; at <= (am ? 280 : 170); at++) {
+        boot(); in.two_cup_sw = 1; press(am ? &in.btn_americano : &in.btn_espresso); in.two_cup_sw = 0; run(at - 1); CK(o.drink_type == 1 + am);
+        int ph = o.grinder_on ? 1 : o.unit_motor == 1 ? 2 : o.valve_brew ? 3 : o.unit_motor == 2 ? 5 : o.valve_hot_water ? 6 : 4;
+        int h = hot, p, n;
+        in.boiler_temp_dc = 1500; step(); CK(FAULTED(2)); p = pos; run(30); CK(pos == p);
+        in.boiler_temp_dc = 930; press(&in.btn_ack); CK(!o.fault_code && hot == h);
+        if (ph == 1 || ph == 6) CK(o.machine_state == 2); else CK(o.drink_type == 1 + am);
+        if (ph == 3 || ph == 4) { run(19); CK(!o.unit_motor && o.drink_type); step(); CK(o.unit_motor == 2 && !o.pump_on); }
+        n = until(2, 60); CK(o.machine_state == 2 && n < 60); run(100); CK(pos == 0 && dumped == (ph != 2 || p == 20) && hot == h);  /* ②에서는 압착까지 가지 않고 돌아온다 */
+        /* 2잔을 한 번만 셈: 2 + 7 = 9에서는 안 켜지고 10에서 켜진다 */
+        if (at % 23 == 0) { for (int i = 0; i < 7; i++) { cup(); step(); } CK(!o.need_grounds); cup(); CK(o.need_grounds); }
+    }
+    /* 마무리하는 중 또 고장이 나도 다시 세지 않는다. 뜨거우면 마친 뒤 식힌다 */
+    boot(); to_extract(5); in.boiler_temp_dc = 0; step(); in.boiler_temp_dc = 1000; press(&in.btn_ack); CK(o.drink_type == 1); run(5);
+    in.boiler_temp_dc = 0; step(); in.boiler_temp_dc = 1000; press(&in.btn_ack); run(19); CK(!o.unit_motor); step(); CK(o.unit_motor == 2);
+    run(20); CK(o.service_state == 5); in.boiler_temp_dc = 930; step(); CK(o.machine_state == 2);
+    for (int i = 0; i < 8; i++) { step(); cup(); } CK(!o.need_grounds); step(); cup(); CK(o.need_grounds);
+    /* 껐다 켜면 단계는 잊고 유닛 정리로 돌려놓는다 */
+    boot(); to_extract(5); flow = 0; run(30); CK(FAULTED(3)); flow = 10; in.tank_level_ml = 0; press(&in.btn_power); CK(!o.machine_state && !o.fault_code);
+    step(); press(&in.btn_ack); step(); press(&in.btn_power); CK(FAULTED(3)); run(9); CK(FAULTED(3)); press(&in.btn_ack); CK(o.machine_state == 1);
+    step(); CK(o.machine_state == 2); run(19); CK(!o.unit_motor); step(); CK(o.unit_motor == 2); run(30); CK(pos == 0);
+}
+/* 7.3 재시도 시간표: 모터를 켠 첫 주기부터 k번째(0부터) 출력 */
+static int sched(int k, int dir) { int r = k % 90; return k >= 260 ? 0 : r < 80 ? dir : 3 - dir; }
+static void t_retry(void)
+{
+    int k;
+    /* 압착: 원위치에 붙어 있으면 빼는 동안 모터가 서 있다. 중간에 걸리면 돈다 */
+    for (int mid = 0; mid < 2; mid++) {
+        boot(); press(&in.btn_espresso); run(70); CK(o.unit_motor == 1); if (mid) { run(5); } jam = 1;
+        for (k = mid ? 6 : 1; k < 260; k++) { step(); int m = sched(k, 1); CK(o.unit_motor == (m == 2 && !mid ? 0 : m) && o.drink_type == 1 && !o.fault_code); }
+        step(); CK(o.fault_code == 4 && o.machine_state == 2);
+    }
+    /* 복귀: 아메리카노의 온수는 계속 */
+    boot(); to_add(1); jam = 1; for (k = 1; k < 120; k++) { step(); CK(o.unit_motor == (sched(k, 2) == 1 && in.unit_at_press ? 0 : sched(k, 2)) && o.valve_hot_water); }
+    for (; k < 260; k++) { step(); CK(o.unit_motor == (sched(k, 2) == 1 && in.unit_at_press ? 0 : sched(k, 2)) && !o.pump_on && o.drink_type == 2); }
+    step(); CK(o.fault_code == 4 && o.machine_state == 2);
+    /* 마지막 순간에 도착하면 고장이 아니다 */
+    for (int late = 0; late < 3; late++) {
+        static const int end[3] = { 80, 170, 260 };
+        boot(); press(&in.btn_espresso); run(70); jam = 1; run(end[late] - 1); CK(o.unit_motor == 1);
+        pos = 20; step(); CK(o.valve_brew && !o.fault_code); jam = 0; until(2, 200); CK(o.machine_state == 2 && !o.fault_code);
+    }
+    /* 두 번째 시도에 성공 */
+    boot(); press(&in.btn_espresso); run(70); jam = 1; run(95); jam = 0; until(2, 300); CK(o.machine_state == 2 && brewed == 400 && !o.fault_code);
+    /* 멈추면 그 구간을 처음부터, 뺀 횟수는 유지 */
+    boot(); press(&in.btn_espresso); run(70); jam = 1; run(130); in.tray_present = 0; run(200); CK(!o.fault_code && o.drink_type == 1);
+    in.tray_present = 1; step(); CK(o.unit_motor == 1); run(79); CK(o.unit_motor == 1); step(); CK(!o.unit_motor); run(9); CK(!o.unit_motor);
+    step(); CK(o.unit_motor == 1); run(79); CK(!o.fault_code); step(); CK(o.fault_code == 4);
+    /* 압착에 걸려 있다가 취소하면 복귀는 새 이동 */
+    boot(); press(&in.btn_espresso); run(75); jam = 1; run(220); in.tank_present = 0; step(); CK(o.unit_motor == 2);
+    run(79); CK(o.unit_motor == 2); step(); CK(o.unit_motor == 1 && !o.fault_code); jam = 0; until(2, 60); CK(o.machine_state == 2 && pos == 0);
+}
+/* 7.5 */
+static void jam_ready(void) { boot(); press(&in.btn_espresso); run(75); jam = 1; run(255); CK(o.fault_code == 4 && o.machine_state == 2); }
+static void t_jam(void)
+{
+    jam_ready(); step(); press(&in.btn_espresso); CK(o.machine_state == 2); press(&in.btn_americano); CK(o.machine_state == 2);
+    in.boiler_temp_dc = 919; step(); CK(o.heater_on); in.boiler_temp_dc = 879; step(); CK(o.machine_state == 1 && o.fault_code == 4);
+    in.boiler_temp_dc = 930; step(); CK(o.machine_state == 2 && o.fault_code == 4);
+    press(&in.btn_hot_water); CK(o.service_state == 1); until(2, 300); CK(hot == 2000 && o.fault_code == 4);
+    press(&in.btn_steam); in.boiler_temp_dc = 1300; step(); step(); press(&in.btn_steam); CK(o.valve_steam && o.fault_code == 4); step();
+    press(&in.btn_steam); CK(o.service_state == 5 && o.pump_on); in.boiler_temp_dc = 930; step(); CK(o.machine_state == 2);
+    /* 정지 고장이 겹치면 하나씩 해제 */
+    in.boiler_temp_dc = 0; step(); CK(FAULTED(1)); in.boiler_temp_dc = 930; press(&in.btn_ack); CK(o.fault_code == 4 && o.machine_state == 2);
+    step(); jam = 0; in.btn_espresso = 1; press(&in.btn_ack); in.btn_espresso = 0; CK(!o.fault_code && o.unit_motor == 2 && o.machine_state == 2 && !o.drink_type);
+    run(30); CK(pos == 0); run(60); step(); cup();
+    /* 해제해도 안 풀리면 다시 걸림 */
+    jam_ready(); step(); press(&in.btn_ack); CK(!o.fault_code && o.unit_motor == 2); run(259); CK(!o.fault_code); step(); CK(o.fault_code == 4);
+    /* 같은 주기에 함께 */
+    boot(); press(&in.btn_espresso); run(75); jam = 1; run(254); in.boiler_temp_dc = 1500; step(); CK(FAULTED(2));
+    in.boiler_temp_dc = 930; press(&in.btn_ack); CK(o.fault_code == 4 && o.machine_state == 2); step(); press(&in.btn_ack); CK(!o.fault_code);
+    /* 잔 수는 한 번 */
+    boot(); for (int i = 0; i < 9; i++) { cup(); step(); } press(&in.btn_espresso); jam = 1; run(329); CK(!o.need_grounds); step(); CK(o.need_grounds && o.fault_code == 4);
+    /* 전원: 헹굼 없이 꺼지고 번호는 숨긴다. 다시 켜면 4와 함께 예열 */
+    boot(); cup(); step(); press(&in.btn_espresso); jam = 1; run(330); CK(o.fault_code == 4); press(&in.btn_power); CK(!o.machine_state && !o.fault_code);
+    step(); press(&in.btn_ack); in.boiler_temp_dc = 200; step(); press(&in.btn_power); CK(o.machine_state == 1 && o.fault_code == 4 && o.heater_on);
+    /* 켤 때 헹굼은 해제한 뒤로 */
+    in.boiler_temp_dc = 930; step(); CK(o.machine_state == 2 && !o.rinse_active); press(&in.btn_hot_water); CK(o.service_state == 1); until(2, 300); brewed = jam = 0;
+    in.btn_steam = 1; press(&in.btn_ack); in.btn_steam = 0; CK(o.rinse_active && !o.fault_code); until(2, 100); CK(o.machine_state == 2);
+    CK(brewed == 300);
+    jam_ready(); press(&in.btn_power); in.boiler_temp_dc = 200; step(); press(&in.btn_power); in.boiler_temp_dc = 930; step(); CK(o.machine_state == 2);
+    in.tray_full = 1; press(&in.btn_ack); CK(o.machine_state == 1 && !o.fault_code); in.tray_full = 0; step(); CK(o.rinse_active);
+    /* 켤 때 헹굼 중에 걸림 */
+    cold(200); pos = 10; jam = 1; in.boiler_temp_dc = 930; step(); CK(o.rinse_active && o.unit_motor == 2); run(259); CK(o.rinse_active); step();
+    CK(o.machine_state == 2 && o.fault_code == 4);
+    /* 온수 중 정리하다 걸려도 온수는 계속 */
+    cold(700); pos = 10; jam = 1; in.boiler_temp_dc = 930; step(); run(200); CK(o.machine_state == 2); press(&in.btn_hot_water); run(58); CK(!o.fault_code); step();
+    CK(o.fault_code == 4 && o.service_state == 1 && o.pump_on);
+}
+/* 7.7 */
+static void t_fault_off(void)
+{
+    /* 끌 때 헹굼 중 급수 이상 */
+    boot(); cup(); press(&in.btn_power); flow = 0; run(29); CK(o.rinse_active); step(); CK(!o.machine_state && o.fault_code == 3); run(100); CK(o.fault_code == 3);
+    press(&in.btn_power); CK(FAULTED(3)); run(5); press(&in.btn_power); CK(!o.machine_state && o.fault_code == 3); step();
+    press(&in.btn_ack); CK(!o.machine_state && !o.fault_code); flow = 10; step(); press(&in.btn_power); CK(o.machine_state == 1); step(); CK(o.machine_state == 2);
+    /* 끌 때 식히기, 대기, 예약한 커피 */
+    boot(); cup(); in.tray_full = 1; press(&in.btn_power); CK(WAITING); in.boiler_temp_dc = 1500; step(); CK(!o.machine_state && o.fault_code == 2);
+    press(&in.btn_ack); CK(o.fault_code == 2); in.boiler_temp_dc = 0; step(); press(&in.btn_ack); CK(o.fault_code == 2);
+    step(); in.boiler_temp_dc = 1450; in.btn_ack = 1; press(&in.btn_power); in.btn_ack = 0; CK(FAULTED(2)); step(); press(&in.btn_power); step(); press(&in.btn_power); CK(FAULTED(2));
+    step(); press(&in.btn_power); step(); press(&in.btn_ack); CK(o.fault_code == 2 && !o.machine_state);
+    in.boiler_temp_dc = 1301; step(); press(&in.btn_ack); CK(o.fault_code == 2); in.boiler_temp_dc = 1300; step(); press(&in.btn_ack); CK(!o.fault_code && !o.machine_state);
+    boot(); to_grind(5); press(&in.btn_power); in.boiler_temp_dc = 1601; step(); CK(!o.machine_state && o.fault_code == 1);
+    in.boiler_temp_dc = 1500; press(&in.btn_ack); CK(!o.fault_code);
+    /* 예약한 커피에서 정지 고장과 걸림이 함께: 두 번 눌러야 지워진다 */
+    boot(); press(&in.btn_espresso); run(75); jam = 1; press(&in.btn_power); run(253); in.boiler_temp_dc = 0; step(); CK(!o.machine_state && o.fault_code == 1);
+    in.boiler_temp_dc = 930; press(&in.btn_ack); CK(o.fault_code == 4); step(); press(&in.btn_ack); CK(!o.fault_code);
+    boot(); press(&in.btn_espresso); jam = 1; press(&in.btn_power); run(328); CK(o.machine_state == 3); step(); CK(!o.machine_state && o.fault_code == 4);
+    /* 전원을 누른 주기의 과열: 커피를 뽑았으면 끄는 중의 고장 */
+    boot(); cup(); in.boiler_temp_dc = 1500; press(&in.btn_power); CK(!o.machine_state && o.fault_code == 2);
+    boot(); in.boiler_temp_dc = 1500; press(&in.btn_power); CK(!o.machine_state && !o.fault_code);
+    /* 30분: 고장 상태도 센다. 번호는 숨긴다 */
+    boot(); cup(); run(100); in.boiler_temp_dc = 0; run(17899); CK(FAULTED(1)); step(); CK(!o.machine_state && !o.fault_code);
+    cold(200); in.boiler_temp_dc = 0; run(20000); CK(FAULTED(1));       /* 아직 준비가 되지 않았으면 세지 않음 */
+    ctrl_init(); step(); CK(!o.machine_state); in.boiler_temp_dc = 930; press(&in.btn_power); CK(o.machine_state == 1 && !o.fault_code);
+}
+/* 무작위 입력으로 step의 불변 조건을 확인 */
+static void t_fuzz(void)
+{
+    static const int temps[10] = { 300, 875, 900, 930, 940, 960, 1295, 1300, 1460, 0 };
+    unsigned r = 1;
+#define R(n) ((int)((r = r * 1103515245u + 12345u) >> 16) % (n))
+    boot();
+    for (int i = 0; i < 2000000; i++) {
+        int32_t *b[8] = { &in.btn_power, &in.btn_espresso, &in.btn_americano, &in.btn_hot_water, &in.btn_steam, &in.btn_ack, &in.btn_latte, &in.btn_milk_clean };
+        for (int k = 0; k < 8; k++) *b[k] = R(k ? 60 : 300) == 0;
+        if (!R(150)) in.boiler_temp_dc = R(3) ? 930 : temps[R(10)];
+        if (!R(200)) in.tank_present = R(4) > 0;
+        if (!R(200)) in.tray_present = R(4) > 0;
+        if (!R(200)) in.grounds_present = R(4) > 0;
+        if (!R(200)) in.tray_full = R(5) == 0;
+        if (!R(200)) in.tank_level_ml = R(5) ? 1000 : R(400);
+        if (!R(300)) in.milk_present = R(5) > 0;
+        if (!R(300)) flow = R(8) ? 10 : 0;
+        if (!R(400)) jam = R(3) == 0;
+        in.two_cup_sw = R(2); in.strength = R(4);
+        step();
+    }
+}
+/* 라떼를 시작해 우유용 데우기의 첫 주기까지 */
+static void to_heat(void) { press(&in.btn_latte); while (o.latte_active && !o.milk_state) step(); CK(o.milk_state == 1 && pos == 0); }
+/* 우유 거품의 n번째 주기까지 */
+static void to_foam(int n) { to_heat(); in.boiler_temp_dc = 1300; step(); CK(o.milk_state == 2 && o.valve_milk); run(n - 1); CK(o.milk_state == 2); }
+/* 라떼를 끝까지 만들고 식히기의 첫 주기(밸브를 닫은 주기)까지 */
+static void latte(void) { to_foam(200); step(); CK(o.service_state == 5 && !o.latte_active); }
+static void cooled(void) { in.boiler_temp_dc = 930; step(); }
+static void t_latte(void)
+{
+    static const int g[4] = { 70, 50, 70, 90 };
+    for (int two = 0; two < 2; two++) for (int st = 0; st < 4; st++) {
+        boot(); in.two_cup_sw = two; in.strength = st; press(&in.btn_latte); CK(o.latte_active && !o.drink_type && o.grinder_on);
+        in.two_cup_sw = !two; in.strength = 1;
+        while (!o.milk_state) { CK(o.latte_active && !o.heater_on); step(); }
+        CK(grind == (two ? 100 : g[st]) && brewed == 400 * (two + 1) && !hot && pos == 0 && dumped == 1);
+        CK(o.milk_state == 1 && o.heater_on);
+        in.boiler_temp_dc = 1299; run(100); CK(o.milk_state == 1 && o.heater_on && !o.valve_steam);
+        in.boiler_temp_dc = 1300; step(); CK(!o.heater_on);
+        for (int k = 0; k < (two ? 430 : 200); k++) {
+            int open = k < 200 || k >= 230;
+            CK(o.milk_state == 2 && o.latte_active && o.valve_milk == open && o.valve_steam == open);
+            in.boiler_temp_dc = k % 2 ? 1290 : 1200; if (k > 50) in.tank_present = in.tray_present = in.grounds_present = 0;
+            step(); if (k % 2 == 0) CK(o.milk_state != 2 || o.heater_on);
+        }
+        CK(!o.latte_active && !o.milk_state && !o.valve_steam && !o.valve_milk && !o.heater_on && o.service_state == 5);
+        CK(!o.pump_on); in.tank_present = in.tray_present = in.grounds_present = 1; step(); CK(o.valve_hot_water);
+        in.boiler_temp_dc = 951; step(); CK(o.service_state == 5); in.boiler_temp_dc = 950; step(); CK(o.machine_state == 2 && !o.pump_on);
+    }
+    /* 히터 유지 구간 */
+    boot(); to_foam(1); in.boiler_temp_dc = 1290; step(); CK(!o.heater_on); in.boiler_temp_dc = 1289; step(); CK(o.heater_on);
+    in.boiler_temp_dc = 1299; step(); CK(o.heater_on); in.boiler_temp_dc = 1300; step(); CK(!o.heater_on);
+    /* 무시하는 버튼 */
+    press(&in.btn_latte); press(&in.btn_steam); press(&in.btn_milk_clean); CK(o.milk_state == 2 && o.valve_milk);
+    /* 데우기 5분 제한 */
+    boot(); to_heat(); in.boiler_temp_dc = 1299; run(2999); CK(o.milk_state == 1); step(); CK(o.service_state == 5 && !o.fault_code);
+    boot(); to_heat(); run(2999); CK(o.milk_state == 1); step(); CK(o.machine_state == 2);
+    boot(); to_heat(); in.boiler_temp_dc = 1299; run(2999); in.boiler_temp_dc = 1300; step(); CK(o.milk_state == 2);
+    /* 시작 조건과 순서 */
+    int32_t *c[4] = { &in.milk_present, &in.tank_present, &in.tray_present, &in.grounds_present };
+    for (int k = 0; k < 4; k++) { boot(); *c[k] = 0; press(&in.btn_latte); CK(o.machine_state == 2); *c[k] = 1; run(5); CK(o.machine_state == 2); press(&in.btn_latte); CK(o.latte_active); }
+    boot(); in.tank_level_ml = 100; press(&in.btn_latte); CK(o.latte_active); boot(); in.tank_level_ml = 99; press(&in.btn_latte); CK(!o.latte_active);
+    boot(); in.btn_americano = in.btn_latte = 1; step(); CK(o.drink_type == 2);
+    boot(); in.btn_hot_water = in.btn_latte = in.btn_steam = in.btn_milk_clean = 1; step(); CK(o.latte_active);
+    boot(); in.milk_present = 0; in.btn_hot_water = in.btn_latte = 1; step(); CK(o.service_state == 1);
+    boot(); in.btn_steam = in.btn_milk_clean = 1; step(); CK(o.service_state == 2);
+    boot(); in.btn_latte = in.btn_milk_clean = 1; ctrl_init(); step(); in.btn_latte = in.btn_milk_clean = 0; CK(!o.machine_state);
+    /* 잔 수: 우유 단계까지 끝난 주기에 */
+    boot(); in.two_cup_sw = 1; for (int i = 0; i < 4; i++) { cup(); step(); }
+    to_foam(430); CK(!o.need_grounds); step(); CK(o.need_grounds && o.service_state == 5);
+}
+static void t_latte_milk_out(void)
+{
+    /* 에스프레소 중에 뺐다 끼우면 영향 없음, 끝까지 없으면 데우지 않음 */
+    boot(); press(&in.btn_latte); in.milk_present = 0; run(100); in.milk_present = 1; while (o.latte_active && !o.milk_state) step(); CK(o.milk_state == 1);
+    boot(); press(&in.btn_latte); in.milk_present = 0; while (o.latte_active) { CK(!o.milk_state && !o.heater_on); step(); }
+    CK(o.machine_state == 2 && brewed == 400 && pos == 0); in.milk_present = 1; run(10); CK(o.machine_state == 2);
+    /* 데우는 중: 950 이하면 바로 준비, 넘으면 식히기 */
+    boot(); to_heat(); in.boiler_temp_dc = 950; in.milk_present = 0; step(); CK(o.machine_state == 2 && !o.pump_on);
+    step(); press(&in.btn_espresso); CK(o.drink_type == 1); until(2, 400); CK(o.machine_state == 2);
+    boot(); to_heat(); in.boiler_temp_dc = 951; in.milk_present = 0; step(); CK(o.service_state == 5 && o.pump_on);
+    boot(); to_heat(); in.boiler_temp_dc = 1300; in.milk_present = 0; step(); CK(o.service_state == 5);
+    run(1); cooled(); run(7000); CK(!o.need_milk_clean);        /* 우유가 나오지 않았음 */
+    boot(); in.two_cup_sw = 1; to_foam(210); CK(!o.valve_milk); in.milk_present = 0; step(); CK(o.service_state == 5);
+    in.milk_present = 1; run(20); CK(!o.valve_milk && !o.latte_active);
+    boot(); to_foam(1); in.milk_present = 0; step(); CK(o.service_state == 5 && !o.valve_steam); cooled(); run(5998); CK(!o.need_milk_clean); step(); CK(o.need_milk_clean);
+}
+static void t_latte_abort(void)
+{
+    /* 취소하면 우유 단계 없음 */
+    for (int at = 1; at < 131; at += 3) {
+        boot(); press(&in.btn_latte); run(at - 1); in.tank_present = 0; step(); in.tank_present = 1;
+        while (o.latte_active) { CK(!o.milk_state); step(); } CK(o.machine_state == 2 && pos == 0); }
+    /* ④, ⑤에서 물통이 빠지면 우유 단계까지 한다 */
+    boot(); press(&in.btn_latte); while (!o.valve_brew) step(); while (o.valve_brew) step(); in.tank_present = 0; while (o.latte_active && !o.milk_state) step(); CK(o.milk_state == 1);
+    /* 일시 정지 */
+    boot(); press(&in.btn_latte); run(80); in.tray_present = 0; run(50); CK(o.latte_active && !o.unit_motor); in.tray_present = 1; while (o.latte_active && !o.milk_state) step(); CK(o.milk_state == 1 && brewed == 400);
+    /* 걸림 */
+    boot(); press(&in.btn_latte); jam = 1; run(329); CK(o.latte_active); step(); CK(o.machine_state == 2 && o.fault_code == 4);
+    step(); press(&in.btn_latte); CK(o.machine_state == 2); step(); press(&in.btn_milk_clean); CK(o.milk_state == 3 && o.fault_code == 4);
+    run(149); CK(o.milk_state == 3); step(); CK(o.machine_state == 2);
+    in.btn_latte = 1; press(&in.btn_ack); in.btn_latte = 0; CK(!o.fault_code && !o.latte_active);
+    /* 정지 고장: 추출 중이면 유닛만 돌리고 끝, 우유 단계면 식히기 */
+    boot(); press(&in.btn_latte); while (!o.valve_brew) step(); flow = 0; run(30); CK(FAULTED(3)); flow = 10; press(&in.btn_ack);
+    CK(o.latte_active); while (o.latte_active) { CK(!o.milk_state); step(); } CK(o.machine_state == 2 && pos == 0);
+    boot(); to_heat(); in.boiler_temp_dc = 0; step(); CK(FAULTED(1)); in.boiler_temp_dc = 1000; press(&in.btn_ack); CK(o.service_state == 5);
+    boot(); to_foam(50); in.boiler_temp_dc = 1451; step(); CK(FAULTED(2)); in.boiler_temp_dc = 1301; press(&in.btn_ack); CK(FAULTED(2)); step();
+    in.boiler_temp_dc = 1300; press(&in.btn_ack); CK(o.service_state == 5); cooled(); CK(o.machine_state == 2);
+    /* 전원: 끝까지 만들고 식히고 헹구고 꺼진다 */
+    boot(); to_foam(50); press(&in.btn_power); CK(o.valve_milk); run(149); CK(o.valve_milk); step(); CK(o.service_state == 5 && o.pump_on);
+    press(&in.btn_milk_clean); in.boiler_temp_dc = 950; step(); CK(o.rinse_active); run(29); CK(o.rinse_active); step(); CK(!o.machine_state);
+    boot(); to_foam(50); press(&in.btn_power); in.boiler_temp_dc = 1451; step(); CK(!o.machine_state && o.fault_code == 2);
+}
+static void t_milk_clean(void)
+{
+    int32_t *c[2] = { &in.tank_present, &in.tray_present };
+    boot(); in.milk_present = 0; press(&in.btn_milk_clean); CK(o.milk_state == 3 && o.valve_milk && o.valve_hot_water && o.machine_state == 3);
+    in.tank_level_ml = 10; in.tray_full = 1; in.grounds_present = 0; in.two_cup_sw = 1; press(&in.btn_milk_clean); press(&in.btn_hot_water);
+    run(147); CK(o.milk_state == 3); step(); CK(o.machine_state == 2 && !o.pump_on && !o.valve_milk && hot == 1500);
+    boot(); in.tank_level_ml = 99; press(&in.btn_milk_clean); CK(o.machine_state == 2);
+    boot(); in.tray_full = 1; press(&in.btn_milk_clean); CK(o.machine_state == 2);
+    boot(); press(&in.btn_milk_clean); flow = 0; run(29); CK(o.pump_on); step(); CK(FAULTED(3)); press(&in.btn_ack); CK(o.machine_state == 2);
+    boot(); press(&in.btn_milk_clean); in.boiler_temp_dc = 800; run(149); CK(o.milk_state == 3 && o.heater_on); step(); CK(o.machine_state == 1);
+    boot(); press(&in.btn_milk_clean); press(&in.btn_power); CK(!o.machine_state);
+    boot(); cup(); step(); press(&in.btn_milk_clean); press(&in.btn_power); CK(o.rinse_active);
+    /* 라떼 10분 뒤 표시와 막기 */
+    boot(); latte(); cooled(); run(5997); step(); CK(!o.need_milk_clean && o.machine_state == 2); press(&in.btn_latte);
+    CK(o.need_milk_clean && o.machine_state == 2);
+    step(); press(&in.btn_americano); CK(o.drink_type == 2); until(2, 500); step();
+    /* 도중에 멈추면 씻은 것이 아니다 */
+    for (int k = 0; k < 2; k++) { press(&in.btn_milk_clean); run(140); *c[k] = 0; step(); CK(o.machine_state == 2 && !o.pump_on); *c[k] = 1; step(); CK(o.need_milk_clean); }
+    press(&in.btn_power); until(0, 100); CK(!o.need_milk_clean); run(5); press(&in.btn_power); CK(o.need_milk_clean); step();
+    in.boiler_temp_dc = 1500; step(); CK(FAULTED(2) && o.need_milk_clean); in.boiler_temp_dc = 930; press(&in.btn_ack);
+    press(&in.btn_latte); CK(!o.latte_active);
+    press(&in.btn_milk_clean); run(149); CK(o.need_milk_clean); step(); CK(!o.need_milk_clean && o.machine_state == 2); step();
+    press(&in.btn_latte); CK(o.latte_active);
+    /* 10분 안의 라떼: 마지막 것부터 다시 센다. 만드는 중에는 켜지 않는다 */
+    boot(); latte(); cooled(); run(5998); press(&in.btn_latte); CK(!o.latte_active);
+    boot(); latte(); cooled(); run(5900); latte(); cooled(); run(5998); CK(!o.need_milk_clean); step(); CK(o.need_milk_clean);
+    boot(); latte(); cooled(); run(5900); press(&in.btn_latte); in.milk_present = 0; while (o.latte_active) { CK(!o.need_milk_clean); step(); }
+    CK(o.machine_state == 2 && !o.need_milk_clean); step(); CK(o.need_milk_clean);
+    /* 꺼짐에서도 센다. 정전이면 잊는다. 미리 씻으면 켜지지 않는다 */
+    boot(); latte(); press(&in.btn_power); cooled(); until(0, 100); CK(!o.machine_state); run(6000); CK(!o.need_milk_clean); press(&in.btn_power); CK(o.need_milk_clean);
+    ctrl_init(); step(); press(&in.btn_power); CK(!o.need_milk_clean);
+    boot(); latte(); cooled(); step(); press(&in.btn_milk_clean); run(7000); CK(!o.need_milk_clean);
+}
+static void t_reserve(void)
+{
+    /* 예약: 식은 주기에 물을 끊지 않고 이어서 15초 */
+    boot(); latte(); press(&in.btn_milk_clean); CK(o.service_state == 5 && !o.milk_state); step(); press(&in.btn_milk_clean);
+    in.boiler_temp_dc = 951; run(9); CK(!o.milk_state); in.boiler_temp_dc = 950; step(); CK(o.milk_state == 3 && o.pump_on && o.valve_milk && !o.service_state);
+    run(149); CK(o.milk_state == 3); step(); CK(o.machine_state == 2); run(200); CK(o.machine_state == 2);
+    cool(); in.boiler_temp_dc = 870; press(&in.btn_milk_clean); CK(o.milk_state == 3);          /* 끝나는 주기에 누름 */
+    run(150); CK(o.machine_state == 1);
+    /* 끝날 때 물을 못 쓰면 지운다 */
+    cool(); in.tray_full = 1; step(); press(&in.btn_milk_clean); cooled(); CK(o.machine_state == 2); in.tray_full = 0; run(20); CK(o.machine_state == 2);
+    cool(); in.tank_present = 0; step(); press(&in.btn_milk_clean); in.tank_present = 1; cooled(); CK(o.milk_state == 3);
+    /* 식히기로 바뀌는 주기의 누름은 받지 않는다 */
+    boot(); to_foam(200); press(&in.btn_milk_clean); CK(o.service_state == 5); cooled(); CK(o.machine_state == 2);
+    /* 끄기, 고장이면 잊는다 */
+    cool(); press(&in.btn_milk_clean); press(&in.btn_power); CK(!o.machine_state); in.boiler_temp_dc = 1000; step(); press(&in.btn_power); step(); CK(o.service_state == 5); cooled(); CK(o.machine_state == 2);
+    cool(); press(&in.btn_milk_clean); in.boiler_temp_dc = 1500; step(); CK(FAULTED(2)); in.boiler_temp_dc = 1200; press(&in.btn_ack); CK(o.service_state == 5); cooled(); CK(o.machine_state == 2);
+    /* 켤 때 헹굼보다 세척이 먼저 */
+    cold(200); in.boiler_temp_dc = 1000; run(3); CK(o.service_state == 5); press(&in.btn_milk_clean); cooled(); CK(o.milk_state == 3); run(150); CK(o.rinse_active); until(2, 100); CK(brewed == 300);
+    /* 세척도 사용이다 */
+    boot(); run(17000); press(&in.btn_milk_clean); run(150); CK(o.machine_state == 2); run(17999); CK(o.machine_state == 2); step(); CK(!o.machine_state);
+    boot(); latte(); run(17999); CK(o.service_state == 5); step(); CK(o.machine_state == 3); cooled(); CK(o.rinse_active);
+}
+/* 7.6: 과열에서 1로 바뀐 번호도 130.0도까지 식어야 풀린다 */
+static void t_overheat_renumber(void)
+{
+    boot(); in.boiler_temp_dc = 1500; step(); in.boiler_temp_dc = 1601; press(&in.btn_ack); CK(FAULTED(1)); step();
+    in.boiler_temp_dc = 1301; press(&in.btn_ack); CK(FAULTED(1)); step(); in.boiler_temp_dc = 1300; press(&in.btn_ack); CK(o.service_state == 5);
+    in.boiler_temp_dc = 1601; step(); CK(FAULTED(1)); in.boiler_temp_dc = 1400; press(&in.btn_ack); CK(o.service_state == 5);  /* 처음부터 1이면 */
+}
+int main(void)
+{
+    t_latte(); t_latte_milk_out(); t_latte_abort(); t_milk_clean(); t_reserve(); t_overheat_renumber();
+    t_start_rinse(); t_rinse_faults(); t_off_rinse(); t_auto_off(); t_fuzz();
+    t_temp_fault(); t_fault_in_brew(); t_retry(); t_jam(); t_fault_off();
+    t_amounts(); t_short_water(); t_americano_cancel(); t_americano_pause(); t_two_count();
+    t_cup(); t_lamps_start(); t_count(); t_cancel(); t_pause(); t_dry(); t_cool(); t_clean_hold(); t_heater();
+    printf("%d checks, %d failures\n", checks, fails);
+    return fails != 0;
+}

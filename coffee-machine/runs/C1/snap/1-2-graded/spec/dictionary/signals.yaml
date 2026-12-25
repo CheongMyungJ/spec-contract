@@ -1,0 +1,47 @@
+signals:
+  btn_power: {t: 0..1, owner: input, desc: "이번 주기의 전원 버튼. 누르고 있는 동안 1, 아니면 0"}
+  btn_espresso: {t: 0..1, owner: input, desc: "이번 주기의 에스프레소 버튼. 누르고 있는 동안 1, 아니면 0"}
+  boiler_temp_dc: {t: -100..2000, owner: input, desc: "보일러 온도 센서 측정값. 0.1℃ 단위 (930 = 93.0℃)"}
+  flow_dml: {t: 0..20, owner: input, desc: "직전 100ms 동안 펌프를 지나간 물의 양. 0.1mL 단위"}
+  unit_at_home: {t: 0..1, owner: input, desc: "추출 유닛 원위치 스위치. 1 = 원위치에 있음"}
+  unit_at_press: {t: 0..1, owner: input, desc: "추출 유닛 압착 위치 스위치. 1 = 압착 위치에 있음"}
+
+  machine_state: {t: 0..3, owner: controller, cover: hold, init: 0, desc: "기기 상태 표시. 0 = 꺼짐, 1 = 예열 중, 2 = 준비, 3 = 동작 중"}
+  heater_on: {t: 0..1, owner: controller, cover: hold, init: 0, desc: "보일러 히터. 0 = 끔, 1 = 켬"}
+  grinder_on: {t: 0..1, owner: controller, cover: total, init: 0, desc: "원두 그라인더 모터. 0 = 정지, 1 = 회전"}
+  unit_motor: {t: 0..2, owner: controller, cover: total, init: 0, desc: "추출 유닛 모터. 0 = 정지, 1 = 압착 방향, 2 = 원위치 방향"}
+  pump_on: {t: 0..1, owner: controller, cover: total, init: 0, desc: "물 펌프. 0 = 정지, 1 = 가동"}
+  valve_brew: {t: 0..1, owner: controller, cover: total, init: 0, desc: "추출 쪽 물 밸브. 0 = 닫힘, 1 = 열림"}
+
+  phase:
+    t: [Idle, WaitHome, Grind, Press, Brew, Rest, Return]
+    owner: controller
+    cover: hold
+    init: Idle
+    desc: "한 잔을 만드는 단계 (내부 값). Idle = 만들지 않음, WaitHome = 분쇄 전 원위치 대기, Grind = 분쇄, Press = 압착 위치로 이동, Brew = 추출, Rest = 압력 빼기, Return = 원위치로 복귀"
+  phase_ms: {t: 0..60000, unit: ms, owner: controller, cover: total, init: 0, desc: "지금 단계가 시작된 주기부터 지난 시간 (내부 값). 시작한 주기에 0이다"}
+  move_ms: {t: 0..10000, unit: ms, owner: controller, cover: total, init: 0, desc: "추출 유닛 모터를 같은 방향으로 켜기 시작한 주기부터 지난 시간 (내부 값). 켜기 시작한 주기와 정지 중에는 0이다"}
+  water_dml: {t: 0..420, owner: controller, cover: total, init: 0, desc: "이번 추출에서 지금까지 내린 물의 양 (내부 값). 0.1mL 단위 (400 = 40.0mL)"}
+  pump_off_ms: {t: 0..2000, unit: ms, owner: controller, cover: total, init: 2000, desc: "펌프가 멈춘 뒤 지난 시간 (내부 값). 펌프가 도는 동안 0이고 2000에서 더 늘지 않는다. 꺼진 동안에도 잰다"}
+  off_pending: {t: 0..1, owner: controller, cover: total, init: 0, desc: "만드는 중에 전원 버튼을 눌러 이번 잔 뒤에 꺼질 예정인지 (내부 값). 1 = 꺼질 예정"}
+  power_seen: {t: 0..1, owner: controller, cover: total, init: 1, desc: "다음 주기에 비교할 전원 버튼 값 (내부 값). 처음 전기가 들어올 때는 눌려 있던 것으로 본다"}
+  espresso_seen: {t: 0..1, owner: controller, cover: total, init: 1, desc: "다음 주기에 비교할 에스프레소 버튼 값 (내부 값). 처음 전기가 들어올 때는 눌려 있던 것으로 본다"}
+
+defs:
+  PowerPress: {expr: "btn_power == 1 and pre(power_seen) == 0", desc: "전원 버튼 누름. 직전 주기에 안 눌려 있던 전원 버튼이 이번 주기에 눌려 있다"}
+  EspressoPress: {expr: "btn_espresso == 1 and pre(espresso_seen) == 0", desc: "에스프레소 버튼 누름. 직전 주기에 안 눌려 있던 에스프레소 버튼이 이번 주기에 눌려 있다"}
+  TempFault: {expr: "boiler_temp_dc >= 1100 or boiler_temp_dc <= 0", desc: "온도 이상. 보일러 온도 측정값이 110.0℃ 이상이거나 0.0℃ 이하이다"}
+  MoveTimeout: {expr: "pre(move_ms) + ms(100) >= ms(10000) and ((pre(unit_motor) == 1 and unit_at_press == 0) or (pre(unit_motor) == 2 and unit_at_home == 0))", desc: "유닛 걸림. 유닛 모터를 한 방향으로 10초 동안 켰는데 가려던 위치의 스위치가 이번 주기에도 0이다"}
+  SwitchFault: {expr: "unit_at_home == 1 and unit_at_press == 1", desc: "스위치 이상. 원위치 스위치와 압착 위치 스위치가 이번 주기에 모두 1이다"}
+  SafetyStop: {expr: "TempFault or MoveTimeout or SwitchFault", desc: "안전 정지 조건. 온도 이상, 유닛 걸림, 스위치 이상 가운데 하나라도 맞다"}
+  CupDone: {expr: "pre(phase) == 'Return' and unit_at_home == 1", desc: "한 잔 끝. 직전 주기에 Return 단계였고 이번 주기에 유닛이 원위치에 있다"}
+  StepDone:
+    expr: "(pre(phase) == 'WaitHome' and unit_at_home == 1) or (pre(phase) == 'Grind' and pre(phase_ms) + ms(100) >= ms(7000)) or (pre(phase) == 'Press' and unit_at_press == 1) or (pre(phase) == 'Brew' and (pre(water_dml) + flow_dml >= 400 or pre(phase_ms) + ms(100) >= ms(60000) or unit_at_press == 0)) or (pre(phase) == 'Rest' and pre(phase_ms) + ms(100) >= ms(2000))"
+    desc: "단계가 끝나는 조건. 직전 주기의 단계에 따라 BREW-006부터 BREW-010, SAFE-004, SAFE-005 가운데 하나의 조건이 맞는다"
+
+glossary:
+  주기: "`ctrl_step` 호출 한 번. 100ms이다"
+  ctrl_step: "`controller.h`의 함수. 100ms마다 한 번 불린다"
+  ctrl_init: "`controller.h`의 함수. 전원이 들어올 때 한 번 불린다"
+  in: "`ctrl_step`이 받는 입력 구조체 `ctrl_in_t`"
+  out: "`ctrl_step`이 쓰는 출력 구조체 `ctrl_out_t`"

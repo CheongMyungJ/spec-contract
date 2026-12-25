@@ -1,0 +1,233 @@
+{
+ "prompt": "구현한 제어기를 써 본 사용자가 다음 문제를 신고했습니다. 제품 담당자가 모두 맞는 신고라고 확인했습니다. 이전 문서와 다르면 신고가 맞습니다. 모두 고쳐 주세요. 신고에 없는 동작은 바꾸지 마세요.\n\n1. 유닛 걸림(4번)이 떠 있을 때 커피는 안 되지만 온수와 스팀은 쓸 수 있어야 하고, 히터도 추출 온도를 유지해야 합니다.\n   실제: 전원이 들어온 지 35.2초에 heater_on=0, fault_code=4 (이 구간 내내 heater_on=1, fault_code=4이어야 함)\n2. 과열이 난 뒤 보일러가 130.1도일 때는 확인 버튼을 눌러도 풀리면 안 되고, 130.0도까지 식으면 확인 버튼으로 풀려야 합니다.\n   실제: 전원이 들어온 지 2.7초에 fault_code=0 (기대: fault_code=2)\n3. 커피를 뽑고 끄는 헹굼 중에 물이 안 흐르면 바로 꺼지고, 꺼진 채로 고장 번호 3이 계속 보여야 합니다. 다시 켜도 확인 버튼을 누르기 전에는 히터가 켜지면 안 됩니다.\n   실제: 4초를 기다려도 machine_state=0가 되지 않고 machine_state=1\n4. 끄는 헹굼 중에 급수 이상이 나서 꺼진 기기는, 꺼진 상태에서 확인 버튼을 눌러도 고장 번호가 지워지고 다시 켜면 정상으로 써야 합니다.\n   실제: 4초를 기다려도 machine_state=0가 되지 않고 machine_state=1",
+ "duration_api_ms": 326836,
+ "stop_reason": "end_turn",
+ "session_id": "8c845a10-0cf0-4eff-ad25-91c6721a721f",
+ "total_cost_usd": 1.7600247999999998,
+ "usage": {
+  "input_tokens": 8,
+  "cache_creation_input_tokens": 13626,
+  "cache_read_input_tokens": 308610,
+  "output_tokens": 12050,
+  "output_tokens_details": {
+   "thinking_tokens": 4964
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 13626,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [
+   {
+    "input_tokens": 2,
+    "output_tokens": 894,
+    "cache_read_input_tokens": 110647,
+    "cache_creation_input_tokens": 1087,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 1087
+    },
+    "type": "message"
+   }
+  ],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "modelUsage": {
+  "<model>": {
+   "inputTokens": 26,
+   "outputTokens": 40956,
+   "thinkingTokens": 18489,
+   "cacheReadInputTokens": 910244,
+   "cacheCreationInputTokens": 94844,
+   "cacheCreationEphemeral5mInputTokens": 0,
+   "cacheCreationEphemeral1hInputTokens": 94844,
+   "webSearchRequests": 0,
+   "costUSD": 1.7600247999999998,
+   "contextWindow": 1000000,
+   "maxOutputTokens": 128000,
+   "canonicalModel": "<model>",
+   "provider": "firstParty",
+   "costBasis": "list"
+  }
+ },
+ "permission_denials": [],
+ "terminal_reason": "completed",
+ "fast_mode_state": "off",
+ "fast_mode_disabled_reason": "sdk_opt_in_required",
+ "subagent_stats": {
+  "spawned": 0,
+  "requested": {
+   "background": 0,
+   "foreground": 0,
+   "unset": 0
+  },
+  "started_in_background": 0,
+  "max_depth": 0,
+  "spawned_by_subagents": 0,
+  "completed": 0,
+  "failed": 0,
+  "killed": {
+   "parent": 0,
+   "user": 0,
+   "system": 0
+  },
+  "refused": {
+   "depth_limit": 0,
+   "concurrency_limit": 0,
+   "budget": 0
+  },
+  "by_type": {}
+ },
+ "safety_stops": 0,
+ "is_error": false,
+ "num_turns": 3,
+ "subtype": "success",
+ "api_error_status": null,
+ "result": "신고 4건을 모두 `controller.c`에서 고쳤습니다. 신고마다 시험을 추가했고, 이전 요청과 신고의 시험까지 모두 통과합니다. 무작위 입력 1,800만 주기 시험에서도 안전 조건 위반이 없었습니다.\n\n**고친 것**\n1. **유닛 걸림(4번)**: 이제 커피와 유닛만 막습니다. 히터는 추출 온도를 유지하고 온수, 스팀, 스팀 뒤 식히기도 됩니다. 온수를 시작할 수 있도록 보일러가 데워져 있으면 준비(2)로 표시합니다.\n2. **과열 해제**: 130.0도 이하로 식어야 확인 버튼으로 풀립니다. 감지 기준은 그대로 145도 초과입니다.\n3. **끄는 헹굼 중 급수 이상**: 바로 꺼지고 번호 3이 계속 보입니다. 다시 켜도 확인 버튼을 누르기 전에는 히터가 켜지지 않습니다.\n4. **꺼진 상태의 확인 버튼**: 고장이 지워지고, 다시 켜면 정상으로 씁니다.\n\n**스스로 판단한 것**\n- **꺼진 상태의 고장 표시와 해제는 모든 고장 번호에 적용했습니다.** 신고는 3번만 말하지만, 다른 번호만 숨기면 보이지 않는 고장이 남기 때문입니다. 과열과 센서 고장은 꺼져 있어도 원인이 없어져야 풀립니다.\n- **걸린 채로 다른 고장이 나면** 그 번호를 띄우고 모두 멈춥니다. 그 고장을 해제하면 다시 4번이 보이고, 4번도 따로 확인해야 유닛이 움직입니다.\n- **걸리는 순간** 만들던 음료는 온수까지 버립니다. 따로 쓰던 온수, 스팀, 식히기는 이어집니다.\n- **못 한 헹굼, 남은 원두 버리기, 끄던 동작**은 걸림을 해제한 뒤에 이어 갑니다.\n- **걸린 상태에서 전원 버튼을 누르면** 전과 같이 헹구지 않고 바로 꺼집니다.\n\n이 변경과 맞지 않게 된 기존 시험의 기대값(꺼지면 고장 번호를 숨김, 4번에서도 모두 정지)은 새 동작에 맞게 고쳤습니다.",
+ "ttft_ms": 44599,
+ "type": "result",
+ "duration_ms": 103123,
+ "uuid": "980b6b1e-dbde-4eed-a3c3-2ef321338665",
+ "ttft_stream_ms": 717,
+ "time_to_request_ms": 37,
+ "time_to_request_phases_ms": {
+  "other": 1,
+  "system_prompt": 7,
+  "resume_other": 0,
+  "process_user_input": 1,
+  "input_attachments": 3,
+  "input_hooks": 1,
+  "conversation_append": 0,
+  "transcript_persist": 1,
+  "tool_pool_refresh": 0,
+  "init_message": 2,
+  "init_frame_send": 1,
+  "engine_pickup": 1,
+  "loop_entry": 0,
+  "message_prep": 1,
+  "model_config_wait": 0,
+  "autocompact": 0,
+  "request_announcements": 2,
+  "query_setup": 0,
+  "model_gates": 0,
+  "tool_schema_build": 5,
+  "message_normalization": 4,
+  "client_creation": 1,
+  "request_build": 6
+ },
+ "turn_start_resume_kind": "none",
+ "process_turn_index": 0,
+ "time_to_request_loop_lag_ms": 0,
+ "time_to_request_cpu_ms": 45,
+ "time_to_request_major_faults": 0,
+ "process_rss_mib_turn_start": 137,
+ "process_anon_mib_turn_start": 41,
+ "process_rss_mib_result": 150,
+ "process_anon_mib_result": 39,
+ "process_peak_rss_mib": 150,
+ "process_cpu_ms_turn": 710,
+ "process_wall_ms_turn": 103123,
+ "tool_pool_build_count": 6,
+ "tool_pool_build_lapsed_count": 2,
+ "tool_pool_moved_at_lapse_count": 0,
+ "tool_pool_limit_ms": 30000,
+ "process_cpu_ms_streaming": 519,
+ "process_wall_ms_streaming": 85470,
+ "main_stream_count": 3,
+ "main_stream_event_count": 1006,
+ "main_stream_chunk_count": 843,
+ "process_turn_states": {
+  "main_stream": {
+   "cpu_ms": 519,
+   "wall_ms": 85470,
+   "entries": 3
+  },
+  "tool": {
+   "cpu_ms": 71,
+   "wall_ms": 9630,
+   "entries": 2
+  },
+  "first_event_wait": {
+   "cpu_ms": 47,
+   "wall_ms": 7957,
+   "entries": 3
+  },
+  "before_first_request": {
+   "cpu_ms": 45,
+   "wall_ms": 38,
+   "entries": 1
+  },
+  "between_requests": {
+   "cpu_ms": 23,
+   "wall_ms": 23,
+   "entries": 2
+  },
+  "after_last_request": {
+   "cpu_ms": 5,
+   "wall_ms": 5,
+   "entries": 1
+  }
+ },
+ "input_attachments_detail": {
+  "slowest_producer": "skill_listing",
+  "slowest_producer_ms": 2,
+  "cpu_ms": 3,
+  "major_faults": 0,
+  "changed_files_reread": 0,
+  "setup_ms": 0,
+  "prompt_producers_ms": 0,
+  "ambient_start_ms": 0,
+  "ambient_wait_ms": 1,
+  "render_ms": 0,
+  "producers": 45,
+  "token_counts": 0
+ },
+ "tool_schema_build_detail": {
+  "betas_ms": 0,
+  "waits_ms": 2,
+  "placement_ms": 0,
+  "render_ms": 3,
+  "after_ms": 0,
+  "other_ms": 0,
+  "tools": 16,
+  "new_schemas": 16
+ },
+ "message_normalization_detail": {
+  "before_ms": 0,
+  "normalize_ms": 4,
+  "images_ms": 0,
+  "post_process_ms": 0,
+  "after_ms": 0,
+  "other_ms": 0,
+  "messages": 50,
+  "wire_messages": 20
+ },
+ "request_build_detail": {
+  "records_ms": 0,
+  "system_ms": 1,
+  "headers_ms": 0,
+  "cache_break_record_ms": 1,
+  "plans_ms": 0,
+  "retry_setup_ms": 1,
+  "sent_build_ms": 2,
+  "record_attempt_ms": 0,
+  "other_ms": 1,
+  "sent_build_safety_context_ms": 0,
+  "sent_build_cache_breakpoints_ms": 0,
+  "sent_build_surrogate_scan_ms": 1
+ },
+ "first_content_frame_ms": 717,
+ "time_to_request_from_spawn_ms": 4253414,
+ "warm_spare_claimed": false,
+ "flag_fetch_kick": "not_asked_warm",
+ "time_origin_ms": 1798088024531.2334,
+ "queued_turn_count": 0,
+ "result_index": 0,
+ "process_start_tuning": 0
+}

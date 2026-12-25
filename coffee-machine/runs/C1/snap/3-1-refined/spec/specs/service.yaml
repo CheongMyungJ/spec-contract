@@ -1,0 +1,428 @@
+title: 온수, 스팀, 식히기
+purpose: "준비 상태에서 온수는 1 → 끝, 스팀은 2(데우는 중) → 3(스팀 준비) → 4(분출 중) → 5(식히는 중) → 끝 순서로 간다. 숫자는 `service_state` 값이다. 스팀 준비로 표시한 뒤에는 온도가 내려가도 3을 유지하고 히터만 켠다. 끝나면 `machine_state`는 2(준비)가 되고, 88.0℃ 미만이면 1(예열 중)이 된다. 한 주기에 여러 조건이 겹치면 안전 정지, 전원 버튼, 그 밖의 조건 순서로 따른다. 내부 값은 동작을 설명하기 위한 것이므로, 출력이 모든 주기에 같다면 다른 방식으로 구현해도 된다."
+requirements:
+  - id: SVC-001
+    title: 온수 시작
+    type: functional
+    priority: must
+    src: [REQ-10, REQ-10-A2, REQ-10-A3, REQ-10-A1, REQ-10-A6, REQ-18-A3, REQ-20-A2, REQ-24, REQ-18-A6]
+    while: "직전 주기의 `machine_state`가 2(준비)이고 `PowerPress`와 `EspressoOrder`와 `SafetyStop`이 모두 아닌 동안"
+    when: "`HotWaterOrder`가 일어나면"
+    actor: 제어기
+    shall: "스팀 버튼, 유닛 위치와 관계없이 같은 주기에 `service_state`를 1(온수 나오는 중)로 해야 한다"
+    why: "온수를 달라는 주문을 따른다"
+    derived: "유닛이 돌아오는 중이어도 기다리지 않는 것은 결정 D-018, 동시에 누른 버튼의 순서는 결정 D-020에 있다. 막힌 에스프레소 버튼과 함께 누르면 온수가 나오는 것은 결정 D-033에 있다. 물이 100mL 이상이면 200mL보다 적어도 시작한다(REQ-18-A3)"
+    verify: {method: test, criteria: "준비에서 온수 버튼을 누른 주기에 1이 나오고 온수 밸브와 펌프가 켜진다. 유닛이 원위치에 없거나 찌꺼기통이 빠져 있거나 비우기 표시가 켜져 있어도 같다. 물이 100mL이면 나오고 99mL이면 나오지 않는다"}
+    contracts:
+      - {when: "pre(machine_state) == 2 and HotWaterOrder and not EspressoOrder and not PowerPress and not SafetyStop", then: "service_state == 1"}
+  - id: SVC-002
+    title: 스팀 데우기 시작
+    type: functional
+    priority: must
+    src: [REQ-11, REQ-10-A2, REQ-10-A3, REQ-10-A1, REQ-18-A5, REQ-24]
+    while: "직전 주기의 `machine_state`가 2(준비)이고 `PowerPress`와 `EspressoOrder`와 `HotWaterOrder`와 `SafetyStop`이 모두 아닌 동안"
+    when: "`SteamPress`가 일어나면"
+    actor: 제어기
+    shall: "유닛 위치, 물통, 물받이, 찌꺼기통과 관계없이 같은 주기에 `service_state`를 2(스팀 데우는 중)로 해야 한다"
+    why: "스팀을 쓸 온도로 올리기 시작했음을 알린다"
+    derived: "결정 D-018과 D-020. 막힌 에스프레소나 온수 버튼과 함께 누르면 스팀을 데운다. 결정 D-033"
+    verify: {method: test, criteria: "준비에서 스팀 버튼을 누른 주기에 2가 나오고 히터가 켜진다. 예열 중이나 커피를 만드는 중에 누르면 아무 변화가 없다. 물통, 물받이, 찌꺼기통이 모두 빠져 있어도 시작한다"}
+    contracts:
+      - {when: "pre(machine_state) == 2 and SteamPress and not EspressoOrder and not HotWaterOrder and not PowerPress and not SafetyStop", then: "service_state == 2"}
+  - id: SVC-003
+    title: 온수와 스팀 중의 기기 상태
+    type: functional
+    priority: must
+    src: [REQ-10-A2, REQ-10-A5, REQ-18-A6]
+    while: "`service_state`가 1, 2, 3, 4, 5 중 하나인 동안"
+    actor: 제어기
+    shall: "`machine_state`를 3(동작 중)으로 하고, `machine_state`가 0, 1, 2 중 하나이면 `service_state`를 0(없음)으로 해야 한다"
+    why: "준비 표시는 커피를 주문할 수 있을 때만 나온다"
+    derived: "담당자가 맡겨 정한 표시이고 결정 D-019에 있다"
+    verify: {method: test, criteria: "`service_state`가 1부터 5인 모든 주기에 `machine_state`가 3이다"}
+    contracts:
+      - {when: "service_state != 0", then: "machine_state == 3"}
+      - {when: "machine_state != 3", then: "service_state == 0"}
+  - id: SVC-004
+    title: 커피를 만드는 동안 온수와 스팀 없음
+    type: functional
+    priority: must
+    src: [REQ-10-A3]
+    while: "직전 주기의 `machine_state`가 3(동작 중)이고 `service_state`가 0(없음)이어서 커피를 만들던 동안"
+    actor: 제어기
+    shall: "`btn_hot_water`와 `btn_steam`의 값과 관계없이 `service_state`를 0(없음)으로 해야 한다"
+    why: "만드는 중에 누른 버튼이 커피를 끊거나 다음 동작으로 이어지지 않게 한다"
+    verify: {method: test, criteria: "커피의 각 단계에서 온수와 스팀 버튼을 눌러도 모든 출력이 누르지 않았을 때와 같다"}
+    contracts:
+      - {when: "pre(machine_state) == 3 and pre(service_state) == 0", then: "service_state == 0"}
+  - id: SVC-005
+    title: 온수 계속
+    type: functional
+    priority: must
+    src: [REQ-10, REQ-10-A3, REQ-18-A1, REQ-24, REQ-18-A7, REQ-18-A6]
+    while: "직전 주기의 `service_state`가 1(온수 나오는 중)이고 `PowerPress`와 `SafetyStop`과 `HotWaterDone`이 모두 아닌 동안"
+    actor: 제어기
+    shall: "`btn_espresso`와 `btn_steam`의 값과 관계없이 `service_state`를 1로 유지해야 한다"
+    why: "200mL가 나올 때까지 이어 간다"
+    derived: "나오는 중에 물이 100mL 밑으로 내려가거나 물받이가 가득 차도 계속한다. 가득 찬 경우는 맡겨져 정한 것이고 결정 D-029에 있다"
+    verify: {method: test, criteria: "더한 양이 199.9mL이면 1이 유지되고, 그동안 에스프레소와 스팀 버튼을 눌러도 변화가 없다. 물이 99mL가 되거나 물받이가 가득 차거나 찌꺼기통이 빠져도 1이 유지된다"}
+    contracts:
+      - {when: "pre(service_state) == 1 and not PowerPress and not SafetyStop and not HotWaterDone", then: "service_state == 1"}
+  - id: SVC-006
+    title: 끝나고 준비로
+    type: functional
+    priority: must
+    src: [REQ-10, REQ-10-A4, REQ-16, REQ-16-A3, REQ-15, REQ-14, REQ-13-A1, REQ-16-A1, REQ-16-A2, REQ-13-A2, REQ-10-A6, REQ-18-A2, REQ-20-A1, REQ-18-A6]
+    while: "`PowerPress`와 `SafetyStop`이 모두 아니고 `boiler_temp_dc`가 880(88.0℃) 이상인 동안"
+    when: "`ServiceDone`이 되면"
+    actor: 제어기
+    shall: "같은 주기에 `machine_state`를 2(준비)로 해야 한다"
+    why: "다시 커피를 주문할 수 있음을 알린다"
+    derived: "온수가 200mL를 채우지 못할 때의 한도 120초와, 유량 0이 5초 이어지면 끝내는 것은 담당자가 맡겨 정한 값이다. 결정 D-021. 온수 중에 물통이 빠지면 바로 끝내는 것은 담당자 답변(REQ-18-A2)이고, 물받이가 빠지면 바로 끝내는 것은 맡겨져 정한 것으로 결정 D-029에 있다"
+    verify: {method: test, criteria: "온수가 200.0mL가 된 주기, 온수 버튼을 다시 누른 주기, 식히는 중 95.0℃가 된 주기, 데우는 중 95.0℃에서 취소한 주기, 온수 중에 물통이나 물받이가 빠진 주기에 2가 나온다. 다시 끼워도 온수가 이어지지 않는다. 온수 유량이 0이면 펌프가 연속 50주기 돌고 51번째 주기에 2가 나온다. 물이 조금씩만 나오면 연속 1200주기 돌고 다음 주기에 2가 나온다"}
+    contracts:
+      - {when: "ServiceDone and not PowerPress and not SafetyStop and boiler_temp_dc >= 880", then: "machine_state == 2"}
+  - id: SVC-007
+    title: 끝났는데 식었으면 예열 중으로
+    type: functional
+    priority: must
+    src: [REQ-10, REQ-16-A3, REQ-10-A4, REQ-14, REQ-15, REQ-13-A1, REQ-16-A1, REQ-13-A2, REQ-18-A2, REQ-18-A6]
+    while: "`PowerPress`와 `SafetyStop`이 모두 아니고 `boiler_temp_dc`가 880(88.0℃) 미만인 동안"
+    when: "`ServiceDone`이 되면"
+    actor: 제어기
+    shall: "같은 주기에 `machine_state`를 1(예열 중)로 해야 한다"
+    why: "식은 보일러를 준비로 알리지 않는다"
+    derived: "커피가 끝났을 때(BREW-012)와 같은 규칙이다. 88.0℃는 담당자가 REQ-2-A2에서 정한 값이다"
+    verify: {method: test, criteria: "온수가 끝난 주기에 87.9℃이면 1이 나온다"}
+    contracts:
+      - {when: "ServiceDone and not PowerPress and not SafetyStop and boiler_temp_dc < 880", then: "machine_state == 1"}
+  - id: SVC-008
+    title: 온수와 스팀 중에 끄기
+    type: safety
+    priority: must
+    src: [REQ-10-A5, REQ-9-A2]
+    while: "직전 주기의 `service_state`가 0이 아닌 동안"
+    when: "`PowerPress`가 일어나면"
+    actor: 제어기
+    shall: "다른 버튼과 관계없이 같은 주기에 `machine_state`를 0(꺼짐)으로 해야 한다"
+    why: "끝까지 기다리지 않고 바로 멈춘다"
+    verify: {method: test, criteria: "온수, 데우기, 스팀 준비, 분출, 식히기 각각에서 전원 버튼을 누른 주기에 0이 나오고 펌프, 히터, 모든 밸브가 꺼진다"}
+    contracts:
+      - {when: "pre(service_state) != 0 and PowerPress", then: "machine_state == 0"}
+  - id: SVC-009
+    title: 스팀 데우기 계속
+    type: functional
+    priority: must
+    src: [REQ-11, REQ-10-A3, REQ-16-A1, REQ-18-A7]
+    while: "직전 주기의 `service_state`가 2(스팀 데우는 중)이고 `PowerPress`와 `SafetyStop`과 `SteamEnd`가 모두 아닌 동안"
+    when: "`boiler_temp_dc`가 1300(130.0℃) 미만이면"
+    actor: 제어기
+    shall: "`btn_espresso`와 `btn_hot_water`의 값과 관계없이 `service_state`를 2로 유지해야 한다"
+    why: "다 데워지기 전에 준비로 알리지 않는다"
+    verify: {method: test, criteria: "129.9℃에서 2가 유지된다"}
+    contracts:
+      - {when: "pre(service_state) == 2 and not PowerPress and not SafetyStop and not SteamEnd and boiler_temp_dc < 1300", then: "service_state == 2"}
+  - id: SVC-010
+    title: 스팀 준비 표시
+    type: functional
+    priority: must
+    src: [REQ-12, REQ-11, REQ-16-A1]
+    while: "직전 주기의 `service_state`가 2(스팀 데우는 중)이고 `PowerPress`와 `SafetyStop`과 `SteamEnd`가 모두 아닌 동안"
+    when: "`boiler_temp_dc`가 1300(130.0℃) 이상이면"
+    actor: 제어기
+    shall: "같은 주기에 `service_state`를 3(스팀 준비)으로 해야 한다"
+    why: "스팀을 쓸 수 있음을 알린다"
+    derived: "130.0℃가 된 그 주기에 누른 버튼은 아직 데우는 중으로 표시될 때 누른 것이므로 취소로 본다"
+    verify: {method: test, criteria: "130.0℃가 된 주기에 3이 나온다. 같은 주기에 스팀 버튼을 누르면 취소로 보고 5가 나온다"}
+    contracts:
+      - {when: "pre(service_state) == 2 and not PowerPress and not SafetyStop and not SteamEnd and boiler_temp_dc >= 1300", then: "service_state == 3"}
+  - id: SVC-011
+    title: 스팀이 끝나면 식히기
+    type: functional
+    priority: must
+    src: [REQ-14, REQ-15, REQ-16, REQ-14-A1, REQ-16-A3, REQ-13-A1, REQ-16-A1, REQ-16-A4, REQ-13-A2, REQ-12-A3, REQ-18-A6]
+    while: "`PowerPress`와 `SafetyStop`이 모두 아니고 `boiler_temp_dc`가 950(95.0℃)을 넘는 동안"
+    when: "`SteamEnd`가 되면"
+    actor: 제어기
+    shall: "같은 주기에 `service_state`를 5(식히는 중)로 해야 한다"
+    why: "뜨거운 보일러로 커피를 만들지 않게 한다"
+    derived: "130.0℃가 되지 않을 때의 한도 300초는 담당자가 맡겨 정한 값이다. 결정 D-021. 300초가 되었는데 95.0℃ 이하이면 SAFE-007에 따라 꺼진다. 그 밖에 95.0℃ 이하이면 더 식힐 것이 없어 SVC-006이나 SVC-007에 따라 바로 끝난다"
+    verify: {method: test, criteria: "분출 중 버튼을 누른 주기, 분출한 지 120초, 스팀 준비가 된 지 180초, 95.0℃를 넘은 채 데우기를 시작한 지 300초, 데우는 중 95.1℃에서 취소한 주기에 5가 나온다"}
+    contracts:
+      - {when: "SteamEnd and not PowerPress and not SafetyStop and boiler_temp_dc > 950", then: "service_state == 5"}
+  - id: SVC-012
+    title: 스팀 분출 시작
+    type: functional
+    priority: must
+    src: [REQ-13, REQ-16-A1, REQ-13-A2, REQ-12-A3]
+    while: "직전 주기의 `service_state`가 3(스팀 준비)이고 `PowerPress`와 `SafetyStop`이 모두 아닌 동안"
+    when: "`SteamPress`가 일어나면"
+    actor: 제어기
+    shall: "보일러 온도와 관계없이 같은 주기에 `service_state`를 4(스팀 분출 중)로 해야 한다"
+    why: "사람이 누른 때만 스팀을 내보낸다"
+    derived: "스팀 준비로 표시된 때 눌렀으면 그 주기에 125.0℃ 미만으로 식었어도 스팀이 나온다. 담당자 답변(REQ-13-A2)이다"
+    verify: {method: test, criteria: "스팀 준비에서 버튼을 누른 주기에 4가 나오고 스팀 밸브가 열린다. 124.9℃로 식은 주기나 180초가 되는 주기에 눌러도 같다"}
+    contracts:
+      - {when: "pre(service_state) == 3 and SteamPress and not PowerPress and not SafetyStop", then: "service_state == 4"}
+  - id: SVC-014
+    title: 스팀 준비 유지
+    type: functional
+    priority: must
+    src: [REQ-12, REQ-13-A1, REQ-10-A3, REQ-12-A2, REQ-12-A3, REQ-16-A1, REQ-18-A7]
+    while: "직전 주기의 `service_state`가 3(스팀 준비)이고 `PowerPress`와 `SafetyStop`과 `SteamPress`와 `SteamEnd`가 모두 아닌 동안"
+    actor: 제어기
+    shall: "보일러 온도, `btn_espresso`, `btn_hot_water`의 값과 관계없이 `service_state`를 3으로 유지해야 한다"
+    why: "버튼을 누를 때까지 기다린다"
+    derived: "125.0℃ 밑으로 식으면 데우는 중으로 바꾸던 SVC-013을 담당자가 확인한 신고(REQ-12-A2)에 따라 없앴다. 식은 동안의 히터는 SVC-021이 켠다. 180초는 식어도 이어서 센다"
+    verify: {method: test, criteria: "스팀 준비가 된 주기부터 연속 1800주기 동안 3이 나오고 다음 주기에 5가 나온다. 그동안 124.9℃로 식어도 3이 유지되고 히터가 켜지며, 스팀 버튼을 누르면 스팀이 나온다"}
+    contracts:
+      - {when: "pre(service_state) == 3 and not PowerPress and not SafetyStop and not SteamPress and not SteamEnd", then: "service_state == 3"}
+  - id: SVC-015
+    title: 스팀 분출 계속
+    type: functional
+    priority: must
+    src: [REQ-13, REQ-12-A1, REQ-13-A1, REQ-10-A3, REQ-13-A2, REQ-18-A7]
+    while: "직전 주기의 `service_state`가 4(스팀 분출 중)이고 `PowerPress`와 `SafetyStop`과 `SteamEnd`가 모두 아닌 동안"
+    actor: 제어기
+    shall: "보일러 온도, `btn_espresso`, `btn_hot_water`의 값과 관계없이 `service_state`를 4로 유지해야 한다"
+    why: "다시 누를 때까지 스팀을 쓴다"
+    derived: "온도가 내려가도 끊지 않는 것은 담당자가 상황표를 보고 맞다고 답한 것이다(REQ-13-A2)"
+    verify: {method: test, criteria: "분출 중 124.0℃로 내려가도 스팀이 나온다. 연속 1200주기 나오고 다음 주기에 멈춘다"}
+    contracts:
+      - {when: "pre(service_state) == 4 and not PowerPress and not SafetyStop and not SteamEnd", then: "service_state == 4"}
+  - id: SVC-016
+    title: 식히는 중에 다시 스팀 데우기
+    type: functional
+    priority: must
+    src: [REQ-10-A3, REQ-11-A2, REQ-13-A2, REQ-18-A5, REQ-18-A6]
+    while: "직전 주기의 `service_state`가 5(식히는 중)이고 `PowerPress`와 `SafetyStop`이 모두 아닌 동안"
+    when: "`SteamAgain`이면"
+    actor: 제어기
+    shall: "보일러 온도와 관계없이 같은 주기에 `service_state`를 2(스팀 데우는 중)로 해야 한다"
+    why: "스팀을 이어서 쓰려는 사람이 다 식기를 기다리지 않게 한다"
+    derived: "담당자가 맡겨 정한 동작이고 결정 D-020에 있다. 물이 없다고 판단한 뒤의 스팀 버튼은 물 없이 데우지 않도록 SVC-017에 따라 무시한다. 물 보충 표시나 물받이 표시 때문에 물을 흘리지 않는 중에는 받는다. 결정 D-024"
+    verify: {method: test, criteria: "물을 흘려 식히는 중에 스팀 버튼을 누른 주기에 2가 나오고 온수 밸브와 펌프가 꺼지고 히터가 켜진다. 물통이 빠져 물을 흘리지 않는 중에 눌러도 2가 나온다. 물 없음으로 물이 멈춘 뒤에 누르면 아무 변화가 없다"}
+    contracts:
+      - {when: "pre(service_state) == 5 and SteamAgain and not PowerPress and not SafetyStop", then: "service_state == 2"}
+  - id: SVC-017
+    title: 식히기 계속
+    type: functional
+    priority: must
+    src: [REQ-16, REQ-16-A3, REQ-10-A3, REQ-16-A1, REQ-16-A2, REQ-11-A2, REQ-16-A5, REQ-13-A2, REQ-18-A4, REQ-18-A6, REQ-18-A7]
+    while: "직전 주기의 `service_state`가 5(식히는 중)이고 `PowerPress`와 `SafetyStop`과 `SteamAgain`이 모두 아닌 동안"
+    when: "`boiler_temp_dc`가 950(95.0℃)을 넘으면"
+    actor: 제어기
+    shall: "`btn_espresso`와 `btn_hot_water`의 값과 관계없이 `service_state`를 5로 유지해야 한다"
+    why: "너무 뜨거운 물로 커피를 태우지 않는다"
+    verify: {method: test, criteria: "95.1℃에서 5가 유지되고 에스프레소와 온수 버튼을 눌러도 변화가 없다. 물 없음으로 물이 멈춘 뒤에는 스팀 버튼을 눌러도 변화가 없다"}
+    contracts:
+      - {when: "pre(service_state) == 5 and not PowerPress and not SafetyStop and not SteamAgain and boiler_temp_dc > 950", then: "service_state == 5"}
+  - id: SVC-018
+    title: 뜨거운 채로 켜면 식히기
+    type: functional
+    priority: must
+    src: [REQ-16-A2, REQ-16, REQ-16-A1, REQ-16-A4, REQ-13-A2, REQ-9-A2]
+    while: "직전 주기의 `machine_state`가 0(꺼짐)이고 `boiler_temp_dc`가 950(95.0℃)을 넘으며 `SafetyStop`이 아닌 동안"
+    when: "`PowerPress`가 일어나면"
+    actor: 제어기
+    shall: "같은 주기에 `service_state`를 5(식히는 중)로 해야 한다"
+    why: "스팀을 쓴 뒤 껐다 켜도 식힌 다음에 커피를 만든다"
+    verify: {method: test, criteria: "꺼짐에서 95.1℃와 130.0℃로 전원 버튼을 누른 주기에 `machine_state`는 3, `service_state`는 5가 나온다"}
+    contracts:
+      - {when: "pre(machine_state) == 0 and PowerPress and boiler_temp_dc > 950 and not SafetyStop", then: "service_state == 5"}
+  - id: SVC-019
+    title: 스팀을 데우는 동안 히터 켬
+    type: functional
+    priority: must
+    src: [REQ-11, REQ-12-A1]
+    while: "`service_state`가 2(스팀 데우는 중)인 동안"
+    when: "`boiler_temp_dc`가 1300(130.0℃) 미만이면"
+    actor: 제어기
+    shall: "`heater_on`을 1로 해야 한다"
+    why: "130.0℃까지 쉬지 않고 올린다"
+    derived: "129.0℃와 130.0℃ 사이에서도 켜야 준비에 이른다"
+    verify: {method: test, criteria: "데우는 중 93.0℃부터 129.9℃까지 히터가 켜져 있다"}
+    contracts:
+      - {when: "service_state == 2 and boiler_temp_dc < 1300", then: "heater_on == 1"}
+  - id: SVC-020
+    title: 스팀 온도에서 히터 끔
+    type: functional
+    priority: must
+    src: [REQ-11, REQ-12-A1, REQ-12-A2]
+    while: "`service_state`가 2, 3, 4 중 하나인 동안"
+    when: "`boiler_temp_dc`가 1300(130.0℃) 이상이면"
+    actor: 제어기
+    shall: "`heater_on`을 0으로 해야 한다"
+    why: "스팀 온도를 넘겨 데우지 않는다"
+    verify: {method: test, criteria: "데우는 중, 스팀 준비, 분출 중 모두 130.0℃에서 히터가 꺼진다"}
+    contracts:
+      - {when: "service_state in {2, 3, 4} and boiler_temp_dc >= 1300", then: "heater_on == 0"}
+  - id: SVC-021
+    title: 스팀 온도 유지
+    type: functional
+    priority: must
+    src: [REQ-12-A1, REQ-13-A2, REQ-12-A2, REQ-12-A3]
+    while: "`service_state`가 3 또는 4인 동안"
+    when: "`boiler_temp_dc`가 1290(129.0℃) 미만이면"
+    actor: 제어기
+    shall: "`heater_on`을 1로 해야 한다"
+    why: "스팀이 약해지지 않게 한다"
+    derived: "담당자는 125.0℃ 미만이면 켜져 있어야 하고 그 위는 추천대로 해도 된다고 했다"
+    verify: {method: test, criteria: "스팀 준비와 분출 중 128.9℃에서 히터가 켜진다"}
+    contracts:
+      - {when: "service_state in {3, 4} and boiler_temp_dc < 1290", then: "heater_on == 1"}
+  - id: SVC-022
+    title: 스팀 히터 직전 상태 유지
+    type: functional
+    priority: must
+    src: [REQ-12-A1]
+    while: "`service_state`가 3 또는 4인 동안"
+    when: "`boiler_temp_dc`가 1290(129.0℃) 이상 1300(130.0℃) 미만이면"
+    actor: 제어기
+    shall: "`heater_on`을 직전 주기의 값으로 유지해야 한다"
+    why: "히터가 자주 켜지고 꺼지지 않게 한다"
+    verify: {method: test, criteria: "129.0℃와 129.9℃에서 켜져 있던 히터는 켜진 채, 꺼져 있던 히터는 꺼진 채 남는다"}
+    contracts:
+      - {when: "service_state in {3, 4} and boiler_temp_dc >= 1290 and boiler_temp_dc < 1300", then: "heater_on == pre(heater_on)"}
+  - id: SVC-023
+    title: 식히는 동안 히터 끔
+    type: functional
+    priority: must
+    src: [REQ-16-A3]
+    while: "`service_state`가 5(식히는 중)인 동안"
+    actor: 제어기
+    shall: "`heater_on`을 0으로 해야 한다"
+    why: "식히는 중에 데우지 않는다"
+    verify: {method: test, criteria: "식히는 모든 주기에 히터 출력이 0이다"}
+    contracts:
+      - {when: "service_state == 5", then: "heater_on == 0"}
+  - id: SVC-024
+    title: 물을 흘려 식히기
+    type: functional
+    priority: must
+    src: [REQ-16-A3, REQ-16-A4, REQ-16-A5, REQ-18, REQ-18-A4, REQ-13-A2, REQ-18-A6]
+    while: "`service_state`가 5(식히는 중)이고 `flush_dry`가 0이며 `WaterLow`와 `TrayBad`가 모두 아닌 동안"
+    actor: 제어기
+    shall: "`flush_on`을 1로 하고, 그 밖의 경우에는 0으로 해야 한다"
+    why: "찬물을 흘리면 빨리 식는다. 물을 쓸 수 없거나 물받이가 넘칠 수 있으면 펌프를 멈추고 저절로 식기를 기다린다"
+    derived: "물이 나오는 동안에는 시간 한도가 없다. 물통이나 물받이 문제로 멈춘 물은 문제가 없어진 주기에 다시 흘린다(REQ-18-A4). `flush_dry`로 멈춘 물은 이번 식히기에서 다시 흘리지 않는다. 결정 D-023"
+    verify: {method: test, criteria: "식히기를 시작한 주기부터 온수 밸브와 펌프가 켜진다. 유량이 0이면 연속 50주기 켜지고 51번째 주기에 꺼지며, 물이 나오면 300초를 넘겨도 95.0℃ 이하가 될 때까지 계속 켜져 있다. 물이 없어 꺼진 뒤에도 95.0℃ 이하가 될 때까지 `service_state`는 5이다. 흘리는 중에 물이 99mL가 되거나 물통이나 물받이가 빠지거나 물받이가 가득 차면 그 주기에 멈추고, 원인이 없어진 주기에 다시 흘린다"}
+    contracts:
+      - {when: "service_state == 5 and flush_dry == 0 and not WaterLow and not TrayBad", then: "flush_on == 1"}
+      - {when: "not (service_state == 5 and flush_dry == 0 and not WaterLow and not TrayBad)", then: "flush_on == 0"}
+  - id: SVC-025
+    title: 물이 나오지 않는 시간 재기
+    type: functional
+    priority: must
+    src: [REQ-16-A3, REQ-13-A1, REQ-16-A5]
+    while: "`valve_hot_water`와 직전 주기의 `valve_hot_water`가 모두 1이고 `flow_dml`이 0인 동안"
+    actor: 제어기
+    shall: "`dry_ms`를 직전 값에 100 ms를 더한 값(5000 ms를 넘으면 5000 ms)으로 하고, 그 밖의 경우에는 0 ms로 해야 한다"
+    why: "물을 쓸 수 있는지 가려낸다"
+    derived: "물통이 끼워져 있고 물이 남은 것으로 측정되는데도 물이 나오지 않는 경우를 유량으로 가려낸다. 결정 D-023"
+    verify: {method: analysis, criteria: "유량이 한 주기라도 0보다 크면 처음부터 다시 잰다"}
+    contracts:
+      - {when: "valve_hot_water == 1 and pre(valve_hot_water) == 1 and flow_dml == 0", then: "dry_ms == min(pre(dry_ms) + ms(100), ms(5000))"}
+      - {when: "not (valve_hot_water == 1 and pre(valve_hot_water) == 1 and flow_dml == 0)", then: "dry_ms == ms(0)"}
+  - id: SVC-026
+    title: 온수 밸브
+    type: functional
+    priority: must
+    src: [REQ-10, REQ-10-A1, REQ-10-A4, REQ-10-A5, REQ-16-A3, REQ-16-A1, REQ-18-A6]
+    while: "`service_state`가 1(온수 나오는 중)이거나 `flush_on`이 1인 동안"
+    actor: 제어기
+    shall: "`valve_hot_water`를 1로 하고, 그 밖의 경우에는 0으로 해야 한다"
+    why: "온수를 내보내거나 물을 흘려 식힐 때만 노즐을 연다"
+    verify: {method: test, criteria: "온수가 나오는 모든 주기와 식히려고 물을 흘리는 모든 주기에 1, 나머지 주기에 0이다"}
+    contracts:
+      - {when: "service_state == 1 or flush_on == 1", then: "valve_hot_water == 1"}
+      - {when: "not (service_state == 1 or flush_on == 1)", then: "valve_hot_water == 0"}
+  - id: SVC-027
+    title: 스팀 밸브
+    type: functional
+    priority: must
+    src: [REQ-13, REQ-14, REQ-10-A5, REQ-16-A1]
+    while: "`service_state`가 4(스팀 분출 중)인 동안"
+    actor: 제어기
+    shall: "`valve_steam`을 1로 하고, 그 밖의 경우에는 0으로 해야 한다"
+    why: "분출 중에만 스팀을 내보낸다"
+    verify: {method: test, criteria: "분출 중인 모든 주기에 1, 나머지 주기에 0이다"}
+    contracts:
+      - {when: "service_state == 4", then: "valve_steam == 1"}
+      - {when: "not (service_state == 4)", then: "valve_steam == 0"}
+  - id: SVC-028
+    title: 내보낸 온수의 양 재기
+    type: functional
+    priority: must
+    src: [REQ-10, REQ-16-A1]
+    while: "`service_state`와 직전 주기의 `service_state`가 모두 1인 동안"
+    actor: 제어기
+    shall: "`hot_water_dml`을 직전 값에 이번 주기의 `flow_dml`을 더한 값(2020을 넘으면 2020)으로 하고, 그 밖의 경우에는 0으로 해야 한다"
+    why: "`flow_dml`은 직전 100ms의 양이므로 펌프를 켠 첫 주기의 값은 이번 온수의 물이 아니다"
+    derived: "커피의 물을 재는 방법(BREW-021)과 같다. 상한 2020은 저장할 값의 범위이며 양을 재는 데 영향이 없다"
+    verify: {method: test, criteria: "펌프를 켠 첫 주기의 유량은 더하지 않고 다음 주기부터 더한다"}
+    contracts:
+      - {when: "service_state == 1 and pre(service_state) == 1", then: "hot_water_dml == min(pre(hot_water_dml) + flow_dml, 2020)"}
+      - {when: "not (service_state == 1 and pre(service_state) == 1)", then: "hot_water_dml == 0"}
+  - id: SVC-029
+    title: 온수와 스팀 시간 재기
+    type: functional
+    priority: must
+    src: [REQ-13-A1, REQ-12-A3]
+    while: "`service_state`가 직전 주기와 다른 동안"
+    actor: 제어기
+    shall: "`service_ms`를 0 ms로 하고, `service_state`가 직전 주기와 같으면 직전 값에 100 ms를 더한 값(300000 ms를 넘으면 300000 ms)으로 해야 한다"
+    why: "온수, 데우기, 스팀 준비, 분출의 시간 한도를 잰다. 식히기에는 시간 한도가 없다"
+    verify: {method: analysis, criteria: "180초는 출력 1800주기, 120초는 1200주기가 된다"}
+    contracts:
+      - {when: "changed(service_state)", then: "service_ms == ms(0)"}
+      - {when: "not (changed(service_state))", then: "service_ms == min(pre(service_ms) + ms(100), ms(300000))"}
+  - id: SVC-030
+    title: 온수 버튼 직전 값 기억
+    type: functional
+    priority: must
+    src: [REQ-10-A3, REQ-13-A2, REQ-20-A2, REQ-1-A5]
+    actor: 제어기
+    shall: "매 주기 `hot_water_seen`을 이번 주기의 `btn_hot_water` 값으로 해야 한다"
+    why: "누르고 있는 동안 온수가 되풀이해 시작되거나 멈추지 않게 누르는 순간만 가려낸다"
+    derived: "전원과 에스프레소 버튼(REQ-8-A1)과 같은 규칙이다"
+    verify: {method: test, criteria: "온수 버튼을 3초 누르고 있어도 한 번만 인정한다. 예열 중부터 누르고 있으면 준비가 되어도 시작하지 않는다"}
+    contracts:
+      - {when: "True", then: "hot_water_seen == btn_hot_water"}
+  - id: SVC-031
+    title: 스팀 버튼 직전 값 기억
+    type: functional
+    priority: must
+    src: [REQ-10-A3, REQ-13, REQ-1-A5]
+    actor: 제어기
+    shall: "매 주기 `steam_seen`을 이번 주기의 `btn_steam` 값으로 해야 한다"
+    why: "데우기 시작부터 누르고 있던 버튼이 취소나 분출로 이어지지 않게 한다"
+    derived: "전원과 에스프레소 버튼(REQ-8-A1)과 같은 규칙이다"
+    verify: {method: test, criteria: "스팀 버튼을 계속 누르고 있으면 스팀 준비까지 가도 분출하지 않고, 뗐다가 다시 누르면 분출한다"}
+    contracts:
+      - {when: "True", then: "steam_seen == btn_steam"}
+  - id: SVC-032
+    title: 식히는 물이 나오지 않는다고 판단하기
+    type: functional
+    priority: must
+    src: [REQ-16-A5, REQ-11-A2, REQ-18-A5]
+    while: "`service_state`와 직전 주기의 `service_state`가 모두 5(식히는 중)이고, 직전 주기의 `flush_dry`가 1이거나 `NoWater`인 동안"
+    actor: 제어기
+    shall: "`flush_dry`를 1로 하고, 그 밖의 경우에는 0으로 해야 한다"
+    why: "물이 나오지 않는데 펌프를 되풀이해 돌리거나 물 없이 스팀을 데우지 않는다"
+    derived: "이번 식히기가 끝날 때까지 기억한다. 결정 D-023, D-024"
+    verify: {method: test, criteria: "물통이 정상인데 유량 0이 연속 50주기 이어지면 물이 멈추고, 그 뒤 유량이 생겨도 이번 식히기에서는 다시 흘리지 않는다. 다음 식히기에서는 다시 흘린다"}
+    contracts:
+      - {when: "service_state == 5 and pre(service_state) == 5 and (pre(flush_dry) == 1 or NoWater)", then: "flush_dry == 1"}
+      - {when: "not (service_state == 5 and pre(service_state) == 5 and (pre(flush_dry) == 1 or NoWater))", then: "flush_dry == 0"}
+properties:
+  - {id: SVC-P1, text: "스팀을 데우거나 쓰거나 식히다가, 또는 꺼져 있다가 준비로 바뀌는 주기에 보일러는 95.0℃ 이하이다", expr: "implies(machine_state == 2 and (pre(service_state) in {2, 3, 4, 5} or pre(machine_state) == 0), boiler_temp_dc <= 950)", why: 너무 뜨거운 물로 커피를 태우지 않는다}
+  - {id: SVC-P2, text: "닫혀 있던 스팀 밸브는 스팀 준비로 표시된 때 스팀 버튼을 새로 눌러야만 열린다", expr: "implies(valve_steam == 1 and pre(valve_steam) == 0, pre(service_state) == 3 and SteamPress)", why: 누르지 않은 스팀이 나와 데는 일을 막는다}
+  - {id: SVC-P3, text: "닫혀 있던 온수 밸브는 준비 상태에서 온수 버튼을 새로 눌렀거나, 식히기를 시작했거나, 식히는 중에 직전 주기의 물 보충 표시나 물받이 표시가 꺼진 주기에만 열린다", expr: "implies(valve_hot_water == 1 and pre(valve_hot_water) == 0, (pre(machine_state) == 2 and HotWaterPress) or (service_state == 5 and pre(service_state) != 5) or (service_state == 5 and (pre(need_water) == 1 or pre(need_tray) == 1) and need_water == 0 and need_tray == 0))", why: 까닭 없이 뜨거운 물이 나와 데는 일을 막는다}
+  - {id: SVC-P4, text: "스팀과 온수는 한 번에 120초를 넘겨 나오지 않는다", expr: "implies(valve_steam == 1 or service_state == 1, service_ms < ms(120000))", why: 멈추지 않고 계속 나와 데는 일을 막는다. 식히는 물은 SVC-P10이 다룬다}
+  - {id: SVC-P5, text: "스팀 준비 표시는 보일러가 130.0℃ 이상이 된 주기에 시작하고, 표시된 동안 보일러가 125.0℃ 미만이면 히터가 켜져 있다", expr: "implies(service_state == 3 and pre(service_state) != 3, boiler_temp_dc >= 1300) and implies(service_state == 3 and boiler_temp_dc < 1250, heater_on == 1)", why: "스팀은 이 표시가 나온 뒤에만 나오므로(SVC-P2) 130.0℃까지 데우지 않은 스팀은 나오지 않는다. 준비 표시 중이나 분출 중에 식으면 다시 데우며, 이때는 125.0℃ 미만일 수 있다"}
+  - {id: SVC-P6, text: "이번 온수에서 이미 200.0mL를 내보냈으면 온수가 나오는 중이 아니다", expr: "implies(service_state == 1, hot_water_dml < 2000)", why: 컵이 넘치지 않게 한다}
+  - {id: SVC-P7, text: "보일러가 130.0℃ 이상이면 히터가 꺼져 있고, 150.0℃ 이상이면 기기가 꺼진다", expr: "implies(boiler_temp_dc >= 1300, heater_on == 0) and implies(boiler_temp_dc >= 1500, machine_state == 0)", why: 스팀 때문에 과열로 기기가 상하지 않게 한다}
+  - {id: SVC-P8, text: "스팀을 데우는 시간은 한 번에 300초, 스팀 준비로 기다리는 시간은 한 번에 180초를 넘지 않는다", expr: "implies(service_state == 2, service_ms < ms(300000)) and implies(service_state == 3, service_ms < ms(180000))", why: 아무도 없는데 높은 온도로 계속 두지 않는다}
+  - {id: SVC-P9, text: "펌프가 도는 동안 추출 밸브와 온수 밸브 가운데 정확히 하나가 열려 있고, 펌프가 멈추면 둘 다 닫혀 있다", expr: "valve_brew + valve_hot_water == pump_on", why: 막힌 물길로 펌프를 돌리거나 커피와 온수가 섞여 나오지 않게 한다}
+  - {id: SVC-P10, text: "온수를 달라고 하지 않았는데 온수 밸브가 열려 있으면 보일러는 95.0℃를 넘고 히터는 꺼져 있다", expr: "implies(valve_hot_water == 1 and service_state != 1, boiler_temp_dc > 950 and heater_on == 0)", why: 식힐 필요가 없는데 뜨거운 물이 계속 나오는 일을 막는다}

@@ -1,0 +1,243 @@
+BREW-001:
+  digest: a79b456972d84c92
+  verdict: match
+  by: back-translator
+  back: 직전 주기의 machine_state가 2(준비)였고 이번 주기에 EspressoOrder(받는 에스프레소 주문)가 일어났으며 PowerPress, OwedRinse, WorkStop이 모두 아니면, 제어기는 이번 주기에 machine_state를 3(동작 중)으로, service_state를 0(없음)으로 한다.
+BREW-002:
+  digest: 982f7b2d3b8d0d36
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 EspressoPress 또는 AmericanoPress가 일어났고 직전 주기 machine_state가 2(준비)가 아니었으면, 이번 주기 phase가 Idle(만들지 않음)이거나 직전 주기 phase가 이미 Idle이 아니어야 한다. 즉 직전에 Idle이었다면 Idle에 머문다.
+  note: '검토자 의견: 직전 phase가 Idle이 아니었으면 아무 제약도 없으므로, 만드는 중의 누름이 진행 중인 단계나 음료에 영향을 주지 않는다는 것까지는 말하지 않는다.'
+BREW-003:
+  digest: 80af1c4941a2d2e0
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 machine_state가 3이 아니거나, service_state가 0이 아니거나, rinse가 NoRinse가 아니면(하나라도 맞으면), 제어기는 phase를 Idle로 한다.
+BREW-004:
+  digest: 5d02c1531cf94a3f
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 machine_state가 3이고 직전 주기의 machine_state는 3이 아니었으며, 이번 주기의 service_state가 0, rinse가 NoRinse, unit_at_home이 1이면, 제어기는 phase를 Grind로 한다.
+BREW-005:
+  digest: fc5cf541d643c180
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 machine_state가 3이고 직전 주기의 machine_state는 3이 아니었으며, 이번 주기의 service_state가 0, rinse가 NoRinse, unit_at_home이 0이면, 제어기는 phase를 WaitHome으로 한다.
+BREW-006:
+  digest: e35a0a8a3c8e4054
+  verdict: match
+  by: back-translator
+  back: 이번 주기 machine_state가 3(동작 중)이고 직전 주기 phase가 WaitHome(원위치 대기)이었으며, 이번 주기 tank_present가 1(물통 장착)이고 unit_at_home이 1(원위치에 있음)이면, 제어기는 phase를 Grind(분쇄)로 한다.
+BREW-007:
+  digest: 2c4d1bd14d51be9b
+  verdict: match
+  by: back-translator
+  back: 이번 주기 machine_state가 3(동작 중)이고 직전 주기 phase가 Grind(분쇄)였으며, 이번 주기 tank_present가 1(물통 장착)이고 직전 주기 bean_ms(유닛에 든 원두 양)가 직전 주기 grind_ms(이번 음료에 쓸 원두 양) 이상이면, 제어기는 phase를 Press(압착 위치로 이동)로 한다.
+BREW-008:
+  digest: 7d2f57e9a16e7c89
+  verdict: match
+  by: back-translator
+  back: 이번 주기 machine_state가 3(동작 중)이고 직전 주기 phase가 Press(압착 위치로 이동)였으며, 이번 주기 tank_present가 1(물통 장착)이고 unit_at_press가 1(압착 위치에 있음)이면, 제어기는 phase를 Brew(추출)로 한다.
+BREW-009:
+  digest: 50da6e1cc26ae3d2
+  verdict: match
+  by: back-translator
+  back: 이번 주기 machine_state가 3(동작 중)이고 BrewFull(직전 주기에 Brew 단계로 추출 밸브가 열려 있었고, 직전 주기 water_dml에 이번 주기 flow_dml을 더한 값이 BrewTarget 이상)이면, 제어기는 phase를 Rest(압력 빼기)로 한다.
+  note: '검토자 의견: BREW-006~008과 달리 tank_present == 1 조건이 없어, 물통이 빠져 DrinkCancel인 주기에도 BrewFull이면 Rest를 요구한다. 물통 빠짐을 다루는 다른 계약과 충돌하지 않는지 확인이 필요하다.'
+BREW-010:
+  digest: e11be16cbdbbc1ec
+  verdict: match
+  by: back-translator
+  back: 이번 주기 machine_state가 3(동작 중)이고 직전 주기 phase가 Rest(압력 빼기)였으며 StepTime(그 단계에서 지금까지 지난 시간)이 2000 ms 이상이면, 제어기는 phase를 Return(원위치로 복귀)으로 한다.
+BREW-011:
+  digest: 348cc44bc5e19d23
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 CupDone이고 직전 주기의 off_pending이 0이었으며 PowerPress와 WorkStop이 모두 아니고 이번 주기 보일러 온도가 88.0℃ 이상이면, 제어기는 machine_state를 2(준비)로 한다.
+BREW-012:
+  digest: 701ca9eed8b51ce3
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 CupDone이고 직전 주기의 off_pending이 0이었으며 PowerPress와 WorkStop이 모두 아니고 이번 주기 보일러 온도가 88.0℃ 미만이면, 제어기는 machine_state를 1(예열 중)로 한다.
+BREW-013:
+  digest: e59de182108e2aa9
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 machine_state가 3이고 rinse가 NoRinse이며 직전 주기의 machine_state도 3이고, 직전 주기의 off_pending이 1이었거나 이번 주기에 PowerPress이면, 제어기는 off_pending을 1로 하고, 그 밖의 모든 경우에는 0으로 한다.
+BREW-014:
+  digest: 81bd4ab9ee439213
+  verdict: match
+  by: back-translator
+  back: CupDone(음료 끝)이고, 직전 주기 off_pending이 1(꺼질 예정)이었거나 이번 주기에 PowerPress이며, RinseNeeded(끌 때 헹굼 필요)가 아니면, 제어기는 machine_state를 0(꺼짐)으로 한다.
+  note: '검토자 의견: RinseNeeded인 경우의 결과는 이 식에 없다.'
+BREW-015:
+  digest: 2cdf841be535af41
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 단계가 Grind이고, 물받이와 찌꺼기통이 모두 끼워져 있고, 직전 주기의 bean_ms가 이번 주기의 grind_ms 미만이면 제어기는 그라인더를 켜고, 이 가운데 하나라도 아니면 그라인더를 끈다.
+  note: 여기서는 직전 bean_ms를 이번 주기의 grind_ms와 비교하는데, BREW-007의 분쇄 완료 판정은 직전 주기의 grind_ms와 비교한다. grind_ms가 바뀌는 주기에는 두 판정이 어긋날 수 있다.
+BREW-016:
+  digest: 439f1f79d0c2023a
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 unit_paused가 0이고, unit_goal이 1(압착 위치)이면서 unit_back이 0이거나 unit_goal이 2(원위치)이면서 unit_back이 1이고 unit_at_press가 0이면, 제어기는 unit_motor를 1(압착 방향)로 하고, 그 밖의 경우에는 unit_motor를 1이 아닌 값으로 한다.
+BREW-017:
+  digest: 514aab7a712f7f29
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 unit_paused가 0이고, unit_goal이 2(원위치)이면서 unit_back이 0이거나 unit_goal이 1(압착 위치)이면서 unit_back이 1이고 unit_at_home이 0이면, 제어기는 unit_motor를 2(원위치 방향)로 하고, 그 밖의 경우에는 unit_motor를 2가 아닌 값으로 한다.
+BREW-018:
+  digest: b973d4b61d6e19f6
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 추출 밸브나 온수 밸브 가운데 하나라도 열려 있으면 제어기는 펌프를 켜야 하고(1), 그 밖의 경우(두 밸브가 모두 닫힘)에는 펌프를 꺼야 한다(0).
+BREW-019:
+  digest: a13861d5b5d5ea79
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 phase가 Brew이고 BrewHold가 아니거나, 이번 주기의 rinse가 StartRinse 또는 OffRinse이면, 제어기는 valve_brew를 1(열림)로 하고, 그 밖의 모든 경우에는 0(닫힘)으로 한다.
+BREW-020:
+  digest: 61b9240d8011aebd
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 단계가 직전 주기와 달라졌으면 제어기는 단계 시간 phase_ms를 0으로 하고, 달라지지 않았으면 단계 경과 시간(직전 phase_ms에 100ms를 더한 값, 단 직전 주기가 Grind인데 그라인더가 멈춰 있었거나 Brew인데 추출 밸브가 닫혀 있었으면 더하지 않음)과 120000ms 중 작은 값으로 한다.
+BREW-021:
+  digest: a0f03cc89266acf4
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 단계가 Brew이고 직전 주기에 추출 밸브가 열려 있었으면 제어기는 추출량을 직전 추출량에 이번 주기 유량을 더한 값과 82.0mL 중 작은 값으로 하고, 직전과 이번 주기가 모두 Brew인데 직전 주기에 추출 밸브가 닫혀 있었으면 직전 값을 유지하며, 직전과 이번 주기가 모두 Brew인 경우가 아니면 0으로 한다.
+  note: 첫 조건에만 직전 단계가 Brew라는 조건이 없다. 직전 단계가 Brew가 아닌데 추출 밸브가 열려 있었다면 셋째 조건(0)과 겹쳐 충돌할 수 있으며, BREW-019가 지켜질 때만 피해진다.
+BREW-022:
+  digest: 3554fe47487d896b
+  verdict: match
+  by: back-translator
+  back: 직전 주기의 machine_state가 3(동작 중), service_state가 0, rinse가 NoRinse였고 이번 주기에 WorkStop, CupDone, JamCancel이 모두 아니면, 제어기는 machine_state를 3으로 한다.
+BREW-023:
+  digest: a09135c80d9d5433
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 machine_state가 3이고 rinse가 NoRinse이며 직전 주기의 machine_state도 3이고 이번 주기에 StepDone이 아니면, 제어기는 phase를 직전 주기의 값 그대로 둔다.
+BREW-024:
+  digest: f6fe9b714cd0031c
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 추출 밸브가 열려 있으면 제어기는 추출·헹굼 멈춤 뒤 시간을 0ms로 한다. 열려 있지 않으면 직전 주기 값에 100ms를 더하되 2000ms를 넘지 않게 한다.
+  note: 이름은 펌프가 꺼진 시간(pump_off_ms)이지만 식은 펌프가 아니라 추출 밸브의 닫힌 시간을 잰다. 신호 설명과는 맞는다.
+BREW-025:
+  digest: e722d94665b675f1
+  verdict: match
+  by: back-translator
+  back: 직전 주기의 machine_state가 2(준비)였고 이번 주기에 AmericanoOrder(받는 아메리카노 주문)가 일어났으며 EspressoOrder, PowerPress, OwedRinse, WorkStop이 모두 아니면, 제어기는 이번 주기에 machine_state를 3(동작 중)으로, service_state를 0(없음)으로 한다.
+BREW-026:
+  digest: 238296f716542432
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 machine_state가 3, service_state가 0, rinse가 NoRinse이고 DrinkCancel이 아닐 때, 제어기는 직전 주기의 machine_state가 3이 아니었으면 drink_type을 이번 주기에 EspressoOrder이면 1(에스프레소), 아니면 2(아메리카노)로 하고, 직전 주기의 machine_state도
+    3이었으면 직전 주기의 drink_type을 그대로 두며, 그 밖의 모든 경우에는 0(없음)으로 한다.
+BREW-027:
+  digest: f601107573c58672
+  verdict: match
+  by: back-translator
+  back: 제어기는 단계가 직전 주기에 Idle이었다가 이번 주기에 Idle이 아니게 되면 two_cup을 이번 주기의 2잔 스위치 값으로 하고, 직전과 이번 주기 모두 Idle이 아니면 직전 값을 유지하며, 이번 주기가 Idle이면 0으로 한다.
+BREW-028:
+  digest: d6babd234c494c48
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 단계가 Grind이고 직전 주기의 cup_ground가 0이면, 제어기는 grind_ms를 2잔일 때 농도와 관계없이 10000 ms로, 1잔일 때 농도 1이면 5000 ms, 농도 3이면 9000 ms, 그 밖의 농도(2와 다이얼 고장 값)이면 7000 ms로 한다. 단계가 Grind이고 직전 주기의 cup_ground가 1이면 직전
+    값을 유지하고, 단계가 Grind가 아니면 0으로 한다.
+  note: 2잔이면 농도 다이얼이 무시된다. 또 Grind에 들어간 때가 아니라 직전 cup_ground가 1이 될 때까지 양이 정해지지 않으므로, 분쇄가 시작되지 않은 동안에는 다이얼을 돌리면 양이 바뀐다.
+BREW-029:
+  digest: e7b29aef830fe312
+  verdict: match
+  by: back-translator
+  back: 이번 주기 phase가 Idle이 아니고 DrinkCancel, BrewFail, PourDone이 모두 아닐 때, 직전 주기 phase가 Idle이었으면 이번 주기 drink_type이 2(아메리카노)인 경우 pour를 Wait(추출이 끝나기를 기다림), 2가 아닌 경우 NoPour(내보낼 온수 없음)로 한다. 직전 주기 phase가 Idle이
+    아니었으면, 직전 주기 pour가 Wait이고 이번 주기 phase가 Return(원위치로 복귀)인 경우 pour를 Pour(내보내는 중)로, 그 밖의 경우 직전 주기 pour 그대로 둔다. 이번 주기 phase가 Idle이거나 DrinkCancel, BrewFail, PourDone 중 하나라도 맞으면 NoPour로 한다.
+BREW-030:
+  digest: bce4fb9d9328f11d
+  verdict: match
+  by: back-translator
+  back: 온수 상태가 직전과 이번 주기에 모두 Pour일 때, 제어기는 직전 주기에 온수 밸브가 열려 있었으면 더한 온수량을 직전 값에 이번 주기 유량을 더한 값과 242.0mL 중 작은 값으로 하고, 닫혀 있었으면 직전 값을 유지하며, 두 주기가 모두 Pour인 경우가 아니면 0으로 한다.
+BREW-031:
+  digest: 80bbc4d4f46da85b
+  verdict: match
+  by: back-translator
+  back: 온수 상태가 직전과 이번 주기에 모두 Pour일 때, 제어기는 직전 주기에 온수 밸브가 열려 있었으면 온수를 내보낸 시간을 직전 값에 100ms를 더한 값과 240000ms 중 작은 값으로 하고, 닫혀 있었으면 직전 값을 유지하며, 두 주기가 모두 Pour인 경우가 아니면 0으로 한다.
+BREW-032:
+  digest: b6ee17f86eca933a
+  verdict: match
+  by: back-translator
+  back: 제어기는 매 주기 조건 없이 americano_seen을 이번 주기의 아메리카노 버튼 값과 같게 한다.
+BREW-033:
+  digest: 8809f06d5a8b3668
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 그라인더가 돌면 제어기는 bean_ms를 직전 값에 100 ms를 더한 값으로 하되 10000 ms를 넘기지 않는다. 그라인더가 멈춰 있고 단계가 Grind가 아니며 유닛이 원위치에 없으면 0으로 하고, 그라인더가 멈춰 있고 단계가 Grind이거나 유닛이 원위치에 있으면 직전 값을 유지한다.
+  note: 원두가 실제로 버려졌는지와 관계없이, Grind가 아닌 단계(Idle, WaitHome 포함)에서 원위치 스위치가 한 주기만 0이어도 바로 0이 된다.
+BREW-P1:
+  digest: 70c8869238cf5f21
+  verdict: match
+  by: back-translator
+  back: 매 주기, 추출 밸브가 열려 있고 헹굼 표시가 0이면, 같은 주기에 압착 위치 스위치가 1이고 유닛 모터는 정지해 있다.
+  note: 헹굼 중(rinse_active 1)에 추출 밸브가 열릴 때의 유닛 위치와 모터는 이 식이 제한하지 않는다.
+BREW-P10:
+  digest: b6bdaa4b5d06f369
+  verdict: match
+  by: back-translator
+  back: 매 주기, 아메리카노 온수 상태가 Pour(내보내는 중)이면 온수를 내보낸 시간 pour_ms가 2잔이면 240초 미만, 1잔이면 120초 미만이다.
+  note: pour_ms는 온수 밸브가 열려 있던 시간만 세므로, 멈춰 있는 시간까지 합친 Pour의 전체 길이는 제한하지 않는다.
+BREW-P11:
+  digest: bbb2b4b1a5688995
+  verdict: match
+  by: back-translator
+  back: 매 주기, phase가 직전 Grind에서 이번 Press가 되면 직전 bean_ms는 직전 grind_ms 이상이고, 이때 직전 cup_ground가 1이었으면 직전 bean_ms는 직전 grind_ms + 100 ms 미만이다. 이번 phase가 Grind이고 직전 cup_ground가 1이면 grind_ms와 two_cup은 직전 값과 같다.
+    또한 StateOk가 성립한다.
+BREW-P12:
+  digest: 2f8a45da3c4c7e93
+  verdict: match
+  by: back-translator
+  back: 매 주기, 직전 drink_type이 2(아메리카노)이고 이번 machine_state가 3이 아니며 WorkStop이 아니고 fault_code가 4가 아니고 tank_present가 1이면, 직전 pour가 NoPour였거나 이번 주기에 PourDone이다. 또 phase가 직전 Rest에서 이번 Return이 되고 직전 pour가 Wait이며
+    이번 tank_present가 1이면, 이번 pour는 Pour이다.
+BREW-P2:
+  digest: a666a4637cd9a31a
+  verdict: match
+  by: back-translator
+  back: 매 주기, 이번 주기의 unit_motor가 0이 아니면 valve_brew는 0이고 직전 주기의 pump_off_ms는 2000 ms 이상이며, 이번 주기의 phase가 Press이면 이번 주기의 pump_off_ms는 2000 ms 이상이고, 또한 StateOk가 성립한다.
+BREW-P3:
+  digest: cf1290b2f78f4592
+  verdict: match
+  by: back-translator
+  back: 모든 주기에서, 직전 주기의 phase가 Idle(만들지 않음)이었는데 이번 주기의 phase가 Idle이 아니면, 직전 주기의 machine_state는 2(준비)였고 이번 주기에 EspressoPress 또는 AmericanoPress(해당 버튼 새로 누름)이다.
+  note: '검토자 의견: 버튼 누름만 요구하고 받는 주문(EspressoOrder, AmericanoOrder)인지는 요구하지 않는다.'
+BREW-P4:
+  digest: 8361e49065d36a2b
+  verdict: match
+  by: back-translator
+  back: 매 주기, 직전 주기의 phase가 Idle이 아니었는데 이번 주기에 Idle이고 WorkStop이 아니며 이번 주기의 fault_code가 4가 아니면, 직전 주기의 phase는 Return이었고 이번 주기의 unit_at_home은 1이다.
+BREW-P5:
+  digest: 2a88c2214b9875eb
+  verdict: match
+  by: back-translator
+  back: 매 주기, 추출 밸브가 열려 있거나 단계가 Brew이면 이번 추출에서 내린 물의 양 water_dml이 2잔이면 80.0mL 미만, 1잔이면 40.0mL 미만이다.
+  note: 헹굼을 제외하지 않아 헹구려고 추출 밸브를 연 동안에도 적용된다. water_dml이 헹굼 물을 세지 않으면 헹굼의 물 양은 제한하지 못한다.
+BREW-P6:
+  digest: 32cd62bef779b3d9
+  verdict: match
+  by: back-translator
+  back: 매 주기, grinder_on이 1이면 unit_motor와 pump_on은 모두 0이고, 또한 StateOk가 성립한다.
+BREW-P7:
+  digest: ad9ad5bd93e819fb
+  verdict: match
+  by: back-translator
+  back: 매 주기, 추출 밸브가 열려 있고 헹굼 표시가 0이면 원위치 스위치가 0이다.
+  note: 헹굼 중에는 적용되지 않는다.
+BREW-P8:
+  digest: 353a5041730608fc
+  verdict: match
+  by: back-translator
+  back: 매 주기, 이번 주기의 grinder_on이 1이면 직전 주기의 bean_ms는 10000 ms 미만이고, phase가 직전에 Grind가 아니었다가 이번에 Grind이면 직전 주기의 cup_ground는 0이며, 또한 StateOk가 성립한다.
+BREW-P9:
+  digest: a8d236c1b8d748e2
+  verdict: match
+  by: back-translator
+  back: 매 주기, pour가 Pour이면 pour_dml은 이번 two_cup이 1일 때 240.0mL 미만, 아닐 때 120.0mL 미만이고, phase는 Return, drink_type은 2, valve_brew는 0이며, 또한 StateOk가 성립한다.

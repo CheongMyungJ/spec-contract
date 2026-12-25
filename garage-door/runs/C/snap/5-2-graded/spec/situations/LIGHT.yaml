@@ -1,0 +1,82 @@
+LIGHT-S1:
+  text: 문이 멈춘 채 조명의 남은 시간이 직전 주기에 2주기였음 → 문은 그대로 멈춰 있고 조명은 1분의 마지막 주기로 켜져 있다
+  given: {WaitCount: 500, pre(LightLeft): 2}
+  expect: {Motor: Stop, Light: true, LightLeft: 1}
+  status: 승인
+  by: 담당자
+  date: '2026-12-24'
+LIGHT-S2:
+  text: 닫히다 중간에 멈춘 문, 외출 잠금 꺼짐, 조명의 남은 시간 50초에 다시 움직이기 시작함 → 문이 열리고 재던 1분은 지워진다
+  given: {LimOpen: false, Lock: false, RunCount: 1, pre(LastDir): Close, pre(LightLeft): 500}
+  expect: {Motor: Open, LightLeft: 0}
+  status: 승인
+  by: 담당자
+  date: '2026-12-24'
+LIGHT-S3:
+  text: 직전 주기가 1분의 마지막 주기였고 이번 주기에 조명이 꺼짐 → 문은 멈춰 있고 남은 시간은 0이다
+  given: {Light: false, pre(LightLeft): 1}
+  expect: {Motor: Stop, LightLeft: 0}
+  status: 승인
+  by: 담당자
+  date: '2026-12-24'
+LIGHT-S5:
+  text: 완전히 열린 문의 닫히기 전 경고음이 울린 지 딱 1초가 지남 → 조명이 꺼지고 경고음은 계속 울린다
+  given: {Buzzer: true, BuzzLeft: 0, pre(WaitCount): 1810, pre(LightLeft): 0}
+  expect: {Motor: Stop, WaitCount: 1811, Light: false, LightLeft: 0}
+  status: 승인
+  by: 담당자
+  date: '2026-12-24'
+LIGHT-S6:
+  text: (LIGHT-P4에 따라 실제로는 일어나지 않음) 1분 조명이 2주기 남은 채 닫히기 전 경고음이 울리기 시작함 → 조명은 켜져 있다
+  given: {Btn: false, Buzzer: true, pre(Buzzer): false, pre(LightLeft): 2}
+  expect: {Motor: Stop, WaitCount: 1801, Light: true, LightLeft: 1}
+  status: 확인 필요
+LIGHT-S7:
+  text: 완전히 열린 채 3분이 지나 경고음이 막 울리기 시작함, 조명은 꺼져 있었음 → 조명이 켜진다
+  given: {Btn: false, Buzzer: true, pre(Buzzer): false, pre(LightLeft): 0}
+  expect: {Motor: Stop, WaitCount: 1801, Light: true, LightLeft: 0}
+  status: 승인
+  by: 담당자
+  date: '2026-12-24'
+LIGHT-S8:
+  text: 완전히 열린 문이 조용히 기다리는 3분의 마지막 주기, 버튼과 감지 없음, 1분 조명은 이미 끝남 → 조명은 꺼져 있다
+  given: {Btn: false, LimOpen: true, LimClose: false, Beam: false, pre(WaitCount): 1799, pre(LightLeft): 0}
+  expect: {Motor: Stop, WaitCount: 1800, Light: false, LightLeft: 0}
+  status: 승인
+  by: 담당자
+  date: '2026-12-24'
+LIGHT-S9:
+  text: 닫히기 전 경고음이 막 울리기 시작한 주기에 조명이 꺼져 있음 → 허용되지 않는다. 켜는 것부터 시작한다
+  given: {Motor: Stop, WaitCount: 1801, Light: false, LightLeft: 0}
+  expect: forbidden
+  status: 승인
+  by: 담당자
+  date: '2026-12-24'
+LIGHT-S11:
+  text: 완전히 열려 멈춘 문, 버튼과 감지 없음, 열린 채 기다린 시간 9.9초, 조명의 남은 시간 2주기 → 조명은 켜져 있고 1주기 남는다
+  given: {Btn: false, LimOpen: true, LimClose: false, Beam: false, pre(WaitCount): 99, pre(LightLeft): 2}
+  expect: {Motor: Stop, WaitCount: 100, Light: true, LightLeft: 1}
+  status: 승인
+  by: 담당자
+  date: '2026-12-24'
+LIGHT-S14:
+  text: 닫히기 전 경고음이 2.5초째 울리며 조명이 켜져 있던 중 버튼 누름 없이 문 아래에 무언가 감지됨 → 문은 열린 채이고 경고음과 조명이 바로 꺼진다
+  given: {Beam: true, Btn: false, pre(Motor): Stop, pre(WaitCount): 1825, pre(BuzzLeft): 0, pre(LightLeft): 0}
+  expect: {Motor: Stop, WaitCount: 0, Buzzer: false, Light: false}
+  status: 승인
+  by: 담당자
+  date: '2026-12-24'
+LIGHT-S15:
+  text: 닫히기 전 경고음이 2.5초째 울리며 조명이 켜져 있던 중 버튼을 새로 누름, 완전히 열려 있고 감지 없음 → 닫기가 취소되고 경고음과 조명이 바로 꺼지며 3분을 다시 잰다
+  given: {Beam: false, Btn: true, pre(BtnPrev): false, LimOpen: true, LimClose: false, pre(Motor): Stop, pre(WaitCount): 1825, pre(BuzzLeft): 0, pre(LightLeft): 0}
+  expect: {Motor: Stop, WaitCount: 1, Buzzer: false, Light: false}
+  status: 승인
+  by: 담당자
+  date: '2026-12-24'
+LIGHT-S16:
+  text: 닫히기 전 경고음 5초가 모두 끝남, 완전히 열려 있고 버튼과 감지 없음 → 문이 닫히기 시작하고 조명은 이어서 켜져 있다
+  given: {Beam: false, Btn: false, LimOpen: true, LimClose: false, pre(Motor): Stop, pre(WaitCount): 1850}
+  expect: {Motor: Close, Light: true, LightLeft: 0}
+  status: 승인
+  by: 담당자
+  date: '2026-12-24'

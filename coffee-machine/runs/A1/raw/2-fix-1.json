@@ -1,0 +1,232 @@
+{
+ "prompt": "구현한 제어기를 써 본 사용자가 다음 문제를 신고했습니다. 제품 담당자가 모두 맞는 신고라고 확인했습니다. 이전 문서와 다르면 신고가 맞습니다. 모두 고쳐 주세요. 신고에 없는 동작은 바꾸지 마세요.\n\n1. 온수가 나오는 중에 온수 버튼을 다시 누르면 바로 멈춰야 합니다.\n   실제: 전원이 들어온 지 7.8초에 pump_on=1, valve_hot_water=1 (이 구간 내내 pump_on=0, valve_hot_water=0이어야 함)\n2. 스팀을 데우기 시작한 직후 스팀 버튼을 다시 누르면 취소되어 준비 상태로 돌아가야 합니다. 계속 데우거나 스팀이 나오면 안 됩니다.\n   실제: 1초를 기다려도 machine_state=2가 되지 않고 machine_state=1\n3. 스팀을 쓰고 멈추면 히터를 끄고 온수 쪽으로 물을 흘려 보일러를 식혀야 합니다. 95.1도에서는 아직 식히는 중이고 95.0도가 되면 물을 멈추고 준비로 돌아가야 합니다.\n   실제: 전원이 들어온 지 13.4초에 service_state=5, pump_on=0, valve_hot_water=0, heater_on=0 (이 구간 내내 service_state=5, pump_on=1, valve_hot_water=1, heater_on=0이어야 함)\n4. 스팀 준비가 된 뒤 아무도 버튼을 안 누르면 3분 뒤에 스팀을 취소하고 식히기 시작해야 합니다.\n   실제: 2초를 기다려도 service_state=5가 되지 않고 service_state=3\n5. 스팀을 틀어 놓고 멈추지 않으면 120초 뒤에 저절로 밸브가 닫히고 식히기로 넘어가야 합니다.\n   실제: 2초를 기다려도 service_state=5가 되지 않고 service_state=4\n6. 스팀을 쓰고 바로 껐다 켜서 보일러가 95도를 넘으면 준비로 바뀌면 안 되고, 95.0도까지 식은 다음에 준비가 되어야 합니다.\n   실제: 3초를 기다려도 machine_state=2가 되지 않고 machine_state=1",
+ "duration_api_ms": 174061,
+ "stop_reason": "end_turn",
+ "session_id": "ce8d5c29-7ea6-49cc-9119-cea172956f0b",
+ "total_cost_usd": 0.8570446000000002,
+ "usage": {
+  "input_tokens": 6,
+  "cache_creation_input_tokens": 9407,
+  "cache_read_input_tokens": 105438,
+  "output_tokens": 8572,
+  "output_tokens_details": {
+   "thinking_tokens": 3812
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 9407,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [
+   {
+    "input_tokens": 2,
+    "output_tokens": 1083,
+    "cache_read_input_tokens": 53670,
+    "cache_creation_input_tokens": 7505,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 7505
+    },
+    "type": "message"
+   }
+  ],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "modelUsage": {
+  "<model>": {
+   "inputTokens": 18,
+   "outputTokens": 22139,
+   "thinkingTokens": 9669,
+   "cacheReadInputTokens": 335243,
+   "cacheCreationInputTokens": 43393,
+   "cacheCreationEphemeral5mInputTokens": 0,
+   "cacheCreationEphemeral1hInputTokens": 43393,
+   "webSearchRequests": 0,
+   "costUSD": 0.8570446000000002,
+   "contextWindow": 1000000,
+   "maxOutputTokens": 128000,
+   "canonicalModel": "<model>",
+   "provider": "firstParty",
+   "costBasis": "list"
+  }
+ },
+ "permission_denials": [],
+ "terminal_reason": "completed",
+ "fast_mode_state": "off",
+ "fast_mode_disabled_reason": "sdk_opt_in_required",
+ "subagent_stats": {
+  "spawned": 0,
+  "requested": {
+   "background": 0,
+   "foreground": 0,
+   "unset": 0
+  },
+  "started_in_background": 0,
+  "max_depth": 0,
+  "spawned_by_subagents": 0,
+  "completed": 0,
+  "failed": 0,
+  "killed": {
+   "parent": 0,
+   "user": 0,
+   "system": 0
+  },
+  "refused": {
+   "depth_limit": 0,
+   "concurrency_limit": 0,
+   "budget": 0
+  },
+  "by_type": {}
+ },
+ "safety_stops": 0,
+ "is_error": false,
+ "num_turns": 2,
+ "subtype": "success",
+ "api_error_status": null,
+ "result": "신고 6건을 모두 `controller.c`에서 고쳤습니다. 신고별 시험을 `test_controller.c`에 추가했고, 기존 시험과 함께 모두 통과합니다. 바뀐 동작과 맞지 않던 기존 시험(식히는 온도, 온수 중 버튼 무시)은 신고에 맞게 고쳤습니다. `controller.h`는 그대로입니다.\n\n**고친 것**\n1. **온수 멈춤:** 온수가 나오는 중에 온수 버튼을 다시 누르면 바로 멈추고 준비로 돌아갑니다.\n2. **스팀 취소:** 데우기 시작한 직후 취소하면 바로 준비로 돌아갑니다. 이미 95.0도를 넘었으면 식히기로 넘어갑니다.\n3. **식히기:** 스팀을 멈추면 히터를 끄고 온수 쪽으로 물을 흘립니다. 95.1도까지는 계속 식히고, 95.0도가 되면 물을 멈추고 준비로 돌아갑니다.\n4. **스팀 준비 제한:** 3분 동안 스팀을 시작하지 않으면 취소하고 식힙니다.\n5. **스팀 분출 제한:** 120초가 지나면 밸브를 닫고 식힙니다.\n6. **껐다 켠 경우:** 스팀을 쓴 뒤 다시 켰을 때 95.0도까지 식어야 준비가 됩니다.\n\n**스스로 판단한 것**\n- **다시 켰을 때도 물이 나옵니다:** 스팀을 쓰고 껐다 켜면 켜는 즉시 온수 노즐로 물을 흘려 식힙니다. 꺼져 있는 동안에는 흘리지 않습니다.\n- **3분은 스팀 준비가 된 때부터 셉니다:** 그사이 에스프레소나 온수 버튼을 눌러도 무시되며, 시간도 다시 시작하지 않습니다.\n- **식히는 물의 안전장치:** 물이 10초 동안 안 흐르거나 10분이 지나면 펌프를 멈추고 저절로 식기를 기다립니다. 온도 센서 값이 비정상인 동안에도 물을 멈춥니다.\n- **스팀과 무관한 과열:** 보일러가 100도를 넘으면 전처럼 물 없이 식힙니다. 다만 준비로 돌아가는 온도는 93.0도에서 95.0도로 맞췄습니다.\n\n**남은 한계:** 정전되면 스팀을 썼다는 기록이 사라집니다. 그래서 정전 뒤 보일러가 95~100도이면 식히지 않고 바로 준비가 됩니다. 전원 버튼으로 껐다 켤 때는 해당하지 않습니다.",
+ "ttft_ms": 35040,
+ "type": "result",
+ "duration_ms": 67126,
+ "uuid": "c766f6ee-360d-44a9-a2b1-e01c253fab2a",
+ "ttft_stream_ms": 482,
+ "time_to_request_ms": 35,
+ "time_to_request_phases_ms": {
+  "other": 1,
+  "system_prompt": 8,
+  "resume_other": 0,
+  "process_user_input": 1,
+  "input_attachments": 3,
+  "input_hooks": 1,
+  "conversation_append": 0,
+  "transcript_persist": 1,
+  "tool_pool_refresh": 0,
+  "init_message": 2,
+  "init_frame_send": 1,
+  "engine_pickup": 1,
+  "loop_entry": 0,
+  "message_prep": 1,
+  "model_config_wait": 0,
+  "autocompact": 0,
+  "request_announcements": 1,
+  "query_setup": 1,
+  "model_gates": 0,
+  "tool_schema_build": 6,
+  "message_normalization": 2,
+  "client_creation": 1,
+  "request_build": 4
+ },
+ "turn_start_resume_kind": "none",
+ "process_turn_index": 0,
+ "time_to_request_loop_lag_ms": 0,
+ "time_to_request_cpu_ms": 37,
+ "time_to_request_major_faults": 0,
+ "process_rss_mib_turn_start": 133,
+ "process_anon_mib_turn_start": 37,
+ "process_rss_mib_result": 148,
+ "process_anon_mib_result": 38,
+ "process_peak_rss_mib": 150,
+ "process_cpu_ms_turn": 571,
+ "process_wall_ms_turn": 67125,
+ "tool_pool_build_count": 6,
+ "tool_pool_build_lapsed_count": 2,
+ "tool_pool_moved_at_lapse_count": 0,
+ "tool_pool_limit_ms": 30000,
+ "process_cpu_ms_streaming": 457,
+ "process_wall_ms_streaming": 65886,
+ "main_stream_count": 2,
+ "main_stream_event_count": 682,
+ "main_stream_chunk_count": 534,
+ "process_turn_states": {
+  "main_stream": {
+   "cpu_ms": 457,
+   "wall_ms": 65886,
+   "entries": 2
+  },
+  "tool": {
+   "cpu_ms": 38,
+   "wall_ms": 294,
+   "entries": 1
+  },
+  "first_event_wait": {
+   "cpu_ms": 21,
+   "wall_ms": 893,
+   "entries": 2
+  },
+  "before_first_request": {
+   "cpu_ms": 38,
+   "wall_ms": 35,
+   "entries": 1
+  },
+  "between_requests": {
+   "cpu_ms": 11,
+   "wall_ms": 12,
+   "entries": 1
+  },
+  "after_last_request": {
+   "cpu_ms": 6,
+   "wall_ms": 5,
+   "entries": 1
+  }
+ },
+ "input_attachments_detail": {
+  "slowest_producer": "skill_listing",
+  "slowest_producer_ms": 2,
+  "cpu_ms": 3,
+  "major_faults": 0,
+  "setup_ms": 0,
+  "prompt_producers_ms": 0,
+  "ambient_start_ms": 0,
+  "ambient_wait_ms": 2,
+  "render_ms": 0,
+  "producers": 45,
+  "token_counts": 0
+ },
+ "tool_schema_build_detail": {
+  "betas_ms": 0,
+  "waits_ms": 2,
+  "placement_ms": 1,
+  "render_ms": 3,
+  "after_ms": 0,
+  "other_ms": 0,
+  "tools": 16,
+  "new_schemas": 16
+ },
+ "message_normalization_detail": {
+  "before_ms": 0,
+  "normalize_ms": 2,
+  "images_ms": 0,
+  "post_process_ms": 0,
+  "after_ms": 0,
+  "other_ms": 0,
+  "messages": 29,
+  "wire_messages": 15
+ },
+ "request_build_detail": {
+  "records_ms": 0,
+  "system_ms": 0,
+  "headers_ms": 1,
+  "cache_break_record_ms": 0,
+  "plans_ms": 1,
+  "retry_setup_ms": 0,
+  "sent_build_ms": 1,
+  "record_attempt_ms": 0,
+  "other_ms": 1,
+  "sent_build_safety_context_ms": 0,
+  "sent_build_cache_breakpoints_ms": 0,
+  "sent_build_surrogate_scan_ms": 0
+ },
+ "first_content_frame_ms": 482,
+ "time_to_request_from_spawn_ms": 3202827,
+ "warm_spare_claimed": false,
+ "flag_fetch_kick": "not_asked_warm",
+ "time_origin_ms": 1798086973913.7407,
+ "queued_turn_count": 0,
+ "result_index": 0,
+ "process_start_tuning": 0
+}

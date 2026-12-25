@@ -1,0 +1,17 @@
+signals:
+  Btn: {t: bool, owner: input, desc: "이번 주기의 리모컨 버튼 상태. 참=눌려 있음(`btn`=1), 거짓=떼어져 있음(`btn`=0)"}
+  LimOpen: {t: bool, owner: input, desc: "이번 주기의 열림 리밋 스위치. 참=문이 완전히 열린 위치에 있음(`lim_open`=1), 거짓=아님(`lim_open`=0)"}
+  LimClose: {t: bool, owner: input, desc: "이번 주기의 닫힘 리밋 스위치. 참=문이 완전히 닫힌 위치에 있음(`lim_close`=1), 거짓=아님(`lim_close`=0)"}
+  Beam: {t: bool, owner: input, desc: "이번 주기의 문 아래쪽 적외선 감지기. 참=무언가 감지됨(`beam_blocked`=1), 거짓=아무것도 없음(`beam_blocked`=0)"}
+  Motor: {t: [Stop, Open, Close], owner: system, cover: total, init: Stop, desc: "이번 주기의 문 모터 출력. Stop=정지(`motor`=0), Open=여는 방향(`motor`=1), Close=닫는 방향(`motor`=2). 전원이 켜질 때의 값은 Stop이므로 첫 주기의 직전 값도 Stop이다"}
+  LastDir: {t: [None, Open, Close], owner: system, cover: total, init: None, desc: "제어기 내부 기억. 모터를 마지막으로 구동한 방향. None=전원이 켜진 뒤 구동한 적 없음, Open=여는 방향, Close=닫는 방향. 전원이 켜질 때의 값은 None"}
+  RunCount: {t: 0..1000, owner: system, cover: total, init: 0, desc: "제어기 내부 기억. 모터를 같은 방향으로 쉬지 않고 구동한 주기 수. 이번 주기까지 센다. 정지한 주기에는 0이고, 구동을 시작한 주기와 구동 방향을 바꾼 주기에는 1이다. 300이면 한 방향으로 30초(100ms × 300)를 구동한 것이다. 전원이 켜질 때의 값은 0"}
+  BtnPrev: {t: bool, owner: system, cover: total, init: true, desc: "제어기 내부 기억. 다음 주기에 새 누름을 가려내려고 저장하는 버튼 상태. 참=눌려 있음. 전원이 켜질 때 참으로 두어 이미 눌려 있던 버튼을 새 누름으로 보지 않는다"}
+  Buzzer: {t: bool, owner: system, cover: total, init: false, desc: "이번 주기의 경고음 출력. 참=울림(`buzzer`=1), 거짓=꺼짐(`buzzer`=0). 전원이 켜질 때의 값은 거짓"}
+  BuzzLeft: {t: 0..10, owner: system, cover: total, init: 0, desc: "제어기 내부 기억. 경고음을 울릴 남은 주기 수. 이번 주기까지 센다. 10이면 이번 주기부터 1초(100ms × 10) 동안 울린다. 0이면 울리지 않는다. 전원이 켜질 때의 값은 0"}
+defs:
+  Press: {expr: "Btn and not pre(BtnPrev)", desc: "새 누름. 이번 주기에 버튼이 눌려 있고 직전 주기에는 떼어져 있었음. 전원이 켜진 뒤 첫 주기는 직전에 눌려 있던 것으로 본다"}
+  ClosePress: {expr: "pre(Motor) == 'Stop' and Press and not LimClose and (LimOpen or pre(LastDir) == 'Open')", desc: "닫으려는 누름. 직전 주기에 모터가 정지였고, 이번 주기에 버튼을 새로 눌렀고, 닫힘 리밋이 거짓이며, 열림 리밋이 참이거나 마지막 구동 방향의 직전 값이 Open임. 감지된 것이 없으면 문이 닫히기 시작할 누름이다"}
+glossary:
+  주기: "`ctrl_step`이 한 번 불리는 단위. 100ms마다 한 번이다. 직전 값은 바로 앞 주기를 마쳤을 때의 값이고, 첫 주기의 직전 값은 `ctrl_init`이 정한 처음 값이다"
+  입력 전제: "이 Spec은 다음을 전제한다. `btn`, `lim_open`, `lim_close`, `beam_blocked`는 0이나 1만 들어온다. 떨림이나 순간 끊김은 `ctrl_step`에 넘기기 전에 걸러져 있다. `beam_blocked`는 100ms보다 짧은 감지도 다음 `ctrl_step`까지 1로 붙잡아 넘기고, `ctrl_init` 뒤 첫 `ctrl_step`부터 올바른 값이다. `ctrl_step`은 거르지 않고 100ms마다 불린다. `ctrl_init`을 부른 뒤 첫 `ctrl_step`까지는 구동 회로가 모터를 꺼 둔다. 모터와 구동 회로는 닫는 방향에서 여는 방향으로 정지 없이 바뀌어도 견딘다"

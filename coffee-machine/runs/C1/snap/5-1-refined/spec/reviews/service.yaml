@@ -1,0 +1,228 @@
+SVC-001:
+  digest: c518777768fc035f
+  verdict: match
+  by: back-translator
+  back: 직전 주기의 기기 상태가 준비(2)이고, 이번 주기에 받는 온수 주문(온수 버튼을 새로 눌렀고 물 부족과 물받이 문제가 모두 없음)이 있으며, 받는 에스프레소 주문, 받는 아메리카노 주문, 전원 버튼 새로 누름, 안전 정지 조건이 모두 없으면, 제어기는 이번 주기에 온수·스팀 상태를 온수 나오는 중(1)으로 한다.
+SVC-002:
+  digest: 36508d4af6fccce0
+  verdict: match
+  by: back-translator
+  back: 직전 주기의 기기 상태가 준비(2)이고, 이번 주기에 스팀 버튼을 새로 눌렀으며, 받는 에스프레소 주문, 받는 아메리카노 주문, 받는 온수 주문, 전원 버튼 새로 누름, 안전 정지 조건이 모두 없으면, 제어기는 이번 주기에 온수·스팀 상태를 스팀 데우는 중(2)으로 한다.
+  note: 물 부족이나 물받이 문제가 있어도 스팀을 시작해야 한다. 다른 주문과 달리 이 조건이 빠져 있다.
+SVC-003:
+  digest: 553bb7488ffc0691
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 온수·스팀 상태가 없음(0)이 아니면 제어기는 같은 주기의 기기 상태를 동작 중(3)으로 하고, 이번 주기의 기기 상태가 동작 중(3)이 아니면 같은 주기의 온수·스팀 상태를 없음(0)으로 한다.
+  note: 두 절은 서로 대우여서 같은 내용이다.
+SVC-004:
+  digest: 7eb9ecf49f47a1ff
+  verdict: match
+  by: back-translator
+  back: 직전 주기의 기기 상태가 동작 중(3)이고 직전 주기의 온수·스팀 상태가 없음(0)이면, 제어기는 이번 주기에도 온수·스팀 상태를 없음(0)으로 한다.
+SVC-005:
+  digest: b59cdcc775794525
+  verdict: match
+  by: back-translator
+  back: 직전 주기에 온수 나오는 중(1)이었고 이번 주기에 전원 버튼 새로 누름, 안전 정지 조건, 온수 끝(누적 200.0 mL 이상, 온수 버튼 새로 누름, 시작한 지 120초 이상, 물 없음, 물통 빠짐, 물받이 빠짐 가운데 하나)이 모두 없으면, 제어기는 이번 주기에도 온수·스팀 상태를 온수 나오는 중(1)으로 한다.
+  note: 온수 도중 물받이가 가득 차거나 남은 물이 100 mL 미만이 되는 것은 온수 끝에 들지 않아 계속 내보내야 한다.
+SVC-006:
+  digest: 3dad3360dff1a273
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 온수와 스팀 기능이 모두 끝났고(온수가 끝났거나, 스팀이 끝났는데 95.0℃ 이하이거나, 직전 주기에 OffCool이 아닌 식히는 중이었고 SteamAgain이 아니며 95.0℃ 이하), 전원 버튼 새로 누름과 안전 정지 조건이 없으며 이번 주기의 보일러 온도가 88.0℃ 이상이면, 제어기는 이번 주기에 기기 상태를 준비(2)로 한다.
+  note: rinse를 OffCool만 가려낸다. 켤 때 헹굼을 기다리는 Due인 채 식히기가 끝나도 헹굼을 기다리는 동작 중(3)이 아니라 준비(2)가 되어야 한다.
+SVC-007:
+  digest: 164ef2284c4d3cca
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 온수와 스팀 기능이 모두 끝났고(온수가 끝났거나, 스팀이 끝났는데 95.0℃ 이하이거나, 직전 주기에 OffCool이 아닌 식히는 중이었고 SteamAgain이 아니며 95.0℃ 이하), 전원 버튼 새로 누름과 안전 정지 조건이 없으며 이번 주기의 보일러 온도가 88.0℃ 미만이면, 제어기는 이번 주기에 기기 상태를 예열 중(1)으로
+    한다.
+SVC-008:
+  digest: 603cf42c37b1c318
+  verdict: match
+  by: back-translator
+  back: 직전 주기의 온수·스팀 상태가 없음(0)이 아니고 직전 주기의 rinse가 OffCool이 아니며, 이번 주기에 전원 버튼을 새로 눌렀고 끌 때 헹굼이 필요하지 않으면(직전 주기의 coffee_made가 0이거나 직전 주기의 bean_ms가 0이 아님), 제어기는 이번 주기에 기기 상태를 꺼짐(0)으로 한다.
+  note: 헹굼이 필요할 때나 OffCool 중에 전원 버튼을 누른 경우의 동작은 이 식에 없다.
+SVC-009:
+  digest: 10fb23448a9599fe
+  verdict: match
+  by: back-translator
+  back: 직전 주기에 스팀 데우는 중(2)이었고 이번 주기에 전원 버튼 새로 누름, 안전 정지 조건, 스팀 끝(스팀 버튼 새로 누름 또는 데운 지 300초 이상)이 모두 없으며 보일러 온도가 130.0℃ 미만이면, 제어기는 이번 주기에도 온수·스팀 상태를 스팀 데우는 중(2)으로 한다.
+SVC-010:
+  digest: 2677eb3c32a5efc8
+  verdict: match
+  by: back-translator
+  back: 직전 주기에 스팀 데우는 중(2)이었고 이번 주기에 전원 버튼 새로 누름, 안전 정지 조건, 스팀 끝(스팀 버튼 새로 누름 또는 데운 지 300초 이상)이 모두 없으며 보일러 온도가 130.0℃ 이상이면, 제어기는 이번 주기에 온수·스팀 상태를 스팀 준비(3)로 한다.
+  note: 데운 지 300초가 되는 바로 그 주기에 130.0℃ 이상이 되면 스팀 끝이 앞서므로 스팀 준비가 되지 않는다.
+SVC-011:
+  digest: eb29de47c3a92d18
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 스팀 끝(직전 주기에 데우는 중이었고 스팀 버튼을 새로 눌렀거나 300초 이상 됨, 직전 주기에 스팀 준비였고 180초 이상 되었으며 스팀 버튼을 새로 누르지 않음, 직전 주기에 분출 중이었고 스팀 버튼을 새로 눌렀거나 120초 이상 됨 가운데 하나)이고, 전원 버튼 새로 누름과 안전 정지 조건이 없으며 보일러 온도가 95.0℃를 초과하면,
+    제어기는 이번 주기에 온수·스팀 상태를 식히는 중(5)으로 한다.
+SVC-012:
+  digest: b1aef7545dd3c587
+  verdict: match
+  by: back-translator
+  back: 직전 주기에 스팀 준비(3)였고 이번 주기에 스팀 버튼을 새로 눌렀으며 전원 버튼 새로 누름과 안전 정지 조건이 없으면, 제어기는 이번 주기에 온수·스팀 상태를 스팀 분출 중(4)으로 한다.
+  note: 스팀 준비가 된 지 180초가 되는 주기나 보일러 온도가 130.0℃ 아래로 내려간 때에도 스팀 버튼을 새로 누르면 분출한다.
+SVC-014:
+  digest: 5f2f90ba3f579d9c
+  verdict: match
+  by: back-translator
+  back: 직전 주기에 스팀 준비(3)였고 이번 주기에 전원 버튼 새로 누름, 안전 정지 조건, 스팀 버튼 새로 누름, 스팀 끝(준비가 된 지 180초 이상)이 모두 없으면, 제어기는 이번 주기에도 온수·스팀 상태를 스팀 준비(3)로 한다.
+  note: 보일러 온도 조건이 없어 온도가 130.0℃ 아래로 내려가도 스팀 준비로 남는다.
+SVC-015:
+  digest: 25a099b16dafc481
+  verdict: match
+  by: back-translator
+  back: 직전 주기에 스팀 분출 중(4)이었고 이번 주기에 전원 버튼 새로 누름, 안전 정지 조건, 스팀 끝(스팀 버튼 새로 누름 또는 분출한 지 120초 이상)이 모두 없으면, 제어기는 이번 주기에도 온수·스팀 상태를 스팀 분출 중(4)으로 한다.
+  note: 물통이 빠지거나 물이 모자라도 분출을 계속해야 한다.
+SVC-016:
+  digest: 7d691f9d2b5e2b2b
+  verdict: match
+  by: back-translator
+  back: 직전 주기에 식히는 중(5)이었고 직전 주기의 rinse가 OffCool이 아니며 직전 주기의 flush_dry가 0이고, 이번 주기에 물 없음이 아니며 스팀 버튼을 새로 눌렀고 전원 버튼 새로 누름과 안전 정지 조건이 없으면, 제어기는 이번 주기에 온수·스팀 상태를 스팀 데우는 중(2)으로 한다.
+SVC-017:
+  digest: 589f554493206b6a
+  verdict: match
+  by: back-translator
+  back: 직전 주기에 식히는 중(5)이었고 이번 주기에 전원 버튼 새로 누름, 안전 정지 조건, SteamAgain(다시 데우기)이 모두 없으며 보일러 온도가 95.0℃를 초과하면, 제어기는 이번 주기에도 온수·스팀 상태를 식히는 중(5)으로 한다.
+  note: 식히기에는 시간 한도가 없어, 물이 나오지 않는다고 판단한 뒤에도 95.0℃ 이하가 될 때까지 계속 식히는 중으로 남는다.
+SVC-018:
+  digest: c0a65219bea10041
+  verdict: match
+  by: back-translator
+  back: 직전 주기의 기기 상태가 꺼짐(0)이고 이번 주기에 전원 버튼을 새로 눌렀으며 보일러 온도가 95.0℃를 초과하고 안전 정지 조건이 없으면, 제어기는 이번 주기에 온수·스팀 상태를 식히는 중(5)으로 한다.
+SVC-019:
+  digest: 587b7b5528750e10
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 스팀 데우는 중(2)이고 보일러 온도가 130.0℃ 미만이면, 제어기는 히터를 켜야 한다.
+SVC-020:
+  digest: 1f0b39e866011794
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 스팀 데우는 중(2), 스팀 준비(3), 스팀 분출 중(4) 가운데 하나이고 보일러 온도가 130.0℃ 이상이면, 제어기는 히터를 꺼야 한다.
+SVC-021:
+  digest: 7b966baa3f8874e9
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 스팀 준비(3) 또는 스팀 분출 중(4)이고 보일러 온도가 129.0℃ 미만이면, 제어기는 히터를 켜야 한다.
+SVC-022:
+  digest: 4d2428c76ec6b7d7
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 스팀 준비(3) 또는 스팀 분출 중(4)이고 보일러 온도가 129.0℃ 이상 130.0℃ 미만이면, 제어기는 히터를 직전 주기의 값 그대로 두어야 한다.
+  note: 데우는 중(2)에는 이 유지 구간이 없고 130.0℃ 미만이면 항상 켠다.
+SVC-023:
+  digest: f5fc054f19f2ef48
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 식히는 중(5)이면, 제어기는 온도와 관계없이 히터를 꺼야 한다.
+SVC-024:
+  digest: 0b62a1752b65f305
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 온수와 스팀 상태가 식히는 중(5)이고, 이번 주기의 flush_dry가 0이고, 물 부족(물통이 빠짐 또는 남은 물 100mL 미만)이 아니고, 물받이 문제(물받이가 빠짐 또는 가득 참)가 아니면, 제어기는 flush_on을 1(물 흘리는 중)로 해야 하고, 그 밖의 경우에는 모두 0으로 해야 한다.
+SVC-025:
+  digest: e964e1e88ac44ba7
+  verdict: match
+  by: back-translator
+  back: 이번 주기와 직전 주기에 모두 온수 밸브가 열려 있거나 두 주기 모두 rinse_active가 1이고 이번 주기의 유량이 0이면, 제어기는 dry_ms를 직전 값에 100 ms를 더하되 5000 ms를 넘지 않는 값으로 하고, 그렇지 않으면 0 ms로 한다.
+  note: 신호 설명은 펌프를 돌리는 동안이라고 하지만 식은 펌프 작동을 확인하지 않는다. 밸브를 연 첫 주기는 세지 않는다.
+SVC-026:
+  digest: eb7e0714c63a2e79
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 온수가 나오는 중이거나, 식히는 물을 흘리는 중이거나, 아메리카노 온수가 내보내는 중이면서 커피 멈춤 조건(물받이나 찌꺼기통이 빠짐)이 아니면, 제어기는 온수 밸브를 열고, 그 밖에는 닫는다.
+SVC-027:
+  digest: 64b53517e911d17d
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 스팀 분출 중(4)이면 제어기는 스팀 밸브를 열어야 하고, 아니면 닫아야 한다.
+SVC-028:
+  digest: fc2c30ac758476f4
+  verdict: match
+  by: back-translator
+  back: 이번 주기와 직전 주기에 모두 온수가 나오는 중(1)이면 제어기는 내보낸 온수량을 직전 값에 이번 주기 유량을 더한 값으로 하되 202.0mL를 넘지 않게 해야 하고, 그 밖의 경우에는 0으로 해야 한다.
+  note: 온수를 시작한 첫 주기의 유량은 더하지 않고, 끝나는 주기에는 0이 된다. 식히기용 물은 세지 않는다.
+SVC-029:
+  digest: f9e6f80dc1a7ebf8
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 온수와 스팀 상태가 직전 주기와 달라졌으면 제어기는 그 상태의 경과 시간을 0으로 해야 하고, 달라지지 않았으면 직전 값에 100ms를 더한 값으로 하되 300초를 넘지 않게 해야 한다.
+  note: 상태가 없음(0)일 때도 시간을 센다.
+SVC-030:
+  digest: e88c4503d5d1fd01
+  verdict: match
+  by: back-translator
+  back: 제어기는 매 주기 조건 없이, 다음 주기에 비교할 온수 버튼 값을 이번 주기의 온수 버튼 값으로 저장해야 한다.
+SVC-031:
+  digest: 3375980ab5bc78e4
+  verdict: match
+  by: back-translator
+  back: 제어기는 매 주기 조건 없이, 다음 주기에 비교할 스팀 버튼 값을 이번 주기의 스팀 버튼 값으로 저장해야 한다.
+SVC-032:
+  digest: f0d4faabe5a26f34
+  verdict: match
+  by: back-translator
+  back: 이번 주기와 직전 주기의 온수·스팀 상태가 모두 식히는 중(5)이고, 직전 주기의 flush_dry가 1이었거나 이번 주기에 물 없음(유량 0이고 직전 주기의 dry_ms에 100 ms를 더한 값이 5000 ms 이상)이면, 제어기는 이번 주기에 flush_dry를 1로 하고, 그렇지 않으면 0으로 한다.
+  note: 한 번 1이 되면 물통을 다시 채워도 식히기가 끝날 때까지 1로 남는다.
+SVC-P1:
+  digest: 57f5827ef5a58098
+  verdict: match
+  by: back-translator
+  back: 매 주기, 이번 주기의 machine_state가 준비(2)이고, 직전 주기의 service_state가 2, 3, 4, 5(스팀 데우는 중, 스팀 준비, 스팀 분출 중, 식히는 중) 중 하나였거나 직전 주기의 machine_state가 꺼짐이었으면, 이번 주기의 보일러 온도 측정값이 95.0℃ 이하이다.
+  note: 스팀이나 식히기, 꺼짐에서 바로 준비가 되는 주기만 본다. 예열 중을 거쳐 준비가 되는 경우의 온도 상한은 없다.
+SVC-P10:
+  digest: 2d54984c62715e81
+  verdict: match
+  by: back-translator
+  back: 매 주기, 온수 밸브가 열려 있고 service_state가 온수 나오는 중(1)이 아니고 음료가 아메리카노가 아니면, 보일러 온도 측정값이 95.0℃를 초과하고 히터가 꺼져 있으며, 조건 없이 StateOk가 성립한다.
+  note: 식히는 중(5)이라고 직접 요구하지 않아, 그 밖의 service_state에서 온수 밸브가 열리는 것 자체는 이 식이 막지 않는다.
+SVC-P2:
+  digest: c385b84afa07310a
+  verdict: match
+  by: back-translator
+  back: 매 주기, 직전 주기에 닫혀 있던 스팀 밸브가 이번 주기에 열려 있으면, 직전 주기의 service_state가 스팀 준비(3)였고 이번 주기에 스팀 버튼 누름이 있다.
+SVC-P3:
+  digest: bc852afe420ce4be
+  verdict: match
+  by: back-translator
+  back: 매 주기, 직전 주기에 닫혀 있던 온수 밸브가 이번 주기에 열려 있으면 다음 중 하나가 맞다. (1) 직전 주기가 준비 상태였고 이번 주기에 온수 버튼 누름이 있다. (2) 이번 주기에 식히는 중(service_state 5)이고 직전 주기에는 아니었다. (3) 이번 주기에 식히는 중이고, 직전 주기에 물통이 빠졌거나 물이 100mL 미만이었거나
+    물받이가 빠졌거나 가득 찼었는데, 이번 주기에는 물 부족도 물받이 문제도 없다. (4) 음료가 아메리카노이고 직전 주기가 Rest, 이번 주기가 Return이다. (5) 음료가 아메리카노이고, 직전 주기에 물받이나 찌꺼기통이 빠져 있었는데 이번 주기에는 둘 다 장착되어 있다. 또한 조건 없이 StateOk가 성립한다.
+  note: (5)는 단계나 pour 상태를 묻지 않아, 식만 보면 아메리카노의 Return이 아닌 단계에서 열리는 것도 허용한다. (2)는 물 부족이나 물받이 문제가 없을 것을 요구하지 않는다.
+SVC-P4:
+  digest: 583c5aa9db8f1482
+  verdict: match
+  by: back-translator
+  back: 매 주기, 스팀 밸브가 열려 있거나 service_state가 온수 나오는 중(1)이면 service_state가 지금 값으로 바뀐 뒤 지난 시간 service_ms가 120초 미만이다.
+  note: 밸브가 열린 시간이 아니라 상태가 이어진 시간을 잰다.
+SVC-P5:
+  digest: 3b402d7bac8700ff
+  verdict: match
+  by: back-translator
+  back: 매 주기, 직전 주기에 스팀 준비(3)가 아니던 service_state가 이번 주기에 3이면 보일러 온도 측정값이 130.0℃ 이상이고, service_state가 3인데 보일러 온도 측정값이 125.0℃ 미만이면 히터가 켜져 있다.
+  note: 스팀 분출 중(4)에서 스팀 준비(3)로 바로 돌아갈 때도 130.0℃ 이상이어야 한다.
+SVC-P6:
+  digest: 0fa723724179f2a7
+  verdict: match
+  by: back-translator
+  back: 매 주기, service_state가 온수 나오는 중(1)이면 이번 온수에서 내보낸 물의 양 hot_water_dml이 200.0mL 미만이다.
+SVC-P7:
+  digest: 43df27e067dfc5e0
+  verdict: match
+  by: back-translator
+  back: 매 주기, 보일러 온도 측정값이 130.0℃ 이상이면 히터가 꺼져 있고, 150.0℃ 이상이면 machine_state가 꺼짐(0)이다.
+SVC-P8:
+  digest: 9f859591be18b1a6
+  verdict: match
+  by: back-translator
+  back: 매 주기, service_state가 스팀 데우는 중(2)이면 service_ms가 300초 미만이고, 스팀 준비(3)이면 service_ms가 180초 미만이다.
+SVC-P9:
+  digest: 28b2fc323a5d0bd8
+  verdict: match
+  by: back-translator
+  back: 매 주기, 추출 밸브 값과 온수 밸브 값의 합이 펌프 값과 같다. 곧 두 밸브 중 정확히 하나가 열려 있으면 펌프가 돌고, 둘 다 닫혀 있으면 펌프가 정지하며, 둘이 함께 열리는 일은 없다. 또한 조건 없이 StateOk가 성립한다.

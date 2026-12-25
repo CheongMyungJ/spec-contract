@@ -1,0 +1,2055 @@
+REQ-1:
+  digest: 5c5093015fa68850
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 꺼짐에서 전원 버튼을 누르면 켜짐(93.0℃ 미만은 예열, 93.0~95.0℃는 준비)
+    by:
+    - PWR-001
+    - PWR-002
+  - duty: 켜지면 보일러를 93.0℃까지 데우고 유지
+    by:
+    - PWR-007
+    - PWR-008
+    - PWR-009
+    - PWR-012
+  - duty: 100ms 호출마다 입력으로 출력을 정하는 제어 틀
+    by:
+    - IF-001
+  note: 95.0℃를 넘은 채 켜는 경우는 REQ-16-A2에 따라 SVC-018이 맡음. IF-001은 controller.h에서 온 것으로 derived에 드러남
+REQ-1-A1:
+  digest: 33fcbeed7563576d
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 켰을 때 유닛이 원위치에 없으면 2초를 기다리지 않고 바로 돌리기 시작
+    by:
+    - BREW-017
+    - BREW-024
+    - IF-002
+  note: 추출 중 고장 직후 다시 켠 때의 2초 대기는 REQ-7-A3에서 맡겨져 더해진 예외이다.
+REQ-1-A2:
+  digest: 959ae67e46922548
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 93.0℃ 이상이면 히터 끔
+    by:
+    - PWR-007
+  - duty: 92.0℃ 미만이면 히터 켬
+    by:
+    - PWR-008
+  - duty: 그 사이는 직전 상태 유지
+    by:
+    - PWR-009
+  - duty: 만드는 중에도 같음
+    by:
+    - PWR-007
+    - PWR-008
+    - PWR-009
+  note: 켜지는 주기는 REQ-1-A6에 따라 PWR-012가 정하고, 스팀과 식히기는 나중 답변(REQ-12-A1, REQ-16-A3)을 따름
+REQ-1-A3:
+  digest: 04599f2d6a96031d
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 온도가 110.0℃ 이상이거나 0.0℃ 이하로 측정되면 꺼짐으로 감
+    by:
+    - SAFE-001
+  - duty: 그때 그라인더, 유닛 모터, 펌프, 밸브, 히터를 모두 멈춤
+    by:
+    - BREW-003
+    - BREW-015
+    - BREW-016
+    - BREW-017
+    - BREW-018
+    - BREW-019
+    - PWR-006
+    - SVC-003
+    - SVC-026
+    - SVC-027
+  note: 수치는 맡겨진 값이고 스팀, 식히기, 꺼짐의 한도 150.0℃는 derived에 타당한 이유가 있음. 온수 밸브가 닫히려면 flush_on과 pour도 풀려야 하는데 이를 정하는 SVC-024와 BREW-029는 이 원문 아래에 연결되어 있지 않음(동작 누락은 아님).
+REQ-1-A4:
+  digest: 5a57e34cd1982015
+  verdict: complete
+  by: source-auditor
+  note: 맡긴다는 답이며 제외 사유가 맞음
+REQ-1-A5:
+  digest: 4bbfbb777972d260
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 처음 전기가 들어오면 꺼짐 상태로 시작
+    by:
+    - IF-002
+    - PWR-013
+  - duty: 그때 이미 눌린 버튼은 뗐다가 다시 눌러야 인정
+    by:
+    - IF-002
+    - PWR-010
+    - PWR-011
+    - SVC-030
+    - SVC-031
+    - BREW-032
+REQ-1-A6:
+  digest: 6fc8056dbe973ce4
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 켤 때 93.0℃ 미만이면 바로 히터 켬
+    by:
+    - PWR-012
+  - duty: 93.0℃까지 계속 데움
+    by:
+    - PWR-007
+    - PWR-008
+    - PWR-009
+REQ-1-A7:
+  digest: 3944a6d5e5899a27
+  verdict: complete
+  by: source-auditor
+  note: 정한 내용을 승인한 답이며 제외 사유가 맞음
+REQ-1-A8:
+  digest: bb0a4782cc1dfce5
+  verdict: complete
+  by: source-auditor
+  note: 맡긴다는 답이며 제외 사유가 맞음
+REQ-1-A9:
+  digest: e9e87087d5f982cc
+  verdict: complete
+  by: source-auditor
+  note: 수치를 맡긴 답이며 제외 사유가 맞음
+REQ-10:
+  digest: 97cddd372b1bf5e9
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 준비 상태에서 온수 버튼을 누르면 온수를 시작
+    by:
+    - SVC-001
+  - duty: 온수 밸브를 열고 펌프를 돌림
+    by:
+    - SVC-026
+    - BREW-018
+  - duty: 200mL를 재어 내보내고 끝냄
+    by:
+    - SVC-005
+    - SVC-006
+    - SVC-007
+    - SVC-028
+  note: 온수가 막히는 조건은 REQ-18과 REQ-20에서 더해졌고, 시간 한도와 물 없음은 맡겨져 정한 것이다.
+REQ-10-A1:
+  digest: 96a710b31e73a911
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 온수 때는 온수 밸브를 열고 펌프를 돌림
+    by:
+    - SVC-026
+    - BREW-018
+  - duty: 펌프, 추출 밸브, 유닛 규칙은 커피를 추출하는 동안에만 적용
+    by:
+    - BREW-017
+    - BREW-018
+    - BREW-019
+    - BREW-024
+  - duty: 유닛이 돌아오는 중에도 온수나 스팀을 시작하고 유닛은 계속 돌아감
+    by:
+    - SVC-001
+    - SVC-002
+    - BREW-017
+  note: 마지막 항목은 맡겨져 정한 것이며 결정 D-018에 있다.
+REQ-10-A2:
+  digest: cce187e6cdee18a4
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 온수, 스팀, 식히기 중 기기 상태 표시(맡겨진 것, 모두 3으로 정함)
+    by:
+    - SVC-001
+    - SVC-002
+    - SVC-003
+  note: 맡겨진 선택이며 SVC-001과 SVC-002는 온수와 스팀 상태로 들어가는 부분만 말한다.
+REQ-10-A3:
+  digest: a4c61335ae2e7b37
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 커피는 준비 상태에서만 시작
+    by:
+    - BREW-001
+    - BREW-002
+    - BREW-022
+    - PWR-013
+    - PWR-014
+  - duty: 온수는 준비 상태에서만 시작
+    by:
+    - SVC-001
+    - SVC-004
+    - SVC-009
+    - SVC-014
+    - SVC-015
+    - SVC-017
+    - PWR-013
+    - PWR-014
+  - duty: 스팀 데우기는 준비 상태에서 시작
+    by:
+    - SVC-002
+    - SVC-004
+    - SVC-005
+    - PWR-013
+    - PWR-014
+  - duty: 무시한 버튼은 기억하지 않음
+    by:
+    - PWR-011
+    - SVC-030
+    - SVC-031
+    - IF-002
+  - duty: 식히는 중 스팀 버튼의 처리(맡겨진 것)
+    by:
+    - SVC-016
+    - SVC-017
+  - duty: 동시에 누른 버튼의 순서(맡겨진 것)
+    by:
+    - PWR-003
+    - BREW-001
+    - SVC-001
+    - SVC-002
+  note: 식히는 중 스팀 버튼으로 다시 데우는 것은 준비 상태가 아닌 시작이지만 맡겨진 부분이고 SVC-016의 derived에 이유가 있다.
+REQ-10-A4:
+  digest: 3f86118de8e8da04
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 온수 중 온수 버튼을 다시 누르면 온수와 펌프를 바로 멈춤
+    by:
+    - SVC-026
+    - BREW-018
+  - duty: 그때 온수 기능을 끝냄
+    by:
+    - SVC-006
+    - SVC-007
+  note: 다시 누름은 HotWaterDone 정의에 들어 있다. service_state를 0으로 만드는 연결은 이 원문 아래에 없는 SVC-003이 말한다.
+REQ-10-A5:
+  digest: 44a091bd7050d755
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 온수나 스팀 중 전원 버튼을 누르면 바로 꺼짐
+    by:
+    - SVC-008
+  - duty: 그때 온수를 바로 멈춤
+    by:
+    - SVC-003
+    - SVC-026
+    - BREW-018
+  - duty: 그때 스팀을 바로 멈춤
+    by:
+    - SVC-003
+    - SVC-027
+REQ-10-A6:
+  digest: 596acaaa4af41b09
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 온수가 저절로 끝난 직후에도 버튼을 무시하지 않고 준비 상태에서 누르면 새로 나옴
+    by:
+    - SVC-001
+    - SVC-006
+REQ-11:
+  digest: 03d49cd7d800f44d
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 준비 상태에서 스팀 버튼을 누르면 데우기를 시작
+    by:
+    - SVC-002
+  - duty: 보일러를 130.0℃까지 올림
+    by:
+    - SVC-009
+    - SVC-010
+    - SVC-019
+    - SVC-020
+REQ-11-A1:
+  digest: 6c87349a1d166d8a
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 스팀 데우기, 준비, 분출, 식히기, 꺼진 동안은 150.0℃, 그 밖에는 110.0℃에서 꺼짐
+    by:
+    - SAFE-001
+  - duty: 스팀 때 130℃까지 올라갈 수 있음
+    by:
+    - SAFE-001
+REQ-11-A2:
+  digest: bb2b8044a2434509
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 물 없이 데우는 것을 막는 방법(맡겨진 것, 물이 없다고 판단한 식히기에서는 스팀 버튼을 무시)
+    by:
+    - SVC-016
+    - SVC-017
+    - SVC-032
+  note: 맡겨진 선택이며 추천과 같다.
+REQ-11-A3:
+  digest: ebae25875d4f3bf6
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 300초를 데워도 95.0℃ 이하이면 꺼짐
+    by:
+    - SAFE-007
+REQ-11-A4:
+  digest: abc625076c928cd0
+  verdict: complete
+  by: author
+  note: 맡긴다는 답이며 동작 의무가 없다. 작성자가 직접 대조했다
+REQ-12:
+  digest: 2a44fa29b8ad4fb6
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 130.0℃가 되면 스팀 준비로 표시
+    by:
+    - SVC-010
+  - duty: 다음 동작이 있을 때까지 스팀 준비 표시를 유지
+    by:
+    - SVC-014
+  note: 180초 한도는 REQ-13-A1에서 정해졌다.
+REQ-12-A1:
+  digest: 3ee620d0e21157c2
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 130.0도 이상이면 히터를 끔
+    by:
+    - SVC-020
+  - duty: 125.0도 밑이면 히터가 켜져 있음
+    by:
+    - SVC-019
+    - SVC-021
+  - duty: 그 사이는 어느 쪽이든 되며 추천대로 129.0도 기준을 씀
+    by:
+    - SVC-019
+    - SVC-021
+    - SVC-022
+  - duty: 125도 밑으로 식었을 때의 표시(맡겨진 것)
+    by:
+    - SVC-014
+  - duty: 분출 중 온도가 내려갔을 때의 동작(맡겨진 것)
+    by:
+    - SVC-015
+  note: 식었을 때의 표시는 뒤의 REQ-12-A2에 따라 스팀 준비로 유지하는 것으로 바뀌었고 그 내용이 맞다.
+REQ-12-A2:
+  digest: 9fe96c58c87014bc
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 스팀 준비에서 130도 이상이면 히터가 꺼짐
+    by:
+    - SVC-020
+  - duty: 125도 밑으로 식으면 히터가 다시 켜짐
+    by:
+    - SVC-021
+  - duty: 식어도 스팀 준비 표시를 유지
+    by:
+    - SVC-014
+  note: 129.0도 미만부터 켜므로 125도 조건을 포함한다.
+REQ-12-A3:
+  digest: 2f5b03e31beab674
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 스팀 준비 중 124.9℃로 식어도 스팀 준비로 표시함
+    by:
+    - SVC-014
+  - duty: 그때 히터를 켬
+    by:
+    - SVC-021
+  - duty: 그 직후 스팀 버튼을 누르면 스팀이 나옴
+    by:
+    - SVC-012
+  - duty: 3분 제한은 식어도 이어서 셈
+    by:
+    - SVC-029
+    - SVC-014
+    - SVC-011
+REQ-13:
+  digest: 72f82b5712b1eb3e
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 스팀 준비에서 스팀 버튼을 새로 누르면 스팀이 나옴
+    by:
+    - SVC-012
+    - SVC-027
+    - SVC-031
+  - duty: 멈출 때까지 스팀이 이어서 나옴
+    by:
+    - SVC-015
+    - SVC-027
+REQ-13-A1:
+  digest: ca71e120d392225d
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 스팀 준비에서 아무도 누르지 않으면 3분에 끝냄
+    by:
+    - SVC-011
+    - SVC-014
+    - SVC-029
+  - duty: 스팀 분출은 120초에 멈춤
+    by:
+    - SVC-011
+    - SVC-015
+    - SVC-029
+  - duty: 둘 다 끝나면 식히기로 감
+    by:
+    - SVC-011
+    - SVC-006
+    - SVC-007
+  - duty: 온수가 200mL를 못 채울 때의 한도(맡겨진 것)
+    by:
+    - SVC-006
+    - SVC-007
+    - SVC-025
+    - SVC-029
+  - duty: 130도가 안 될 때의 한도(맡겨진 것)
+    by:
+    - SVC-011
+    - SAFE-007
+    - SVC-029
+  note: 이미 95.0도 이하이면 식히기 없이 바로 끝나며 그 이유가 SVC-011의 derived에 있고 타당하다.
+REQ-13-A2:
+  digest: 600bd1c1c250d6f8
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 95.0도에서 켜면 바로 준비, 95.1도이면 물을 흘려 식히기
+    by:
+    - PWR-002
+    - SVC-018
+    - SVC-024
+  - duty: 데우는 중 95.0도에서 취소하면 바로 준비, 95.1도이면 식히기
+    by:
+    - SVC-006
+    - SVC-011
+  - duty: 스팀 준비 중 124.9도로 식었어도 스팀 버튼을 누르면 스팀이 나옴
+    by:
+    - SVC-012
+  - duty: 분출 중 124.0도로 내려가도 계속 나오고 히터가 켜짐
+    by:
+    - SVC-015
+    - SVC-021
+  - duty: 식히는 중 에스프레소 버튼은 무시하고 기억하지 않음
+    by:
+    - SVC-017
+    - PWR-011
+  - duty: 온수가 끝났을 때 87.9도이면 예열 중
+    by:
+    - SVC-007
+  - duty: 과열 한도 150.0도와 110.0도(맡겨진 것)
+    by:
+    - SAFE-001
+  - duty: 130.0도가 된 순간의 스팀 버튼은 취소(맡겨진 것)
+    by:
+    - SVC-011
+  - duty: 식히는 중 스팀 버튼은 물을 멈추고 다시 데움(맡겨진 것)
+    by:
+    - SVC-016
+    - SVC-024
+  - duty: 식히는 중 온수 버튼은 무시하고 기억하지 않음(맡겨진 것)
+    by:
+    - SVC-017
+    - SVC-030
+REQ-14:
+  digest: f148ba8283851585
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 분출 중 스팀 버튼을 다시 누르면 스팀을 멈춤
+    by:
+    - SVC-006
+    - SVC-007
+    - SVC-011
+    - SVC-027
+  note: 멈춘 뒤 95.0℃를 기준으로 식히기와 바로 끝남이 갈리는 것은 REQ-16-A3에 근거가 있다.
+REQ-14-A1:
+  digest: 6260f1fb440e6fec
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 스팀을 멈추면 바로 식히기로 감
+    by:
+    - SVC-011
+  note: 95.0℃ 이하이면 식히지 않고 끝나는 차이는 SVC-011 derived에 드러나고 REQ-16-A3의 끝 온도와 맞음
+REQ-15:
+  digest: 91f071d54a45d4d4
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 데우는 중 스팀 버튼을 다시 누르면 데우기를 취소
+    by:
+    - SVC-006
+    - SVC-007
+    - SVC-011
+REQ-16:
+  digest: 89852cbc3a39d586
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 스팀 뒤 보일러가 뜨거우면 추출 온도까지 식힘
+    by:
+    - SVC-011
+    - SVC-017
+    - SVC-018
+  - duty: 식는 동안에는 커피를 시작하지 않음
+    by:
+    - SVC-017
+  - duty: 추출 온도로 돌아오면 준비가 되어 커피를 받음
+    by:
+    - SVC-006
+REQ-16-A1:
+  digest: 755a838f5ec48ca6
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 너무 뜨거운 물로 커피를 태우지 않음
+    by:
+    - SVC-006
+    - SVC-011
+    - SVC-017
+    - SVC-018
+  - duty: 누르지 않은 스팀이나 온수가 나오거나 계속 나오는 일을 막음
+    by:
+    - SVC-006
+    - SVC-007
+    - SVC-011
+    - SVC-012
+    - SVC-026
+    - SVC-027
+  - duty: 덜 데워진 스팀을 내보내지 않음
+    by:
+    - SVC-009
+    - SVC-010
+    - SVC-012
+    - SVC-014
+    - SVC-027
+  - duty: 온수가 정한 양을 넘지 않음
+    by:
+    - SVC-006
+    - SVC-007
+    - SVC-028
+  - duty: 과열이나 가열 이상으로 기기가 상하지 않음
+    by:
+    - SAFE-001
+    - SAFE-007
+  note: 스팀 준비에서 식었어도 누르면 스팀이 나오는 것은 REQ-13-A2가, 식히는 동안 온수 밸브로 물을 흘리는 것은 REQ-16-A3이 바꾼 내용이다.
+REQ-16-A2:
+  digest: 4a45e4c445cd4339
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 켤 때 95.0℃를 넘으면 식히기로 감
+    by:
+    - SVC-018
+    - SVC-017
+  - duty: 95.0℃ 이하로 식은 다음 준비가 됨
+    by:
+    - SVC-006
+  - duty: 켤 때 93.0℃ 이상 95.0℃ 이하이면 바로 준비
+    by:
+    - PWR-002
+REQ-16-A3:
+  digest: 98e22ebb45853548
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 식히는 동안 히터를 끔
+    by:
+    - SVC-023
+  - duty: 물을 쓸 수 있으면 온수 밸브를 열고 펌프로 물을 흘림
+    by:
+    - SVC-024
+    - SVC-025
+    - SVC-026
+    - BREW-018
+  - duty: 95.0도 이하에서 식히기를 끝내고, 넘으면 계속함
+    by:
+    - SVC-006
+    - SVC-007
+    - SVC-017
+  - duty: 데우기 취소 때 95.0도 이하이면 바로 준비
+    by:
+    - SVC-006
+    - SVC-007
+  - duty: 데우기 취소 때 95.0도를 넘으면 식히기
+    by:
+    - SVC-011
+  note: 88.0도 미만이면 준비가 아니라 예열 중이 되는 것은 REQ-2-A2의 규칙이다. 물을 쓸 수 있는 조건은 뒤의 REQ-18-A4가 구체화했다.
+REQ-16-A4:
+  digest: 1a015e3439b91124
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 스팀 준비 3분이 지나면 기다림 없이 물을 흘려 식힘
+    by:
+    - SVC-011
+    - SVC-024
+  - duty: 95.0℃를 넘은 채 켜면 기다림 없이 물을 흘려 식힘
+    by:
+    - SVC-018
+    - SVC-024
+REQ-16-A5:
+  digest: 705e510e1c4455a7
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 95.0도를 넘는 동안 물을 쓸 수 있으면 계속 흘려 식힘
+    by:
+    - SVC-017
+    - SVC-024
+    - SVC-026
+    - BREW-018
+  - duty: 시간 한도, 물 없음 판단 시간, 물받이 용량(맡겨진 것)
+    by:
+    - SVC-024
+    - SVC-025
+    - SVC-032
+  note: 물이 나오는 동안에는 시간 한도를 두지 않아 원문과 맞다.
+REQ-17:
+  digest: a5d5046c2d1643a7
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 물통이 빠져 있으면 물 보충 표시를 켬
+    by:
+    - SUP-001
+  - duty: 물이 100mL 밑이면 물 보충 표시를 켬
+    by:
+    - SUP-001
+  note: 꺼짐에서 표시를 끄는 것은 REQ-25-A1, notice_ms로 켜는 것은 REQ-26-A7이 바꾼 내용이다.
+REQ-17-A1:
+  digest: b5fc885bf9cbb0d9
+  verdict: complete
+  by: source-auditor
+  note: 목적과 우선순위를 맡긴 답이며 동작 의무가 없으므로 제외 사유가 맞다.
+REQ-17-A2:
+  digest: 923987fe655d8920
+  verdict: complete
+  by: source-auditor
+  note: 모두 맡긴다는 답이라 의무가 없으며 제외 사유가 맞다.
+REQ-18:
+  digest: a7a29c562737b8d2
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 물 부족이면 에스프레소와 아메리카노를 시작하지 않음
+    by:
+    - SUP-007
+    - SUP-011
+  - duty: 물 부족이면 온수를 시작하지 않음
+    by:
+    - SUP-008
+  - duty: 물 부족이면 식히는 물을 흘리지 않음
+    by:
+    - SVC-024
+  note: 아메리카노의 총량 조건은 뒤의 REQ-26-A7에서 더해졌다.
+REQ-18-A1:
+  digest: 1393d1fdc68e46cd
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 도중에 물이 100mL 밑이 되면 표시를 켬
+    by:
+    - SUP-001
+  - duty: 커피는 끝까지 진행
+    by:
+    - BREW-009
+    - BREW-022
+  - duty: 온수는 끝까지 진행
+    by:
+    - SVC-005
+REQ-18-A2:
+  digest: 368167da77e55bf0
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 커피 중 물통이 빠지면 바로 펌프를 멈추고 취소
+    by:
+    - SUP-009
+    - SUP-010
+    - BREW-018
+  - duty: 온수 중 물통이 빠지면 바로 펌프를 멈추고 취소
+    by:
+    - SVC-006
+    - SVC-007
+    - BREW-018
+  - duty: 커피였으면 유닛을 원위치로 돌리고 끝냄
+    by:
+    - SUP-009
+    - BREW-010
+    - BREW-017
+    - BREW-011
+    - BREW-012
+    - BREW-014
+  - duty: 물통을 다시 끼워도 이어서 내보내지 않음
+    by:
+    - SUP-009
+    - SUP-010
+    - SVC-006
+    - SVC-007
+  note: 추출 중 취소이면 압력을 빼는 2초 뒤에 원위치로 돌리며, SUP-010의 derived에 이유가 있고 뒤의 REQ-18-A6에서 확인되었다.
+REQ-18-A3:
+  digest: 7e50474669a7d224
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 물이 100mL 이상이면 200mL보다 적어도 온수를 시작
+    by:
+    - SVC-001
+REQ-18-A4:
+  digest: 156e065205a188f6
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 물 보충 표시 상태이면 물을 흘리지 않고 저절로 식기를 기다림
+    by:
+    - SVC-017
+    - SVC-024
+  - duty: 물받이 표시 상태일 때도 같음
+    by:
+    - SVC-017
+    - SVC-024
+  - duty: 흘리는 도중에 표시가 켜지면 바로 멈추고 꺼지면 다시 흘림
+    by:
+    - SVC-024
+  note: 뒤에 생긴 notice_ms로만 켜진 표시는 식히는 물을 막지 않으며 SUP-001의 derived에 이유가 있다. flush_dry로 멈춘 물을 다시 흘리지 않는 것도 SVC-024의 derived에 있다.
+REQ-18-A5:
+  digest: 853c9c41bf19f427
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 물 보충 표시나 물받이 표시가 켜져 있어도 스팀을 쓸 수 있음
+    by:
+    - SVC-002
+  - duty: 식히는 중 다시 데우기(맡겨진 것)
+    by:
+    - SVC-016
+    - SVC-032
+REQ-18-A6:
+  digest: 8da9c0c5d2c558b4
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 추출 중 물통이 빠지면 펌프를 멈추고 2초 뒤 원위치로 돌려 끝내며 다시 끼워도 잇지 않음
+    by:
+    - SUP-010
+    - BREW-010
+    - BREW-011
+    - BREW-012
+    - BREW-017
+    - BREW-018
+    - BREW-019
+    - BREW-020
+    - BREW-023
+  - duty: 그렇게 취소된 잔도 1잔으로 셈
+    by:
+    - SUP-006
+  - duty: 분쇄 중 물통이 빠지면 바로 취소하고 1잔으로 셈
+    by:
+    - SUP-009
+    - BREW-015
+    - BREW-011
+    - BREW-012
+    - SUP-006
+  - duty: 분쇄 중 찌꺼기통을 뺐다 끼우면 남은 시간만 갈고 이어서 만듦
+    by:
+    - BREW-007
+    - BREW-015
+    - BREW-016
+    - BREW-022
+    - BREW-023
+  - duty: 추출 중 물받이를 뺐다 끼우면 남은 물만 내림
+    by:
+    - BREW-009
+    - BREW-018
+    - BREW-019
+    - BREW-021
+    - BREW-022
+    - BREW-023
+  - duty: 커피 도중 찌꺼기통을 5초 이상 뺐다 끼우면 0잔이 되고 그 잔이 끝나면 1잔이 됨
+    by:
+    - SUP-006
+  - duty: 커피나 온수 도중 물받이가 가득 차면 표시만 켜고 끝까지 함
+    by:
+    - SUP-002
+    - BREW-022
+    - SVC-005
+  - duty: 온수 도중 물받이를 빼면 바로 끝나고 이어지지 않음
+    by:
+    - SVC-003
+    - SVC-006
+    - SVC-007
+    - SVC-026
+  - duty: 물통 없이 스팀을 멈추면 물을 흘리지 않고 저절로 식음
+    by:
+    - SVC-011
+    - SVC-017
+    - SVC-024
+  - duty: 그렇게 식는 동안 스팀 버튼을 누르면 다시 데움
+    by:
+    - SVC-016
+  - duty: 막힌 에스프레소와 온수를 함께 누르면 온수가 나옴
+    by:
+    - SVC-001
+    - SVC-003
+    - SVC-026
+  - duty: 플러그를 뽑았다 꽂으면 0잔에서 시작함
+    by:
+    - IF-002
+  note: 2잔 음료는 뒤의 답변에 따라 1이 아니라 2로 셈. bean_ms, cup_ground, 통이 빠진 시간을 정하는 BREW-033, SUP-005, SUP-004는 이 원문 아래에 연결되어 있지 않으나 이름의 정의와 다른 원문 아래의 요구사항으로 동작이 정해짐.
+REQ-18-A7:
+  digest: e7b2694045b53753
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 물통이 끼워져 있으면 물이 100mL 밑으로 내려가도 하던 동작을 끝까지 함
+    by:
+    - BREW-022
+    - SVC-005
+    - SVC-009
+    - SVC-014
+    - SVC-015
+    - SVC-017
+  - duty: 그때 물 보충 표시를 켬
+    by:
+    - SUP-001
+  - duty: 0mL일 때의 동작을 정함(맡겨짐, 100mL 미만과 같음)
+    by:
+    - BREW-022
+    - SVC-005
+  note: 식히는 물은 REQ-18-A4에 따라 멈추지만 식히는 상태는 이어진다.
+REQ-19:
+  digest: 52fe199c4cba446f
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 물받이가 빠졌거나 가득 차면 물받이 표시를 켬
+    by:
+    - SUP-002
+REQ-2:
+  digest: b17788e6e1d4adcb
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 예열 중 93.0℃ 이상이 되면 준비로 표시
+    by:
+    - PWR-004
+  - duty: 다 데워지기 전에는 예열 중 표시를 유지
+    by:
+    - PWR-014
+  note: 93.0℃ 기준은 REQ-2-A2에서 정해졌다.
+REQ-2-A1:
+  digest: b3ab1ae53a403d04
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 93.0℃가 되면 유닛 위치와 관계없이 준비로 표시
+    by:
+    - PWR-002
+    - PWR-004
+  note: PWR-002에는 유닛 위치 조건이 없어 원문과 맞음
+REQ-2-A2:
+  digest: 311a7eaf0f50f0a8
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 88.0℃ 미만이면 예열 중으로 돌아감
+    by:
+    - PWR-005
+    - BREW-012
+  - duty: 88.0℃ 이상이면 준비를 유지
+    by:
+    - PWR-015
+  - duty: 예열 중에는 93.0℃ 이상이 되어야 다시 준비
+    by:
+    - PWR-004
+    - PWR-014
+  note: 같은 주기에 받는 주문이 있으면 예열로 가지 않는 것은 REQ-3-A2에서 맡겨진 것이다.
+REQ-2-A3:
+  digest: fdb15ec728574bea
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 고장은 꺼짐으로 표시
+    by:
+    - SAFE-001
+    - SAFE-002
+    - PWR-013
+  - duty: 전원 버튼을 누르면 다시 시도
+    by:
+    - PWR-001
+    - PWR-002
+REQ-2-A4:
+  digest: 8d1f8bc7fbdc0b83
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 93.0℃이면 유닛이 돌아오는 중이어도 준비로 표시하고 유닛은 계속 돌아감
+    by:
+    - PWR-004
+    - BREW-017
+  - duty: 그때 에스프레소를 누르면 동작 중으로 표시하고 원위치에 온 뒤 분쇄
+    by:
+    - BREW-001
+    - BREW-005
+    - BREW-006
+  - duty: 한 잔이 끝났을 때 87.9℃이면 예열 중
+    by:
+    - BREW-012
+  - duty: 한 잔이 끝나는 순간 전원 버튼을 누르면 바로 꺼짐
+    by:
+    - BREW-014
+  - duty: 꺼진 채 93.0℃일 때 전원 버튼을 누르면 바로 준비
+    by:
+    - PWR-002
+  - duty: 준비에서 두 버튼을 함께 누르면 꺼지고 커피는 만들지 않음
+    by:
+    - PWR-003
+    - BREW-001
+REQ-20:
+  digest: fab5ab1d2abea3c9
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 물받이 문제가 있으면 커피를 시작하지 않음
+    by:
+    - SUP-007
+    - SUP-011
+  - duty: 물받이 문제가 있으면 온수를 시작하지 않음
+    by:
+    - SUP-008
+  note: 조건을 담았을 앞 문장 REQ-19가 감사 입력에 보이지 않아, 물받이가 빠졌거나 가득 찬 때라는 조건은 문맥과 TrayBad 정의로 판단했다.
+REQ-20-A1:
+  digest: 489321b0203f83f6
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 커피 중 물받이가 빠져 있는 동안 그라인더를 멈춤
+    by:
+    - BREW-015
+  - duty: 커피 중 물받이가 빠져 있는 동안 펌프를 멈춤
+    by:
+    - BREW-018
+    - BREW-019
+  - duty: 커피 중 물받이가 빠져 있는 동안 유닛 모터를 멈춤
+    by:
+    - BREW-016
+    - BREW-017
+  - duty: 다시 끼우면 남은 분쇄 시간부터 이어서 만듦
+    by:
+    - BREW-007
+    - BREW-015
+    - BREW-022
+    - BREW-023
+  - duty: 다시 끼우면 남은 물의 양부터 이어서 만듦
+    by:
+    - BREW-009
+    - BREW-019
+    - BREW-021
+    - BREW-022
+    - BREW-023
+  note: SAFE-005는 원문에 없는 상황으로 derived에 이유가 있고, SVC-006은 맡겨진 온수 중 물받이 빠짐의 결과이며, BREW-020은 단계 시간만 다루어 셋 다 위 의무를 직접 옮기지 않음. 88.0℃ 미만의 온수 끝(SVC-007)과 아메리카노 온수 정지(SVC-026)는 다른 원문 아래에만 연결됨.
+REQ-20-A2:
+  digest: 8184b22ea85b460d
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 막힌 에스프레소와 온수 버튼은 무시하고 누르지 않은 때와 같게 둠
+    by:
+    - SUP-007
+    - SUP-008
+    - PWR-005
+    - PWR-015
+  - duty: 막힌 버튼은 기억하지 않고 새로 눌러야 인정함
+    by:
+    - PWR-011
+    - SVC-030
+  - duty: 막힌 에스프레소와 온수를 함께 누른 때의 동작을 정함(맡겨짐)
+    by:
+    - SVC-001
+REQ-20-A3:
+  digest: 4b05087ff0167548
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 통을 다시 끼우면 남은 분쇄부터 이어서 만듦
+    by:
+    - BREW-007
+    - BREW-015
+  - duty: 통을 다시 끼우면 남은 물의 양부터 이어서 내림
+    by:
+    - BREW-009
+    - BREW-018
+    - BREW-019
+    - BREW-021
+  - duty: 통을 다시 끼우면 멈췄던 유닛 이동을 이어 감
+    by:
+    - BREW-016
+    - BREW-017
+  note: 다시 움직이기 전에 기다리는 시간은 맡겨진 것이며 끼운 주기에 바로 이어 감. BREW-020은 단계 시간만 다루어 위 의무를 직접 옮기지 않음.
+REQ-21:
+  digest: bb88e2460a0c84f1
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 커피 잔 수를 셈
+    by:
+    - SUP-006
+  - duty: 10잔이 되면 비우기 표시를 켬
+    by:
+    - SUP-003
+  note: 꺼짐에서는 표시를 켜지 않는 것과 2잔 음료를 2로 세는 것은 뒤의 답변으로 바뀐 내용임.
+REQ-21-A1:
+  digest: c4e83920e5eb785e
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 분쇄를 시작한 커피는 도중에 취소되어도 셈
+    by:
+    - SUP-005
+    - SUP-006
+  - duty: 10번째 잔이 끝났을 때 표시가 켜져 있음
+    by:
+    - SUP-003
+    - SUP-006
+  - duty: 9잔까지는 표시가 꺼져 있음
+    by:
+    - SUP-003
+  note: 2잔 음료는 뒤의 답변에 따라 2로 셈. 남은 원두로 분쇄 없이 압착에 들어간 음료도 세는 것은 SUP-005의 derived에 타당한 이유가 있음.
+REQ-21-A2:
+  digest: 7c84685ed94fb70a
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 비우기 표시는 통이 빠져 있어도 10잔일 때만 켬
+    by:
+    - SUP-003
+REQ-21-A3:
+  digest: 5043e2a471e48c1c
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 비우기 표시는 10잔일 때 켬
+    by:
+    - SUP-003
+  - duty: 통이 빠졌을 때의 알림을 정함(맡겨짐, 따로 켜지 않음)
+    by:
+    - SUP-003
+REQ-22:
+  digest: 5ebe88cfb653f8e0
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 통이 5초 이상 이어서 빠졌다가 끼워지면 비운 것으로 봄
+    by:
+    - SUP-004
+    - SUP-006
+  - duty: 비운 것으로 보면 잔 수를 0으로 돌림
+    by:
+    - SUP-006
+  note: 비운 통을 끼운 주기에 잔이 끝나면 0이 아니라 그 잔 수가 되는 예외는 맡겨져 정한 것이며 derived에 설명됨.
+REQ-22-A1:
+  digest: 36d348cd2284557e
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 물이 정확히 100mL이면 물 보충 표시를 끄고 99mL이면 켬
+    by:
+    - SUP-001
+  - duty: 정확히 5.0초 뺐다 끼우면 비운 것이고 4.9초면 잔 수를 유지함
+    by:
+    - SUP-004
+    - SUP-006
+  - duty: 짧게 여러 번 뺀 시간은 더하지 않음
+    by:
+    - SUP-004
+  - duty: 10잔 전에 비워도 잔 수를 0으로 돌림
+    by:
+    - SUP-006
+  - duty: 10잔으로 켜진 표시는 5초 이상 뺐다가 끼우는 순간 꺼짐
+    by:
+    - SUP-003
+    - SUP-004
+    - SUP-006
+  note: 100mL 이상에서도 아메리카노 물 모자람으로 5초 동안 표시가 켜질 수 있는 것은 뒤의 답변으로 더해진 예외이며 derived에 설명됨.
+REQ-23:
+  digest: 3f249920d1b4f1cc
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 꺼진 동안에도 통이 빠진 시간을 똑같이 잼
+    by:
+    - SUP-004
+  - duty: 꺼진 동안 비워도 잔 수를 0으로 돌림
+    by:
+    - SUP-006
+  note: SUP-006은 기기 상태 조건이 없고 derived에 꺼진 동안에도 같다고 적혀 있음.
+REQ-23-A1:
+  digest: 80c07fd4c66f3e7f
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 전원 버튼으로 끈 동안 잔 수를 유지함
+    by:
+    - SUP-006
+  - duty: 꺼진 동안에도 통이 빠진 시간을 잼
+    by:
+    - SUP-004
+  note: 전기가 끊긴 경우는 맡겨진 것이며 0에서 다시 시작한다는 결정 D-036이 SUP-006의 derived에 있음.
+REQ-24:
+  digest: a596ef8c3e5cc0ce
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 비우기 표시가 켜져 있거나 통이 빠져 있으면 커피를 막음
+    by:
+    - BREW-001
+    - SUP-007
+    - SUP-011
+  - duty: 그때도 온수는 쓸 수 있음
+    by:
+    - SVC-001
+    - SVC-005
+  - duty: 그때도 스팀은 쓸 수 있음
+    by:
+    - SVC-002
+  note: 온수가 찌꺼기통과 관계없다는 것은 HotWaterOrder 정의에 있다.
+REQ-24-A1:
+  digest: 53166cb7dee9366d
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 커피 중 찌꺼기통이 빠지면 그라인더, 펌프, 유닛 모터를 멈춤
+    by:
+    - BREW-015
+    - BREW-016
+    - BREW-017
+    - BREW-018
+    - BREW-019
+  - duty: 통을 끼우면 남은 분쇄와 남은 물부터 이어서 만듦
+    by:
+    - BREW-007
+    - BREW-009
+    - BREW-015
+    - BREW-019
+    - BREW-021
+    - BREW-022
+    - BREW-023
+  note: BrewHold가 물받이와 찌꺼기통을 똑같이 다룸. SAFE-005는 원문에 없는 상황(derived에 이유 있음)이고 BREW-020은 단계 시간만 다루어 위 의무를 직접 옮기지 않음.
+REQ-24-A2:
+  digest: 894074ccd72b8dd9
+  verdict: complete
+  by: source-auditor
+  note: 두 항목 모두 맡긴다는 답이라 확정된 의무는 없음. PWR-015는 막혀 있어도 준비로 두는 결정 D-034를, SUP-006은 겹친 순간에 끝난 잔만 세는 결정을 추천안대로 옮김.
+REQ-25:
+  digest: b567240d422051de
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 물 보충 표시는 원인이 없어지면 바로 꺼짐
+    by:
+    - SUP-001
+  - duty: 물받이 표시는 원인이 없어지면 바로 꺼짐
+    by:
+    - SUP-002
+  - duty: 비우기 표시는 원인이 없어지면 바로 꺼짐
+    by:
+    - SUP-003
+  note: 아메리카노 물 모자람으로 켠 표시가 5초를 채우는 것은 뒤의 REQ-26-A7에 따른 예외이다.
+REQ-25-A1:
+  digest: 24b8e803f1ba2ecf
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 꺼져 있을 때 물 보충 표시를 끔
+    by:
+    - SUP-001
+  - duty: 꺼져 있을 때 물받이 표시를 끔
+    by:
+    - SUP-002
+  - duty: 꺼져 있을 때 비우기 표시를 끔
+    by:
+    - SUP-003
+REQ-26:
+  digest: efb2ea836ab468e2
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 아메리카노 버튼으로 아메리카노를 시작
+    by:
+    - BREW-025
+    - BREW-026
+  - duty: 농도 조절을 넣음
+    by:
+    - BREW-028
+  - duty: 에스프레소를 먼저 뽑고 그다음 온수를 더함
+    by:
+    - BREW-009
+    - BREW-029
+  - duty: 더하는 온수는 1잔 기준 120mL
+    by:
+    - BREW-029
+    - BREW-030
+    - SVC-026
+    - BREW-018
+  note: 120mL는 PourDone 정의에 있음. 추출 실패, 유량 없음, 시간 한도에서 온수를 줄이거나 빼는 예외는 derived에 D-046으로 설명됨.
+REQ-26-A1:
+  digest: 103d5fe946325c56
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 추출이 끝나고 2초 둔 뒤 다음으로 넘어감
+    by:
+    - BREW-010
+  - duty: 유닛을 원위치로 돌리는 것과 동시에 온수를 내보내기 시작
+    by:
+    - BREW-010
+    - BREW-017
+    - BREW-029
+    - SVC-026
+  - duty: 온수와 유닛 복귀가 모두 끝나야 음료가 끝남
+    by:
+    - BREW-022
+    - BREW-011
+    - BREW-012
+  note: 두 조건이 모두 필요하다는 것은 CupDone 정의에 있음. 꺼질 예정일 때의 끝은 같은 CupDone을 쓰는 BREW-014가 정하며 이 원문에는 연결되어 있지 않음(동작 누락은 아님).
+REQ-26-A10:
+  digest: 1b1e16b349453bf7
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 주문을 받은 주기부터 음료 표시를 1 또는 2로 함
+    by:
+    - BREW-026
+  - duty: 음료가 끝나거나 취소될 때까지 그 값을 유지
+    by:
+    - BREW-026
+  - duty: 그 밖에는 0으로 함
+    by:
+    - BREW-026
+REQ-26-A11:
+  digest: 7ca287d6c2f8d6da
+  verdict: complete
+  by: source-auditor
+  note: 목적과 우선순위에 대한 답이라 제외 사유가 맞다. 2잔 10초 분쇄와 농도는 1잔에만 적용한다는 내용은 REQ-28-A1과 REQ-27-A1 아래에서 다뤄진다.
+REQ-26-A12:
+  digest: abbf1c294a8446a0
+  verdict: complete
+  by: source-auditor
+  note: 맡긴다는 답이며 구체적인 동작을 정하지 않아 제외 사유가 맞음. 전제는 D-051에 남겼다고 되어 있음
+REQ-26-A13:
+  digest: c8cf089c5823182b
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 물 보충 표시가 켜진 5초 안에 물을 채워도 5초를 채우고 끔
+    by:
+    - SUP-001
+    - SUP-012
+  note: 꺼지면 바로 끄는 것과 다시 누르면 새로 재는 것은 derived에 D-048로 설명됨. 5초 뒤에도 물이 100mL 미만이면 물 부족 때문에 표시가 계속 켜짐.
+REQ-26-A14:
+  digest: 570b5ddd547cd2fd
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 취소 때 음료 표시를 0으로 하는 시점은 맡김. 취소한 주기로 정함
+    by:
+    - BREW-026
+  note: derived에 이 원문과 D-047이 적혀 있어 타당함.
+REQ-26-A15:
+  digest: 6a88d8c0bc4431be
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: a. 아메리카노 온수 중 service_state는 0
+    by:
+    - SVC-004
+  - duty: b. 다이얼 값이 1~3이 아니면 7초 분쇄
+    by:
+    - BREW-028
+  - duty: c. 추출 시간 한도는 1잔 60초, 2잔 120초
+    by:
+    - SAFE-004
+  - duty: d. 추출이 한도에 걸리거나 압착 위치를 벗어나면 온수 없이 끝냄
+    by:
+    - SAFE-004
+    - SAFE-005
+    - BREW-029
+  - duty: d. 그때 drink_type은 음료가 끝날 때까지 2
+    by:
+    - BREW-026
+  - duty: e. 온수는 유량 0이 5초 이어지면 끝냄
+    by:
+    - BREW-029
+    - SVC-025
+  - duty: e. 온수는 1잔 120초, 2잔 240초가 되면 끝냄
+    by:
+    - BREW-029
+    - BREW-031
+  - duty: f. 동시에 누르면 전원, 에스프레소, 아메리카노, 온수, 스팀 순으로 하나만 따름
+    by:
+    - PWR-003
+    - BREW-001
+    - BREW-025
+    - SVC-001
+    - SVC-002
+  - duty: g. 잔 수는 음료가 끝날 때 세고 분쇄 뒤 취소된 2잔도 2로 셈
+    by:
+    - SUP-006
+  - duty: h. 보일러가 식어 있어도 아메리카노 온수를 바로 내보냄
+    by:
+    - BREW-029
+  note: 앞서 지적한 연결 누락이 해소됨. c와 e의 수치는 BrewLimit과 PourDone 정의에 있고, h는 BREW-029에 온도 조건이 없는 것과 derived의 D-054로 확인됨. i는 맡겨진 우선순위라 의무로 세지 않음.
+REQ-26-A16:
+  digest: 5054b082b28ac316
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 1. 1단에서도 2잔 에스프레소는 10초 갈고 80mL를 한 번에 추출
+    by:
+    - BREW-028
+    - BREW-009
+  - duty: 2. 유닛을 기다리는 동안 1단에서 3단으로 돌리면 9초 분쇄
+    by:
+    - BREW-028
+  - duty: 3. 분쇄 중에 다이얼이나 2잔 스위치를 바꿔도 이번 음료는 그대로
+    by:
+    - BREW-027
+    - BREW-028
+  - duty: 4. 159mL의 1잔, 319mL의 2잔 아메리카노는 시작하지 않고 물 보충 표시 5초
+    by:
+    - SUP-011
+    - SUP-012
+    - SUP-001
+  - duty: 4. 160mL의 1잔, 320mL의 2잔 아메리카노는 시작
+    by:
+    - BREW-025
+  - duty: 5. 표시 5초 동안에도 에스프레소와 온수는 정상으로 나오고 표시는 5초를 채움
+    by:
+    - BREW-001
+    - SVC-001
+    - SUP-012
+    - SUP-001
+  - duty: 6. 유닛이 돌아왔어도 온수가 나오는 중이면 동작 중이고 온수가 끝나면 준비
+    by:
+    - BREW-022
+    - BREW-011
+  - duty: 7. 1잔 온수 50mL에서 물받이를 뺐다 끼우면 남은 70mL를 내보냄
+    by:
+    - BREW-029
+    - BREW-030
+    - SVC-026
+  - duty: 8. 온수 50mL에서 물통을 빼면 다시 끼워도 온수를 취소하고 유닛이 돌아오면 끝
+    by:
+    - BREW-029
+    - BREW-011
+  - duty: 9. 2잔 아메리카노 도중 물받이가 가득 차면 표시만 켜고 끝까지 내보냄
+    by:
+    - SUP-002
+    - BREW-022
+    - SVC-026
+  - duty: 10. 9잔에서 2잔을 만들면 만드는 동안 표시가 꺼져 있고 끝나면 켜짐
+    by:
+    - SUP-003
+    - SUP-006
+  note: 물 보충 표시를 켜는 SUP-001이 연결됨. 6에서 온수가 끝났을 때 88.0℃ 미만이면 준비가 아니라 예열 중이 되는데 앞선 답변 REQ-2-A2의 기준에 따른 것임(BREW-012, 여기에는 연결되지 않음).
+REQ-26-A2:
+  digest: e7555661a7612969
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 2잔 아메리카노는 온수 240mL를 이어서 내보냄
+    by:
+    - BREW-029
+    - BREW-030
+    - SVC-026
+  - duty: 2잔의 에스프레소는 80mL를 한 번에 추출
+    by:
+    - BREW-009
+  note: 수치는 PourDone과 BrewTarget 정의에 있음. 물받이나 찌꺼기통이 빠진 동안 온수가 멈추는 것은 다른 답변에 따른 예외임.
+REQ-26-A3:
+  digest: e9c98ce30e306868
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 아메리카노 온수 중의 service_state를 정함(맡겨짐, 0)
+    by:
+    - SVC-004
+REQ-26-A4:
+  digest: edd68db0a0e8d9d0
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 아메리카노 온수 중에 전원 버튼을 눌러도 온수까지 끝까지 만듦
+    by:
+    - BREW-013
+    - BREW-022
+  - duty: 다 내보내고 음료가 끝나면 꺼짐
+    by:
+    - BREW-014
+REQ-26-A5:
+  digest: 1362726e3b1a0311
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 아메리카노 온수 중 물받이나 찌꺼기통이 빠지면 온수와 펌프와 유닛을 멈춤
+    by:
+    - SVC-026
+    - BREW-018
+    - BREW-017
+  - duty: 멈춘 동안 음료를 끝내지 않고 유지함
+    by:
+    - BREW-022
+  - duty: 다시 끼우면 남은 양만 내보냄
+    by:
+    - BREW-030
+    - BREW-031
+    - SVC-026
+REQ-26-A6:
+  digest: a872110ab8f558c0
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 물통이 빠지면 남은 분쇄와 추출을 취소하고 다시 끼워도 잇지 않음
+    by:
+    - SUP-009
+    - SUP-010
+  - duty: 남은 아메리카노 온수도 취소하고 다시 끼워도 내보내지 않음
+    by:
+    - BREW-029
+  - duty: 추출이 끝나 유닛이 돌아오는 중에 빠져도 남은 온수를 취소
+    by:
+    - BREW-029
+  - duty: 유닛을 원위치로 돌림
+    by:
+    - SUP-009
+    - SUP-010
+    - BREW-010
+    - BREW-017
+  - duty: 유닛이 돌아오면 음료를 끝냄
+    by:
+    - BREW-011
+  note: BREW-026은 취소한 주기부터 음료 표시를 0으로 하는 부수 동작임. BREW-011은 88.0℃ 이상이고 꺼질 예정이 없을 때만 말하며, 나머지 끝을 정하는 BREW-012와 BREW-014는 여전히 이 원문에 연결되어 있지 않음(동작 누락은 아님).
+REQ-26-A7:
+  digest: 52ee6df642bc5777
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 물이 100mL 이상이어도 총량(1잔 160mL, 2잔 320mL)보다 적으면 아메리카노를 시작하지 않음
+    by:
+    - SUP-011
+    - PWR-015
+  - duty: 그때 물 보충 표시를 5초 켰다가 끔
+    by:
+    - SUP-012
+    - SUP-001
+  - duty: 총량과 같으면 시작함
+    by:
+    - BREW-025
+REQ-26-A8:
+  digest: d3db48d62d53a091
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 추출이 시간 한도를 넘기면 추출을 끝내고 남은 온수를 취소(맡김, 제안대로 정함)
+    by:
+    - SAFE-004
+    - BREW-029
+  - duty: 유닛이 압착 위치를 벗어나면 추출을 끝내고 남은 온수를 취소(맡김, 제안대로 정함)
+    by:
+    - SAFE-005
+    - BREW-029
+  - duty: 아메리카노 온수는 유량 0이 5초 이어지면 끝냄(맡김, 제안대로 정함)
+    by:
+    - BREW-029
+    - SVC-025
+  - duty: 아메리카노 온수는 1잔 120초, 2잔 240초가 되면 끝냄(맡김, 제안대로 정함)
+    by:
+    - BREW-029
+    - BREW-031
+  note: 추출 한도가 2잔에서 120초인 것은 원문의 60초와 다르지만 derived에 D-045로 설명되고 뒤의 답변 REQ-26-A15에서 확인됨.
+REQ-26-A9:
+  digest: ab5cf58e7d22cbfc
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 준비 상태가 아니거나 다른 동작 중이면 아메리카노 버튼을 에스프레소처럼 무시
+    by:
+    - BREW-002
+    - BREW-022
+    - BREW-023
+    - PWR-014
+    - SVC-005
+    - SVC-009
+    - SVC-014
+    - SVC-015
+    - SVC-017
+  - duty: 물 부족, 물받이, 찌꺼기통 문제이면 에스프레소와 같이 막음
+    by:
+    - SUP-011
+    - BREW-025
+    - PWR-015
+  - duty: 필요한 물의 양만 다르게 하여 1잔 160mL, 2잔 320mL보다 적으면 막음
+    by:
+    - SUP-011
+    - BREW-025
+  - duty: 버튼을 새로 누른 때만 받는 규칙도 에스프레소와 같음
+    by:
+    - BREW-032
+    - IF-002
+  - duty: 동시에 누를 때 순서는 맡김. 전원, 에스프레소, 아메리카노, 온수, 스팀 순으로 정함
+    by:
+    - BREW-001
+    - BREW-025
+    - SVC-001
+    - SVC-002
+  - duty: 아메리카노 온수 중에 누른 온수 버튼은 무시
+    by:
+    - SVC-004
+    - BREW-022
+    - BREW-023
+  note: 물의 양 경계는 AmericanoShort 정의에 있고, 동시 누름 순서는 D-020으로 설명됨.
+REQ-27:
+  digest: 527c849c762859d8
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 농도 다이얼 1, 2, 3단을 읽음
+    by:
+    - BREW-028
+  - duty: 분쇄 시간을 단에 따라 5초, 7초, 9초로 함
+    by:
+    - BREW-028
+    - BREW-007
+  note: 뒤의 답변에 따라 1잔일 때만 적용되고 2잔은 10초이며, 유닛에 남은 원두만큼 실제 분쇄가 줄어드는 것은 derived에 있음. BREW-020은 phase_ms만 정하고 분쇄 종료에는 쓰이지 않아 이 문장의 의무를 옮기지 않음.
+REQ-27-A1:
+  digest: 3068603fa23c3bc7
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 2잔 여부는 버튼을 누른 순간의 스위치 값을 쓰고 음료가 끝날 때까지 유지
+    by:
+    - BREW-027
+  - duty: 농도는 분쇄가 시작되는 순간의 다이얼 값을 씀
+    by:
+    - BREW-028
+  - duty: 분쇄 시작 뒤에 다이얼을 바꿔도 그 음료에 영향 없음
+    by:
+    - BREW-028
+  - duty: 농도는 에스프레소와 아메리카노 모두 1잔일 때만 적용
+    by:
+    - BREW-028
+  - duty: 다이얼 값이 1~3이 아닌 경우는 맡김. 7초로 정함
+    by:
+    - BREW-028
+  note: 분쇄 시작을 그라인더가 처음 도는 주기로 본 것과 7초 처리는 derived에 설명되어 있고 타당함.
+REQ-28:
+  digest: 6a4adf4edcb46941
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 2잔 스위치가 켜져 있으면 두 잔 분량으로 만듦
+    by:
+    - BREW-027
+  - duty: 에스프레소는 두 잔 분량인 80mL를 추출
+    by:
+    - BREW-009
+    - BREW-027
+  - duty: 아메리카노는 80mL 추출에 온수 240mL를 더함
+    by:
+    - BREW-009
+    - BREW-029
+    - BREW-027
+  note: 양은 BrewTarget과 PourDone 정의에 있음. 스위치를 버튼을 누른 순간에 읽는 것은 뒤의 답변 REQ-27-A1에 따른 것임.
+REQ-28-A1:
+  digest: 1751ee38e3388d87
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 2잔이면 1단을 포함해 농도와 관계없이 10초 분쇄
+    by:
+    - BREW-028
+    - BREW-007
+  - duty: 2잔이면 80mL를 한 번에 추출
+    by:
+    - BREW-009
+    - BREW-021
+  - duty: 분쇄, 압착, 추출을 한 번씩만 하고 다음 단계로 넘어감
+    by:
+    - BREW-007
+    - BREW-009
+  note: 유닛에 남은 원두가 있으면 실제로 가는 시간이 10초보다 짧은 것은 REQ-29-A1의 위임에 따른 것임. BREW-020은 단계 시간만 재며 이 원문의 의무를 직접 옮기지 않음.
+REQ-28-A2:
+  digest: 57f9043359236dd6
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 2잔 음료는 찌꺼기 잔 수를 2로 셈
+    by:
+    - SUP-006
+REQ-28-A3:
+  digest: 39884ba3f5715827
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 9잔이 쌓인 상태에서도 2잔 주문을 받음
+    by:
+    - BREW-001
+    - BREW-025
+  - duty: 추출 한 번으로 두 잔 분량을 끝까지 만듦
+    by:
+    - BREW-009
+  - duty: 음료가 끝났을 때 찌꺼기통 표시가 켜져 있음
+    by:
+    - SUP-003
+    - SUP-006
+  note: 9에 2를 더해도 10에서 멈추므로 표시 조건에 맞음. SUP-007은 10잔일 때 막는 규칙이라 9잔에서는 받는다는 경계만 뒷받침하고 의무를 직접 옮기지 않음.
+REQ-28-A4:
+  digest: 38c649ee7a1ed8ab
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 10번째 잔이 끝났을 때 찌꺼기통 표시가 켜져 있음
+    by:
+    - SUP-003
+    - SUP-006
+  - duty: 아메리카노를 세는 순간은 맡김. 유닛 복귀와 온수가 모두 끝난 주기로 정함
+    by:
+    - SUP-006
+  note: 세는 순간은 derived에 D-035와 D-047로 설명됨. 음료 뒤 바로 꺼지면 표시를 켜지 않는 것은 REQ-25-A1에 따른 것임.
+REQ-28-A5:
+  digest: b3f7eb9ef01ed1c2
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 1잔은 농도에 따라 5, 7, 9초, 2잔은 10초 분쇄
+    by:
+    - BREW-028
+    - BREW-007
+  - duty: 남은 잔 개념 없이 유닛 복귀와 아메리카노 온수가 모두 끝나면 음료가 끝남
+    by:
+    - BREW-011
+    - BREW-012
+  - duty: 2잔은 한 번에 만듦
+    by:
+    - BREW-009
+    - BREW-028
+  - duty: 2잔은 2로 세고 둘째 잔 허용 규칙을 이에 맞게 고침
+    by:
+    - SUP-006
+  note: 끝의 조건은 CupDone 정의에 있음. 꺼질 예정일 때의 끝(BREW-014)은 이 원문에 연결되어 있지 않으나 같은 CupDone을 씀.
+REQ-28-A6:
+  digest: ee3254ec54cbe800
+  verdict: complete
+  by: source-auditor
+  note: 용량을 맡긴다는 답이며 새 의무가 없어 제외 사유가 맞음. 잔 수로만 세는 것은 D-053에 남겼다고 되어 있음
+REQ-29:
+  digest: a63461bbe88a9bd8
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 한 음료에 쓸 원두는 유닛에 남은 원두를 합쳐 10초 분량을 넘지 않게 함
+    by:
+    - BREW-028
+  - duty: 들어 있는 원두가 목표량에 이르면 그라인더를 멈춤
+    by:
+    - BREW-015
+  - duty: 유닛에 들어 있는 원두의 양을 간 시간으로 기억함
+    by:
+    - BREW-033
+  note: 그라인더를 멈추는 BREW-015가 연결됨. 전기가 끊기면 남은 양을 잊으므로 그때 유닛에 원두가 남아 있었다면 한도를 넘을 수 있으나, REQ-29-A1의 위임에 따라 정한 것이고 derived에 적혀 있음.
+REQ-29-A1:
+  digest: ab1f9c7b8edfbaaf
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 남은 원두 처리는 맡김. 남은 만큼 빼고 갈아 합계를 이번 음료의 분쇄 시간에 맞춤
+    by:
+    - BREW-007
+    - BREW-015
+    - BREW-028
+    - BREW-033
+  - duty: 전기가 끊기면 남은 양을 잊고 0에서 시작
+    by:
+    - BREW-033
+  - duty: 남은 원두만으로 충분해 갈지 않은 음료도 원두를 쓴 것으로 봄
+    by:
+    - SUP-005
+  note: D-050으로 설명되며 추천안과 맞음. 남은 원두가 이번 음료의 목표보다 많으면 더 갈지 않고 바로 압착하므로 합계가 목표보다 클 수 있음. 전기가 끊긴 뒤 0이 되는 것은 BREW-033의 본문이 아니라 derived에 있음.
+REQ-29-A2:
+  digest: abe2fce717fbb29a
+  verdict: complete
+  by: author
+  note: 표로 정한 내용을 확인한 답이다. 네 항목은 BREW-007, BREW-015, BREW-026, BREW-033, SUP-006이 이미 말하거나(1, 4, 5) 제어기 밖의 전제(2)이므로 제외 사유가 맞다
+REQ-3:
+  digest: 51221d5a96990e7e
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 준비 상태에서 에스프레소 버튼을 새로 누르면 커피를 시작함
+    by:
+    - BREW-001
+  - duty: 시작하면 분쇄 단계로 들어가 그라인더를 돌림
+    by:
+    - BREW-004
+    - BREW-005
+    - BREW-006
+    - BREW-015
+    - BREW-023
+  - duty: 정한 시간(보통 농도 1잔 7초)만큼 갈고 분쇄를 끝냄
+    by:
+    - BREW-028
+    - BREW-015
+    - BREW-007
+  note: 7초 고정은 뒤의 답변으로 1잔 5, 7, 9초와 2잔 10초로 바뀌었고 남은 원두만큼 줄어드는 것은 derived에 설명됨. BREW-020의 phase_ms는 분쇄 종료 판단에 쓰이지 않아 이 문장의 의무를 직접 옮기지 않음.
+REQ-3-A1:
+  digest: af27e0d0994b178c
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 원위치가 아닐 때 시작하면 분쇄하지 않고 원위치를 기다림
+    by:
+    - BREW-005
+    - BREW-015
+    - BREW-023
+  - duty: 원위치에 오면 분쇄를 시작함
+    by:
+    - BREW-006
+    - BREW-015
+  - duty: 이미 원위치이면 바로 분쇄로 들어감
+    by:
+    - BREW-004
+  note: 기다리는 중 물통이 빠지면 분쇄로 가지 않는 조건은 뒤의 물통 취소 규칙을 반영한 것임.
+REQ-3-A2:
+  digest: 6dbd78b83fb6ef3e
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 준비 상태에서 87.9℃로 식은 순간 에스프레소를 누르면 만들기 시작
+    by:
+    - BREW-001
+    - PWR-005
+REQ-3-A3:
+  digest: 5c28b42ed7a8e35d
+  verdict: complete
+  by: source-auditor
+  note: 맡긴다는 답이고 처리하지 않는 지금 동작을 유지하므로 제외 사유가 맞음
+REQ-4:
+  digest: c7c5432dfd852eed
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 분쇄가 끝나면 유닛을 압착 방향으로 움직임
+    by:
+    - BREW-007
+    - BREW-016
+  - duty: 압착 위치에 닿을 때까지 계속하고 닿으면 멈춘 뒤 다음 단계로 감
+    by:
+    - BREW-016
+    - BREW-008
+    - BREW-023
+  note: 물받이나 찌꺼기통이 빠지면 멈추고 물통이 빠지면 취소하는 조건은 뒤의 답변으로 더해진 것임.
+REQ-4-A1:
+  digest: 9689b190182da953
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 두 위치 스위치가 동시에 1이면 고장으로 보고 꺼짐
+    by:
+    - SAFE-006
+REQ-5:
+  digest: d8e2644b677acf8f
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 압착 뒤 펌프를 돌려 추출
+    by:
+    - BREW-008
+    - BREW-018
+    - BREW-019
+  - duty: 40mL를 재어 채우면 추출을 끝냄
+    by:
+    - BREW-009
+    - BREW-021
+  note: 2잔은 REQ-28-A1에 따라 80mL이다.
+REQ-5-A1:
+  digest: aa4082853c38caad
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 추출 밸브는 추출 펌프가 도는 동안만 엶
+    by:
+    - BREW-018
+    - BREW-019
+  - duty: 추출 뒤 2초 동안 추출 밸브를 닫아 둠
+    by:
+    - BREW-019
+REQ-5-A2:
+  digest: 863fea5fa200eebd
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 압착이 끝나면 온도가 낮아도 기다리지 않고 바로 추출
+    by:
+    - BREW-008
+    - BREW-018
+REQ-5-A3:
+  digest: 47dfd9e791c63acd
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 40mL가 안 채워진 채 60초가 되면 펌프를 멈춤
+    by:
+    - SAFE-004
+    - BREW-018
+    - BREW-019
+  - duty: 2초 뒤 원위치로 돌려 끝냄
+    by:
+    - BREW-010
+    - BREW-017
+    - BREW-011
+    - BREW-012
+    - BREW-014
+  note: 2잔의 한도 120초는 맡겨져 정한 값이며 derived에 이유가 있다.
+REQ-5-A4:
+  digest: 0c97fad1778cb780
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 펌프를 켠 뒤 잰 물을 더해 40.0mL 이상이 되는 순간 추출을 끝냄
+    by:
+    - BREW-009
+    - BREW-021
+  - duty: 펌프를 끈 뒤 흐르는 물은 보정하지 않음
+    by:
+    - BREW-021
+  note: 2잔은 REQ-28-A1에 따라 80.0mL이다.
+REQ-5-A5:
+  digest: dd51ed1fecf51f6f
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 60초가 되면 추출을 끝냄
+    by:
+    - SAFE-004
+    - BREW-018
+    - BREW-019
+  - duty: 10초 유닛 걸림이면 꺼짐
+    by:
+    - SAFE-002
+  - duty: 과열이나 0.0℃ 이하이면 꺼짐
+    by:
+    - SAFE-001
+  - duty: 고장은 꺼짐으로 표시하고 전원 버튼으로 다시 시도
+    by:
+    - PWR-013
+    - PWR-001
+    - PWR-002
+    - SVC-018
+  - duty: 추출 중 압착 위치를 벗어나면 추출을 끝냄
+    by:
+    - SAFE-005
+    - BREW-018
+    - BREW-019
+  note: 꺼짐, 스팀, 식히기의 과열 한도 150.0℃와 2잔 한도 120초는 뒤에 맡겨져 정한 값이다. 물받이나 찌꺼기통이 빠져 멈춘 동안의 SAFE-005 예외는 REQ-20-A1과 맞는다.
+REQ-6:
+  digest: 9383faf1a1cae7db
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 추출량을 채우면 펌프와 추출 밸브를 끄고 쉬는 단계로 감
+    by:
+    - BREW-009
+    - BREW-018
+    - BREW-019
+  - duty: 압력이 빠지도록 2초 동안 유닛을 움직이지 않고 기다림
+    by:
+    - BREW-010
+    - BREW-016
+    - BREW-017
+    - BREW-020
+    - BREW-023
+    - BREW-024
+  note: BREW-010의 단계 시간과 BREW-024의 추출 정지 시간은 같은 주기에 2000 ms 조건을 만족하므로 서로 어긋나지 않음.
+REQ-7:
+  digest: 1fe73d0bee46ac9d
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 유닛을 원위치로 돌림
+    by:
+    - BREW-010
+    - BREW-017
+  - duty: 원위치에 오면 한 잔을 끝냄
+    by:
+    - BREW-003
+    - BREW-011
+    - BREW-012
+    - BREW-014
+  note: 아메리카노는 REQ-26-A1에 따라 온수까지 끝나야 음료가 끝난다.
+REQ-7-A1:
+  digest: 481139402869f930
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 유닛이 10초 안에 목표 위치에 닿지 않으면 꺼짐으로 감
+    by:
+    - SAFE-002
+    - SAFE-003
+  - duty: 그때 모든 구동을 멈춤
+    by:
+    - BREW-003
+    - BREW-015
+    - BREW-016
+    - BREW-017
+    - BREW-018
+    - BREW-019
+    - PWR-006
+    - SVC-003
+    - SVC-026
+    - SVC-027
+  note: 10초는 맡겨진 값이며 결정 D-002에 있음. flush_on과 pour를 푸는 SVC-024와 BREW-029는 이 원문 아래에 연결되어 있지 않음(동작 누락은 아님).
+REQ-7-A2:
+  digest: 472b01da26a1eaf0
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 유닛이 원위치 스위치에 닿는 순간 한 잔이 끝나고 준비로 돌아감
+    by:
+    - BREW-011
+  - duty: 온도가 모자라면 예열 중으로 감
+    by:
+    - BREW-012
+  note: 아메리카노는 REQ-26-A1에 따라 온수도 끝나야 한다.
+REQ-7-A3:
+  digest: 4836e1c892fadf47
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 추출 중 고장으로 꺼진 뒤 2초 안에 다시 켜면 2초를 채운 뒤 유닛을 돌림
+    by:
+    - BREW-017
+    - BREW-024
+REQ-8:
+  digest: 69d806f188664f1f
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 준비되기 전에 누른 에스프레소 버튼은 커피를 시작하지 않음
+    by:
+    - BREW-002
+  - duty: 만드는 중에 누른 에스프레소 버튼은 진행에 영향이 없음
+    by:
+    - BREW-022
+    - BREW-023
+    - BREW-002
+  note: BREW-002는 아메리카노 버튼도 함께 다루며 이는 REQ-26-A9에서 온 확장임.
+REQ-8-A1:
+  digest: ab1646f913d84b7e
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 버튼은 안 눌림에서 눌림으로 바뀌는 순간 한 번만 인정
+    by:
+    - BREW-001
+    - PWR-001
+    - PWR-002
+    - PWR-003
+    - PWR-004
+    - PWR-010
+    - PWR-011
+    - PWR-014
+    - PWR-015
+  - duty: 무시된 에스프레소 버튼은 기억하지 않음
+    by:
+    - BREW-002
+    - PWR-011
+    - PWR-014
+REQ-9:
+  digest: c20d516111454de9
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 켜진 상태에서 전원 버튼을 다시 누르면 꺼짐
+    by:
+    - PWR-003
+    - BREW-013
+    - BREW-014
+  - duty: 꺼지면 히터를 끄고 꺼짐을 유지
+    by:
+    - PWR-006
+    - PWR-013
+  note: 만드는 중에는 REQ-9-A1에 따라 끝까지 만든 뒤 꺼진다.
+REQ-9-A1:
+  digest: b209a27be6ed7267
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 만드는 중에 전원 버튼을 눌러도 음료를 끝까지 만듦
+    by:
+    - BREW-022
+    - BREW-023
+    - BREW-013
+  - duty: 음료가 끝나면 꺼짐으로 감
+    by:
+    - BREW-013
+    - BREW-014
+  note: 안전 정지이면 끝까지 만들지 않는 예외는 BREW-022의 derived에 이유가 있음.
+REQ-9-A2:
+  digest: 5419f1e8be0bd2f2
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 꺼짐, 예열, 준비에서 다른 버튼과 함께 누르면 전원 버튼만 따름
+    by:
+    - BREW-001
+    - PWR-001
+    - PWR-002
+    - PWR-003
+    - SVC-018
+  - duty: 만드는 중에 함께 눌러도 전원 버튼만 따름
+    by:
+    - BREW-013
+    - BREW-014
+    - BREW-022
+  - duty: 온수나 스팀 중에 함께 눌러도 전원 버튼만 따름
+    by:
+    - SVC-008
+REQ-9-A3:
+  digest: f3e56c09aa1c0775
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 만드는 중 전원 버튼을 두 번 눌러도 꺼질 예정이 취소되지 않음
+    by:
+    - BREW-013
+  - duty: 잔을 끝까지 만든 뒤 꺼짐
+    by:
+    - BREW-014
+    - BREW-022
+    - BREW-023
+REQ-9-A4:
+  digest: 3963be8345b5bc1d
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 커피가 멈춘 동안이나 만드는 중에 전원 버튼을 눌러도 바로 끄지 않고 계속 만듦
+    by:
+    - BREW-022
+    - BREW-013
+  - duty: 만들던 커피가 끝나면 꺼짐
+    by:
+    - BREW-014

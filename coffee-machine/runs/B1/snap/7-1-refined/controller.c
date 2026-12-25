@@ -1,0 +1,1230 @@
+/* 전자동 커피머신 제어. 주석의 번호는 requirements.md의 절 번호다. */
+#include "controller.h"
+#include <stdbool.h>
+
+/* 시간 (100ms 주기 수) */
+#define GRIND_WEAK_CYCLES       50   /* 5초 */
+#define GRIND_NORMAL_CYCLES     70   /* 7초 */
+#define GRIND_STRONG_CYCLES     90   /* 9초 */
+#define GRIND_TWO_CUP_CYCLES    100  /* 10초: 추출 유닛에 들어가는 한도이기도 하다 */
+#define PRESSURE_RELEASE_CYCLES 20   /* 2초 */
+#define STEAM_READY_CYCLES      1800 /* 3분 */
+#define STEAM_CYCLES            1200 /* 120초 */
+#define SHORT_WATER_LAMP_CYCLES 50   /* 5초: 아메리카노 총량이 모자랄 때의 표시 (8.1) */
+#define OFF_RINSE_WAIT_CYCLES   600  /* 60초: 끌 때 헹굴 수 있기를 기다리는 한도 (5.7) */
+#define AUTO_OFF_CYCLES         18000 /* 30분: 쓰지 않으면 끈다 (6.3) */
+
+/* 온도 (0.1℃) */
+#define TEMP_TARGET_DC          930  /* 이상이면 히터 끔, 예열 완료 */
+#define TEMP_REHEAT_DC          920  /* 미만이면 히터 다시 켬 */
+#define TEMP_READY_MIN_DC       880  /* 미만이면 예열 중으로 */
+#define TEMP_STEAM_DC           1300 /* 이상이면 스팀 준비, 히터 끔 */
+#define TEMP_STEAM_REHEAT_DC    1290 /* 스팀 준비/분출에서 미만이면 히터 다시 켬 */
+#define TEMP_COOLED_DC          950  /* 이하이면 다 식음 */
+#define TEMP_RINSE_SKIP_DC      600  /* 켠 순간 이상이면 켤 때 헹굼을 생략 (5.7) */
+
+/* 물의 양 (0.1mL). 추출량과 아메리카노의 온수량은 한 잔 기준이고 2잔이면 두 배다. */
+#define BREW_VOLUME_DML         400
+#define AMERICANO_WATER_DML     1200
+#define HOT_WATER_VOLUME_DML    2000
+#define RINSE_VOLUME_DML        300
+
+/* 물통, 찌꺼기통 (8장) */
+#define TANK_LOW_ML             100  /* 미만이면 물 부족 */
+#define GROUNDS_FULL_CUPS       10   /* 이상이면 찌꺼기 가득 */
+#define GROUNDS_EMPTIED_CYCLES  50   /* 5초: 이상 뺐다 끼우면 비운 것 */
+
+/* 고장 기준 (7.1~7.3) */
+#define FAULT_SENSOR_LOW_DC     0    /* 이하이면 온도 센서 고장 */
+#define FAULT_SENSOR_HIGH_DC    1600 /* 초과이면 온도 센서 고장 */
+#define FAULT_OVERHEAT_DC       1450 /* 초과이면 과열 */
+#define FAULT_OVERHEAT_CLEAR_DC 1300 /* 과열은 이하로 식어야 확인 버튼으로 풀린다 */
+#define FAULT_NO_FLOW_CYCLES    30   /* 3초: 펌프를 돌리는데 물이 전혀 안 흐름 */
+#define UNIT_MOVE_CYCLES        80   /* 8초: 이 안에 목표 위치에 가야 한다 */
+#define UNIT_BACK_CYCLES        10   /* 1초: 못 가면 반대쪽으로 빼는 시간 */
+#define UNIT_MAX_RETRIES        2    /* 뺐다가 다시 보내는 횟수 */
+
+/* 물이 너무 느릴 때의 제한 (7.8). 고장이 아니다. 실제 기기에서 확인할 것 (11장) */
+#define SLOW_BREW_CYCLES        600  /* 60초, 한 잔 기준 */
+#define SLOW_AMERICANO_WATER_CYCLES 1800 /* 180초, 한 잔 기준 */
+#define SLOW_HOT_WATER_CYCLES   3000 /* 300초 */
+#define SLOW_RINSE_CYCLES       450  /* 45초 */
+
+typedef enum {
+    ST_OFF, ST_PREHEAT, ST_READY, ST_BREW,
+    ST_HOT_WATER, ST_STEAM_HEAT, ST_STEAM_READY, ST_STEAM, ST_COOL,
+    ST_START_RINSE_WAIT, ST_START_RINSE,              /* 켤 때 헹굼 대기, 켤 때 헹굼 */
+    ST_OFF_COOL, ST_OFF_RINSE_WAIT, ST_OFF_RINSE,     /* 끄는 중 (6.1) */
+    ST_FAULT                                          /* 정지 고장으로 모두 멈춤 (7.4) */
+} state_t;
+/* fault_code. 1~3은 정지 고장이다. */
+enum { FAULT_NONE = 0, FAULT_SENSOR = 1, FAULT_OVERHEAT = 2, FAULT_WATER = 3, FAULT_UNIT_JAM = 4 };
+enum { MOTOR_STOP = 0, MOTOR_PRESS = 1, MOTOR_HOME = 2 };
+
+typedef enum {
+    BREW_WAIT_UNIT,          /* 유닛 정리가 끝나 원위치에 오기를 기다림 */
+    BREW_GRIND, BREW_PRESS, BREW_EXTRACT, BREW_RELEASE,
+    BREW_RETURN              /* 유닛 복귀. 아메리카노는 온수 더하기도 함께 한다 (5.1 ⑤, ⑥) */
+} brew_step_t;
+
+typedef enum { CLEAN_IDLE, CLEAN_RELEASE, CLEAN_PRESS, CLEAN_RETURN } clean_step_t;
+
+static struct {
+    state_t state;
+    brew_step_t brew;        /* ST_BREW에서만 의미 있음 */
+    bool americano;          /* 만드는 커피가 아메리카노 */
+    bool water_due;          /* 아메리카노의 온수를 아직 다 내보내지 않음. 취소하면 지운다 */
+    bool unit_returned;      /* BREW_RETURN에서 유닛이 원위치에 옴 */
+    int32_t cups_making;     /* 만드는 잔 수, 1 또는 2 */
+    int32_t cups_due;        /* 커피가 끝날 때 찌꺼기 잔 수에 더할 수. 분쇄를 시작할 때 정한다 (8.4) */
+    int32_t grind_cycles;    /* 이 커피의 분쇄 시간 */
+    int32_t short_water_lamp; /* 총량 부족 표시가 남은 주기 수 (8.1) */
+    clean_step_t clean;      /* 꺼짐, 고장, 분쇄 이후를 뺀 모든 상태에서 진행 */
+    int32_t timer;           /* 분쇄, 압력 빼기에서 지난 주기 수 (멈춘 주기는 빼고) */
+    int32_t steam_timer;     /* 스팀 준비, 스팀 분출에서 지난 주기 수 (정리와 겹치므로 따로 둔다) */
+    int32_t volume_dml;      /* 추출, 온수 누적 유량 */
+    int32_t pump_cycles;     /* 이번 추출, 온수에서 펌프를 돌린 주기 수 */
+    int32_t no_flow_cycles;  /* 유량 0이 이어진 주기 수 */
+    int32_t move_target;     /* 유닛을 보내는 방향. MOTOR_STOP이면 보내는 중이 아님 (7.3) */
+    int32_t move_cycles;     /* 지금 구간(보내기 또는 빼기)에서 지난 주기 수 */
+    int32_t move_retries;    /* 이번 이동에서 뺀 횟수 */
+    bool move_backing;       /* 반대 방향으로 빼는 구간 */
+    int32_t fault;           /* 정지 고장 번호. 꺼져도 기억한다 (7.7) */
+    bool unit_jammed;        /* 유닛 걸림. 정지 고장과 따로 기억한다 (7.5) */
+    bool show_fault_in_off;  /* 꺼짐 중 표시 (7.7) */
+    bool brew_to_finish;     /* 고장으로 취소한 커피의 유닛을 해제 뒤 돌려놓아야 함 (7.6) */
+    int32_t cups;            /* 찌꺼기 잔 수 (8.4) */
+    int32_t grounds_absent_cycles; /* 찌꺼기통이 빠져 있던 주기 수. 5초에서 멈춘다 */
+    int32_t last_fault_code; /* 직전 주기 출력 */
+    bool last_homing;        /* 직전 주기에 유닛을 원위치로 보냄 (빼기는 제외) */
+    bool last_pump;          /* 직전 주기 출력 */
+    bool last_heater;        /* 직전 주기 출력 */
+    int32_t rinse_dml;       /* 헹굼 누적 유량. 대기했다가 이어 해도 유지한다 (5.7) */
+    int32_t rinse_pump_cycles; /* 헹굼에서 펌프를 돌린 주기 수 */
+    int32_t rinse_wait_cycles; /* 끌 때 헹굼 대기에서 지난 주기 수 */
+    int32_t idle_cycles;     /* 쓰지 않은 시간 (6.3) */
+    bool start_rinse_due;    /* 켤 때 헹굼 남음 (5.7) */
+    bool coffee_brewed;      /* 커피 뽑음 (5.7) */
+    bool been_ready;         /* 켠 뒤 한 번이라도 준비가 됨 (6.3) */
+    bool off_reserved;       /* 끄기 예약 (6.2) */
+    bool grounds_left;       /* 원두 남음 (3.4) */
+    bool pressure_left;      /* 펌프를 돌린 뒤 아직 압력을 빼지 않음 */
+    bool cooling_needed;     /* 식힘 필요 (4.5) */
+    bool prev_power;
+    bool prev_espresso;
+    bool prev_americano;
+    bool prev_hot_water;
+    bool prev_steam;
+    bool prev_ack;
+} s;
+
+/* 이번 주기에 새로 눌린 버튼 */
+typedef struct { bool power, espresso, americano, hot_water, steam, ack; } pressed_t;
+
+void ctrl_init(void)
+{
+    s.state = ST_OFF;
+    s.brew = BREW_GRIND;
+    s.americano = false;
+    s.water_due = false;
+    s.unit_returned = false;
+    s.cups_making = 1;
+    s.cups_due = 0;
+    s.grind_cycles = 0;
+    s.short_water_lamp = 0;
+    s.clean = CLEAN_IDLE;
+    s.timer = 0;
+    s.steam_timer = 0;
+    s.volume_dml = 0;
+    s.pump_cycles = 0;
+    s.no_flow_cycles = 0;
+    s.move_target = MOTOR_STOP;
+    s.move_cycles = 0;
+    s.move_retries = 0;
+    s.move_backing = false;
+    s.fault = FAULT_NONE;
+    s.unit_jammed = false;
+    s.show_fault_in_off = false;
+    s.brew_to_finish = false;
+    s.cups = 0;
+    s.grounds_absent_cycles = 0;
+    s.last_fault_code = FAULT_NONE;
+    s.last_homing = false;
+    s.last_pump = false;
+    s.last_heater = false;
+    s.rinse_dml = 0;
+    s.rinse_pump_cycles = 0;
+    s.rinse_wait_cycles = 0;
+    s.idle_cycles = 0;
+    s.start_rinse_due = false;
+    s.coffee_brewed = false;
+    s.been_ready = false;
+    s.off_reserved = false;
+    s.grounds_left = false;
+    s.pressure_left = false;
+    s.cooling_needed = false;
+    /* 첫 주기에 이미 눌려 있으면 누름으로 치지 않는다 (1.2) */
+    s.prev_power = true;
+    s.prev_espresso = true;
+    s.prev_americano = true;
+    s.prev_hot_water = true;
+    s.prev_steam = true;
+    s.prev_ack = true;
+}
+
+/* 8.1 */
+static bool water_low(const ctrl_in_t *in)
+{
+    return !in->tank_present || in->tank_level_ml < TANK_LOW_ML;
+}
+
+static bool tray_problem(const ctrl_in_t *in)
+{
+    return !in->tray_present || in->tray_full;
+}
+
+static bool grounds_full(void)
+{
+    return s.cups >= GROUNDS_FULL_CUPS;
+}
+
+/* 유닛을 새로 보내기 시작한다 (7.3). 모터는 이어서 부르는 advance_move부터 센다. */
+static void start_move(int32_t target)
+{
+    s.move_target = target;
+    s.move_cycles = 0;
+    s.move_retries = 0;
+    s.move_backing = false;
+}
+
+static bool move_arrived(const ctrl_in_t *in)
+{
+    return s.move_target == MOTOR_PRESS ? in->unit_at_press != 0 : in->unit_at_home != 0;
+}
+
+/* 지금 구간의 시간을 다 썼으면 다음 구간(빼기 또는 다시 보내기)으로 바꾼다 */
+static void switch_move_segment(const ctrl_in_t *in)
+{
+    if (s.move_backing) {
+        if (s.move_cycles >= UNIT_BACK_CYCLES) {
+            s.move_backing = false;
+            s.move_cycles = 0;
+        }
+    } else if (s.move_cycles >= UNIT_MOVE_CYCLES && !move_arrived(in)) {
+        s.move_backing = true;
+        s.move_cycles = 0;
+        s.move_retries++;
+    }
+}
+
+/* 유닛 이동을 한 주기 진행한다. 목표에 도착했으면 이동을 끝내고 true. */
+static bool advance_move(const ctrl_in_t *in)
+{
+    switch_move_segment(in);
+    if (!s.move_backing && move_arrived(in)) {
+        s.move_target = MOTOR_STOP;
+        return true;
+    }
+    s.move_cycles++;
+    return false;
+}
+
+/* 멈춘 주기에 부른다. 이어서 할 때 멈춘 구간을 처음부터 다시 센다 (7.3). */
+static void pause_move(const ctrl_in_t *in)
+{
+    switch_move_segment(in);
+    s.move_cycles = 0;
+}
+
+/* 두 번 다시 보냈는데도 목표에 못 감 (7.3) */
+static bool move_failed(const ctrl_in_t *in)
+{
+    return s.move_target != MOTOR_STOP && !s.move_backing &&
+           s.move_retries >= UNIT_MAX_RETRIES &&
+           s.move_cycles >= UNIT_MOVE_CYCLES && !move_arrived(in);
+}
+
+/* 유닛을 그 자리에 두고 이동과 정리를 그만둔다 */
+static void abandon_unit(void)
+{
+    s.move_target = MOTOR_STOP;
+    s.clean = CLEAN_IDLE;
+}
+
+static void enter_state(state_t next)
+{
+    /* 분쇄를 시작한 커피는 어떻게 끝나든 만들려던 잔 수만큼 한 번 센다 (8.4) */
+    if (s.state == ST_BREW) {
+        s.cups += s.cups_due;
+        s.cups_due = 0;
+    }
+    s.state = next;
+    if (next == ST_OFF || next == ST_FAULT) {
+        abandon_unit();
+        s.short_water_lamp = 0;
+    }
+    if (next == ST_OFF) {
+        s.off_reserved = false;
+        s.start_rinse_due = false;
+        s.coffee_brewed = false;
+        s.been_ready = false;
+        s.brew_to_finish = false;
+    } else if (next == ST_READY) {
+        s.been_ready = true;
+    }
+}
+
+static bool is_rinsing(void)
+{
+    return s.state == ST_START_RINSE || s.state == ST_OFF_RINSE;
+}
+
+static bool is_cooling(void)
+{
+    return s.state == ST_COOL || s.state == ST_OFF_COOL;
+}
+
+/* 끄는 중 (6.1) */
+static bool is_shutting_down(void)
+{
+    return s.state == ST_OFF_COOL || s.state == ST_OFF_RINSE_WAIT || s.state == ST_OFF_RINSE;
+}
+
+/* 찌꺼기통이 없어 유닛 정리를 못 하므로 유닛을 원위치에 둘 수 없음 (5.7) */
+static bool unit_cleaning_blocked(const ctrl_in_t *in)
+{
+    return !in->grounds_present &&
+           (!in->unit_at_home || s.grounds_left || s.clean != CLEAN_IDLE);
+}
+
+/* 헹굼을 시작하거나 이어서 할 수 있는 조건 (5.7) */
+static bool can_rinse(const ctrl_in_t *in)
+{
+    return !s.unit_jammed && !water_low(in) && !tray_problem(in) &&
+           !unit_cleaning_blocked(in);
+}
+
+/* 헹굴 수 있으면 rinse로, 없으면 wait로 */
+static void enter_rinse_or_wait(const ctrl_in_t *in, state_t rinse, state_t wait)
+{
+    enter_state(can_rinse(in) ? rinse : wait);
+    s.rinse_wait_cycles = 0;
+}
+
+/* 준비가 된다. 켤 때 헹굼이 남아 있으면 그것을 먼저 하되, 유닛 걸림이 있으면
+ * 온수와 스팀을 쓸 수 있게 헹굼을 해제한 뒤로 미룬다 (2장). */
+static void enter_ready(const ctrl_in_t *in)
+{
+    if (s.start_rinse_due && !s.unit_jammed) {
+        enter_rinse_or_wait(in, ST_START_RINSE, ST_START_RINSE_WAIT);
+    } else {
+        enter_state(ST_READY);
+    }
+}
+
+/* 음료나 켤 때 헹굼이 끝났거나 다 식었을 때 (5.3, 5.5, 5.6) */
+static void enter_ready_or_preheat(const ctrl_in_t *in)
+{
+    if (s.cooling_needed) {
+        enter_state(ST_COOL);    /* 뜨거운 채로 정지 고장을 해제한 뒤 */
+    } else if (in->boiler_temp_dc >= TEMP_READY_MIN_DC) {
+        enter_ready(in);
+    } else {
+        enter_state(ST_PREHEAT);
+    }
+}
+
+static bool is_extracting(void)
+{
+    return s.state == ST_BREW && s.brew == BREW_EXTRACT;
+}
+
+/* 아메리카노에 온수를 더하는 중 (5.1 ⑥) */
+static bool is_adding_water(void)
+{
+    return s.state == ST_BREW && s.brew == BREW_RETURN && s.water_due;
+}
+
+static bool is_steam_state(void)
+{
+    return s.state == ST_STEAM_HEAT || s.state == ST_STEAM_READY || s.state == ST_STEAM;
+}
+
+/* 커피를 만들다가 물받이나 찌꺼기통이 빠져 멈춘 주기인지 (8.3) */
+static bool is_brew_paused(const ctrl_in_t *in)
+{
+    return s.state == ST_BREW && (!in->tray_present || !in->grounds_present);
+}
+
+/* 이번 주기에 펌프를 켤지 */
+static bool is_pumping(const ctrl_in_t *in)
+{
+    if (is_cooling()) {
+        return !water_low(in) && !tray_problem(in);  /* 5.6 */
+    }
+    if (is_rinsing()) {
+        /* 유닛이 원위치에 있고 정리할 것이 없을 때만 흘린다 (5.7) */
+        return in->unit_at_home && s.clean == CLEAN_IDLE && !s.grounds_left &&
+               s.rinse_dml < RINSE_VOLUME_DML;
+    }
+    return s.state == ST_HOT_WATER ||
+           ((is_extracting() || is_adding_water()) && !is_brew_paused(in));
+}
+
+/* 추출, 온수(아메리카노의 온수 포함)를 시작하는 주기에 부른다 */
+static void reset_flow(void)
+{
+    s.volume_dml = 0;
+    s.pump_cycles = 0;
+}
+
+/* flow_dml은 직전 100ms의 양이므로 직전 주기에 펌프를 켰을 때만 센다 (5.2, 7.2).
+ * 상태가 바뀌기 전에, 즉 상태가 아직 직전 주기의 것일 때 부른다. */
+static void measure_flow(const ctrl_in_t *in)
+{
+    const int32_t flow_dml = in->flow_dml > 0 ? in->flow_dml : 0;
+
+    if (!s.last_pump) {
+        s.no_flow_cycles = 0;
+        return;
+    }
+    if (is_rinsing()) {
+        s.rinse_pump_cycles++;
+        s.rinse_dml += flow_dml;
+    } else {
+        s.pump_cycles++;
+        s.volume_dml += flow_dml;
+    }
+    if (flow_dml > 0) {
+        s.no_flow_cycles = 0;
+    } else {
+        s.no_flow_cycles++;
+    }
+}
+
+/* 제한 시간만큼 펌프를 돌렸는데도 양이 모자람 (7.8). 커피, 온수, 헹굼에서만 본다. */
+static bool pouring_too_slow(void)
+{
+    if (is_extracting()) {
+        return s.pump_cycles >= SLOW_BREW_CYCLES * s.cups_making &&
+               s.volume_dml < BREW_VOLUME_DML * s.cups_making;
+    }
+    if (is_adding_water()) {
+        return s.pump_cycles >= SLOW_AMERICANO_WATER_CYCLES * s.cups_making &&
+               s.volume_dml < AMERICANO_WATER_DML * s.cups_making;
+    }
+    if (s.state == ST_HOT_WATER) {
+        return s.pump_cycles >= SLOW_HOT_WATER_CYCLES && s.volume_dml < HOT_WATER_VOLUME_DML;
+    }
+    if (is_rinsing()) {
+        return s.rinse_pump_cycles >= SLOW_RINSE_CYCLES && s.rinse_dml < RINSE_VOLUME_DML;
+    }
+    return false;
+}
+
+/* 온도로 정해지는 고장 (7.1) */
+static int32_t temp_fault(int32_t temp_dc)
+{
+    if (temp_dc <= FAULT_SENSOR_LOW_DC || temp_dc > FAULT_SENSOR_HIGH_DC) {
+        return FAULT_SENSOR;
+    }
+    return temp_dc > FAULT_OVERHEAT_DC ? FAULT_OVERHEAT : FAULT_NONE;
+}
+
+/* 이번 주기에 난 정지 고장. 겹치면 번호가 작은 것 (7.1) */
+static int32_t stop_fault(const ctrl_in_t *in)
+{
+    const int32_t fault = temp_fault(in->boiler_temp_dc);
+
+    if (fault != FAULT_NONE) {
+        return fault;
+    }
+    /* 물통이 빠진 것은 고장이 아니라 8.3이나 5.6대로 한다 (7.2) */
+    return in->tank_present && s.no_flow_cycles >= FAULT_NO_FLOW_CYCLES
+           ? FAULT_WATER : FAULT_NONE;
+}
+
+/* 진행 중인 유닛 정리를 한 주기 진행한다. 끝나면 CLEAN_IDLE이 된다. */
+static void advance_cleaning(const ctrl_in_t *in)
+{
+    if (s.clean == CLEAN_RELEASE) {
+        if (s.timer < PRESSURE_RELEASE_CYCLES) {
+            s.timer++;
+            return;
+        }
+        s.pressure_left = false;
+        s.clean = CLEAN_RETURN;
+        start_move(MOTOR_HOME);
+    }
+    if (s.clean == CLEAN_PRESS && advance_move(in)) {
+        s.clean = CLEAN_RETURN;
+        start_move(MOTOR_HOME);
+    }
+    if (s.clean == CLEAN_RETURN && advance_move(in)) {
+        s.clean = CLEAN_IDLE;
+    }
+}
+
+/* 유닛 정리(3.3)를 한 주기 진행하고, 진행 중인 것이 없으면 할 일을 고른다.
+ * 찌꺼기통이 빠져 있는 동안에는 그대로 멈춰 두고 (8.5), 유닛 걸림이 있으면 하지 않는다. */
+static void run_cleaning(const ctrl_in_t *in)
+{
+    if (s.unit_jammed) {
+        return;
+    }
+    if (!in->grounds_present) {
+        pause_move(in);
+        return;
+    }
+    advance_cleaning(in);
+    if (s.clean != CLEAN_IDLE) {
+        return;
+    }
+    if (!in->unit_at_home) {
+        /* 뺄 압력이 없으면 세워 두지 않고 바로 돌린다 */
+        s.clean = s.pressure_left ? CLEAN_RELEASE : CLEAN_RETURN;
+        s.timer = 0;
+        start_move(s.pressure_left ? MOTOR_STOP : MOTOR_HOME);
+        advance_cleaning(in);
+    } else if (s.grounds_left) {
+        s.clean = CLEAN_PRESS;
+        start_move(MOTOR_PRESS);
+        advance_cleaning(in);
+    }
+}
+
+static void reset_rinse_flow(void)
+{
+    s.rinse_dml = 0;
+    s.rinse_pump_cycles = 0;
+}
+
+/* 꺼짐에서 전원 버튼을 누름 (3.1, 5.7). 정지 고장이 남아 있거나 지금 온도가
+ * 고장이면 히터를 한 번도 켜지 않고 바로 고장 상태가 된다. */
+static void power_on(const ctrl_in_t *in)
+{
+    if (s.fault == FAULT_NONE) {
+        s.fault = temp_fault(in->boiler_temp_dc);
+    }
+    enter_state(s.fault != FAULT_NONE ? ST_FAULT : ST_PREHEAT);
+    s.start_rinse_due = in->boiler_temp_dc < TEMP_RINSE_SKIP_DC;
+    reset_rinse_flow();
+}
+
+/* "끄기" (6.1): 커피를 뽑았으면 필요할 때 식히고, 헹군 다음 꺼진다. 고장이 있으면 바로 꺼진다. */
+static void begin_shutdown(const ctrl_in_t *in)
+{
+    s.off_reserved = false;
+    reset_rinse_flow();
+    if (s.fault != FAULT_NONE || s.unit_jammed || !s.coffee_brewed) {
+        enter_state(ST_OFF);
+    } else if (s.cooling_needed && in->boiler_temp_dc > TEMP_COOLED_DC) {
+        enter_state(ST_OFF_COOL);
+    } else {
+        enter_rinse_or_wait(in, ST_OFF_RINSE, ST_OFF_RINSE_WAIT);
+    }
+}
+
+/* 준비 여부는 온도(와 식힘 필요)만으로 정한다. 유닛 정리는 준비가 된 뒤에도 이어진다. */
+static void run_preheat(const ctrl_in_t *in)
+{
+    run_cleaning(in);
+    if (s.cooling_needed) {
+        enter_state(ST_COOL);
+    } else if (in->boiler_temp_dc >= TEMP_TARGET_DC) {
+        enter_ready(in);
+    }
+}
+
+/* 5.1의 표 */
+static int32_t grind_cycles_for(int32_t cups, int32_t strength)
+{
+    if (cups == 2) {
+        return GRIND_TWO_CUP_CYCLES;
+    }
+    switch (strength) {
+    case 1:  return GRIND_WEAK_CYCLES;
+    case 3:  return GRIND_STRONG_CYCLES;
+    default: return GRIND_NORMAL_CYCLES;
+    }
+}
+
+/* 농도는 버튼을 누른 때가 아니라 분쇄를 시작하는 주기에 읽는다 (5.1) */
+static void start_grind_if_unit_ready(const ctrl_in_t *in)
+{
+    if (s.clean == CLEAN_IDLE) {
+        s.brew = BREW_GRIND;
+        s.timer = 1;             /* 이번 주기가 분쇄 첫 주기 */
+        s.grind_cycles = grind_cycles_for(s.cups_making, in->strength);
+        s.grounds_left = true;
+        s.cups_due = s.cups_making;
+    }
+}
+
+static void start_brew(const ctrl_in_t *in, bool americano, int32_t cups)
+{
+    enter_state(ST_BREW);
+    s.brew = BREW_WAIT_UNIT;
+    s.americano = americano;
+    s.water_due = americano;
+    s.unit_returned = false;
+    s.cups_making = cups;
+    start_grind_if_unit_ready(in);
+}
+
+/* 버튼을 받는 조건은 8.2 */
+static void run_ready(const ctrl_in_t *in, const pressed_t *pressed)
+{
+    const bool water_allowed = !water_low(in) && !tray_problem(in);
+    const bool brew_allowed = water_allowed && !grounds_full() && in->grounds_present &&
+                              !s.unit_jammed;
+    const int32_t cups = in->two_cup_sw ? 2 : 1;
+    const bool americano_water_enough =
+        in->tank_level_ml * 10 >= (BREW_VOLUME_DML + AMERICANO_WATER_DML) * cups;
+
+    run_cleaning(in);
+    if (in->boiler_temp_dc < TEMP_READY_MIN_DC) {
+        enter_state(ST_PREHEAT);
+        return;
+    }
+    if (pressed->espresso && brew_allowed) {
+        start_brew(in, false, cups);
+        return;
+    }
+    if (pressed->americano && in->tank_present && !americano_water_enough) {
+        s.short_water_lamp = SHORT_WATER_LAMP_CYCLES;  /* 8.1 */
+    }
+    if (pressed->americano && brew_allowed && americano_water_enough) {
+        start_brew(in, true, cups);
+    } else if (pressed->hot_water && water_allowed) {
+        enter_state(ST_HOT_WATER);
+        reset_flow();
+    } else if (pressed->steam) {
+        enter_state(ST_STEAM_HEAT);
+        s.cooling_needed = true;
+    }
+}
+
+/* 5.4, 8.3 */
+static void run_hot_water(const ctrl_in_t *in, bool hot_water_pressed)
+{
+    run_cleaning(in);
+    if (hot_water_pressed || s.volume_dml >= HOT_WATER_VOLUME_DML ||
+        !in->tank_present || !in->tray_present || pouring_too_slow()) {
+        enter_ready_or_preheat(in);
+    }
+}
+
+/* 스팀 끝내기 (5.5) */
+static void finish_steam(const ctrl_in_t *in)
+{
+    if (in->boiler_temp_dc > TEMP_COOLED_DC) {
+        enter_state(ST_COOL);
+    } else {
+        s.cooling_needed = false;
+        enter_ready_or_preheat(in);
+    }
+}
+
+/* 스팀 데우기, 스팀 준비, 스팀 분출 (5.5). 버튼 누름이 다른 사건보다 먼저다. */
+static void run_steam(const ctrl_in_t *in, bool steam_pressed)
+{
+    run_cleaning(in);
+    if (s.state == ST_STEAM_HEAT) {
+        if (steam_pressed) {
+            finish_steam(in);
+        } else if (in->boiler_temp_dc >= TEMP_STEAM_DC) {
+            enter_state(ST_STEAM_READY);
+            s.steam_timer = 1;   /* 이번 주기가 첫 주기 */
+        }
+    } else if (s.state == ST_STEAM_READY) {
+        if (steam_pressed) {
+            enter_state(ST_STEAM);
+            s.steam_timer = 1;
+        } else if (s.steam_timer >= STEAM_READY_CYCLES) {
+            finish_steam(in);
+        } else {
+            s.steam_timer++;
+        }
+    } else {
+        if (steam_pressed || s.steam_timer >= STEAM_CYCLES) {
+            finish_steam(in);
+        } else {
+            s.steam_timer++;
+        }
+    }
+}
+
+/* 식히기 (5.6)와 끌 때 식히기 (6.1) */
+static void run_cooling(const ctrl_in_t *in)
+{
+    run_cleaning(in);
+    if (in->boiler_temp_dc <= TEMP_COOLED_DC) {
+        if (s.state == ST_OFF_COOL) {
+            enter_rinse_or_wait(in, ST_OFF_RINSE, ST_OFF_RINSE_WAIT);
+        } else {
+            enter_ready_or_preheat(in);
+        }
+    }
+}
+
+/* 켤 때 헹굼 대기 (5.7). 시간제한은 없다. */
+static void run_start_rinse_wait(const ctrl_in_t *in)
+{
+    run_cleaning(in);
+    if (in->boiler_temp_dc < TEMP_READY_MIN_DC) {
+        enter_state(ST_PREHEAT);
+    } else if (can_rinse(in)) {
+        enter_rinse_or_wait(in, ST_START_RINSE, ST_START_RINSE_WAIT);
+    }
+}
+
+/* 끌 때 헹굼 대기 (5.7). 60초가 되는 주기에도 헹굴 수 있으면 헹군다. */
+static void run_off_rinse_wait(const ctrl_in_t *in)
+{
+    run_cleaning(in);
+    s.rinse_wait_cycles++;
+    if (can_rinse(in)) {
+        enter_rinse_or_wait(in, ST_OFF_RINSE, ST_OFF_RINSE_WAIT);
+    } else if (s.rinse_wait_cycles >= OFF_RINSE_WAIT_CYCLES) {
+        enter_state(ST_OFF);
+    }
+}
+
+/* 두 헹굼 (5.7, 8.3) */
+static void run_rinse(const ctrl_in_t *in)
+{
+    const bool starting = s.state == ST_START_RINSE;
+
+    run_cleaning(in);
+    if (s.rinse_dml >= RINSE_VOLUME_DML || pouring_too_slow()) {
+        if (starting) {
+            s.start_rinse_due = false;
+            enter_ready_or_preheat(in);
+        } else {
+            enter_state(ST_OFF);
+        }
+    } else if (!in->tank_present || !in->tray_present || unit_cleaning_blocked(in)) {
+        /* 이때는 can_rinse도 거짓이므로 대기로 간다 */
+        enter_rinse_or_wait(in, s.state, starting ? ST_START_RINSE_WAIT : ST_OFF_RINSE_WAIT);
+    }
+}
+
+/* 커피가 끝나거나 취소가 끝남 (5.3) */
+static void finish_brew(const ctrl_in_t *in)
+{
+    if (s.off_reserved) {
+        begin_shutdown(in);
+    } else {
+        enter_ready_or_preheat(in);
+    }
+}
+
+/* 물통이 빠졌거나 물이 너무 느림 (8.3, 7.8) */
+static bool brew_must_cancel(const ctrl_in_t *in)
+{
+    switch (s.brew) {
+    case BREW_WAIT_UNIT:
+    case BREW_GRIND:
+    case BREW_PRESS:
+        return !in->tank_present;
+    case BREW_EXTRACT:
+        return !in->tank_present || pouring_too_slow();
+    case BREW_RELEASE:
+    case BREW_RETURN:
+        /* 아메리카노의 온수가 남지 않았으면 물을 더 쓰지 않는다 */
+        return s.water_due && (!in->tank_present || pouring_too_slow());
+    }
+    return false;
+}
+
+/* 취소: 유닛을 원위치로 돌릴 단계로 보내거나, 돌릴 것이 없으면 바로 끝낸다 (8.3).
+ * 온수를 지우므로 취소한 커피를 다시 취소하지 않는다. */
+static void cancel_brew(const ctrl_in_t *in)
+{
+    s.water_due = false;
+    if (s.brew == BREW_WAIT_UNIT) {
+        run_cleaning(in);        /* 정리는 다음 상태에서도 이어진다 */
+        finish_brew(in);
+    } else if (s.brew == BREW_GRIND) {
+        finish_brew(in);         /* 갈린 원두는 다음 주기부터 유닛 정리로 버린다 */
+    } else if (s.brew == BREW_PRESS) {
+        s.brew = BREW_RETURN;
+        start_move(MOTOR_HOME);
+    } else if (s.brew == BREW_EXTRACT) {
+        s.brew = BREW_RELEASE;
+        s.timer = 0;
+    } else if (s.brew == BREW_RETURN && s.unit_returned) {
+        finish_brew(in);
+    }
+    /* 압력 빼기나 복귀 중이면 온수만 빼고 하던 대로 마친다 */
+}
+
+/* 조건이 참이 된 주기에 바로 다음 단계로 넘어간다 (5.1). */
+static void run_brew(const ctrl_in_t *in)
+{
+    if (brew_must_cancel(in)) {
+        cancel_brew(in);
+        if (s.state != ST_BREW) {
+            return;
+        }
+    }
+    if (is_brew_paused(in)) {
+        pause_move(in);
+        return;
+    }
+    if (s.brew == BREW_WAIT_UNIT) {
+        run_cleaning(in);
+        start_grind_if_unit_ready(in);
+        return;
+    }
+    if (s.brew == BREW_GRIND) {
+        if (s.timer < s.grind_cycles) {
+            s.timer++;
+            return;
+        }
+        s.brew = BREW_PRESS;
+        start_move(MOTOR_PRESS);
+    }
+    if (s.brew == BREW_PRESS) {
+        if (advance_move(in)) {
+            s.brew = BREW_EXTRACT;
+            reset_flow();
+            s.pressure_left = true;
+            s.coffee_brewed = true;
+        }
+        return;
+    }
+    if (s.brew == BREW_EXTRACT) {
+        if (s.volume_dml < BREW_VOLUME_DML * s.cups_making) {
+            return;
+        }
+        s.brew = BREW_RELEASE;   /* 펌프를 멈춘 이번 주기가 첫 주기 */
+        s.timer = 0;
+    }
+    if (s.brew == BREW_RELEASE) {
+        if (s.timer < PRESSURE_RELEASE_CYCLES) {
+            s.timer++;
+            return;
+        }
+        s.pressure_left = false;
+        s.brew = BREW_RETURN;
+        start_move(MOTOR_HOME);
+        if (s.water_due) {
+            reset_flow();        /* 온수 더하기도 이번 주기에 시작한다 */
+        }
+    }
+    /* 복귀와 온수 더하기는 서로 기다리지 않고, 둘 다 끝나면 커피가 끝난다 */
+    if (!s.unit_returned && advance_move(in)) {
+        s.unit_returned = true;
+    }
+    if (s.water_due && s.volume_dml >= AMERICANO_WATER_DML * s.cups_making) {
+        s.water_due = false;
+    }
+    if (s.unit_returned && !s.water_due) {
+        finish_brew(in);
+    }
+}
+
+/* 정지 고장이 남 (7.4) */
+static void stop_for_fault(int32_t fault)
+{
+    s.fault = fault;
+    if (is_shutting_down() || s.off_reserved) {
+        s.show_fault_in_off = true;
+        enter_state(ST_OFF);
+        return;
+    }
+    s.brew_to_finish = s.state == ST_BREW && s.brew != BREW_WAIT_UNIT && s.brew != BREW_GRIND &&
+                       !(s.brew == BREW_RETURN && s.unit_returned);
+    enter_state(ST_FAULT);
+}
+
+/* 유닛 걸림이 남 (7.5). 커피만 막고, 유닛이 필요 없는 동작은 계속한다. */
+static void block_coffee_for_jam(const ctrl_in_t *in)
+{
+    abandon_unit();
+    if (is_shutting_down() || s.off_reserved) {
+        s.show_fault_in_off = true;
+        enter_state(ST_OFF);
+    } else if (s.state == ST_BREW || s.state == ST_START_RINSE ||
+               s.state == ST_START_RINSE_WAIT) {
+        enter_ready_or_preheat(in);
+    }
+}
+
+/* 고장 감지 (7.1). 이 주기에 더 할 동작이 없으면(상태가 바뀜) true. */
+static bool handle_new_faults(const ctrl_in_t *in)
+{
+    const state_t before = s.state;
+    const int32_t fault = stop_fault(in);
+    const bool jam = move_failed(in);
+
+    if (jam) {
+        s.unit_jammed = true;    /* 정지 고장과 함께 나도 둘 다 기억한다 */
+    }
+    if (fault != FAULT_NONE) {
+        stop_for_fault(fault);
+    } else if (jam) {
+        block_coffee_for_jam(in);
+    }
+    return s.state != before;
+}
+
+/* 과열이 난 뒤 아직 풀 수 있을 만큼 식지 않음. 과열이 나는 온도보다 낮은 데까지 식어야 한다. */
+static bool overheat_not_cooled(const ctrl_in_t *in)
+{
+    return s.fault == FAULT_OVERHEAT && in->boiler_temp_dc > FAULT_OVERHEAT_CLEAR_DC;
+}
+
+/* 고장을 확인 버튼으로 모두 지웠으면 꺼짐 중 표시도 지운다 (7.7) */
+static void forget_display_if_cleared(void)
+{
+    if (s.fault == FAULT_NONE && !s.unit_jammed) {
+        s.show_fault_in_off = false;
+    }
+}
+
+/* 꺼짐에서 확인 버튼을 누름 (7.6). 표시 중인 것 하나만 지운다. */
+static void acknowledge_in_off(const ctrl_in_t *in)
+{
+    const int32_t now = temp_fault(in->boiler_temp_dc);
+
+    if (overheat_not_cooled(in)) {
+        return;
+    }
+    if (s.fault == FAULT_NONE) {
+        s.unit_jammed = false;
+    } else if (s.fault == FAULT_WATER || now == FAULT_NONE ||
+               (s.fault == FAULT_SENSOR && now == FAULT_OVERHEAT)) {
+        s.fault = FAULT_NONE;
+    }
+    forget_display_if_cleared();
+}
+
+/* 고장으로 취소한 커피의 유닛을 원위치로 돌리기 시작한다 (7.6) */
+static void resume_brew_to_finish(const ctrl_in_t *in)
+{
+    s.water_due = false;
+    s.unit_returned = false;
+    s.timer = 0;
+    enter_state(ST_BREW);
+    if (s.brew == BREW_EXTRACT || s.brew == BREW_RELEASE) {
+        s.brew = BREW_RELEASE;
+        if (!is_brew_paused(in)) {
+            s.timer = 1;         /* 이번 주기가 첫 주기 */
+        }
+        return;
+    }
+    s.brew = BREW_RETURN;
+    start_move(MOTOR_HOME);
+    if (!is_brew_paused(in)) {
+        s.unit_returned = advance_move(in);
+    }
+}
+
+/* 고장 상태에서 확인 버튼을 누름 (7.6) */
+static void acknowledge_stop_fault(const ctrl_in_t *in)
+{
+    const int32_t now = temp_fault(in->boiler_temp_dc);
+
+    if (now != FAULT_NONE) {
+        s.fault = now;           /* 아직 고장이다. 번호만 지금 것으로 바꾼다 */
+        return;
+    }
+    if (overheat_not_cooled(in)) {
+        return;
+    }
+    s.fault = FAULT_NONE;
+    forget_display_if_cleared();
+    if (in->boiler_temp_dc > TEMP_COOLED_DC) {
+        s.cooling_needed = true;
+    }
+    if (s.brew_to_finish && !s.unit_jammed) {
+        resume_brew_to_finish(in);
+    } else if (!s.cooling_needed && !s.been_ready) {
+        enter_state(ST_PREHEAT);
+    } else {
+        enter_ready_or_preheat(in);
+    }
+}
+
+/* 온도가 on_below 미만이면 켜고 off_at 이상이면 끈다. 그 사이는 직전 출력을 유지한다. */
+static bool thermostat(int32_t temp_dc, int32_t on_below, int32_t off_at)
+{
+    if (temp_dc >= off_at) {
+        return false;
+    }
+    return temp_dc < on_below || s.last_heater;
+}
+
+/* 4.1 */
+static bool heater_output(int32_t temp_dc)
+{
+    switch (s.state) {
+    case ST_PREHEAT:
+        return thermostat(temp_dc, TEMP_TARGET_DC, TEMP_TARGET_DC);
+    case ST_READY:
+    case ST_BREW:
+    case ST_HOT_WATER:
+    case ST_START_RINSE_WAIT:
+    case ST_START_RINSE:
+    case ST_OFF_RINSE_WAIT:
+    case ST_OFF_RINSE:
+        return thermostat(temp_dc, TEMP_REHEAT_DC, TEMP_TARGET_DC);
+    case ST_STEAM_HEAT:
+        return thermostat(temp_dc, TEMP_STEAM_DC, TEMP_STEAM_DC);
+    case ST_STEAM_READY:
+    case ST_STEAM:
+        return thermostat(temp_dc, TEMP_STEAM_REHEAT_DC, TEMP_STEAM_DC);
+    case ST_OFF:
+    case ST_COOL:
+    case ST_OFF_COOL:
+    case ST_FAULT:
+        break;
+    }
+    return false;
+}
+
+/* 2장의 표 */
+static void write_state_display(ctrl_out_t *out)
+{
+    out->machine_state = 3;
+    out->service_state = 0;
+    switch (s.state) {
+    case ST_OFF:         out->machine_state = 0; break;
+    case ST_PREHEAT:     out->machine_state = 1; break;
+    case ST_READY:       out->machine_state = 2; break;
+    case ST_BREW:        break;
+    case ST_HOT_WATER:   out->service_state = 1; break;
+    case ST_STEAM_HEAT:  out->service_state = 2; break;
+    case ST_STEAM_READY: out->service_state = 3; break;
+    case ST_STEAM:       out->service_state = 4; break;
+    case ST_COOL:
+    case ST_OFF_COOL:    out->service_state = 5; break;
+    case ST_START_RINSE_WAIT: out->machine_state = 1; break;
+    case ST_START_RINSE:
+    case ST_OFF_RINSE_WAIT:
+    case ST_OFF_RINSE:
+    case ST_FAULT:       break;
+    }
+}
+
+/* 2장, 7.7 */
+static int32_t fault_code_output(void)
+{
+    if (s.state == ST_OFF && !s.show_fault_in_off) {
+        return FAULT_NONE;
+    }
+    if (s.fault != FAULT_NONE) {
+        return s.fault;
+    }
+    return s.unit_jammed ? FAULT_UNIT_JAM : FAULT_NONE;
+}
+
+/* 8.1 */
+static void write_service_lamps(const ctrl_in_t *in, ctrl_out_t *out)
+{
+    const bool on = s.state != ST_OFF;
+
+    out->need_water = (on && (water_low(in) || s.short_water_lamp > 0)) ? 1 : 0;
+    out->need_tray = (on && tray_problem(in)) ? 1 : 0;
+    out->need_grounds = (on && grounds_full()) ? 1 : 0;
+    if (s.short_water_lamp > 0) {
+        s.short_water_lamp--;
+    }
+}
+
+/* 커피 만들기나 유닛 정리에서 유닛 모터를 돌릴 방향 */
+static int32_t motor_output(const ctrl_in_t *in)
+{
+    if (s.move_target == MOTOR_STOP || is_brew_paused(in) || !in->grounds_present) {
+        return MOTOR_STOP;       /* 찌꺼기통이 없으면 정리도 멈춰 둔다 (8.5) */
+    }
+    if (!s.move_backing) {
+        return s.move_target;
+    }
+    /* 빼는 중에 반대쪽 끝에 닿으면 세운다 (1.5, 7.3) */
+    if (s.move_target == MOTOR_PRESS) {
+        return in->unit_at_home ? MOTOR_STOP : MOTOR_HOME;
+    }
+    return in->unit_at_press ? MOTOR_STOP : MOTOR_PRESS;
+}
+
+static void write_outputs(const ctrl_in_t *in, ctrl_out_t *out)
+{
+    const bool pumping = is_pumping(in);
+    const bool grinding = s.state == ST_BREW && s.brew == BREW_GRIND && !is_brew_paused(in);
+    const bool to_brew_side = is_extracting() || is_rinsing();
+    const int32_t motor = motor_output(in);
+
+    write_state_display(out);
+    write_service_lamps(in, out);
+    out->drink_type = s.state != ST_BREW ? 0 : (s.americano ? 2 : 1);
+    out->rinse_active = is_rinsing() ? 1 : 0;
+    out->heater_on = heater_output(in->boiler_temp_dc) ? 1 : 0;
+    out->grinder_on = grinding ? 1 : 0;
+    out->unit_motor = motor;
+    out->pump_on = pumping ? 1 : 0;
+    out->valve_brew = (pumping && to_brew_side) ? 1 : 0;
+    out->valve_hot_water = (pumping && !to_brew_side) ? 1 : 0;
+    out->valve_steam = s.state == ST_STEAM ? 1 : 0;
+
+    out->fault_code = fault_code_output();
+
+    s.last_fault_code = out->fault_code;
+    s.last_homing = motor == MOTOR_HOME && !s.move_backing;
+    s.last_pump = pumping;
+    s.last_heater = out->heater_on != 0;
+}
+
+/* 이번 주기의 상태를 정한다 (1.3) */
+static void update_state(const ctrl_in_t *in, pressed_t *pressed)
+{
+    bool ack;
+
+    /* 오래 쓰지 않은 것도 전원 버튼을 누른 것으로 본다 (6.3). 끄는 중의 누름은 무시한다. */
+    if ((pressed->power || s.idle_cycles >= AUTO_OFF_CYCLES) && !is_shutting_down()) {
+        if (s.state == ST_BREW) {
+            s.off_reserved = true;
+        } else if (s.state == ST_OFF) {
+            power_on(in);
+            return;
+        } else {
+            begin_shutdown(in);
+            if (s.state != ST_OFF && !handle_new_faults(in)) {
+                run_cleaning(in);    /* 하던 정리를 끊지 않는다 (3.3) */
+            }
+            return;
+        }
+    }
+    /* 확인 버튼은 고장 번호가 이미 떠 있을 때만 받는다 (7.6) */
+    ack = pressed->ack && s.last_fault_code != FAULT_NONE;
+    if (s.state == ST_OFF) {
+        if (ack) {
+            acknowledge_in_off(in);
+        }
+        return;
+    }
+    if (s.state == ST_FAULT) {
+        if (ack) {
+            acknowledge_stop_fault(in);
+        }
+        return;
+    }
+    if (handle_new_faults(in)) {
+        return;
+    }
+    if (ack) {                       /* 여기서 떠 있는 고장은 유닛 걸림뿐이다 */
+        s.unit_jammed = false;
+        forget_display_if_cleared();
+        if (s.state == ST_READY && s.start_rinse_due) {
+            enter_ready(in);         /* 미뤄 둔 켤 때 헹굼 */
+            run_cleaning(in);
+            return;
+        }
+        pressed->espresso = false;
+        pressed->americano = false;
+    }
+    switch (s.state) {
+    case ST_PREHEAT:
+        run_preheat(in);
+        break;
+    case ST_READY:
+        run_ready(in, pressed);
+        break;
+    case ST_BREW:
+        run_brew(in);
+        break;
+    case ST_HOT_WATER:
+        run_hot_water(in, pressed->hot_water);
+        break;
+    case ST_STEAM_HEAT:
+    case ST_STEAM_READY:
+    case ST_STEAM:
+        run_steam(in, pressed->steam);
+        break;
+    case ST_COOL:
+    case ST_OFF_COOL:
+        run_cooling(in);
+        break;
+    case ST_START_RINSE_WAIT:
+        run_start_rinse_wait(in);
+        break;
+    case ST_OFF_RINSE_WAIT:
+        run_off_rinse_wait(in);
+        break;
+    case ST_START_RINSE:
+    case ST_OFF_RINSE:
+        run_rinse(in);
+        break;
+    case ST_OFF:
+    case ST_FAULT:
+        break;
+    }
+}
+
+/* 상태가 바뀌기 전, 꺼짐에서도 매 주기 먼저 한다 (1.3) */
+static void update_memory(const ctrl_in_t *in)
+{
+    /* 유닛이 원위치 방향으로 돌아 도착했으면 원두를 버린 것이다 (3.4) */
+    if (s.last_homing && in->unit_at_home) {
+        s.grounds_left = false;
+        s.pressure_left = false;
+    }
+    /* 식힘 필요 (4.5, bugs/2.md 1). 커피용 가열은 93.0℃에서 멈추므로, 켰을 때 95.0℃를
+     * 넘으면 스팀으로 데워진 것이다. 전에 스팀을 썼는지는 정전 등으로 모를 수 있어
+     * 기억에 기대지 않고 온도로 정한다. */
+    if (s.state == ST_PREHEAT && in->boiler_temp_dc > TEMP_COOLED_DC) {
+        s.cooling_needed = true;
+    } else if (!is_steam_state() && in->boiler_temp_dc <= TEMP_COOLED_DC) {
+        s.cooling_needed = false;
+    }
+    /* 찌꺼기통을 5초 이상 뺐다가 끼우면 비운 것이다 (8.4) */
+    if (!in->grounds_present) {
+        if (s.grounds_absent_cycles < GROUNDS_EMPTIED_CYCLES) {
+            s.grounds_absent_cycles++;
+        }
+    } else {
+        if (s.grounds_absent_cycles >= GROUNDS_EMPTIED_CYCLES) {
+            s.cups = 0;
+        }
+        s.grounds_absent_cycles = 0;
+    }
+    /* 쓰지 않은 시간 (6.3). 처음 준비가 된 뒤, 커피, 온수, 스팀을 쓰지 않는 동안만 센다.
+     * 여기서 상태는 직전 주기의 것이다. */
+    if (s.been_ready &&
+        (s.state == ST_READY || s.state == ST_PREHEAT || s.state == ST_COOL ||
+         s.state == ST_FAULT)) {
+        s.idle_cycles++;
+    } else {
+        s.idle_cycles = 0;
+    }
+}
+
+/* 직전 주기 0, 이번 주기 1이면 누름 (1.2) */
+static bool detect_press(int32_t button, bool *prev)
+{
+    const bool now = button != 0;
+    const bool pressed = now && !*prev;
+
+    *prev = now;
+    return pressed;
+}
+
+void ctrl_step(const ctrl_in_t *in, ctrl_out_t *out)
+{
+    pressed_t pressed;
+
+    pressed.power = detect_press(in->btn_power, &s.prev_power);
+    pressed.espresso = detect_press(in->btn_espresso, &s.prev_espresso);
+    pressed.americano = detect_press(in->btn_americano, &s.prev_americano);
+    pressed.hot_water = detect_press(in->btn_hot_water, &s.prev_hot_water);
+    pressed.steam = detect_press(in->btn_steam, &s.prev_steam);
+    pressed.ack = detect_press(in->btn_ack, &s.prev_ack);
+
+    measure_flow(in);
+    update_memory(in);
+    update_state(in, &pressed);
+    write_outputs(in, out);
+}

@@ -1,0 +1,755 @@
+#include "controller.h"
+
+/* 시간 단위는 모두 제어 주기(100ms) */
+#define TEMP_TARGET_DC     930  /* 히터 끔, 예열 완료 */
+#define TEMP_REHEAT_DC     920  /* 이 밑으로 식으면 히터 다시 켬 */
+#define TEMP_NOT_READY_DC  880  /* 이보다 식으면 준비 상태를 거둔다 */
+#define TEMP_STEAM_DC      1300 /* 스팀 준비 완료, 히터 끔 */
+#define TEMP_STEAM_REHEAT_DC 1290 /* 스팀을 유지하는 동안 이 밑이면 다시 켬 */
+#define TEMP_COOLED_DC     950  /* 식히기는 여기까지 */
+#define TEMP_TOO_HOT_DC    1000 /* 이보다 뜨거우면 이유와 무관하게 식힌 뒤 추출 */
+#define TEMP_SENSOR_MIN_DC (-100) /* 측정 범위 양 끝 값은 센서 고장으로 본다 */
+#define TEMP_SENSOR_MAX_DC 2000
+#define GRIND_WEAK_TICKS   50   /* 한 잔 분량의 분쇄 시간 */
+#define GRIND_NORMAL_TICKS 70
+#define GRIND_STRONG_TICKS 90
+#define GRIND_MAX_TICKS    100  /* 추출 유닛에 한 번에 들어가는 원두 */
+#define RELIEF_TICKS       20
+#define ESPRESSO_DML       400  /* 한 잔 */
+#define AMERICANO_WATER_DML 1200 /* 한 잔 */
+#define HOT_WATER_DML      2000
+#define MOVE_LIMIT_TICKS   150  /* 유닛이 이 안에 도착하지 않으면 걸린 것 */
+#define NO_FLOW_TICKS      100  /* 물이 이만큼 계속 안 흐르면 펌프 중단 */
+#define PUMP_LIMIT_TICKS   1200 /* 한 잔 */
+#define HOT_WATER_LIMIT_TICKS 6000 /* 온수와 식히기 물에 함께 쓴다 */
+#define STEAM_READY_LIMIT_TICKS 1800
+#define STEAM_ON_LIMIT_TICKS 1200
+#define TANK_MIN_ML        100  /* 이 밑이면 물 보충 */
+#define WATER_SHORT_TICKS  50   /* 물이 모자라 음료를 거절했을 때 표시하는 시간 */
+#define RINSE_DML          300
+#define RINSE_LIMIT_TICKS  900
+#define AUTO_OFF_TICKS     18000 /* 30분 */
+#define GROUNDS_MAX_CUPS   10
+#define GROUNDS_EMPTY_TICKS 50  /* 찌꺼기통을 이만큼 뺐다 끼우면 비운 것 */
+
+typedef enum {
+    ST_OFF,
+    ST_IDLE,    /* 원위치에서 쉬는 중 (예열/준비는 warm으로 구분) */
+    ST_GRIND,
+    ST_PRESS,
+    ST_PUMP,
+    ST_RELIEF,  /* 압력이 빠지기를 기다림 */
+    ST_HOME,    /* 유닛을 원위치로 */
+    ST_ADD_WATER, /* 유닛은 돌아왔고 아메리카노 온수가 남음. 물은 SV_HOT_WATER가 내보낸다 */
+    ST_RINSE    /* 유닛을 원위치에 두고 추출 쪽을 헹구는 중 */
+} state_t;
+
+typedef enum {
+    DRINK_NONE = 0,
+    DRINK_ESPRESSO = 1,
+    DRINK_AMERICANO = 2
+} drink_t;
+
+/* 온수/스팀. 유닛의 움직임(state_t)과 따로 진행된다. */
+typedef enum {
+    SV_NONE,
+    SV_HOT_WATER,
+    SV_STEAM_HEAT,
+    SV_STEAM_READY,
+    SV_STEAM_ON,
+    SV_COOL         /* 온수 노즐로 물을 흘려 보일러를 식히는 중 */
+} service_t;
+
+static state_t state;
+static int32_t ticks;          /* 현재 상태에 들어온 뒤 지난 주기 수 */
+static service_t service;
+static int32_t service_ticks;  /* 현재 service에 들어온 뒤 지난 주기 수 */
+static int32_t too_hot;        /* 1 = 추출 온도로 식어야 함. 전원을 꺼도 유지된다 */
+static int32_t steam_used;     /* 1 = 스팀 때문에 뜨거움. 전원을 꺼도 유지된다 */
+static int32_t making;         /* 1 = 음료를 만드는 중 (RELIEF/HOME 구분용) */
+static drink_t drink;          /* 만드는 음료. 잔 수와 함께 버튼을 누른 순간에 정해진다 */
+static int32_t grind_ticks;    /* 이번 분쇄 시간. 분쇄를 시작하는 순간의 다이얼로 정한다 */
+static int32_t cups;           /* 한 번에 추출하는 잔 수 */
+static int32_t add_water_dml;  /* 추출을 마친 뒤 더할 온수 */
+static int32_t hot_water_dml;  /* SV_HOT_WATER의 목표량 */
+static int32_t warm;           /* 1 = 예열이 끝나 준비된 보일러 */
+static int32_t start_at_home;  /* 원위치로 돌아오면 바로 분쇄 시작 */
+static int32_t turning_off;    /* 하던 일(음료, 유닛 복귀, 헹굼)을 끝내고 꺼짐 */
+static int32_t rinse_pending;  /* 켠 뒤의 헹굼을 아직 시작하지 않음 */
+static int32_t coffee_made;    /* 켠 뒤로 커피를 추출한 적이 있어 끌 때 헹궈야 함 */
+static int32_t idle_ticks;     /* 아무도 쓰지 않은 주기 수 */
+static int32_t volume_dml;
+static int32_t no_flow_ticks;
+static int32_t since_pump;     /* 펌프가 멈춘 뒤 지난 주기 수 */
+static int32_t heating;
+static int32_t cool_flowing;   /* SV_COOL에서 물을 흘리는 중. 0 = 물 보충을 기다림 */
+static int32_t paused;         /* 지난 주기에 통이 빠져 분쇄/추출을 멈춰 두었음 */
+static int32_t water_ok;       /* 이번 주기의 물통/물받이 상태 */
+static int32_t tray_ok;
+static int32_t water_short_ticks; /* 거절한 음료의 물 보충 표시가 남은 주기 수 */
+static int32_t water_short_ml; /* 그 음료에 필요한 물 */
+static int32_t grounds_present;
+static int32_t grounds_cups;   /* 찌꺼기통에 쌓인 잔 수. 전원을 꺼도 유지된다 */
+static int32_t grounds_out_ticks; /* 찌꺼기통이 빠져 있은 주기 수 */
+static int32_t puck;           /* 아직 통에 떨어지지 않은 원두의 잔 수. 전원을 꺼도 유지된다 */
+static int32_t prev_power;
+static int32_t prev_espresso;
+static int32_t prev_americano;
+static int32_t prev_hot_water;
+static int32_t prev_steam;
+
+static void enter(state_t next)
+{
+    state = next;
+    ticks = 0;
+}
+
+static int temp_valid(int32_t t)
+{
+    return t > TEMP_SENSOR_MIN_DC && t < TEMP_SENSOR_MAX_DC;
+}
+
+static int steam_active(void)
+{
+    return service == SV_STEAM_HEAT || service == SV_STEAM_READY ||
+           service == SV_STEAM_ON;
+}
+
+/* 꺼져 있는 동안에도 매 주기 부른다. */
+static void update_supplies(const ctrl_in_t *in)
+{
+    water_ok = in->tank_present && in->tank_level_ml >= TANK_MIN_ML;
+    tray_ok = in->tray_present && !in->tray_full;
+    grounds_present = in->grounds_present != 0;
+
+    if (in->tank_present && in->tank_level_ml >= water_short_ml) {
+        water_short_ticks = 0;  /* 채웠으면 바로 끈다 */
+    } else if (water_short_ticks > 0) {
+        water_short_ticks--;
+    }
+
+    if (!grounds_present) {
+        if (grounds_out_ticks < GROUNDS_EMPTY_TICKS) {
+            grounds_out_ticks++;
+        }
+    } else {
+        if (grounds_out_ticks >= GROUNDS_EMPTY_TICKS) {
+            grounds_cups = 0;
+        }
+        grounds_out_ticks = 0;
+    }
+
+    /* 유닛이 원위치로 돌아오면 찌꺼기가 떨어진다. 도중에 끈 잔은 다시 켜서
+     * 유닛이 돌아올 때 센다. */
+    if (puck && in->unit_at_home &&
+        (state == ST_HOME || state == ST_IDLE || state == ST_OFF)) {
+        grounds_cups += puck;
+        puck = 0;
+    }
+}
+
+static int grounds_full(void)
+{
+    return grounds_cups >= GROUNDS_MAX_CUPS;
+}
+
+static int hot_water_allowed(void)
+{
+    return water_ok && tray_ok;
+}
+
+/* 헹굼 물도 펌프로 내보내 물받이로 떨어진다. */
+static int rinse_allowed(void)
+{
+    return water_ok && tray_ok;
+}
+
+static int coffee_allowed(void)
+{
+    return water_ok && tray_ok && grounds_present && !grounds_full();
+}
+
+static int32_t display_state(void)
+{
+    if (state == ST_OFF) {
+        return 0;
+    }
+    if (making || turning_off || state == ST_RINSE ||
+        (service != SV_NONE && service != SV_COOL)) {
+        return 3;
+    }
+    if (rinse_pending && state == ST_IDLE && rinse_allowed()) {
+        return 1;  /* 곧 헹굼을 시작한다. 준비로 잠깐 보이지 않게 한다 */
+    }
+    return warm && !too_hot ? 2 : 1;
+}
+
+static void start_metering(void)
+{
+    volume_dml = 0;
+    no_flow_ticks = 0;
+}
+
+/* 이번 주기의 유량을 더하고, 목표량을 채웠거나 물이 안 나오면 1 */
+static int metering_done(int32_t flow_dml, int32_t target_dml)
+{
+    volume_dml += flow_dml;
+    no_flow_ticks = flow_dml > 0 ? 0 : no_flow_ticks + 1;
+    return volume_dml >= target_dml || no_flow_ticks >= NO_FLOW_TICKS;
+}
+
+/* 쉬는 중이거나 막 켰을 때 유닛을 원위치로. 펌프가 멈춘 지 2초가 안 됐으면
+ * 남은 시간만 기다리고, 아니면 바로 움직인다. */
+static void return_home(void)
+{
+    if (since_pump >= RELIEF_TICKS) {
+        enter(ST_HOME);
+    } else {
+        enter(ST_RELIEF);
+        ticks = since_pump;
+    }
+}
+
+static int32_t grind_ticks_per_cup(int32_t strength)
+{
+    switch (strength) {
+    case 1:  return GRIND_WEAK_TICKS;
+    case 3:  return GRIND_STRONG_TICKS;
+    default: return GRIND_NORMAL_TICKS;  /* 범위를 벗어난 값도 보통으로 */
+    }
+}
+
+static int32_t cups_selected(const ctrl_in_t *in)
+{
+    return in->two_cup_sw ? 2 : 1;
+}
+
+/* 아메리카노는 추출과 온수에 쓸 물이 모두 있어야 시작한다. 모자라면 잠시 표시한다. */
+static int americano_water_enough(const ctrl_in_t *in, int32_t n)
+{
+    int32_t need_ml = (ESPRESSO_DML + AMERICANO_WATER_DML) * n / 10;
+
+    if (in->tank_level_ml >= need_ml) {
+        return 1;
+    }
+    if (water_ok) {  /* 아니면 물 보충 표시가 이미 켜져 있다 */
+        water_short_ticks = WATER_SHORT_TICKS;
+        water_short_ml = need_ml;
+    }
+    return 0;
+}
+
+static void start_order(drink_t type, const ctrl_in_t *in)
+{
+    making = 1;
+    start_at_home = 1;
+    drink = type;
+    cups = cups_selected(in);
+    add_water_dml = type == DRINK_AMERICANO ? AMERICANO_WATER_DML * cups : 0;
+}
+
+/* 예약한 음료를 유닛이 원위치에 온 지금도 시작할 수 있는지 */
+static int order_allowed(const ctrl_in_t *in)
+{
+    return coffee_allowed() &&
+           (drink != DRINK_AMERICANO || americano_water_enough(in, cups));
+}
+
+static void start_grind(int32_t strength)
+{
+    start_at_home = 0;
+    grind_ticks = grind_ticks_per_cup(strength) * cups;
+    if (grind_ticks > GRIND_MAX_TICKS) {
+        grind_ticks = GRIND_MAX_TICKS;
+    }
+    puck = cups;
+    enter(ST_GRIND);
+}
+
+/* 더할 온수를 취소한다. 유닛은 하던 대로 원위치로 돌아간다. */
+static void cancel_add_water(void)
+{
+    add_water_dml = 0;
+}
+
+static void power_off(void)
+{
+    making = 0;
+    drink = DRINK_NONE;
+    cancel_add_water();
+    warm = 0;
+    water_short_ticks = 0;
+    start_at_home = 0;
+    turning_off = 0;
+    rinse_pending = 0;
+    service = SV_NONE;
+    enter(ST_OFF);
+}
+
+static void enter_service(service_t next)
+{
+    service = next;
+    service_ticks = 0;
+    start_metering();
+}
+
+static void start_hot_water(int32_t target_dml)
+{
+    enter_service(SV_HOT_WATER);
+    hot_water_dml = target_dml;
+}
+
+static void start_rinse(void)
+{
+    rinse_pending = 0;
+    start_metering();
+    enter(ST_RINSE);
+}
+
+/* 켠 뒤의 헹굼을 지금 시작할지. 유닛이 원위치에 있을 때 부른다.
+ * 물이나 물받이가 없으면 갖춰질 때까지 미룬다. */
+static int rinse_due(int brew_temp_ok)
+{
+    return rinse_pending && rinse_allowed() && service == SV_NONE &&
+           (start_at_home || (warm && !too_hot && brew_temp_ok));
+}
+
+/* 하던 일이 끝나 끌 차례다. 유닛은 원위치에 있다. */
+static void rinse_and_off(void)
+{
+    making = 0;
+    drink = DRINK_NONE;
+    if (coffee_made && rinse_allowed()) {
+        start_rinse();
+    } else {
+        power_off();  /* 헹굴 수 없으면 그냥 끈다 */
+    }
+}
+
+/* 켜져 있을 때 전원 버튼을 눌렀거나 오래 쓰지 않았다.
+ * 하던 일을 그대로 이어 가면 0, 이번 주기에 멈추었으면 1 */
+static int request_off(int unit_at_home)
+{
+    if (state == ST_GRIND) {
+        turning_off = 1;  /* 만들던 음료는 끝낸다 */
+        return 0;
+    }
+    if (turning_off && !making) {
+        return 0;  /* 이미 끄는 중 */
+    }
+    if (!coffee_made || !rinse_allowed()) {
+        power_off();
+        return 1;
+    }
+    /* 하던 일을 멈추고, 유닛을 원위치로 돌려 헹군 뒤 끈다 */
+    turning_off = 1;
+    making = 0;
+    drink = DRINK_NONE;
+    start_at_home = 0;
+    cancel_add_water();
+    water_short_ticks = 0;
+    enter_service(SV_NONE);
+    if (unit_at_home) {
+        rinse_and_off();
+    } else if (state != ST_HOME) {
+        return_home();
+    }
+    return 1;
+}
+
+/* 음료를 마쳤거나, 유닛이 원위치로 돌아왔다. */
+static void finish(int warm_enough)
+{
+    if (turning_off) {
+        rinse_and_off();
+        return;
+    }
+    if (making) {
+        /* 음료를 만든 직후 조금 식은 정도면 바로 준비 */
+        warm = warm_enough;
+        making = 0;
+        drink = DRINK_NONE;
+        cancel_add_water();
+    }
+    start_at_home = 0;
+    enter(ST_IDLE);
+}
+
+static int cooled(int32_t temp)
+{
+    return temp_valid(temp) && temp <= TEMP_COOLED_DC;
+}
+
+static void start_cooling(int32_t temp)
+{
+    enter_service(cooled(temp) ? SV_NONE : SV_COOL);
+    cool_flowing = water_ok;
+}
+
+static void update_service(const ctrl_in_t *in, int hot_water_edge, int steam_edge)
+{
+    int32_t temp = in->boiler_temp_dc;
+
+    if (steam_active() && !temp_valid(temp)) {
+        start_cooling(temp);  /* 온도를 모르면 스팀을 중단한다 */
+        return;
+    }
+    service_ticks++;
+    switch (service) {
+    case SV_NONE:
+        service_ticks = 0;
+        break;
+    case SV_HOT_WATER:
+        if (hot_water_edge || !in->tank_present ||
+            metering_done(in->flow_dml, hot_water_dml) ||
+            service_ticks >= HOT_WATER_LIMIT_TICKS) {
+            enter_service(SV_NONE);
+        }
+        break;
+    case SV_STEAM_HEAT:
+        if (steam_edge) {
+            start_cooling(temp);
+        } else if (temp >= TEMP_STEAM_DC) {
+            enter_service(SV_STEAM_READY);
+        }
+        break;
+    case SV_STEAM_READY:
+        if (steam_edge) {
+            enter_service(SV_STEAM_ON);
+        } else if (service_ticks >= STEAM_READY_LIMIT_TICKS) {
+            start_cooling(temp);
+        }
+        break;
+    case SV_STEAM_ON:
+        if (steam_edge || service_ticks >= STEAM_ON_LIMIT_TICKS) {
+            start_cooling(temp);
+        }
+        break;
+    case SV_COOL:
+        if (!temp_valid(temp)) {
+            cool_flowing = 0;  /* 온도를 모르는 동안은 물을 멈추고 기다린다 */
+        } else if (cooled(temp)) {
+            enter_service(SV_NONE);
+        } else if (!cool_flowing) {
+            /* 물이 없으면 펌프 없이 식히다가, 채워지면 흘리기 시작한다 */
+            service_ticks = 0;
+            start_metering();
+            cool_flowing = water_ok;
+        } else if (metering_done(in->flow_dml, INT32_MAX) ||
+                   service_ticks >= HOT_WATER_LIMIT_TICKS) {
+            if (water_ok) {
+                /* 물이 있는데도 안 되면 그만둔다. too_hot이 남아 저절로 식기를 기다린다 */
+                enter_service(SV_NONE);
+            } else {
+                cool_flowing = 0;
+            }
+        }
+        break;
+    }
+}
+
+/* 꺼져 있는 동안에도 불러서, 껐다 켜도 뜨거운 보일러로 추출하지 않게 한다. */
+static void update_too_hot(int32_t temp)
+{
+    if (steam_active()) {
+        too_hot = 1;
+        steam_used = 1;
+    } else if (temp_valid(temp)) {
+        if (cooled(temp)) {
+            too_hot = 0;
+            steam_used = 0;
+        } else if (temp > TEMP_TOO_HOT_DC && !making) {
+            too_hot = 1;
+        }
+    }
+}
+
+/* 30분 동안 아무도 쓰지 않았으면 1. 버튼을 누르거나 기기가 동작을 하는 동안은
+ * 쓰는 것으로 본다. 사람이나 물, 온도를 기다리며 멈춰 있는 시간은 센다. */
+static int unused_too_long(int any_edge)
+{
+    int busy = (making && !paused) || state == ST_RINSE ||
+               service == SV_HOT_WATER || service == SV_STEAM_ON;
+
+    if (state == ST_OFF || any_edge || busy) {
+        idle_ticks = 0;
+        return 0;
+    }
+    idle_ticks++;
+    if (idle_ticks < AUTO_OFF_TICKS) {
+        return 0;
+    }
+    idle_ticks = 0;
+    return 1;
+}
+
+static void update_state(const ctrl_in_t *in, int power_edge, int espresso_edge,
+                         int americano_edge, int hot_water_edge, int steam_edge)
+{
+    int32_t temp = in->boiler_temp_dc;
+    int warm_enough = temp_valid(temp) && temp >= TEMP_NOT_READY_DC;
+    /* 이미 준비로 표시된 상태에서 누른 것만 받는다. 유닛 위치와는 무관하다. */
+    int brew_temp_ok = warm_enough && temp <= TEMP_TOO_HOT_DC;
+    int can_start = display_state() == 2 && brew_temp_ok;
+
+    if ((state == ST_PUMP && !paused) || state == ST_RINSE) {
+        since_pump = 0;
+    } else if (since_pump < RELIEF_TICKS) {
+        since_pump++;
+    }
+
+    if (unused_too_long(power_edge || espresso_edge || americano_edge ||
+                        hot_water_edge || steam_edge)) {
+        power_edge = 1;  /* 전원 버튼을 누른 것과 같다 */
+    }
+    if (power_edge) {
+        if (state == ST_OFF) {
+            heating = 1;
+            rinse_pending = 1;
+            coffee_made = 0;
+            if (steam_used) {
+                start_cooling(temp);
+            }
+            /* 추출 도중 꺼졌을 수 있으므로 유닛부터 원위치로 돌린다 */
+            if (in->unit_at_home) {
+                enter(ST_IDLE);
+            } else {
+                return_home();
+            }
+            return;
+        }
+        if (request_off(in->unit_at_home)) {
+            return;
+        }
+    }
+
+    if (!paused && ticks < INT32_MAX) {
+        ticks++;
+    }
+
+    if (state != ST_OFF && !making) {
+        if (!warm_enough) {
+            warm = 0;
+        } else if (temp >= TEMP_TARGET_DC) {
+            warm = 1;
+        }
+    }
+    update_service(in, hot_water_edge, steam_edge);
+    if (can_start) {
+        if (espresso_edge && coffee_allowed()) {
+            start_order(DRINK_ESPRESSO, in);
+        } else if (americano_edge && americano_water_enough(in, cups_selected(in)) &&
+                   coffee_allowed()) {
+            start_order(DRINK_AMERICANO, in);
+        } else if (hot_water_edge && hot_water_allowed()) {
+            start_hot_water(HOT_WATER_DML);
+        } else if (steam_edge) {
+            enter_service(SV_STEAM_HEAT);
+        }
+    }
+
+    switch (state) {
+    case ST_OFF:
+        break;
+    case ST_IDLE:
+        if (!in->unit_at_home) {
+            return_home();
+        } else if (rinse_due(brew_temp_ok)) {
+            start_rinse();
+        } else if (start_at_home) {
+            if (order_allowed(in)) {
+                start_grind(in->strength);
+            } else {
+                finish(warm_enough);  /* 먼저 헹구는 사이 막혔다 */
+            }
+        }
+        break;
+    case ST_GRIND:
+        if (ticks >= grind_ticks) {
+            enter(ST_PRESS);
+        }
+        break;
+    case ST_PRESS:
+        if (in->unit_at_press) {
+            start_metering();
+            if (in->tank_present) {
+                coffee_made = 1;
+                enter(ST_PUMP);
+            } else {
+                cancel_add_water();
+                enter(ST_RELIEF);
+            }
+        } else if (ticks >= MOVE_LIMIT_TICKS) {
+            cancel_add_water();
+            enter(ST_RELIEF);
+        }
+        break;
+    case ST_PUMP:
+        if (paused) {
+            no_flow_ticks = -1;  /* 멈춰 둔 주기에 물이 안 흐른 것은 세지 않는다 */
+        }
+        if (metering_done(in->flow_dml, ESPRESSO_DML * cups) ||
+            !in->unit_at_press || !in->tank_present ||
+            ticks >= PUMP_LIMIT_TICKS * cups) {
+            if (volume_dml < ESPRESSO_DML * cups || !in->tank_present) {
+                cancel_add_water();  /* 제대로 못 뽑았으면 온수를 더하지 않는다 */
+            }
+            enter(ST_RELIEF);
+        }
+        break;
+    case ST_RELIEF:
+        if (ticks >= RELIEF_TICKS) {
+            /* 아메리카노의 온수는 유닛이 돌아가는 동안 함께 내보낸다.
+             * start_at_home이면 아직 시작하지 않은 음료다. */
+            if (add_water_dml > 0 && !start_at_home) {
+                if (in->tank_present) {
+                    start_hot_water(add_water_dml);
+                }
+                cancel_add_water();
+            }
+            enter(ST_HOME);
+        }
+        break;
+    case ST_HOME:
+        if (in->unit_at_home) {
+            if (rinse_due(brew_temp_ok)) {
+                start_rinse();  /* 예약한 음료는 헹군 뒤에 시작한다 */
+            } else if (start_at_home && order_allowed(in)) {
+                start_grind(in->strength);
+            } else if (making && service == SV_HOT_WATER) {
+                enter(ST_ADD_WATER);  /* 온수가 끝나기를 기다린다 */
+            } else {
+                finish(warm_enough);  /* 기다리는 사이 막혔으면 예약도 취소된다 */
+            }
+        } else if (ticks >= MOVE_LIMIT_TICKS) {
+            /* 유닛이 걸림: 모터를 계속 돌리지 않고 끈다. 다시 켜면 재시도한다. */
+            power_off();
+        }
+        break;
+    case ST_ADD_WATER:
+        if (service == SV_NONE) {
+            finish(warm_enough);
+        }
+        break;
+    case ST_RINSE:
+        /* 물통을 빼거나 물이 안 나와 끝난 헹굼은 다시 하지 않는다 */
+        if (metering_done(in->flow_dml, RINSE_DML) || !in->tank_present ||
+            !in->unit_at_home || ticks >= RINSE_LIMIT_TICKS) {
+            if (turning_off) {
+                power_off();
+            } else {
+                enter(ST_IDLE);
+            }
+        }
+        break;
+    }
+}
+
+/* 분쇄 중 물받이가, 추출 중 찌꺼기통이 빠져 있으면 끼울 때까지 멈춰 둔다. */
+static int must_pause(const ctrl_in_t *in)
+{
+    return (state == ST_GRIND && !in->tray_present) ||
+           (state == ST_PUMP && !in->grounds_present);
+}
+
+static void update_heater(int32_t temp)
+{
+    int32_t target = steam_active() ? TEMP_STEAM_DC : TEMP_TARGET_DC;
+    int32_t reheat = steam_active() ? TEMP_STEAM_REHEAT_DC : TEMP_REHEAT_DC;
+
+    if (state == ST_OFF || !temp_valid(temp) || temp >= target) {
+        heating = 0;
+    } else if (temp < reheat || service == SV_STEAM_HEAT || (!making && !warm)) {
+        heating = 1;
+    }
+}
+
+static int32_t display_service(void)
+{
+    switch (service) {
+    case SV_HOT_WATER:   return 1;
+    case SV_STEAM_HEAT:  return 2;
+    case SV_STEAM_READY: return 3;
+    case SV_STEAM_ON:    return 4;
+    case SV_COOL:        return 5;
+    case SV_NONE:        break;
+    }
+    return display_state() == 1 && too_hot ? 5 : 0;
+}
+
+void ctrl_init(void)
+{
+    power_off();
+    start_metering();
+    service_ticks = 0;
+    grind_ticks = 0;
+    cups = 1;
+    coffee_made = 0;
+    idle_ticks = 0;
+    hot_water_dml = 0;
+    too_hot = 0;
+    steam_used = 0;
+    since_pump = RELIEF_TICKS;
+    heating = 0;
+    cool_flowing = 0;
+    paused = 0;
+    water_ok = 0;
+    tray_ok = 0;
+    water_short_ml = 0;
+    grounds_present = 0;
+    grounds_cups = 0;
+    grounds_out_ticks = 0;
+    puck = 0;
+    prev_power = 0;
+    prev_espresso = 0;
+    prev_americano = 0;
+    prev_hot_water = 0;
+    prev_steam = 0;
+}
+
+void ctrl_step(const ctrl_in_t *in, ctrl_out_t *out)
+{
+    int power_edge = in->btn_power && !prev_power;
+    int espresso_edge = in->btn_espresso && !prev_espresso;
+    int americano_edge = in->btn_americano && !prev_americano;
+    int hot_water_edge = in->btn_hot_water && !prev_hot_water;
+    int steam_edge = in->btn_steam && !prev_steam;
+    int nozzle_open;
+
+    prev_power = in->btn_power;
+    prev_espresso = in->btn_espresso;
+    prev_americano = in->btn_americano;
+    prev_hot_water = in->btn_hot_water;
+    prev_steam = in->btn_steam;
+
+    update_supplies(in);
+    update_state(in, power_edge, espresso_edge, americano_edge, hot_water_edge,
+                 steam_edge);
+    paused = must_pause(in);
+    update_too_hot(in->boiler_temp_dc);
+    update_heater(in->boiler_temp_dc);
+
+    out->machine_state = display_state();
+    out->heater_on = heating;
+    out->grinder_on = state == ST_GRIND && !paused;
+    out->unit_motor = 0;
+    if (state == ST_PRESS && !in->unit_at_press) {
+        out->unit_motor = 1;
+    } else if (state == ST_HOME && !in->unit_at_home) {
+        out->unit_motor = 2;
+    }
+    nozzle_open = service == SV_HOT_WATER ||
+                  (service == SV_COOL && cool_flowing &&
+                   temp_valid(in->boiler_temp_dc));
+    out->valve_brew = (state == ST_PUMP && !paused) || state == ST_RINSE;
+    out->pump_on = out->valve_brew || nozzle_open;
+    out->valve_hot_water = nozzle_open;
+    out->valve_steam = service == SV_STEAM_ON;
+    out->service_state = display_service();
+    out->drink_type = (int32_t)drink;
+    out->rinse_active = state == ST_RINSE;
+    /* 꺼져 있으면 표시등도 끈다 */
+    out->need_water = state != ST_OFF && (!water_ok || water_short_ticks > 0);
+    out->need_tray = state != ST_OFF && !tray_ok;
+    out->need_grounds = state != ST_OFF && grounds_full();
+}

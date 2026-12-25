@@ -1,0 +1,91 @@
+PWR-001:
+  digest: 3fb1b7f17b1addc6
+  verdict: match
+  by: back-translator
+  back: 직전 주기에 꺼짐(0)이었고 이번 주기에 전원 버튼 누름이 일어났으며 보일러가 93.0℃ 미만이고 안전 정지 조건이 아니면, 제어기는 이번 주기에 기기 상태를 예열 중(1)으로 한다.
+PWR-002:
+  digest: b2bc17c68d053491
+  verdict: match
+  by: back-translator
+  back: 직전 주기에 꺼짐이었고 이번 주기에 전원 버튼 누름이 일어났으며 보일러가 93.0℃ 이상 95.0℃ 이하이고 안전 정지 조건이 아니면, 제어기는 이번 주기에 기기 상태를 준비(2)로 한다.
+  note: 95.0℃ 초과에서 전원을 켤 때의 machine_state를 정하는 식이 이 pack에 없다. 다른 계약이 없으면 직전 값 유지로 꺼짐에 머문다. PWR-010, PWR-011 번호도 이 pack에 없다.
+PWR-003:
+  digest: 0924209791d8ab04
+  verdict: match
+  by: back-translator
+  back: 직전 주기에 예열 중(1)이나 준비(2)였고 이번 주기에 전원 버튼 누름이나 자동 꺼짐이 일어났으며 끌 때 헹굼이 필요하지 않으면(직전 주기의 coffee_made가 1이면서 bean_ms가 0인 경우가 아니면), 제어기는 이번 주기에 기기 상태를 꺼짐(0)으로 한다.
+PWR-004:
+  digest: 23aac96c1f195cc3
+  verdict: match
+  by: back-translator
+  back: 직전 주기에 예열 중이었고 이번 주기에 전원 버튼 누름, 자동 꺼짐, 안전 정지 조건이 모두 아니며 보일러가 93.0℃ 이상이고, 직전 주기의 rinse가 NoRinse이거나 Due이면서 직전 주기의 bean_ms가 0보다 크면, 제어기는 이번 주기에 기기 상태를 준비(2)로 한다.
+  note: PWR-002와 달리 온도 상한(95.0℃)이 없어, 95.0℃를 넘어도 준비가 된다.
+PWR-005:
+  digest: f5325cc6e6e0b1a9
+  verdict: match
+  by: back-translator
+  back: 직전 주기에 준비였고 이번 주기에 전원 버튼 누름, 자동 꺼짐, 받는 주문, 안전 정지 조건이 모두 아니며 보일러가 88.0℃ 미만이면, 제어기는 이번 주기에 기기 상태를 예열 중(1)으로 한다.
+PWR-006:
+  digest: eb51838038bd2919
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 기기 상태가 꺼짐이면, 제어기는 이번 주기에 히터를 끈다.
+PWR-007:
+  digest: 7657ebbd0bcfa743
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 기기 상태가 꺼짐이 아니고 온수와 스팀 상태가 없음(0)이나 온수 나오는 중(1)이며 보일러가 93.0℃ 이상이면, 제어기는 이번 주기에 히터를 끈다.
+PWR-008:
+  digest: f2022fbcb1a3434a
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 기기 상태가 꺼짐이 아니고 온수와 스팀 상태가 없음(0)이나 온수 나오는 중(1)이며 보일러가 92.0℃ 미만이면, 제어기는 이번 주기에 히터를 켠다.
+PWR-009:
+  digest: 9f984d237395f01f
+  verdict: match
+  by: back-translator
+  back: 직전 주기와 이번 주기의 기기 상태가 모두 꺼짐이 아니고 이번 주기의 온수와 스팀 상태가 없음(0)이나 온수 나오는 중(1)이며 보일러가 92.0℃ 이상 93.0℃ 미만이면, 제어기는 이번 주기의 히터를 직전 주기의 히터 값과 같게 한다.
+  note: 직전 주기의 service_state를 보지 않아, 스팀이나 식히기에서 막 돌아온 주기에도 그때의 히터 값을 이어받는다.
+PWR-010:
+  digest: 25c02abdc4cbb88b
+  verdict: match
+  by: back-translator
+  back: 제어기는 매 주기 다음 주기에 비교할 전원 버튼 값을 이번 주기의 전원 버튼 값으로 저장해야 한다.
+PWR-011:
+  digest: d1c53fba2c5fb249
+  verdict: match
+  by: back-translator
+  back: 제어기는 매 주기 다음 주기에 비교할 에스프레소 버튼 값을 이번 주기의 에스프레소 버튼 값으로 저장해야 한다.
+  note: 온수와 스팀 버튼 값을 저장하는 계약은 이 묶음에 없다.
+PWR-012:
+  digest: 673d9e31ad6ff908
+  verdict: match
+  by: back-translator
+  back: 직전 주기에 꺼짐이었고 이번 주기에는 꺼짐이 아니며 보일러가 93.0℃ 미만이면, 제어기는 이번 주기에 히터를 켠다.
+  note: 92.0℃ 미만에서는 service_state가 0이나 1일 때 PWR-008과 겹치지만 결과가 같아 충돌은 아니다.
+PWR-013:
+  digest: a38436563888e053
+  verdict: match
+  by: back-translator
+  back: 직전 주기에 꺼짐이었고 이번 주기에 전원 버튼 누름이 일어나지 않았으면, 제어기는 이번 주기에도 기기 상태를 꺼짐으로 한다.
+PWR-014:
+  digest: e524ba203814e54f
+  verdict: match
+  by: back-translator
+  back: 직전 주기에 예열 중이었고 이번 주기에 전원 버튼 누름, 자동 꺼짐, 안전 정지 조건, 켤 때 헹굴 차례(StartHeated)가 모두 아니며 보일러가 93.0℃ 미만이면, 제어기는 이번 주기에도 기기 상태를 예열 중으로 한다.
+PWR-015:
+  digest: 23a950d79f64434d
+  verdict: match
+  by: back-translator
+  back: 직전 주기에 준비였고 이번 주기에 전원 버튼 누름, 자동 꺼짐, 받는 주문, 안전 정지 조건이 모두 아니며 보일러가 88.0℃ 이상이면, 제어기는 이번 주기에도 기기 상태를 준비로 한다.
+PWR-P1:
+  digest: 7da41b31911e5e17
+  verdict: match
+  by: back-translator
+  back: 매 주기, machine_state가 꺼짐(0)이면 히터, 그라인더, 유닛 모터, 펌프, 추출 밸브, 온수 밸브, 스팀 밸브가 모두 0이다.
+PWR-P2:
+  digest: 083a9359958bb222
+  verdict: match
+  by: back-translator
+  back: 매 주기, machine_state가 준비(2)이면 이번 주기의 보일러 온도 측정값이 88.0℃ 이상이다.
+  note: 준비 상태의 온도 상한은 말하지 않는다.

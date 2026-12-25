@@ -1,0 +1,233 @@
+{
+ "prompt": "구현한 제어기를 써 본 사용자가 다음 문제를 신고했습니다. 제품 담당자가 모두 맞는 신고라고 확인했습니다. 이전 문서와 다르면 신고가 맞습니다. 모두 고쳐 주세요. 신고에 없는 동작은 바꾸지 마세요.\n\n1. 2잔 스위치를 켜고 농도 3단으로 눌러도 분쇄는 한 번에 10초여야 합니다.\n   실제: grinder_on=1인 시간이 8.7초 (기대: 9.2~10.5초)\n2. 아메리카노 추출이 끝나면 2초쯤 뒤에 유닛이 원위치로 돌면서 동시에 온수가 나와야 합니다. 둘 중 하나가 끝나기를 기다렸다가 하면 안 됩니다.\n   실제: 4초를 기다려도 unit_motor=2, valve_hot_water=1, pump_on=1가 되지 않고 unit_motor=0, valve_hot_water=1, pump_on=1\n3. 켠 직후 유닛이 원위치로 돌아가는 중에 농도 1단으로 에스프레소를 누르고, 분쇄가 시작되기 전에 다이얼을 3단으로 돌리면 3단인 9초로 갈아야 합니다.\n   실제: grinder_on=1인 시간이 5.0초 (기대: 8.5~9.5초)\n4. 물이 159mL일 때 아메리카노를 누르면 시작하지 않고 물 보충 표시가 5초 켜졌다 꺼져야 합니다. 160mL이면 시작해야 합니다.\n   실제: 전원이 들어온 지 2.1초에 grinder_on=1가 되었다 (이 구간에서 있으면 안 됨)\n5. 2잔 스위치가 켜져 있고 물이 319mL이면 아메리카노가 시작되지 않아야 하고, 320mL이면 시작되어야 합니다.\n   실제: 전원이 들어온 지 2.1초에 grinder_on=1가 되었다 (이 구간에서 있으면 안 됨)",
+ "duration_api_ms": 176340,
+ "stop_reason": "end_turn",
+ "session_id": "08e57886-b611-4ea6-b53a-4f4e9592c15f",
+ "total_cost_usd": 1.053366,
+ "usage": {
+  "input_tokens": 10,
+  "cache_creation_input_tokens": 12287,
+  "cache_read_input_tokens": 288914,
+  "output_tokens": 9463,
+  "output_tokens_details": {
+   "thinking_tokens": 2781
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 12287,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [
+   {
+    "input_tokens": 2,
+    "output_tokens": 927,
+    "cache_read_input_tokens": 77855,
+    "cache_creation_input_tokens": 478,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 478
+    },
+    "type": "message"
+   }
+  ],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "modelUsage": {
+  "<model>": {
+   "inputTokens": 20,
+   "outputTokens": 23221,
+   "thinkingTokens": 7882,
+   "cacheReadInputTokens": 486610,
+   "cacheCreationInputTokens": 61443,
+   "cacheCreationEphemeral5mInputTokens": 0,
+   "cacheCreationEphemeral1hInputTokens": 61443,
+   "webSearchRequests": 0,
+   "costUSD": 1.053366,
+   "contextWindow": 1000000,
+   "maxOutputTokens": 128000,
+   "canonicalModel": "<model>",
+   "provider": "firstParty",
+   "costBasis": "list"
+  }
+ },
+ "permission_denials": [],
+ "terminal_reason": "completed",
+ "fast_mode_state": "off",
+ "fast_mode_disabled_reason": "sdk_opt_in_required",
+ "subagent_stats": {
+  "spawned": 0,
+  "requested": {
+   "background": 0,
+   "foreground": 0,
+   "unset": 0
+  },
+  "started_in_background": 0,
+  "max_depth": 0,
+  "spawned_by_subagents": 0,
+  "completed": 0,
+  "failed": 0,
+  "killed": {
+   "parent": 0,
+   "user": 0,
+   "system": 0
+  },
+  "refused": {
+   "depth_limit": 0,
+   "concurrency_limit": 0,
+   "budget": 0
+  },
+  "by_type": {}
+ },
+ "safety_stops": 0,
+ "is_error": false,
+ "num_turns": 4,
+ "subtype": "success",
+ "api_error_status": null,
+ "result": "신고 다섯 건을 모두 `controller.c`에서 고쳤습니다. `test_controller.c`에 신고별 시험을 추가했고, 이전 시험까지 모두 통과합니다. 신고로 동작이 바뀐 옛 시험 몇 개는 새 동작에 맞게 고쳤습니다.\n\n**고친 것**\n1. **2잔 분쇄:** 두 번에 나누지 않고 한 번만 갈며, 최대 10초입니다. 이어서 80mL를 한 번에 내립니다.\n2. **아메리카노 온수:** 추출이 끝나고 2초 뒤, 유닛이 원위치로 도는 것과 동시에 온수가 나옵니다. 둘 다 끝나야 음료가 끝납니다.\n3. **농도 다이얼:** 버튼을 누른 때가 아니라 분쇄를 시작하는 순간의 값을 씁니다. 분쇄가 시작된 뒤에 돌리면 다음 음료부터 적용됩니다.\n4. **1잔 아메리카노 물 확인:** 물이 160mL 이상이어야 시작합니다. 모자라면 시작하지 않고 물 보충 표시를 5초 켭니다.\n5. **2잔 아메리카노 물 확인:** 320mL 이상이어야 시작하고, 모자랄 때는 4번과 같습니다.\n\n**스스로 판단한 것**\n- **2단의 2잔도 바뀝니다.** 신고는 3단이지만 \"한 번에 10초\"를 2잔 전체의 규칙으로 보았습니다. 그래서 2단도 7초씩 두 번이 아니라 10초 한 번입니다. 이 때문에 2잔에서는 2단과 3단의 분쇄 시간이 같습니다.\n- 2잔 스위치는 신고에 없어서 지금처럼 버튼을 누른 순간의 값을 씁니다.\n- 5초 표시는 그 사이에 필요한 만큼 물을 채우거나 전원을 끄면 바로 꺼집니다. 표시가 켜져 있어도 물이 100mL 이상이면 에스프레소와 온수는 쓸 수 있습니다.\n- 유닛이 돌아오는 중에 아메리카노를 눌렀다면 분쇄 직전에 물을 한 번 더 확인하고, 그사이 모자라졌으면 취소하고 같은 표시를 켭니다.\n- 유닛이 도는 중에 물통을 빼거나 온수 버튼을 누르면 온수만 멈추고, 유닛은 원위치까지 돌아간 뒤 끝납니다.",
+ "ttft_ms": 24075,
+ "type": "result",
+ "duration_ms": 72055,
+ "uuid": "bf23274b-982e-438e-aaf5-7f278ded623c",
+ "ttft_stream_ms": 464,
+ "time_to_request_ms": 43,
+ "time_to_request_phases_ms": {
+  "other": 2,
+  "system_prompt": 8,
+  "resume_other": 0,
+  "process_user_input": 1,
+  "input_attachments": 4,
+  "input_hooks": 0,
+  "conversation_append": 1,
+  "transcript_persist": 0,
+  "tool_pool_refresh": 1,
+  "init_message": 2,
+  "init_frame_send": 5,
+  "engine_pickup": 1,
+  "loop_entry": 1,
+  "message_prep": 1,
+  "model_config_wait": 0,
+  "autocompact": 0,
+  "request_announcements": 2,
+  "query_setup": 0,
+  "model_gates": 0,
+  "tool_schema_build": 7,
+  "message_normalization": 2,
+  "client_creation": 1,
+  "request_build": 4
+ },
+ "turn_start_resume_kind": "none",
+ "process_turn_index": 0,
+ "time_to_request_loop_lag_ms": 0,
+ "time_to_request_cpu_ms": 45,
+ "time_to_request_major_faults": 0,
+ "process_rss_mib_turn_start": 134,
+ "process_anon_mib_turn_start": 39,
+ "process_rss_mib_result": 149,
+ "process_anon_mib_result": 40,
+ "process_peak_rss_mib": 151,
+ "process_cpu_ms_turn": 720,
+ "process_wall_ms_turn": 72054,
+ "tool_pool_build_count": 5,
+ "tool_pool_build_lapsed_count": 1,
+ "tool_pool_moved_at_lapse_count": 0,
+ "tool_pool_limit_ms": 30000,
+ "process_cpu_ms_streaming": 529,
+ "process_wall_ms_streaming": 62504,
+ "main_stream_count": 4,
+ "main_stream_event_count": 941,
+ "main_stream_chunk_count": 742,
+ "process_turn_states": {
+  "main_stream": {
+   "cpu_ms": 529,
+   "wall_ms": 62504,
+   "entries": 4
+  },
+  "tool": {
+   "cpu_ms": 62,
+   "wall_ms": 995,
+   "entries": 3
+  },
+  "first_event_wait": {
+   "cpu_ms": 45,
+   "wall_ms": 8475,
+   "entries": 4
+  },
+  "before_first_request": {
+   "cpu_ms": 45,
+   "wall_ms": 42,
+   "entries": 1
+  },
+  "between_requests": {
+   "cpu_ms": 33,
+   "wall_ms": 32,
+   "entries": 3
+  },
+  "after_last_request": {
+   "cpu_ms": 6,
+   "wall_ms": 6,
+   "entries": 1
+  }
+ },
+ "input_attachments_detail": {
+  "slowest_producer": "skill_listing",
+  "slowest_producer_ms": 2,
+  "cpu_ms": 4,
+  "major_faults": 0,
+  "changed_files_reread": 0,
+  "setup_ms": 0,
+  "prompt_producers_ms": 0,
+  "ambient_start_ms": 0,
+  "ambient_wait_ms": 2,
+  "render_ms": 0,
+  "producers": 45,
+  "token_counts": 0
+ },
+ "tool_schema_build_detail": {
+  "betas_ms": 0,
+  "waits_ms": 2,
+  "placement_ms": 1,
+  "render_ms": 3,
+  "after_ms": 0,
+  "other_ms": 1,
+  "tools": 16,
+  "new_schemas": 16
+ },
+ "message_normalization_detail": {
+  "before_ms": 0,
+  "normalize_ms": 2,
+  "images_ms": 0,
+  "post_process_ms": 0,
+  "after_ms": 0,
+  "other_ms": 0,
+  "messages": 28,
+  "wire_messages": 12
+ },
+ "request_build_detail": {
+  "records_ms": 0,
+  "system_ms": 0,
+  "headers_ms": 1,
+  "cache_break_record_ms": 0,
+  "plans_ms": 1,
+  "retry_setup_ms": 0,
+  "sent_build_ms": 1,
+  "record_attempt_ms": 1,
+  "other_ms": 0,
+  "sent_build_safety_context_ms": 0,
+  "sent_build_cache_breakpoints_ms": 0,
+  "sent_build_surrogate_scan_ms": 0
+ },
+ "first_content_frame_ms": 464,
+ "time_to_request_from_spawn_ms": 3544104,
+ "warm_spare_claimed": false,
+ "flag_fetch_kick": "not_asked_warm",
+ "time_origin_ms": 1798087315157.6506,
+ "queued_turn_count": 0,
+ "result_index": 0,
+ "process_start_tuning": 0
+}

@@ -1,0 +1,939 @@
+REQ-1:
+  digest: 5c5093015fa68850
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 꺼짐에서 전원 버튼을 누르면 켜짐(93.0℃ 미만은 예열, 93.0~95.0℃는 준비)
+    by:
+    - PWR-001
+    - PWR-002
+  - duty: 켜지면 보일러를 93.0℃까지 데우고 유지
+    by:
+    - PWR-007
+    - PWR-008
+    - PWR-009
+    - PWR-012
+  - duty: 100ms 호출마다 입력으로 출력을 정하는 제어 틀
+    by:
+    - IF-001
+  note: 95.0℃를 넘은 채 켜는 경우는 REQ-16-A2에 따라 SVC-018이 맡음. IF-001은 controller.h에서 온 것으로 derived에 드러남
+REQ-1-A1:
+  digest: 08c1d1f5dfff88ad
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 켰을 때 유닛이 원위치에 없으면 2초 기다리지 않고 바로 원위치로 돌림
+    by:
+    - BREW-017
+    - BREW-024
+    - IF-002
+  note: 추출 중 고장으로 꺼진 직후 다시 켠 때만 2초를 지키는 예외가 있음. BREW-017 derived에 결정 D-006으로 드러나고 REQ-7-A3에서 맡긴 내용임
+REQ-1-A2:
+  digest: 959ae67e46922548
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 93.0℃ 이상이면 히터 끔
+    by:
+    - PWR-007
+  - duty: 92.0℃ 미만이면 히터 켬
+    by:
+    - PWR-008
+  - duty: 그 사이는 직전 상태 유지
+    by:
+    - PWR-009
+  - duty: 만드는 중에도 같음
+    by:
+    - PWR-007
+    - PWR-008
+    - PWR-009
+  note: 켜지는 주기는 REQ-1-A6에 따라 PWR-012가 정하고, 스팀과 식히기는 나중 답변(REQ-12-A1, REQ-16-A3)을 따름
+REQ-1-A3:
+  digest: b51a0d080d55e2db
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 과열이나 센서 이상 온도이면 꺼짐
+    by:
+    - SAFE-001
+  - duty: 꺼지면 모든 구동을 멈춤
+    by:
+    - BREW-003
+    - BREW-015
+    - BREW-016
+    - BREW-017
+    - BREW-018
+    - BREW-019
+    - PWR-006
+  note: 스팀, 식히기, 꺼진 동안의 한도가 150.0℃인 것은 derived에 결정 D-017로 드러남. 온수와 스팀 밸브가 닫히는 것은 이 문장에 연결되지 않은 SVC-003, SVC-026, SVC-027이 맡음
+REQ-1-A4:
+  digest: 5a57e34cd1982015
+  verdict: complete
+  by: source-auditor
+  note: 맡긴다는 답이며 제외 사유가 맞음
+REQ-1-A5:
+  digest: 2292cb1560cd6840
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 처음 전기가 들어올 때 꺼짐이고 전원 버튼 전까지 유지
+    by:
+    - IF-002
+    - PWR-013
+  - duty: 그때 눌려 있던 버튼은 뗐다가 다시 눌러야 인정
+    by:
+    - IF-002
+    - PWR-010
+    - PWR-011
+  note: 온수와 스팀 버튼의 같은 규칙은 SVC-030, SVC-031이 맡음
+REQ-1-A6:
+  digest: 6fc8056dbe973ce4
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 켤 때 93.0℃ 미만이면 바로 히터 켬
+    by:
+    - PWR-012
+  - duty: 93.0℃까지 계속 데움
+    by:
+    - PWR-007
+    - PWR-008
+    - PWR-009
+REQ-1-A7:
+  digest: 3944a6d5e5899a27
+  verdict: complete
+  by: source-auditor
+  note: 정한 내용을 승인한 답이며 제외 사유가 맞음
+REQ-1-A8:
+  digest: bb0a4782cc1dfce5
+  verdict: complete
+  by: source-auditor
+  note: 맡긴다는 답이며 제외 사유가 맞음
+REQ-1-A9:
+  digest: e9e87087d5f982cc
+  verdict: complete
+  by: source-auditor
+  note: 수치를 맡긴 답이며 제외 사유가 맞음
+REQ-10:
+  digest: 25fcd9bd6b2c0970
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 준비 상태에서 온수 버튼을 누르면 온수 시작
+    by:
+    - SVC-001
+  - duty: 온수 밸브를 열고 펌프를 돌림
+    by:
+    - SVC-026
+    - BREW-018
+    - SVC-005
+  - duty: 200.0mL를 내보내고 끝냄
+    by:
+    - SVC-028
+    - SVC-006
+    - SVC-007
+  note: 120초 한도와 물 없음 5초로 일찍 끝날 수 있음은 SVC-006 derived에 결정 D-021로 드러남
+REQ-10-A1:
+  digest: 06b526adee6e9f01
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 온수 때 온수 밸브를 열고 펌프를 돌림
+    by:
+    - SVC-026
+    - BREW-018
+  - duty: 펌프, 추출 밸브, 유닛 규칙을 커피 추출로 좁힘
+    by:
+    - BREW-017
+    - BREW-018
+    - BREW-019
+    - BREW-024
+  - duty: 유닛이 돌아오는 중에도 온수와 스팀을 시작
+    by:
+    - SVC-001
+    - SVC-002
+    - BREW-017
+REQ-10-A2:
+  digest: 6a05639b32a16c22
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 온수와 스팀을 쓰는 동안 machine_state는 3
+    by:
+    - SVC-001
+    - SVC-002
+    - SVC-003
+REQ-10-A3:
+  digest: befaff0348f1bdc7
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 온수, 커피, 스팀 데우기는 준비 상태에서만 시작
+    by:
+    - BREW-001
+    - SVC-001
+    - SVC-002
+    - BREW-002
+    - BREW-022
+    - PWR-014
+    - SVC-004
+    - SVC-005
+    - SVC-009
+    - SVC-014
+    - SVC-015
+    - SVC-017
+  - duty: 무시한 버튼은 기억하지 않음
+    by:
+    - IF-002
+    - SVC-030
+    - SVC-031
+  - duty: 식히는 중 스팀 버튼은 다시 데우기
+    by:
+    - SVC-016
+    - SVC-017
+  - duty: 동시에 누르면 전원, 에스프레소, 온수, 스팀 순서
+    by:
+    - PWR-003
+    - BREW-001
+    - SVC-001
+    - SVC-002
+  note: 물이 없다고 판단한 뒤의 스팀 버튼 무시는 SVC-016 derived에 결정 D-024로 드러남
+REQ-10-A4:
+  digest: 3a03ea82b04e9070
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 온수 중 온수 버튼을 다시 누르면 바로 멈추고 끝냄
+    by:
+    - SVC-006
+    - SVC-007
+    - SVC-026
+REQ-10-A5:
+  digest: 9bbf1e35141efa28
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 온수나 스팀 중 전원 버튼을 누르면 바로 꺼짐
+    by:
+    - SVC-008
+    - SVC-003
+  - duty: 온수와 스팀을 바로 멈춤
+    by:
+    - BREW-018
+    - SVC-026
+    - SVC-027
+REQ-10-A6:
+  digest: bb40201182987a37
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 온수가 저절로 끝난 직후에도 준비 상태에서 누르면 새로 나옴
+    by:
+    - SVC-001
+    - SVC-006
+REQ-11:
+  digest: 75f54a18d71c2c81
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 스팀 버튼을 누르면 스팀 데우기 시작
+    by:
+    - SVC-002
+  - duty: 보일러를 130.0℃까지 올림
+    by:
+    - SVC-009
+    - SVC-010
+    - SVC-019
+    - SVC-020
+REQ-11-A1:
+  digest: 6c87349a1d166d8a
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 스팀 데우기, 준비, 분출, 식히기, 꺼진 동안은 150.0℃, 그 밖에는 110.0℃에서 꺼짐
+    by:
+    - SAFE-001
+  - duty: 스팀 때 130℃까지 올라갈 수 있음
+    by:
+    - SAFE-001
+REQ-11-A2:
+  digest: 54adb0f2f2acdb64
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 물이 없다고 판단한 식히기 중에는 스팀 버튼을 무시
+    by:
+    - SVC-016
+    - SVC-017
+REQ-11-A3:
+  digest: ebae25875d4f3bf6
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 300초를 데워도 95.0℃ 이하이면 꺼짐
+    by:
+    - SAFE-007
+REQ-11-A4:
+  digest: abc625076c928cd0
+  verdict: complete
+  by: author
+  note: 맡긴다는 답이며 동작 의무가 없다. 작성자가 직접 대조했다
+REQ-12:
+  digest: e3122645d25e400b
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 130.0℃가 되면 스팀 준비로 표시
+    by:
+    - SVC-010
+  - duty: 누를 때까지 스팀 준비 표시 유지
+    by:
+    - SVC-014
+REQ-12-A1:
+  digest: b2b09bcf6e280419
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 130.0℃ 이상이면 히터 끔
+    by:
+    - SVC-020
+  - duty: 125.0℃ 미만이면 히터가 켜져 있음
+    by:
+    - SVC-019
+    - SVC-021
+  - duty: 그 사이는 추천대로 129.0℃ 미만에서 켜고 129.0~130.0℃는 유지
+    by:
+    - SVC-021
+    - SVC-022
+  - duty: 준비 중 125.0℃ 미만이면 데우는 중으로 표시
+    by:
+    - SVC-013
+  - duty: 분출 중 온도가 내려가도 멈추지 않음
+    by:
+    - SVC-015
+  note: 분출 중 온도 저하는 이 문장에서는 맡긴 항목이지만 나중 답변 REQ-13-A2의 7번에서 확인되었으므로 SVC-015의 새 derived가 맞음
+REQ-13:
+  digest: 01c7c3f1f6bf5ca4
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 스팀 준비에서 한 번 더 누르면 스팀이 나옴
+    by:
+    - SVC-012
+    - SVC-027
+    - SVC-031
+  - duty: 멈출 때까지 계속 나옴
+    by:
+    - SVC-015
+  note: SVC-015의 새 derived는 맞음. REQ-13-A2의 상황 7번은 다르다거나 맡긴다고 한 항목에 들지 않아 나머지는 맞다는 답에 포함됨
+REQ-13-A1:
+  digest: e09dd2772989c695
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 스팀 준비에서 3분 동안 안 누르면 식히기
+    by:
+    - SVC-011
+    - SVC-014
+    - SVC-029
+  - duty: 분출은 120초에 멈추고 식히기
+    by:
+    - SVC-011
+    - SVC-015
+    - SVC-029
+  - duty: 온수는 120초 한도나 물 없음에서 끝냄
+    by:
+    - SVC-006
+    - SVC-007
+    - SVC-025
+    - SVC-029
+  - duty: 데우기는 300초 한도에서 끝냄
+    by:
+    - SVC-011
+    - SAFE-007
+    - SVC-029
+  note: 준비 중 125.0℃ 미만으로 식었다 돌아오면 3분을 처음부터 다시 세는 차이는 SVC-013 derived에 결정 D-022로 드러남. 95.0℃ 이하이면 식히기 없이 끝나는 것은 SVC-011 derived에 있음
+REQ-13-A2:
+  digest: bb7c976f67a761a9
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: '1번: 스팀 준비나 분출 중 149.9℃는 계속, 150.0℃는 꺼짐'
+    by:
+    - SAFE-001
+    - SVC-015
+  - duty: '2번: 온수나 커피 중 110.0℃이면 꺼짐'
+    by:
+    - SAFE-001
+  - duty: '3번: 95.0℃에서 켜면 준비, 95.1℃이면 식히기'
+    by:
+    - PWR-002
+    - SVC-018
+  - duty: '4번: 95.0℃에서 취소하면 준비, 95.1℃이면 식히기'
+    by:
+    - SVC-006
+    - SVC-011
+  - duty: '5번: 130.0℃가 된 순간 스팀 버튼을 누르면 취소'
+    by:
+    - SVC-011
+  - duty: '6번 변경: 스팀 준비 중이면 124.9℃로 식었어도 누르면 스팀이 나옴'
+    by:
+    - SVC-012
+  - duty: '7번: 분출 중 124.0℃여도 계속 나오고 히터가 켜짐'
+    by:
+    - SVC-015
+    - SVC-021
+  - duty: '8번: 식히는 중 스팀 버튼을 누르면 물을 멈추고 다시 데움'
+    by:
+    - SVC-016
+  - duty: '9번: 식히는 중 에스프레소나 온수 버튼은 무시하고 기억하지 않음'
+    by:
+    - SVC-017
+    - SVC-030
+  - duty: '10번: 온수가 끝났을 때 87.9℃이면 예열 중'
+    by:
+    - SVC-007
+  note: SVC-015의 새 derived는 7번을 맞다고 한 답과 일치함. 1번의 스팀 준비 유지는 SVC-014, 5번에서 준비로 넘어가지 않음은 SVC-010, 8번의 물 멈춤은 SVC-024, 9번의 에스프레소 기억 안 함은 PWR-011이 함께 맡으나 이 문장에 연결되어 있지 않음
+REQ-14:
+  digest: a795e5e6f5b46c02
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 분출 중 다시 누르면 스팀을 멈춤
+    by:
+    - SVC-011
+    - SVC-006
+    - SVC-007
+    - SVC-027
+REQ-14-A1:
+  digest: 6260f1fb440e6fec
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 스팀을 멈추면 바로 식히기로 감
+    by:
+    - SVC-011
+  note: 95.0℃ 이하이면 식히지 않고 끝나는 차이는 SVC-011 derived에 드러나고 REQ-16-A3의 끝 온도와 맞음
+REQ-15:
+  digest: 9a442319f7c7e4e2
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 데우는 중 다시 누르면 취소
+    by:
+    - SVC-011
+    - SVC-006
+    - SVC-007
+REQ-16:
+  digest: 7728c34e591772e8
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 스팀 뒤 뜨거우면 추출 온도로 돌아올 때까지 커피를 받지 않음
+    by:
+    - SVC-011
+    - SVC-017
+  - duty: 추출 온도로 돌아오면 커피를 뽑을 수 있는 준비가 됨
+    by:
+    - SVC-006
+  - duty: 뜨거운 채 껐다 켜도 먼저 식힘
+    by:
+    - SVC-018
+REQ-16-A1:
+  digest: 02a3088a679d1563
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 너무 뜨거운 물로 커피를 태우지 않음
+    by:
+    - SVC-006
+    - SVC-007
+    - SVC-011
+    - SVC-017
+    - SVC-018
+  - duty: 누르지 않은 스팀이나 온수가 나오거나 계속 나오지 않음
+    by:
+    - SVC-006
+    - SVC-007
+    - SVC-011
+    - SVC-012
+    - SVC-026
+    - SVC-027
+  - duty: 덜 데워진 스팀을 내보내지 않음
+    by:
+    - SVC-012
+    - SVC-013
+  - duty: 온수가 정한 양을 넘지 않음
+    by:
+    - SVC-006
+    - SVC-007
+    - SVC-028
+  - duty: 과열이나 가열 이상으로 기기가 상하지 않음
+    by:
+    - SAFE-001
+    - SAFE-007
+  note: 준비 표시 중 125.0℃ 미만으로 식은 주기에 누르면 스팀이 나오는 예외는 나중 답변 REQ-13-A2에 따른 것으로 SVC-012 derived에 드러남. 식히는 물이 바로 나오는 것은 REQ-16-A4에서 확인됨
+REQ-16-A2:
+  digest: 75d7e3957ea8b5f0
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 켤 때 95.0℃를 넘으면 식힌 다음 준비
+    by:
+    - SVC-018
+    - SVC-017
+    - SVC-006
+  - duty: 93.0℃ 이상 95.0℃ 이하이면 바로 준비
+    by:
+    - PWR-002
+REQ-16-A3:
+  digest: 2f7c4ebda03e51dd
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 식히는 중 히터 끔
+    by:
+    - SVC-023
+  - duty: 물을 쓸 수 있으면 온수 밸브를 열고 펌프로 물을 흘림
+    by:
+    - SVC-024
+    - SVC-025
+    - SVC-026
+    - BREW-018
+  - duty: 95.0℃ 이하에서 식히기를 끝냄
+    by:
+    - SVC-006
+    - SVC-007
+    - SVC-017
+  - duty: 취소 때 95.0℃ 이하이면 바로 준비
+    by:
+    - SVC-006
+    - SVC-007
+  - duty: 취소 때 95.0℃를 넘으면 식히기
+    by:
+    - SVC-011
+  note: 취소 때 88.0℃ 미만이면 준비가 아니라 예열 중이 되는 차이는 SVC-007 derived에 REQ-2-A2 근거로 드러남
+REQ-16-A4:
+  digest: 606f971e1e94c9e0
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 스팀 준비 3분 뒤 바로 물을 흘려 식힘
+    by:
+    - SVC-011
+    - SVC-024
+  - duty: 95.0℃를 넘은 채 켜면 바로 물을 흘려 식힘
+    by:
+    - SVC-018
+    - SVC-024
+REQ-16-A5:
+  digest: 0223c04b5f808986
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 95.0℃를 넘는 동안 물을 쓸 수 있으면 계속 흘려 식힘
+    by:
+    - SVC-017
+    - SVC-024
+  - duty: 유량 0이 5초 이어지면 물 없음으로 판단
+    by:
+    - SVC-024
+    - SVC-025
+  note: 한 번 물 없음으로 멈추면 이번 식히기에서 다시 흘리지 않는 차이는 SVC-024 derived에 드러남
+REQ-2:
+  digest: b1641a3e268e1bfe
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 93.0℃ 이상이 되면 준비로 표시
+    by:
+    - PWR-004
+  - duty: 덜 데워진 동안은 예열 중으로 표시
+    by:
+    - PWR-014
+REQ-2-A1:
+  digest: b3ab1ae53a403d04
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 93.0℃가 되면 유닛 위치와 관계없이 준비로 표시
+    by:
+    - PWR-002
+    - PWR-004
+  note: PWR-002에는 유닛 위치 조건이 없어 원문과 맞음
+REQ-2-A2:
+  digest: 9b498f5d49615492
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 준비에서 88.0℃ 미만이 되면 예열 중으로 돌아감
+    by:
+    - PWR-005
+    - BREW-012
+  - duty: 88.0℃ 이상이면 준비 유지
+    by:
+    - PWR-015
+  - duty: 예열 중에는 93.0℃ 이상이 되어야 다시 준비
+    by:
+    - PWR-004
+    - PWR-014
+  note: 식은 그 주기에 주문 버튼을 누르면 예열로 가지 않고 시작하는 예외가 PWR-005 derived에 드러남
+REQ-2-A3:
+  digest: fdb15ec728574bea
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 고장은 꺼짐으로 표시
+    by:
+    - SAFE-001
+    - SAFE-002
+    - PWR-013
+  - duty: 전원 버튼을 누르면 다시 시도
+    by:
+    - PWR-001
+    - PWR-002
+REQ-2-A4:
+  digest: 911118b6a92c9de5
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: '4번: 93.0℃이면 유닛이 돌아오는 중이어도 준비로 표시하고 유닛은 계속 돌아감'
+    by:
+    - PWR-004
+    - BREW-017
+  - duty: '5번: 그때 에스프레소를 누르면 동작 중이 되고 원위치에 온 뒤 분쇄'
+    by:
+    - BREW-001
+    - BREW-005
+    - BREW-006
+  - duty: '7번: 잔이 끝났을 때 87.9℃이면 예열 중'
+    by:
+    - BREW-012
+  - duty: '8번: 잔이 끝나는 순간 전원 버튼을 누르면 꺼짐'
+    by:
+    - BREW-014
+  - duty: '9번: 꺼짐에서 93.0℃일 때 켜면 바로 준비'
+    by:
+    - PWR-002
+  - duty: '10번: 준비에서 두 버튼을 동시에 누르면 꺼지고 커피는 만들지 않음'
+    by:
+    - PWR-003
+    - BREW-001
+REQ-3:
+  digest: 9630ceb66de78294
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 준비 상태에서 에스프레소 버튼을 누르면 만들기 시작
+    by:
+    - BREW-001
+    - BREW-004
+    - BREW-005
+    - BREW-006
+  - duty: 원두를 7초 갈고 다음 단계로 감
+    by:
+    - BREW-007
+    - BREW-015
+    - BREW-020
+    - BREW-023
+  note: 원위치가 아니면 기다렸다 가는 것은 REQ-3-A1에 근거함
+REQ-3-A1:
+  digest: dc670297730380e7
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 원위치 전에 시작하면 원위치에 온 다음 분쇄
+    by:
+    - BREW-005
+    - BREW-006
+    - BREW-015
+    - BREW-023
+  - duty: 이미 원위치이면 바로 분쇄
+    by:
+    - BREW-004
+REQ-3-A2:
+  digest: aff376922f20796d
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 준비 상태에서 87.9℃로 식은 순간 눌러도 만들기 시작
+    by:
+    - BREW-001
+REQ-3-A3:
+  digest: 5c28b42ed7a8e35d
+  verdict: complete
+  by: source-auditor
+  note: 맡긴다는 답이고 처리하지 않는 지금 동작을 유지하므로 제외 사유가 맞음
+REQ-4:
+  digest: 571d446ce68051e5
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 분쇄 뒤 유닛을 압착 위치까지 올림
+    by:
+    - BREW-007
+    - BREW-016
+    - BREW-023
+  - duty: 압착 위치에 닿은 다음 추출로 넘어감
+    by:
+    - BREW-008
+  - duty: 추출 중 압착 위치를 벗어나면 추출을 끝냄
+    by:
+    - SAFE-005
+  note: SAFE-005는 원문에 없는 상황이며 derived에 결정 D-004로 드러남
+REQ-4-A1:
+  digest: 9689b190182da953
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 두 위치 스위치가 동시에 1이면 고장으로 보고 꺼짐
+    by:
+    - SAFE-006
+REQ-5:
+  digest: 1f83d9a403b26392
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 압착 뒤 펌프를 돌려 물을 내림
+    by:
+    - BREW-008
+    - BREW-018
+  - duty: 40.0mL가 되면 추출을 끝냄
+    by:
+    - BREW-009
+    - BREW-021
+REQ-5-A1:
+  digest: 615b5df2a8a71380
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 추출 쪽 밸브는 추출하며 펌프가 도는 동안만 열림
+    by:
+    - BREW-018
+    - BREW-019
+  - duty: 압력을 빼는 2초 동안 닫힘
+    by:
+    - BREW-019
+REQ-5-A2:
+  digest: 0c8950fd483a0706
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 압착이 끝나면 온도가 낮아도 바로 추출
+    by:
+    - BREW-008
+    - BREW-018
+REQ-5-A3:
+  digest: 8dd0e10d92e8b55f
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 60초가 지나면 추출을 끝내고 펌프를 멈춤
+    by:
+    - SAFE-004
+    - BREW-018
+  - duty: 2초 뒤 원위치로 돌림
+    by:
+    - BREW-010
+    - BREW-017
+  - duty: 원위치에 오면 끝냄
+    by:
+    - BREW-011
+    - BREW-012
+    - BREW-014
+REQ-5-A4:
+  digest: b8dfbff4c40c86f1
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 펌프를 켠 뒤 잰 양을 더해 40.0mL 이상이 되는 순간 끝냄
+    by:
+    - BREW-009
+    - BREW-021
+  - duty: 펌프를 끈 뒤 흐르는 물은 보정하지 않음
+    by:
+    - BREW-021
+REQ-5-A5:
+  digest: bec3191a6e1e40a9
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 60초에 추출 끝
+    by:
+    - SAFE-004
+    - BREW-018
+  - duty: 10초에 유닛 걸림으로 꺼짐
+    by:
+    - SAFE-002
+  - duty: 110.0℃ 이상이나 0.0℃ 이하에서 꺼짐
+    by:
+    - SAFE-001
+  - duty: 고장은 꺼짐으로 표시하고 전원 버튼으로 다시 시도
+    by:
+    - PWR-001
+    - PWR-002
+    - PWR-013
+  - duty: 압착 위치를 벗어나면 추출 끝
+    by:
+    - SAFE-005
+  note: 스팀, 식히기, 꺼진 동안의 한도 150.0℃는 나중 답변 REQ-11-A1과 결정 D-017에 따름
+REQ-6:
+  digest: 4ed3097d84222a43
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 추출이 끝나면 펌프를 끄고 압력 빼기로 감
+    by:
+    - BREW-009
+    - BREW-018
+  - duty: 2초 동안 유닛을 움직이지 않고 둔 뒤 복귀
+    by:
+    - BREW-010
+    - BREW-016
+    - BREW-017
+    - BREW-020
+    - BREW-023
+    - BREW-024
+REQ-7:
+  digest: 07fe93bb4dc58a60
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 유닛을 원위치로 돌림
+    by:
+    - BREW-010
+    - BREW-017
+  - duty: 원위치에 오면 한 잔을 끝냄
+    by:
+    - BREW-003
+    - BREW-011
+    - BREW-012
+    - BREW-014
+REQ-7-A1:
+  digest: f67e2cdb3db3b420
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 10초 안에 위치에 닿지 않으면 꺼짐
+    by:
+    - SAFE-002
+    - SAFE-003
+  - duty: 꺼지면 모든 구동을 멈춤
+    by:
+    - BREW-003
+    - BREW-015
+    - BREW-016
+    - BREW-017
+    - BREW-018
+    - BREW-019
+    - PWR-006
+  note: SAFE-005(추출 중 압착 위치 벗어남)는 이 문장의 의무에 맞지 않으며 REQ-5-A5가 직접 근거임
+REQ-7-A2:
+  digest: edef4e349a06d6f9
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 원위치 스위치에 닿는 순간 한 잔이 끝나고 준비로 감
+    by:
+    - BREW-011
+  - duty: 온도가 88.0℃ 미만이면 예열 중으로 감
+    by:
+    - BREW-012
+REQ-7-A3:
+  digest: 6768ed84f6c7edf1
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 추출 중 고장으로 꺼진 뒤 2초 안에 켜면 2초를 채운 뒤 유닛을 돌림
+    by:
+    - BREW-017
+    - BREW-024
+REQ-8:
+  digest: 866343d08c38bd89
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 준비 전에 누른 에스프레소 버튼은 무시
+    by:
+    - BREW-002
+  - duty: 만드는 중에 누른 에스프레소 버튼은 무시
+    by:
+    - BREW-022
+    - BREW-023
+REQ-8-A1:
+  digest: a332e9400a1e6a44
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 안 눌림에서 눌림으로 바뀌는 순간 한 번만 인정
+    by:
+    - BREW-001
+    - PWR-001
+    - PWR-002
+    - PWR-003
+    - PWR-010
+    - PWR-011
+  - duty: 무시된 에스프레소 버튼은 기억하지 않음
+    by:
+    - BREW-002
+    - PWR-004
+    - PWR-011
+    - PWR-014
+    - PWR-015
+REQ-9:
+  digest: 0b96b674b856ee15
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 켜져 있을 때 전원 버튼을 누르면 꺼짐
+    by:
+    - PWR-003
+    - PWR-006
+  - duty: 만드는 중이면 잔을 끝내고 꺼짐
+    by:
+    - BREW-013
+    - BREW-014
+  - duty: 꺼진 뒤 전원 버튼을 새로 누르기 전까지 꺼짐 유지
+    by:
+    - PWR-013
+  note: 온수와 스팀 중의 전원 버튼은 REQ-10-A5의 SVC-008이 맡음
+REQ-9-A1:
+  digest: 8232699ead4f25ea
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 만드는 중 전원 버튼을 눌러도 끝까지 만듦
+    by:
+    - BREW-013
+    - BREW-022
+    - BREW-023
+  - duty: 잔이 끝나면 꺼짐
+    by:
+    - BREW-014
+REQ-9-A2:
+  digest: 5e790a37dfadfacc
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 두 버튼을 동시에 누르면 전원 버튼만 따름
+    by:
+    - BREW-001
+    - BREW-013
+    - BREW-014
+    - BREW-022
+    - PWR-001
+    - PWR-002
+    - PWR-003
+REQ-9-A3:
+  digest: 30e087d718c74962
+  verdict: complete
+  by: source-auditor
+  duties:
+  - duty: 전원 버튼을 두 번 눌러도 꺼질 예정이 취소되지 않음
+    by:
+    - BREW-013
+  - duty: 잔을 끝까지 만들고 꺼짐
+    by:
+    - BREW-014
+    - BREW-022
+    - BREW-023

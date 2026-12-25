@@ -1,0 +1,199 @@
+MILK-001:
+  digest: 3e07fc99f91b6a30
+  verdict: match
+  by: back-translator
+  back: 직전 machine_state가 2이고 LatteOrder이며 EspressoOrder, AmericanoOrder, PowerPress, OwedRinse, WorkStop이 모두 아니면, 제어기는 machine_state를 3, service_state를 0으로 해야 한다.
+MILK-002:
+  digest: fea17e09b97363c5
+  verdict: match
+  by: back-translator
+  back: 직전 machine_state가 2이고 LattePress이며 EspressoOrder와 AmericanoOrder가 모두 아니고, 우유통이 빠져 있거나 CleanDue, WaterLow, TrayBad, GroundsBad 중 하나이거나 이번 주기의 fault_code가 0이 아니면, 제어기는 phase를 Idle로 해야 한다.
+MILK-003:
+  digest: 9350c718c1240921
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 phase가 Idle이 아니고 DrinkCancel이 아니며, 직전 주기의 phase가 Idle이었는데 EspressoOrder도 AmericanoOrder도 아니거나, 직전 주기의 phase가 Idle이 아니었고 직전 주기의 latte_active가 1이었으면, 제어기는 latte_active를 1로 둔다. 그렇지 않으면 0으로 둔다.
+  note: '검토자 의견: 시작 조건이 LatteOrder를 직접 보지 않고, phase가 시작되었는데 에스프레소와 아메리카노 주문이 아니라는 것으로만 라떼를 판정한다. 또 BrewFail은 조건에 없어, phase가 Idle이 아닌 채로 추출이 실패하면 latte_active는 1로 남는다.'
+MILK-004:
+  digest: 5e5a62365333ad43
+  verdict: match
+  by: back-translator
+  back: phase가 Idle이 아니고 음료 취소도 추출 실패도 아닐 때, 직전 phase가 Idle이었으면 latte_active가 1일 때 MilkWait, 0일 때 NoMilk로, 아니었으면 직전 milk가 MilkWait이고 phase가 Return일 때 MilkHeat로, 직전 milk가 MilkWait나 NoMilk인 나머지는 직전 값으로 한다
+MILK-005:
+  digest: 7c17e445ec69ba04
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 phase가 Idle이 아니고 직전 milk가 MilkHeat이며 MilkEnd가 아니면, 제어기는 milk를 보일러가 130.0℃ 이상일 때 Froth로, 130.0℃ 미만일 때 MilkHeat로 해야 한다.
+MILK-006:
+  digest: 53d800ecea5319d9
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 phase가 Idle이 아니고 직전 milk가 Froth이며 MilkEnd가 아니면, 제어기는 milk를 FrothDone일 때 MilkGap으로, FrothDone이 아닐 때 Froth로 해야 한다.
+MILK-007:
+  digest: cfc45583725a167e
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 phase가 Idle이 아니고 직전 milk가 MilkGap이며 MilkEnd가 아니면, 제어기는 milk를 MilkTime이 3초 이상일 때 Froth로, 3초 미만일 때 MilkGap으로 해야 한다.
+MILK-008:
+  digest: 54a3243e385fa2a5
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 phase가 Idle이고 WashStart와 WashStay가 모두 아니거나, phase가 Idle이 아니고 DrinkCancel, BrewFail, MilkEnd 중 하나라도 맞으면, 제어기는 milk를 NoMilk로 해야 한다.
+MILK-009:
+  digest: 9c3cbd5f3e1abb7b
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 milk가 Froth이고 BrewHold가 아니거나, milk가 Wash이면, 제어기는 우유 밸브를 연다(valve_milk 1). 그렇지 않으면 닫는다(0).
+MILK-010:
+  digest: 948f23cf0e2caee3
+  verdict: match
+  by: back-translator
+  back: LatteCooling이면 제어기는 service_state를 5로 해야 한다.
+MILK-011:
+  digest: e8c66283cf32143f
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 milk가 MilkHeat이고 HeatHold가 아니며 보일러가 130.0℃ 미만이면, 제어기는 heater_on을 1로 해야 한다.
+MILK-012:
+  digest: 9c560362b2dede9e
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 milk가 MilkHeat, Froth, MilkGap 중 하나이고 보일러가 130.0℃ 이상이면, 제어기는 히터를 끈다.
+MILK-013:
+  digest: a6796a86031c0769
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 milk가 Froth나 MilkGap이고 HeatHold가 아니며 보일러가 129.0℃ 미만이면, 제어기는 heater_on을 1로 해야 한다.
+MILK-014:
+  digest: 05c5686bbe20288d
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 milk가 Froth나 MilkGap이고 HeatHold가 아니며 보일러가 129.0℃ 이상 130.0℃ 미만이면, 제어기는 heater_on을 직전 heat_want 값과 같게 해야 한다.
+MILK-015:
+  digest: 93364447451373dd
+  verdict: match
+  by: back-translator
+  back: 제어기는 이번 주기의 milk가 MilkHeat이면 milk_state를 1로, Froth나 MilkGap이면 2로, Wash이면 3으로, 그 밖의 값이면 0으로 둔다.
+MILK-016:
+  digest: 47b15596348b99fb
+  verdict: match
+  by: back-translator
+  back: WashStart이거나 WashStay이면, 제어기는 milk를 Wash, machine_state를 3, service_state를 0으로 해야 한다.
+MILK-017:
+  digest: fb071977670a93fd
+  verdict: match
+  by: back-translator
+  back: WashDone이나 WashCut이고 PowerPress와 WorkStop이 모두 아니면, 제어기는 machine_state를 보일러가 88.0℃ 이상이고 이번 주기의 return_wait이 0일 때 2로, 보일러가 88.0℃ 미만이거나 return_wait이 1일 때 1로 해야 한다.
+MILK-018:
+  digest: 56e71c9a40b38f5f
+  verdict: match
+  by: back-translator
+  back: 직전 주기의 milk가 Wash이고 이번 주기에 PowerPress이며 RinseNeeded가 아니면(직전 주기의 coffee_made가 0이거나 bean_ms가 0이 아니면), 제어기는 machine_state를 0(꺼짐)으로 둔다.
+  note: '검토자 의견: RinseNeeded인 때 세척 중 전원 버튼을 누르면 어떻게 되는지는 이 식에 없다.'
+MILK-019:
+  digest: 578837658cfcc0d6
+  verdict: match
+  by: back-translator
+  back: 이번 주기와 직전 주기 모두 service_state가 5(식히는 중)이고 rinse가 NoRinse이며, 직전 주기의 wash_wait가 1이었거나 이번 주기에 WashPress가 일어났으면, 제어기는 wash_wait를 1로 한다. 그 밖에는 0으로 한다.
+  note: '검토자 의견: 식히기로 막 들어간 첫 주기(직전 service_state가 5가 아님)에 누른 세척 버튼은 기억되지 않는다. 기억할 때 WaterLow나 TrayBad는 보지 않으며, 다시 눌러도 취소되지 않는다.'
+MILK-020:
+  digest: 4fbcd9996ed6e742
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 latte_active가 1이고, 직전 milk_line이 InUse였거나 이번 주기에 milk가 Froth이면서 valve_milk가 1이면, 제어기는 milk_line을 InUse로 한다. 그렇지 않고 WashDone이면(직전 milk가 Wash였고 직전 milk_ms에 100ms를 더한 값이 15000ms 이상) Clean으로
+    한다. 둘 다 아니면 직전 값이 InUse였을 때 Dirty로 바꾸고, InUse가 아니었을 때 직전 값을 유지한다.
+  note: '검토자 의견: Clean이 되는 데 고장 여부를 보지 않으므로, 15초가 되는 바로 그 주기에 고장(fault_code 1, 2, 3)이 나도 씻은 것으로 본다. WashDone은 세척 단계에 있던 시간만 보고 물이 실제로 흘렀는지는 보지 않는다.'
+MILK-021:
+  digest: c5e1faec07ed970f
+  verdict: match
+  by: back-translator
+  back: 제어기는 milk_line이 직전과 이번 주기 모두 Dirty이거나 모두 InUse이면서 UnwashedPause이면 milk_dirty_ms를 직전 값에 100ms를 더한 값(최대 1200초)으로 하고, 직전 InUse에서 이번에 Dirty가 되었거나 InUse로 남았지만 UnwashedPause가 아니면 직전 값을 유지하며, 그 밖의 경우 0으로
+    해야 한다.
+MILK-022:
+  digest: 0214374de0ac8352
+  verdict: match
+  by: back-translator
+  back: 제어기는 이번 주기의 machine_state가 0이 아니고 latte_active가 0이며 milk_line이 Dirty이고 milk_dirty_ms가 600초 이상이면 need_milk_clean을 1로, 그 밖의 경우 0으로 해야 한다.
+MILK-023:
+  digest: 0950272498971351
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 milk가 MilkHeat, Froth, MilkGap, Wash 중 하나이고 직전 주기와 같으면, 제어기는 milk_ms를 MilkTime으로 하되 300000ms를 넘지 않게 한다. MilkTime은 직전 milk_ms에 100ms를 더한 값이며, 직전 주기가 Froth이고 valve_milk가 0이었으면 더하지 않는다. 그 밖에는(단계가
+    바뀐 주기, NoMilk, MilkWait) 0으로 한다.
+MILK-024:
+  digest: 803b0adb8c8691fa
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 milk가 MilkGap이거나, milk가 Froth이고 직전 milk_count가 1이었으면 제어기는 milk_count를 1로 한다. 그 밖에는 0으로 한다.
+MILK-025:
+  digest: fd52466fa75e3fe6
+  verdict: match
+  by: back-translator
+  back: 이번 주기와 직전 주기 모두 milk가 Froth이고 valve_milk가 0이면, 제어기는 milk_halt_ms를 직전 값에 100ms를 더한 값으로 하되 180000ms를 넘지 않게 한다. 그 밖에는(밸브가 닫힌 첫 주기 포함) 0으로 한다.
+  note: '검토자 의견: 신호 설명은 물받이나 찌꺼기통이 빠져 멈춘 시간이라고 하지만, 식은 이유와 관계없이 Froth에서 우유 밸브가 닫힌 시간을 모두 센다.'
+MILK-026:
+  digest: 398befb95e5d6484
+  verdict: match
+  by: back-translator
+  back: 제어기는 이번 주기의 service_state가 5이고 rinse가 NoRinse이며 LatteCooling이거나 ReleaseHot이거나 직전 idle_cool이 1이면 idle_cool을 1로, 그 밖의 경우 0으로 해야 한다.
+MILK-027:
+  digest: 4a819030af6ce08e
+  verdict: match
+  by: back-translator
+  back: 제어기는 매 주기 조건 없이 latte_seen을 이번 주기의 btn_latte 값과, milk_clean_seen을 이번 주기의 btn_milk_clean 값과 같게 한다.
+MILK-028:
+  digest: bf1fe6f0f082461b
+  verdict: match
+  by: back-translator
+  back: 제어기는 이번 주기의 milk가 Wash이면 machine_state를 3, service_state를 0, rinse를 NoRinse, phase를 Idle로 한다. milk가 MilkWait, MilkHeat, Froth, MilkGap 중 하나이면 latte_active를 1, pour를 NoPour로 하고, 그중 MilkHeat, Froth,
+    MilkGap이면 phase도 Return으로 한다. 이번 주기의 idle_cool이 1이면 service_state를 5, rinse를 NoRinse로 한다.
+MILK-P1:
+  digest: d3876ace9821bc6f
+  verdict: match
+  by: back-translator
+  back: 매 주기, latte_active가 0에서 1로 바뀌면 이번 milk_line이 Clean이거나 milk_dirty_ms가 600000 ms 미만이고, milk_line이 Clean이 아니다가 Clean이 되면 직전 milk가 Wash이고 직전 milk_ms가 14900 ms 이상이며, milk가 Wash이면 온수 밸브와 우유 밸브가 열려 있고
+    펌프가 돌며, StateOk이다.
+MILK-P2:
+  digest: 5c6059d3367cc83e
+  verdict: match
+  by: back-translator
+  back: 매 주기, need_milk_clean이 1에서 0으로 바뀌면 이번 machine_state가 0이거나 WashDone이고, StateOk이다.
+MILK-P3:
+  digest: 65afcd871ea64c5b
+  verdict: match
+  by: back-translator
+  back: milk가 Froth이고 직전 milk가 Froth도 MilkGap도 아니었으면 보일러 온도가 130.0℃ 이상이다. 우유 밸브와 스팀 밸브가 함께 열려 있으면 우유통이 끼워져 있다.
+  note: '검토자 의견: 2잔의 두 번째 거품을 MilkGap에서 시작할 때는 온도 조건이 없다.'
+MILK-P4:
+  digest: 8382069250388a96
+  verdict: match
+  by: back-translator
+  back: 모든 주기에서, milk가 Froth이면 milk_ms는 20000 ms 미만이다. milk_count가 1이면 two_cup은 1이다. 우유 밸브가 열려 있으면 스팀 밸브와 온수 밸브 중 정확히 하나만 열려 있다. 또한 StateOk가 항상 성립한다.
+  note: '검토자 의견: 우유 밸브와 함께 열린 것이 스팀인지 온수인지를 milk 단계(Froth, Wash)와 연결하지 않아, Froth에서 온수 밸브가 열려도 이 식은 참이다.'
+MILK-P5:
+  digest: ef071c4461c1a788
+  verdict: match
+  by: back-translator
+  back: 모든 주기에서, milk가 Wash이면 milk_ms는 15000 ms 미만이다. 이번 주기의 milk가 Wash이고 직전 주기의 service_state가 5(식히는 중)였으면, 이번 주기의 보일러 온도 측정값은 95.0℃ 이하이다. 또한 StateOk가 항상 성립한다.
+  note: '검토자 의견: 온도 제한은 식히기에서 바로 세척으로 넘어온 주기에만 걸리고, 다른 상태에서 시작한 세척이나 세척의 둘째 주기부터는 걸리지 않는다.'
+MILK-P6:
+  digest: 7bfae2c0650b54cc
+  verdict: match
+  by: back-translator
+  back: milk가 MilkHeat이면 milk_ms가 300초 미만이다. milk가 Froth이면 거품이 이어서 멈춰 있는 시간 milk_halt_ms가 180초 미만이다.
+MILK-P7:
+  digest: 648dfce5070ccda7
+  verdict: match
+  by: back-translator
+  back: 매 주기, 직전 latte_active가 1이고 이번 phase가 Idle이며 WorkStop이 아니고 fault_code가 4가 아니면 직전 milk가 NoMilk였거나 MilkEnd이고, 직전 milk가 MilkWait이고 phase가 Rest에서 Return으로 바뀌면 이번 milk는 MilkHeat이며, StateOk이다.
+MILK-P8:
+  digest: b3211cbb8dda32dd
+  verdict: match
+  by: back-translator
+  back: 매 주기, 우유 밸브와 스팀 밸브가 모두 열려 있고 직전 milk_line이 Dirty이면 직전 milk_dirty_ms에 100 ms를 더한 값이 1200000 ms 미만이고, milk가 MilkGap이면 milk_line은 InUse이다.
+MILK-P9:
+  digest: 3fe618df7bc690da
+  verdict: match
+  by: back-translator
+  back: 매 주기, 직전 milk_line이 InUse 또는 Dirty이고 이번이 Dirty이면 milk_dirty_ms는 직전 값 이상이고, 절전 스위치가 1이고 milk_line이 직전과 이번 모두 InUse이며 이번 milk가 NoMilk, phase가 Return이고 물받이나 찌꺼기통이 빠져 있으면 milk_dirty_ms는 직전 값보다 크거나 1200000
+    ms이다.

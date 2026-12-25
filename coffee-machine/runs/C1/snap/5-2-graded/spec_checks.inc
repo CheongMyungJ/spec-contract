@@ -1,0 +1,264 @@
+/* gen_checks.py가 만든 파일입니다. 직접 고치지 마세요. */
+#define D_PowerPress ((n.btn_power == 1) && (p.power_seen == 0))
+#define D_EspressoPress ((n.btn_espresso == 1) && (p.espresso_seen == 0))
+#define D_HotWaterPress ((n.btn_hot_water == 1) && (p.hot_water_seen == 0))
+#define D_SteamPress ((n.btn_steam == 1) && (p.steam_seen == 0))
+#define D_AmericanoPress ((n.btn_americano == 1) && (p.americano_seen == 0))
+#define D_AmericanoShort (D_AmericanoPress && (n.tank_present == 1) && (n.tank_level_ml >= 100) && (n.tank_level_ml < ((n.two_cup_sw == 1) ? 320 : 160)))
+#define D_AmericanoOrder (D_AmericanoPress && (!D_WaterLow) && (!D_AmericanoShort) && (!D_TrayBad) && (!D_GroundsBad))
+#define D_OrderPress (D_EspressoOrder || D_AmericanoOrder || D_HotWaterOrder || D_SteamPress)
+#define D_WaterLow ((n.tank_present == 0) || (n.tank_level_ml < 100))
+#define D_TrayBad ((n.tray_present == 0) || (n.tray_full == 1))
+#define D_BinEmptied ((n.grounds_present == 1) && (p.grounds_out_ms >= 5000))
+#define D_GroundsBad ((n.grounds_present == 0) || ((p.grounds_count >= 10) && (!D_BinEmptied)))
+#define D_EspressoOrder (D_EspressoPress && (!D_WaterLow) && (!D_TrayBad) && (!D_GroundsBad))
+#define D_HotWaterOrder (D_HotWaterPress && (!D_WaterLow) && (!D_TrayBad))
+#define D_BrewHold ((n.tray_present == 0) || (n.grounds_present == 0))
+#define D_StepTime (p.phase_ms + ((((p.phase == 2) && (p.grinder_on == 0)) || ((p.phase == 4) && (p.valve_brew == 0))) ? 0 : 100))
+#define D_TempFault ((n.boiler_temp_dc <= 0) || (n.boiler_temp_dc >= 1500) || ((n.boiler_temp_dc >= 1100) && (p.machine_state != 0) && (p.service_state == 0 || p.service_state == 1)))
+#define D_MoveTimeout (((p.move_ms + 100) >= 10000) && (((p.unit_motor == 1) && (n.unit_at_press == 0)) || ((p.unit_motor == 2) && (n.unit_at_home == 0))))
+#define D_SwitchFault ((n.unit_at_home == 1) && (n.unit_at_press == 1))
+#define D_HeatFail ((p.service_state == 2) && ((p.service_ms + 100) >= 300000) && (n.boiler_temp_dc <= 950))
+#define D_SafetyStop (D_TempFault || D_MoveTimeout || D_SwitchFault || D_HeatFail)
+#define D_BrewTarget ((p.two_cup == 1) ? 800 : 400)
+#define D_BrewLimit ((p.two_cup == 1) ? 120000 : 60000)
+#define D_BrewFull ((p.phase == 4) && (p.valve_brew == 1) && ((p.water_dml + n.flow_dml) >= D_BrewTarget))
+#define D_BrewFail ((p.phase == 4) && (!D_BrewFull) && ((D_StepTime >= D_BrewLimit) || ((n.unit_at_press == 0) && (!D_BrewHold))))
+#define D_PourDone ((p.pour == 2) && (((p.valve_hot_water == 1) && ((p.pour_dml + n.flow_dml) >= ((p.two_cup == 1) ? 2400 : 1200))) || ((p.valve_hot_water == 1) && ((p.pour_ms + 100) >= ((p.two_cup == 1) ? 240000 : 120000))) || D_NoWater))
+#define D_DrinkCancel ((n.tank_present == 0) && ((p.phase == 1 || p.phase == 2 || p.phase == 3 || p.phase == 4) || (p.pour != 0)))
+#define D_CupDone ((p.phase == 6) && (n.unit_at_home == 1) && ((p.pour == 0) || D_PourDone || (n.tank_present == 0)))
+#define D_StepDone (((p.phase == 1) && (n.unit_at_home == 1)) || ((p.phase == 2) && (p.bean_ms >= p.grind_ms)) || ((p.phase == 3) && (n.unit_at_press == 1)) || ((p.phase == 4) && (D_BrewFull || D_BrewFail)) || ((p.phase == 5) && (D_StepTime >= 2000)) || ((p.phase == 1 || p.phase == 2 || p.phase == 3 || p.phase == 4) && (n.tank_present == 0)))
+#define D_NoWater ((n.flow_dml == 0) && ((p.dry_ms + 100) >= 5000))
+#define D_SteamAgain ((p.service_state == 5) && (p.rinse != 4) && D_SteamPress && (p.flush_dry == 0) && (!D_NoWater))
+#define D_HotWaterDone ((p.service_state == 1) && (((p.hot_water_dml + n.flow_dml) >= 2000) || D_HotWaterPress || ((p.service_ms + 100) >= 120000) || D_NoWater || (n.tank_present == 0) || (n.tray_present == 0)))
+#define D_SteamEnd (((p.service_state == 2) && (D_SteamPress || ((p.service_ms + 100) >= 300000))) || ((p.service_state == 3) && ((p.service_ms + 100) >= 180000) && (!D_SteamPress)) || ((p.service_state == 4) && (D_SteamPress || ((p.service_ms + 100) >= 120000))))
+#define D_ServiceDone (D_HotWaterDone || (D_SteamEnd && (n.boiler_temp_dc <= 950)) || ((p.service_state == 5) && (p.rinse != 4) && (!D_SteamAgain) && (n.boiler_temp_dc <= 950)))
+#define D_RinseOk ((!D_WaterLow) && (!D_TrayBad) && (n.unit_at_home == 1))
+#define D_StartDue (((!D_SafetyStop) && D_PowerPress && (p.machine_state == 0) && (n.boiler_temp_dc < 600)) || ((!D_SafetyStop) && (!D_PowerPress) && (p.machine_state == 1) && (((p.rinse == 1) && (n.boiler_temp_dc < 930)) || ((p.rinse == 2) && (n.boiler_temp_dc < 880)))))
+#define D_RinseStay ((p.rinse == 3 || p.rinse == 6) && (!D_SafetyStop) && (!D_RinseDone) && (!((p.rinse == 3) && D_PowerPress)))
+#define D_StartHeated ((p.machine_state == 1) && (!D_PowerPress) && (!D_SafetyStop) && (((p.rinse == 1) && (p.bean_ms == 0) && (n.boiler_temp_dc >= 930)) || ((p.rinse == 2) && (n.boiler_temp_dc >= 880))))
+#define D_RinseDone ((p.rinse == 3 || p.rinse == 6) && (((p.rinse_dml + n.flow_dml) >= 300) || (n.tank_present == 0) || (n.tray_present == 0) || (n.unit_at_home == 0) || D_NoWater || ((p.rinse_ms + 100) >= 60000)))
+#define D_AutoOff ((p.machine_state == 1 || p.machine_state == 2) && (p.rinse == 0) && (p.ready_seen == 1) && ((p.idle_ms + 100) >= 1800000) && (!((p.machine_state == 2) && D_OrderPress)))
+#define D_OffRequest (((p.machine_state == 1 || p.machine_state == 2) && (D_PowerPress || D_AutoOff)) || (D_CupDone && ((p.off_pending == 1) || D_PowerPress)) || ((p.service_state != 0) && (p.rinse != 4) && D_PowerPress) || ((p.rinse == 3) && D_PowerPress))
+#define D_RinseNeeded ((p.coffee_made == 1) && (p.bean_ms == 0))
+#define D_OffCooling ((!D_SafetyStop) && (n.boiler_temp_dc > 950) && (((p.rinse == 4) && (!D_PowerPress)) || (D_OffRequest && D_RinseNeeded && (p.service_state != 0))))
+#define D_OffTurn ((!D_SafetyStop) && (!D_OffCooling) && (((p.rinse == 4 || p.rinse == 5) && (!D_PowerPress)) || (D_OffRequest && D_RinseNeeded)))
+#define D_OffTimeout ((p.rinse == 5) && ((p.rinse_ms + 100) >= 60000) && (!D_RinseOk))
+#define D_StateOk ((!(n.phase != 0) == !((n.machine_state == 3) && (n.service_state == 0) && (n.rinse == 0))) && (!(n.phase == 0 || n.phase == 1) || (n.cup_ground == 0)) && (!(n.phase == 2) || ((n.grind_ms >= 5000) && (!(n.cup_ground == 1) || (n.bean_ms < (n.grind_ms + 100))))) && (n.pump_off_ms >= imin(n.bean_ms, 2000)) && (!(n.pour == 1) || ((n.drink_type == 2) && (n.phase == 1 || n.phase == 2 || n.phase == 3 || n.phase == 4 || n.phase == 5))) && (!(n.pour == 2) || ((n.drink_type == 2) && (n.phase == 6))) && (!(n.rinse == 1 || n.rinse == 2) || (n.machine_state == 1)) && (!(n.rinse == 3 || n.rinse == 5 || n.rinse == 6) || ((n.machine_state == 3) && (n.service_state == 0))) && (!(n.rinse == 4) || (n.service_state == 5)) && (!((n.rinse != 0) && (n.rinse != 1)) || (n.bean_ms == 0)) && (!(n.rinse == 1 || n.rinse == 2 || n.rinse == 3) || ((n.ready_seen == 0) && (n.coffee_made == 0))) && (!((n.machine_state == 2) || (n.phase != 0) || (n.coffee_made == 1)) || (n.ready_seen == 1)))
+#define SPEC_CHECKS \
+    CONTRACT("BREW-001/C1", ((p.machine_state == 2) && D_EspressoOrder && (!D_PowerPress) && (!D_SafetyStop)), ((n.machine_state == 3) && (n.service_state == 0))) \
+    CONTRACT("BREW-002/C1", ((D_EspressoPress || D_AmericanoPress) && (p.machine_state != 2)), ((n.phase == 0) || (p.phase != 0))) \
+    CONTRACT("BREW-003/C1", ((n.machine_state != 3) || (n.service_state != 0) || (n.rinse != 0)), (n.phase == 0)) \
+    CONTRACT("BREW-004/C1", ((n.machine_state == 3) && (p.machine_state != 3) && (n.service_state == 0) && (n.rinse == 0) && (n.unit_at_home == 1)), (n.phase == 2)) \
+    CONTRACT("BREW-005/C1", ((n.machine_state == 3) && (p.machine_state != 3) && (n.service_state == 0) && (n.rinse == 0) && (n.unit_at_home == 0)), (n.phase == 1)) \
+    CONTRACT("BREW-006/C1", ((n.machine_state == 3) && (p.phase == 1) && (n.tank_present == 1) && (n.unit_at_home == 1)), (n.phase == 2)) \
+    CONTRACT("BREW-007/C1", ((n.machine_state == 3) && (p.phase == 2) && (n.tank_present == 1) && (p.bean_ms >= p.grind_ms)), (n.phase == 3)) \
+    CONTRACT("BREW-008/C1", ((n.machine_state == 3) && (p.phase == 3) && (n.tank_present == 1) && (n.unit_at_press == 1)), (n.phase == 4)) \
+    CONTRACT("BREW-009/C1", ((n.machine_state == 3) && D_BrewFull), (n.phase == 5)) \
+    CONTRACT("BREW-010/C1", ((n.machine_state == 3) && (p.phase == 5) && (D_StepTime >= 2000)), (n.phase == 6)) \
+    CONTRACT("BREW-011/C1", (D_CupDone && (p.off_pending == 0) && (!D_PowerPress) && (!D_SafetyStop) && (n.boiler_temp_dc >= 880)), (n.machine_state == 2)) \
+    CONTRACT("BREW-012/C1", (D_CupDone && (p.off_pending == 0) && (!D_PowerPress) && (!D_SafetyStop) && (n.boiler_temp_dc < 880)), (n.machine_state == 1)) \
+    CONTRACT("BREW-013/C1", ((n.machine_state == 3) && (n.rinse == 0) && (p.machine_state == 3) && ((p.off_pending == 1) || D_PowerPress)), (n.off_pending == 1)) \
+    CONTRACT("BREW-013/C2", (!((n.machine_state == 3) && (n.rinse == 0) && (p.machine_state == 3) && ((p.off_pending == 1) || D_PowerPress))), (n.off_pending == 0)) \
+    CONTRACT("BREW-014/C1", (D_CupDone && ((p.off_pending == 1) || D_PowerPress) && (!D_RinseNeeded)), (n.machine_state == 0)) \
+    CONTRACT("BREW-015/C1", ((n.phase == 2) && (!D_BrewHold) && (p.bean_ms < n.grind_ms)), (n.grinder_on == 1)) \
+    CONTRACT("BREW-015/C2", (!((n.phase == 2) && (!D_BrewHold) && (p.bean_ms < n.grind_ms))), (n.grinder_on == 0)) \
+    CONTRACT("BREW-016/C1", ((n.phase == 3) && (n.unit_at_press == 0) && (!D_BrewHold)), (n.unit_motor == 1)) \
+    CONTRACT("BREW-016/C2", (!((n.phase == 3) && (n.unit_at_press == 0) && (!D_BrewHold))), (n.unit_motor != 1)) \
+    CONTRACT("BREW-017/C1", ((n.unit_at_home == 0) && (p.pump_off_ms >= 2000) && ((n.machine_state == 1 || n.machine_state == 2) || (n.service_state != 0) || (n.rinse != 0) || ((n.phase == 1 || n.phase == 6) && (!D_BrewHold)))), (n.unit_motor == 2)) \
+    CONTRACT("BREW-017/C2", (!((n.unit_at_home == 0) && (p.pump_off_ms >= 2000) && ((n.machine_state == 1 || n.machine_state == 2) || (n.service_state != 0) || (n.rinse != 0) || ((n.phase == 1 || n.phase == 6) && (!D_BrewHold))))), (n.unit_motor != 2)) \
+    CONTRACT("BREW-018/C1", ((n.valve_brew == 1) || (n.valve_hot_water == 1)), (n.pump_on == 1)) \
+    CONTRACT("BREW-018/C2", (!((n.valve_brew == 1) || (n.valve_hot_water == 1))), (n.pump_on == 0)) \
+    CONTRACT("BREW-019/C1", (((n.phase == 4) && (!D_BrewHold)) || (n.rinse == 3 || n.rinse == 6)), (n.valve_brew == 1)) \
+    CONTRACT("BREW-019/C2", (!(((n.phase == 4) && (!D_BrewHold)) || (n.rinse == 3 || n.rinse == 6))), (n.valve_brew == 0)) \
+    CONTRACT("BREW-020/C1", (n.phase != p.phase), (n.phase_ms == 0)) \
+    CONTRACT("BREW-020/C2", (!(n.phase != p.phase)), (n.phase_ms == imin(D_StepTime, 120000))) \
+    CONTRACT("BREW-021/C1", ((n.phase == 4) && (p.valve_brew == 1)), (n.water_dml == imin((p.water_dml + n.flow_dml), 820))) \
+    CONTRACT("BREW-021/C2", ((n.phase == 4) && (p.phase == 4) && (p.valve_brew == 0)), (n.water_dml == p.water_dml)) \
+    CONTRACT("BREW-021/C3", (!((n.phase == 4) && (p.phase == 4))), (n.water_dml == 0)) \
+    CONTRACT("BREW-022/C1", ((p.machine_state == 3) && (p.service_state == 0) && (p.rinse == 0) && (!D_SafetyStop) && (!D_CupDone)), (n.machine_state == 3)) \
+    CONTRACT("BREW-023/C1", ((n.machine_state == 3) && (n.rinse == 0) && (p.machine_state == 3) && (!D_StepDone)), (n.phase == p.phase)) \
+    CONTRACT("BREW-024/C1", (n.valve_brew == 1), (n.pump_off_ms == 0)) \
+    CONTRACT("BREW-024/C2", (!(n.valve_brew == 1)), (n.pump_off_ms == imin((p.pump_off_ms + 100), 2000))) \
+    CONTRACT("BREW-025/C1", ((p.machine_state == 2) && D_AmericanoOrder && (!D_EspressoOrder) && (!D_PowerPress) && (!D_SafetyStop)), ((n.machine_state == 3) && (n.service_state == 0))) \
+    CONTRACT("BREW-026/C1", ((n.machine_state == 3) && (n.service_state == 0) && (n.rinse == 0) && (!D_DrinkCancel) && (p.machine_state != 3) && D_EspressoOrder), (n.drink_type == 1)) \
+    CONTRACT("BREW-026/C2", ((n.machine_state == 3) && (n.service_state == 0) && (n.rinse == 0) && (!D_DrinkCancel) && (p.machine_state != 3) && (!D_EspressoOrder)), (n.drink_type == 2)) \
+    CONTRACT("BREW-026/C3", ((n.machine_state == 3) && (n.service_state == 0) && (n.rinse == 0) && (!D_DrinkCancel) && (p.machine_state == 3)), (n.drink_type == p.drink_type)) \
+    CONTRACT("BREW-026/C4", (!((n.machine_state == 3) && (n.service_state == 0) && (n.rinse == 0) && (!D_DrinkCancel))), (n.drink_type == 0)) \
+    CONTRACT("BREW-027/C1", ((n.phase != 0) && (p.phase == 0)), (n.two_cup == n.two_cup_sw)) \
+    CONTRACT("BREW-027/C2", ((n.phase != 0) && (p.phase != 0)), (n.two_cup == p.two_cup)) \
+    CONTRACT("BREW-027/C3", (n.phase == 0), (n.two_cup == 0)) \
+    CONTRACT("BREW-028/C1", ((n.phase == 2) && (p.cup_ground == 0) && (n.two_cup == 1)), (n.grind_ms == 10000)) \
+    CONTRACT("BREW-028/C2", ((n.phase == 2) && (p.cup_ground == 0) && (n.two_cup == 0) && (n.strength == 1)), (n.grind_ms == 5000)) \
+    CONTRACT("BREW-028/C3", ((n.phase == 2) && (p.cup_ground == 0) && (n.two_cup == 0) && (n.strength == 3)), (n.grind_ms == 9000)) \
+    CONTRACT("BREW-028/C4", ((n.phase == 2) && (p.cup_ground == 0) && (n.two_cup == 0) && (n.strength != 1) && (n.strength != 3)), (n.grind_ms == 7000)) \
+    CONTRACT("BREW-028/C5", ((n.phase == 2) && (p.cup_ground == 1)), (n.grind_ms == p.grind_ms)) \
+    CONTRACT("BREW-028/C6", (n.phase != 2), (n.grind_ms == 0)) \
+    CONTRACT("BREW-029/C1", ((n.phase != 0) && (!D_DrinkCancel) && (!D_BrewFail) && (!D_PourDone) && (p.phase == 0) && (n.drink_type == 2)), (n.pour == 1)) \
+    CONTRACT("BREW-029/C2", ((n.phase != 0) && (!D_DrinkCancel) && (!D_BrewFail) && (!D_PourDone) && (p.phase == 0) && (n.drink_type != 2)), (n.pour == 0)) \
+    CONTRACT("BREW-029/C3", ((n.phase != 0) && (!D_DrinkCancel) && (!D_BrewFail) && (!D_PourDone) && (p.phase != 0) && (p.pour == 1) && (n.phase == 6)), (n.pour == 2)) \
+    CONTRACT("BREW-029/C4", ((n.phase != 0) && (!D_DrinkCancel) && (!D_BrewFail) && (!D_PourDone) && (p.phase != 0) && (!((p.pour == 1) && (n.phase == 6)))), (n.pour == p.pour)) \
+    CONTRACT("BREW-029/C5", ((n.phase == 0) || D_DrinkCancel || D_BrewFail || D_PourDone), (n.pour == 0)) \
+    CONTRACT("BREW-030/C1", ((n.pour == 2) && (p.pour == 2) && (p.valve_hot_water == 1)), (n.pour_dml == imin((p.pour_dml + n.flow_dml), 2420))) \
+    CONTRACT("BREW-030/C2", ((n.pour == 2) && (p.pour == 2) && (p.valve_hot_water == 0)), (n.pour_dml == p.pour_dml)) \
+    CONTRACT("BREW-030/C3", (!((n.pour == 2) && (p.pour == 2))), (n.pour_dml == 0)) \
+    CONTRACT("BREW-031/C1", ((n.pour == 2) && (p.pour == 2) && (p.valve_hot_water == 1)), (n.pour_ms == imin((p.pour_ms + 100), 240000))) \
+    CONTRACT("BREW-031/C2", ((n.pour == 2) && (p.pour == 2) && (p.valve_hot_water == 0)), (n.pour_ms == p.pour_ms)) \
+    CONTRACT("BREW-031/C3", (!((n.pour == 2) && (p.pour == 2))), (n.pour_ms == 0)) \
+    CONTRACT("BREW-032/C1", 1, (n.americano_seen == n.btn_americano)) \
+    CONTRACT("BREW-033/C1", (n.grinder_on == 1), (n.bean_ms == imin((p.bean_ms + 100), 10000))) \
+    CONTRACT("BREW-033/C2", ((n.grinder_on == 0) && (n.phase != 2) && (n.unit_at_home == 0)), (n.bean_ms == 0)) \
+    CONTRACT("BREW-033/C3", ((n.grinder_on == 0) && (!((n.phase != 2) && (n.unit_at_home == 0)))), (n.bean_ms == p.bean_ms)) \
+    CONTRACT("BREW-P1", 1, (!((n.valve_brew == 1) && (n.rinse_active == 0)) || ((n.unit_at_press == 1) && (n.unit_motor == 0)))) \
+    CONTRACT("BREW-P2", 1, ((!(n.unit_motor != 0) || ((n.valve_brew == 0) && (p.pump_off_ms >= 2000))) && (!(n.phase == 3) || (n.pump_off_ms >= 2000)) && D_StateOk)) \
+    CONTRACT("BREW-P7", 1, (!((n.valve_brew == 1) && (n.rinse_active == 0)) || (n.unit_at_home == 0))) \
+    CONTRACT("BREW-P3", 1, (!((n.phase != 0) && (p.phase == 0)) || ((p.machine_state == 2) && (D_EspressoPress || D_AmericanoPress)))) \
+    CONTRACT("BREW-P4", 1, (!((p.phase != 0) && (n.phase == 0) && (!D_SafetyStop)) || ((p.phase == 6) && (n.unit_at_home == 1)))) \
+    CONTRACT("BREW-P5", 1, (!((n.valve_brew == 1) || (n.phase == 4)) || (n.water_dml < ((n.two_cup == 1) ? 800 : 400)))) \
+    CONTRACT("BREW-P6", 1, ((!(n.grinder_on == 1) || ((n.unit_motor == 0) && (n.pump_on == 0))) && D_StateOk)) \
+    CONTRACT("BREW-P8", 1, ((!(n.grinder_on == 1) || (p.bean_ms < 10000)) && (!((n.phase == 2) && (p.phase != 2)) || (p.cup_ground == 0)) && D_StateOk)) \
+    CONTRACT("BREW-P9", 1, ((!(n.pour == 2) || ((n.pour_dml < ((n.two_cup == 1) ? 2400 : 1200)) && (n.phase == 6) && (n.drink_type == 2) && (n.valve_brew == 0))) && D_StateOk)) \
+    CONTRACT("BREW-P10", 1, (!(n.pour == 2) || (n.pour_ms < ((n.two_cup == 1) ? 240000 : 120000)))) \
+    CONTRACT("BREW-P11", 1, ((!((p.phase == 2) && (n.phase == 3)) || ((p.bean_ms >= p.grind_ms) && (!(p.cup_ground == 1) || (p.bean_ms < (p.grind_ms + 100))))) && (!((n.phase == 2) && (p.cup_ground == 1)) || ((n.grind_ms == p.grind_ms) && (n.two_cup == p.two_cup))) && D_StateOk)) \
+    CONTRACT("BREW-P12", 1, ((!((p.drink_type == 2) && (n.machine_state != 3) && (!D_SafetyStop) && (n.tank_present == 1)) || ((p.pour == 0) || D_PourDone)) && (!((p.phase == 5) && (n.phase == 6) && (p.pour == 1) && (n.tank_present == 1)) || (n.pour == 2)))) \
+    CONTRACT("PWR-001/C1", ((p.machine_state == 0) && D_PowerPress && (n.boiler_temp_dc < 930) && (!D_SafetyStop)), (n.machine_state == 1)) \
+    CONTRACT("PWR-002/C1", ((p.machine_state == 0) && D_PowerPress && (n.boiler_temp_dc >= 930) && (n.boiler_temp_dc <= 950) && (!D_SafetyStop)), (n.machine_state == 2)) \
+    CONTRACT("PWR-003/C1", ((p.machine_state == 1 || p.machine_state == 2) && (D_PowerPress || D_AutoOff) && (!D_RinseNeeded)), (n.machine_state == 0)) \
+    CONTRACT("PWR-004/C1", ((p.machine_state == 1) && (!D_PowerPress) && (!D_AutoOff) && (!D_SafetyStop) && (n.boiler_temp_dc >= 930) && ((p.rinse == 0) || ((p.rinse == 1) && (p.bean_ms > 0)))), (n.machine_state == 2)) \
+    CONTRACT("PWR-005/C1", ((p.machine_state == 2) && (!D_PowerPress) && (!D_AutoOff) && (!D_OrderPress) && (!D_SafetyStop) && (n.boiler_temp_dc < 880)), (n.machine_state == 1)) \
+    CONTRACT("PWR-006/C1", (n.machine_state == 0), (n.heater_on == 0)) \
+    CONTRACT("PWR-007/C1", ((n.machine_state != 0) && (n.service_state == 0 || n.service_state == 1) && (n.boiler_temp_dc >= 930)), (n.heater_on == 0)) \
+    CONTRACT("PWR-008/C1", ((n.machine_state != 0) && (n.service_state == 0 || n.service_state == 1) && (n.boiler_temp_dc < 920)), (n.heater_on == 1)) \
+    CONTRACT("PWR-009/C1", ((p.machine_state != 0) && (n.machine_state != 0) && (n.service_state == 0 || n.service_state == 1) && (n.boiler_temp_dc >= 920) && (n.boiler_temp_dc < 930)), (n.heater_on == p.heater_on)) \
+    CONTRACT("PWR-010/C1", 1, (n.power_seen == n.btn_power)) \
+    CONTRACT("PWR-011/C1", 1, (n.espresso_seen == n.btn_espresso)) \
+    CONTRACT("PWR-012/C1", ((p.machine_state == 0) && (n.machine_state != 0) && (n.boiler_temp_dc < 930)), (n.heater_on == 1)) \
+    CONTRACT("PWR-013/C1", ((p.machine_state == 0) && (!D_PowerPress)), (n.machine_state == 0)) \
+    CONTRACT("PWR-014/C1", ((p.machine_state == 1) && (!D_PowerPress) && (!D_AutoOff) && (!D_SafetyStop) && (!D_StartHeated) && (n.boiler_temp_dc < 930)), (n.machine_state == 1)) \
+    CONTRACT("PWR-015/C1", ((p.machine_state == 2) && (!D_PowerPress) && (!D_AutoOff) && (!D_OrderPress) && (!D_SafetyStop) && (n.boiler_temp_dc >= 880)), (n.machine_state == 2)) \
+    CONTRACT("PWR-P1", 1, (!(n.machine_state == 0) || ((n.heater_on == 0) && (n.grinder_on == 0) && (n.unit_motor == 0) && (n.pump_on == 0) && (n.valve_brew == 0) && (n.valve_hot_water == 0) && (n.valve_steam == 0)))) \
+    CONTRACT("PWR-P2", 1, (!(n.machine_state == 2) || (n.boiler_temp_dc >= 880))) \
+    CONTRACT("RIN-001/C1", D_StartDue, (n.rinse == 1)) \
+    CONTRACT("RIN-002/C1", (D_StartHeated && D_RinseOk), ((n.rinse == 3) && (n.machine_state == 3) && (n.service_state == 0))) \
+    CONTRACT("RIN-003/C1", (D_StartHeated && (!D_RinseOk)), ((n.rinse == 2) && (n.machine_state == 1))) \
+    CONTRACT("RIN-004/C1", ((p.rinse == 3) && D_RinseDone && (!D_PowerPress) && (!D_SafetyStop) && (n.boiler_temp_dc >= 880)), (n.machine_state == 2)) \
+    CONTRACT("RIN-004/C2", ((p.rinse == 3) && D_RinseDone && (!D_PowerPress) && (!D_SafetyStop) && (n.boiler_temp_dc < 880)), (n.machine_state == 1)) \
+    CONTRACT("RIN-005/C1", D_OffCooling, ((n.rinse == 4) && (n.service_state == 5))) \
+    CONTRACT("RIN-006/C1", (D_OffTurn && D_RinseOk), ((n.rinse == 6) && (n.machine_state == 3) && (n.service_state == 0))) \
+    CONTRACT("RIN-007/C1", (D_OffTurn && (!D_RinseOk) && (!D_OffTimeout)), ((n.rinse == 5) && (n.machine_state == 3) && (n.service_state == 0))) \
+    CONTRACT("RIN-008/C1", D_OffTimeout, (n.machine_state == 0)) \
+    CONTRACT("RIN-009/C1", ((p.rinse == 6) && D_RinseDone), (n.machine_state == 0)) \
+    CONTRACT("RIN-010/C1", D_RinseStay, ((n.rinse == p.rinse) && (n.machine_state == 3) && (n.service_state == 0))) \
+    CONTRACT("RIN-011/C1", ((p.rinse == 3) && D_PowerPress), (n.machine_state == 0)) \
+    CONTRACT("RIN-012/C1", ((!D_StartDue) && (!D_StartHeated) && (!D_OffCooling) && (!D_RinseStay) && (!(D_OffTurn && (!D_OffTimeout)))), (n.rinse == 0)) \
+    CONTRACT("RIN-013/C1", (n.rinse == 3 || n.rinse == 6), (n.rinse_active == 1)) \
+    CONTRACT("RIN-013/C2", (!(n.rinse == 3 || n.rinse == 6)), (n.rinse_active == 0)) \
+    CONTRACT("RIN-014/C1", ((n.rinse_active == 1) && (p.rinse_active == 1)), (n.rinse_dml == imin((p.rinse_dml + n.flow_dml), 320))) \
+    CONTRACT("RIN-014/C2", (!((n.rinse_active == 1) && (p.rinse_active == 1))), (n.rinse_dml == 0)) \
+    CONTRACT("RIN-015/C1", (n.rinse != p.rinse), (n.rinse_ms == 0)) \
+    CONTRACT("RIN-015/C2", (!(n.rinse != p.rinse)), (n.rinse_ms == imin((p.rinse_ms + 100), 60000))) \
+    CONTRACT("RIN-016/C1", ((n.machine_state != 0) && (p.machine_state != 0) && ((p.coffee_made == 1) || ((n.phase == 4) && (n.valve_brew == 1)))), (n.coffee_made == 1)) \
+    CONTRACT("RIN-016/C2", (!((n.machine_state != 0) && (p.machine_state != 0) && ((p.coffee_made == 1) || ((n.phase == 4) && (n.valve_brew == 1))))), (n.coffee_made == 0)) \
+    CONTRACT("RIN-017/C1", ((n.machine_state != 0) && ((p.ready_seen == 1) || (n.machine_state == 2))), (n.ready_seen == 1)) \
+    CONTRACT("RIN-017/C2", (!((n.machine_state != 0) && ((p.ready_seen == 1) || (n.machine_state == 2)))), (n.ready_seen == 0)) \
+    CONTRACT("RIN-018/C1", ((n.machine_state == 1 || n.machine_state == 2) && (p.machine_state == 1 || p.machine_state == 2) && (p.ready_seen == 1)), (n.idle_ms == imin((p.idle_ms + 100), 1800000))) \
+    CONTRACT("RIN-018/C2", (!((n.machine_state == 1 || n.machine_state == 2) && (p.machine_state == 1 || p.machine_state == 2) && (p.ready_seen == 1))), (n.idle_ms == 0)) \
+    CONTRACT("RIN-019/C1", (n.rinse == 1 || n.rinse == 2), ((n.machine_state == 1) && (n.coffee_made == 0))) \
+    CONTRACT("RIN-019/C2", (n.rinse == 3 || n.rinse == 5 || n.rinse == 6), ((n.machine_state == 3) && (n.service_state == 0))) \
+    CONTRACT("RIN-019/C3", (n.rinse == 3), (n.coffee_made == 0)) \
+    CONTRACT("RIN-019/C4", (n.rinse == 4), (n.service_state == 5)) \
+    CONTRACT("RIN-020/C1", ((p.rinse == 4 || p.rinse == 5) && D_PowerPress), (n.machine_state == 0)) \
+    CONTRACT("RIN-P1", 1, ((!((p.coffee_made == 1) && (n.machine_state == 0) && (!D_SafetyStop)) || (((p.rinse == 6) && D_RinseDone) || D_OffTimeout || ((p.rinse == 4 || p.rinse == 5) && D_PowerPress) || (p.bean_ms > 0))) && D_StateOk)) \
+    CONTRACT("RIN-P2", 1, ((!((p.rinse == 1 || p.rinse == 2) && ((n.machine_state == 2) || (n.phase != 0))) || (p.bean_ms > 0)) && D_StateOk)) \
+    CONTRACT("RIN-P3", 1, ((!(n.rinse_active == 1) || ((n.unit_at_home == 1) && (n.unit_motor == 0) && (n.tank_present == 1) && (n.tray_present == 1) && (n.rinse_dml < 300) && (n.rinse_ms < 60000))) && D_StateOk)) \
+    CONTRACT("RIN-P4", 1, ((!((n.machine_state == 1 || n.machine_state == 2) && (n.ready_seen == 1)) || (n.idle_ms < 1800000)) && D_StateOk)) \
+    CONTRACT("RIN-P5", 1, ((!((n.rinse_active == 1) && (p.service_state != 0)) || (n.boiler_temp_dc <= 950)) && D_StateOk)) \
+    CONTRACT("SAFE-001/C1", D_TempFault, (n.machine_state == 0)) \
+    CONTRACT("SAFE-002/C1", D_MoveTimeout, (n.machine_state == 0)) \
+    CONTRACT("SAFE-003/C1", ((n.unit_motor != 0) && (n.unit_motor == p.unit_motor)), (n.move_ms == imin((p.move_ms + 100), 10000))) \
+    CONTRACT("SAFE-003/C2", (!((n.unit_motor != 0) && (n.unit_motor == p.unit_motor))), (n.move_ms == 0)) \
+    CONTRACT("SAFE-004/C1", ((n.machine_state == 3) && (p.phase == 4) && (D_StepTime >= D_BrewLimit)), (n.phase == 5)) \
+    CONTRACT("SAFE-005/C1", ((n.machine_state == 3) && (p.phase == 4) && (!D_BrewHold) && (n.unit_at_press == 0)), (n.phase == 5)) \
+    CONTRACT("SAFE-006/C1", D_SwitchFault, (n.machine_state == 0)) \
+    CONTRACT("SAFE-007/C1", D_HeatFail, (n.machine_state == 0)) \
+    CONTRACT("SAFE-P1", 1, (!((n.valve_brew == 1) && (n.rinse_active == 0)) || (n.phase_ms < ((n.two_cup == 1) ? 120000 : 60000)))) \
+    CONTRACT("SAFE-P2", 1, (!(n.unit_motor != 0) || (n.move_ms < 10000))) \
+    CONTRACT("SAFE-P3", 1, ((!(n.boiler_temp_dc >= 1100) || ((n.valve_brew == 0) && ((n.heater_on == 0) || (n.service_state == 2 || n.service_state == 3 || n.service_state == 4)))) && D_StateOk)) \
+    CONTRACT("SVC-001/C1", ((p.machine_state == 2) && D_HotWaterOrder && (!D_EspressoOrder) && (!D_AmericanoOrder) && (!D_PowerPress) && (!D_SafetyStop)), (n.service_state == 1)) \
+    CONTRACT("SVC-002/C1", ((p.machine_state == 2) && D_SteamPress && (!D_EspressoOrder) && (!D_AmericanoOrder) && (!D_HotWaterOrder) && (!D_PowerPress) && (!D_SafetyStop)), (n.service_state == 2)) \
+    CONTRACT("SVC-003/C1", (n.service_state != 0), (n.machine_state == 3)) \
+    CONTRACT("SVC-003/C2", (n.machine_state != 3), (n.service_state == 0)) \
+    CONTRACT("SVC-004/C1", ((p.machine_state == 3) && (p.service_state == 0)), (n.service_state == 0)) \
+    CONTRACT("SVC-005/C1", ((p.service_state == 1) && (!D_PowerPress) && (!D_SafetyStop) && (!D_HotWaterDone)), (n.service_state == 1)) \
+    CONTRACT("SVC-006/C1", (D_ServiceDone && (!D_PowerPress) && (!D_SafetyStop) && (n.boiler_temp_dc >= 880)), (n.machine_state == 2)) \
+    CONTRACT("SVC-007/C1", (D_ServiceDone && (!D_PowerPress) && (!D_SafetyStop) && (n.boiler_temp_dc < 880)), (n.machine_state == 1)) \
+    CONTRACT("SVC-008/C1", ((p.service_state != 0) && (p.rinse != 4) && D_PowerPress && (!D_RinseNeeded)), (n.machine_state == 0)) \
+    CONTRACT("SVC-009/C1", ((p.service_state == 2) && (!D_PowerPress) && (!D_SafetyStop) && (!D_SteamEnd) && (n.boiler_temp_dc < 1300)), (n.service_state == 2)) \
+    CONTRACT("SVC-010/C1", ((p.service_state == 2) && (!D_PowerPress) && (!D_SafetyStop) && (!D_SteamEnd) && (n.boiler_temp_dc >= 1300)), (n.service_state == 3)) \
+    CONTRACT("SVC-011/C1", (D_SteamEnd && (!D_PowerPress) && (!D_SafetyStop) && (n.boiler_temp_dc > 950)), (n.service_state == 5)) \
+    CONTRACT("SVC-012/C1", ((p.service_state == 3) && D_SteamPress && (!D_PowerPress) && (!D_SafetyStop)), (n.service_state == 4)) \
+    CONTRACT("SVC-014/C1", ((p.service_state == 3) && (!D_PowerPress) && (!D_SafetyStop) && (!D_SteamPress) && (!D_SteamEnd)), (n.service_state == 3)) \
+    CONTRACT("SVC-015/C1", ((p.service_state == 4) && (!D_PowerPress) && (!D_SafetyStop) && (!D_SteamEnd)), (n.service_state == 4)) \
+    CONTRACT("SVC-016/C1", ((p.service_state == 5) && D_SteamAgain && (!D_PowerPress) && (!D_SafetyStop)), (n.service_state == 2)) \
+    CONTRACT("SVC-017/C1", ((p.service_state == 5) && (!D_PowerPress) && (!D_SafetyStop) && (!D_SteamAgain) && (n.boiler_temp_dc > 950)), (n.service_state == 5)) \
+    CONTRACT("SVC-018/C1", ((p.machine_state == 0) && D_PowerPress && (n.boiler_temp_dc > 950) && (!D_SafetyStop)), (n.service_state == 5)) \
+    CONTRACT("SVC-019/C1", ((n.service_state == 2) && (n.boiler_temp_dc < 1300)), (n.heater_on == 1)) \
+    CONTRACT("SVC-020/C1", ((n.service_state == 2 || n.service_state == 3 || n.service_state == 4) && (n.boiler_temp_dc >= 1300)), (n.heater_on == 0)) \
+    CONTRACT("SVC-021/C1", ((n.service_state == 3 || n.service_state == 4) && (n.boiler_temp_dc < 1290)), (n.heater_on == 1)) \
+    CONTRACT("SVC-022/C1", ((n.service_state == 3 || n.service_state == 4) && (n.boiler_temp_dc >= 1290) && (n.boiler_temp_dc < 1300)), (n.heater_on == p.heater_on)) \
+    CONTRACT("SVC-023/C1", (n.service_state == 5), (n.heater_on == 0)) \
+    CONTRACT("SVC-024/C1", ((n.service_state == 5) && (n.flush_dry == 0) && (!D_WaterLow) && (!D_TrayBad)), (n.flush_on == 1)) \
+    CONTRACT("SVC-024/C2", (!((n.service_state == 5) && (n.flush_dry == 0) && (!D_WaterLow) && (!D_TrayBad))), (n.flush_on == 0)) \
+    CONTRACT("SVC-025/C1", ((((n.valve_hot_water == 1) && (p.valve_hot_water == 1)) || ((n.rinse_active == 1) && (p.rinse_active == 1))) && (n.flow_dml == 0)), (n.dry_ms == imin((p.dry_ms + 100), 5000))) \
+    CONTRACT("SVC-025/C2", (!((((n.valve_hot_water == 1) && (p.valve_hot_water == 1)) || ((n.rinse_active == 1) && (p.rinse_active == 1))) && (n.flow_dml == 0))), (n.dry_ms == 0)) \
+    CONTRACT("SVC-026/C1", ((n.service_state == 1) || (n.flush_on == 1) || ((n.pour == 2) && (!D_BrewHold))), (n.valve_hot_water == 1)) \
+    CONTRACT("SVC-026/C2", (!((n.service_state == 1) || (n.flush_on == 1) || ((n.pour == 2) && (!D_BrewHold)))), (n.valve_hot_water == 0)) \
+    CONTRACT("SVC-027/C1", (n.service_state == 4), (n.valve_steam == 1)) \
+    CONTRACT("SVC-027/C2", (!(n.service_state == 4)), (n.valve_steam == 0)) \
+    CONTRACT("SVC-028/C1", ((n.service_state == 1) && (p.service_state == 1)), (n.hot_water_dml == imin((p.hot_water_dml + n.flow_dml), 2020))) \
+    CONTRACT("SVC-028/C2", (!((n.service_state == 1) && (p.service_state == 1))), (n.hot_water_dml == 0)) \
+    CONTRACT("SVC-029/C1", (n.service_state != p.service_state), (n.service_ms == 0)) \
+    CONTRACT("SVC-029/C2", (!(n.service_state != p.service_state)), (n.service_ms == imin((p.service_ms + 100), 300000))) \
+    CONTRACT("SVC-030/C1", 1, (n.hot_water_seen == n.btn_hot_water)) \
+    CONTRACT("SVC-031/C1", 1, (n.steam_seen == n.btn_steam)) \
+    CONTRACT("SVC-032/C1", ((n.service_state == 5) && (p.service_state == 5) && ((p.flush_dry == 1) || D_NoWater)), (n.flush_dry == 1)) \
+    CONTRACT("SVC-032/C2", (!((n.service_state == 5) && (p.service_state == 5) && ((p.flush_dry == 1) || D_NoWater))), (n.flush_dry == 0)) \
+    CONTRACT("SVC-P1", 1, (!((n.machine_state == 2) && ((p.service_state == 2 || p.service_state == 3 || p.service_state == 4 || p.service_state == 5) || (p.machine_state == 0))) || (n.boiler_temp_dc <= 950))) \
+    CONTRACT("SVC-P2", 1, (!((n.valve_steam == 1) && (p.valve_steam == 0)) || ((p.service_state == 3) && D_SteamPress))) \
+    CONTRACT("SVC-P3", 1, ((!((n.valve_hot_water == 1) && (p.valve_hot_water == 0)) || (((p.machine_state == 2) && D_HotWaterPress) || ((n.service_state == 5) && (p.service_state != 5)) || ((n.service_state == 5) && ((p.tank_present == 0) || (p.tank_level_ml < 100) || (p.tray_present == 0) || (p.tray_full == 1)) && (!D_WaterLow) && (!D_TrayBad)) || ((n.drink_type == 2) && (p.phase == 5) && (n.phase == 6)) || ((n.drink_type == 2) && ((p.tray_present == 0) || (p.grounds_present == 0)) && (!D_BrewHold)))) && D_StateOk)) \
+    CONTRACT("SVC-P4", 1, (!((n.valve_steam == 1) || (n.service_state == 1)) || (n.service_ms < 120000))) \
+    CONTRACT("SVC-P5", 1, ((!((n.service_state == 3) && (p.service_state != 3)) || (n.boiler_temp_dc >= 1300)) && (!((n.service_state == 3) && (n.boiler_temp_dc < 1250)) || (n.heater_on == 1)))) \
+    CONTRACT("SVC-P6", 1, (!(n.service_state == 1) || (n.hot_water_dml < 2000))) \
+    CONTRACT("SVC-P7", 1, ((!(n.boiler_temp_dc >= 1300) || (n.heater_on == 0)) && (!(n.boiler_temp_dc >= 1500) || (n.machine_state == 0)))) \
+    CONTRACT("SVC-P8", 1, ((!(n.service_state == 2) || (n.service_ms < 300000)) && (!(n.service_state == 3) || (n.service_ms < 180000)))) \
+    CONTRACT("SVC-P9", 1, (((n.valve_brew + n.valve_hot_water) == n.pump_on) && D_StateOk)) \
+    CONTRACT("SVC-P10", 1, ((!((n.valve_hot_water == 1) && (n.service_state != 1) && (n.drink_type != 2)) || ((n.boiler_temp_dc > 950) && (n.heater_on == 0))) && D_StateOk)) \
+    CONTRACT("SUP-001/C1", ((n.machine_state != 0) && (D_WaterLow || (n.notice_ms > 0))), (n.need_water == 1)) \
+    CONTRACT("SUP-001/C2", (!((n.machine_state != 0) && (D_WaterLow || (n.notice_ms > 0)))), (n.need_water == 0)) \
+    CONTRACT("SUP-002/C1", ((n.machine_state != 0) && D_TrayBad), (n.need_tray == 1)) \
+    CONTRACT("SUP-002/C2", (!((n.machine_state != 0) && D_TrayBad)), (n.need_tray == 0)) \
+    CONTRACT("SUP-003/C1", ((n.machine_state != 0) && (n.grounds_count >= 10)), (n.need_grounds == 1)) \
+    CONTRACT("SUP-003/C2", (!((n.machine_state != 0) && (n.grounds_count >= 10))), (n.need_grounds == 0)) \
+    CONTRACT("SUP-004/C1", (n.grounds_present == 0), (n.grounds_out_ms == imin((p.grounds_out_ms + 100), 5000))) \
+    CONTRACT("SUP-004/C2", (n.grounds_present == 1), (n.grounds_out_ms == 0)) \
+    CONTRACT("SUP-005/C1", ((n.phase != 0) && ((p.cup_ground == 1) || (n.grinder_on == 1) || (n.phase == 3))), (n.cup_ground == 1)) \
+    CONTRACT("SUP-005/C2", (!((n.phase != 0) && ((p.cup_ground == 1) || (n.grinder_on == 1) || (n.phase == 3)))), (n.cup_ground == 0)) \
+    CONTRACT("SUP-006/C1", (D_BinEmptied && (p.cup_ground == 1) && (n.phase == 0)), (n.grounds_count == (1 + p.two_cup))) \
+    CONTRACT("SUP-006/C2", (D_BinEmptied && (!((p.cup_ground == 1) && (n.phase == 0)))), (n.grounds_count == 0)) \
+    CONTRACT("SUP-006/C3", ((!D_BinEmptied) && (p.cup_ground == 1) && (n.phase == 0)), (n.grounds_count == imin(((p.grounds_count + 1) + p.two_cup), 10))) \
+    CONTRACT("SUP-006/C4", ((!D_BinEmptied) && (!((p.cup_ground == 1) && (n.phase == 0)))), (n.grounds_count == p.grounds_count)) \
+    CONTRACT("SUP-007/C1", ((p.machine_state == 2) && D_EspressoPress && (D_WaterLow || D_TrayBad || D_GroundsBad)), (n.phase == 0)) \
+    CONTRACT("SUP-008/C1", ((p.machine_state == 2) && D_HotWaterPress && (D_WaterLow || D_TrayBad)), (n.service_state != 1)) \
+    CONTRACT("SUP-009/C1", ((n.machine_state == 3) && (p.phase == 1 || p.phase == 2 || p.phase == 3) && (n.tank_present == 0)), (n.phase == 6)) \
+    CONTRACT("SUP-010/C1", ((n.machine_state == 3) && (p.phase == 4) && (n.tank_present == 0)), (n.phase == 5)) \
+    CONTRACT("SUP-011/C1", ((p.machine_state == 2) && D_AmericanoPress && (!D_EspressoOrder) && (D_WaterLow || D_AmericanoShort || D_TrayBad || D_GroundsBad)), (n.phase == 0)) \
+    CONTRACT("SUP-012/C1", ((p.machine_state == 2) && D_AmericanoShort && (!D_PowerPress) && (!D_AutoOff) && (!D_EspressoOrder) && (!D_SafetyStop)), (n.notice_ms == 5000)) \
+    CONTRACT("SUP-012/C2", ((!((p.machine_state == 2) && D_AmericanoShort && (!D_PowerPress) && (!D_AutoOff) && (!D_EspressoOrder) && (!D_SafetyStop))) && (n.machine_state == 0)), (n.notice_ms == 0)) \
+    CONTRACT("SUP-012/C3", ((!((p.machine_state == 2) && D_AmericanoShort && (!D_PowerPress) && (!D_AutoOff) && (!D_EspressoOrder) && (!D_SafetyStop))) && (n.machine_state != 0)), (n.notice_ms == imax((p.notice_ms - 100), 0))) \
+    CONTRACT("SUP-P1", 1, ((!(n.tank_present == 0) || (n.pump_on == 0)) && (!((n.tank_level_ml < 100) && (n.pump_on == 1) && (p.pump_on == 0)) || (p.phase != 0)))) \
+    CONTRACT("SUP-P2", 1, ((!(n.tray_present == 0) || (n.pump_on == 0)) && (!((n.tray_full == 1) && (n.service_state == 5)) || (n.valve_hot_water == 0)))) \
+    CONTRACT("SUP-P3", 1, ((!(n.grinder_on == 1) || (n.grounds_present == 1)) && (!(n.phase != 0) || (n.grounds_count <= 9)))) \
+    CONTRACT("SUP-P4", 1, (!((n.phase != 0) && (n.unit_motor == 2)) || (n.grounds_present == 1))) \
+    CONTRACT("SUP-P5", 1, (!((p.machine_state == 2) && (D_EspressoPress || D_AmericanoPress) && (n.machine_state == 1 || n.machine_state == 2)) || ((n.need_water == 1) || (n.need_tray == 1) || (n.need_grounds == 1) || (n.grounds_present == 0)))) \
+    CONTRACT("SUP-P6", 1, (!((p.machine_state == 2) && D_SteamPress && (n.machine_state != 0)) || (n.machine_state == 3))) \
+    /* 끝 */

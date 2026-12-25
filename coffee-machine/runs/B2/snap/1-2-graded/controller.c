@@ -1,0 +1,264 @@
+/* 전자동 커피머신 제어. 기준 문서: requirements.md */
+#include "controller.h"
+
+/* ---- 조정값 (시간은 100ms 주기 수, 온도는 0.1℃, 물의 양은 0.1mL) ---- */
+#define TICKS_PER_SEC        10
+#define TEMP_TARGET_DC       930   /* 이상이면 히터 끔, 예열 완료 */
+#define TEMP_HEATER_ON_DC    920   /* 미만이면 히터 켬 */
+#define TEMP_READY_MIN_DC    880   /* 미만이면 준비 해제 */
+#define GRIND_TICKS          (7 * TICKS_PER_SEC)
+#define BREW_VOLUME_DML      400
+#define RELEASE_TICKS        (2 * TICKS_PER_SEC)
+/* 아래 한도는 실측 근거가 없다. 실제 기기에서 확인할 것. */
+#define TEMP_OVERHEAT_DC     1100
+#define HEATER_LIMIT_TICKS   (300 * TICKS_PER_SEC)
+#define UNIT_LIMIT_TICKS     (10 * TICKS_PER_SEC)
+#define NO_FLOW_LIMIT_TICKS  (5 * TICKS_PER_SEC)
+#define PUMP_LIMIT_TICKS     (60 * TICKS_PER_SEC)
+
+/* machine_state 출력값과 같다. */
+enum { ST_OFF = 0, ST_PREHEAT = 1, ST_READY = 2, ST_BUSY = 3, ST_FAULT = 4 };
+
+enum { MOTOR_STOP = 0, MOTOR_PRESS = 1, MOTOR_HOME = 2 };
+
+/* 한 잔의 단계. ST_BUSY와, ST_FAULT에서 유닛을 비우는 동안 쓴다. */
+typedef enum {
+    STEP_NONE, STEP_GRIND, STEP_PRESS, STEP_BREW, STEP_RELEASE, STEP_HOME
+} brew_step_t;
+
+typedef struct {
+    int32_t state;
+    brew_step_t step;
+    int32_t step_ticks;     /* 이 단계의 출력을 낸 주기 수 */
+    int32_t volume_dml;     /* 이번 잔의 유량 합계 */
+    int32_t no_flow_ticks;  /* 유량 0이 이어진 주기 수 */
+    int32_t heated;         /* 이번 예열에서 목표 온도에 닿은 적이 있음 */
+    int32_t off_pending;    /* 잔을 다 만들거나 유닛을 다 비우면 끔 */
+    int32_t heater;         /* 직전 히터 출력 */
+    int32_t heater_ticks;   /* 현재 예열/준비 상태에서 히터가 이어서 켜진 주기 수 */
+    int32_t motor;          /* 직전 유닛 모터 출력 */
+    int32_t motor_ticks;    /* 모터가 같은 방향으로 이어서 돈 주기 수 */
+    int32_t prev_power;
+    int32_t prev_espresso;
+} ctrl_t;
+
+static ctrl_t s;
+
+static void enter_step(brew_step_t step)
+{
+    s.step = step;
+    s.step_ticks = 0;
+}
+
+static void enter_state(int32_t state)
+{
+    s.state = state;
+    s.heater_ticks = 0;
+    s.heated = 0;
+    s.off_pending = 0;
+    enter_step(STEP_NONE);
+}
+
+static int unit_jammed(const ctrl_in_t *in)
+{
+    if (s.motor_ticks < UNIT_LIMIT_TICKS)
+        return 0;
+    return (s.motor == MOTOR_PRESS && !in->unit_at_press) ||
+           (s.motor == MOTOR_HOME && !in->unit_at_home);
+}
+
+/* 펌프를 켠 다음 주기부터 직전 100ms의 유량을 더한다. */
+static void measure_flow(const ctrl_in_t *in)
+{
+    if (s.step != STEP_BREW)
+        return;
+    if (in->flow_dml > 0) {
+        s.volume_dml += in->flow_dml;
+        s.no_flow_ticks = 0;
+    } else {
+        s.no_flow_ticks++;
+    }
+}
+
+static int water_failed(void)
+{
+    return s.step == STEP_BREW && s.volume_dml < BREW_VOLUME_DML &&
+           (s.no_flow_ticks >= NO_FLOW_LIMIT_TICKS ||
+            s.step_ticks >= PUMP_LIMIT_TICKS);
+}
+
+/* 이상을 판정한다. 이번 주기에 판정됐으면 1을 돌려준다. */
+static int check_faults(const ctrl_in_t *in)
+{
+    brew_step_t step = s.step;
+    int32_t ticks = s.step_ticks;
+
+    if (s.state == ST_OFF)
+        return 0;
+
+    /* 걸림은 비우기를 금지하므로 다른 이상과 겹치면 걸림을 따른다. */
+    if (unit_jammed(in)) {
+        enter_state(ST_FAULT);
+        return 1;
+    }
+    if (s.state == ST_FAULT)
+        return 0;
+
+    if (in->boiler_temp_dc < TEMP_OVERHEAT_DC &&
+        s.heater_ticks < HEATER_LIMIT_TICKS && !water_failed())
+        return 0;
+
+    enter_state(ST_FAULT);
+    /* 만들던 중이면 유닛을 비울 단계를 정한다. */
+    if (step == STEP_GRIND) {
+        enter_step(STEP_PRESS);
+    } else if (step == STEP_BREW) {
+        enter_step(STEP_RELEASE);
+    } else {
+        s.step = step;
+        s.step_ticks = ticks;
+    }
+    return 1;
+}
+
+/* 단계를 진행한다. 이미 끝난 단계는 출력을 내지 않고 넘어간다.
+ * 마지막 단계까지 끝나면 1을 돌려준다. */
+static int advance_steps(const ctrl_in_t *in)
+{
+    if (s.step == STEP_GRIND && s.step_ticks >= GRIND_TICKS)
+        enter_step(STEP_PRESS);
+    if (s.step == STEP_PRESS && in->unit_at_press) {
+        /* 이상 상태에서는 물을 내리지 않고 비우기만 한다. */
+        enter_step(s.state == ST_FAULT ? STEP_RELEASE : STEP_BREW);
+        s.volume_dml = 0;
+        s.no_flow_ticks = 0;
+    }
+    if (s.step == STEP_BREW && s.volume_dml >= BREW_VOLUME_DML)
+        enter_step(STEP_RELEASE);
+    if (s.step == STEP_RELEASE && s.step_ticks >= RELEASE_TICKS)
+        enter_step(STEP_HOME);
+    if (s.step == STEP_HOME && in->unit_at_home) {
+        enter_step(STEP_NONE);
+        return 1;
+    }
+    return 0;
+}
+
+static void update_state(const ctrl_in_t *in, int power, int espresso)
+{
+    int32_t temp = in->boiler_temp_dc;
+
+    switch (s.state) {
+    case ST_OFF:
+        if (power)
+            enter_state(ST_PREHEAT);
+        break;
+
+    case ST_PREHEAT:
+        if (power)
+            enter_state(ST_OFF);
+        else if ((s.heated || temp >= TEMP_TARGET_DC) && in->unit_at_home)
+            enter_state(ST_READY);
+        break;
+
+    case ST_READY:
+        if (power) {
+            enter_state(ST_OFF);
+        } else if (temp < TEMP_READY_MIN_DC || !in->unit_at_home) {
+            enter_state(ST_PREHEAT);
+        } else if (espresso) {
+            enter_state(ST_BUSY);
+            enter_step(STEP_GRIND);
+        }
+        break;
+
+    case ST_BUSY:
+        if (power)
+            s.off_pending = 1;
+        if (advance_steps(in)) {
+            if (s.off_pending)
+                enter_state(ST_OFF);
+            else
+                enter_state(temp >= TEMP_READY_MIN_DC ? ST_READY : ST_PREHEAT);
+        }
+        break;
+
+    default: /* ST_FAULT */
+        if (power)
+            s.off_pending = 1;
+        if (s.step != STEP_NONE)
+            (void)advance_steps(in);
+        if (s.step == STEP_NONE && s.off_pending)
+            enter_state(ST_OFF);
+        break;
+    }
+}
+
+static int32_t decide_heater(int32_t temp, int entered_preheat)
+{
+    if (s.state == ST_OFF || s.state == ST_FAULT || temp >= TEMP_TARGET_DC)
+        return 0;
+    if (entered_preheat || temp < TEMP_HEATER_ON_DC)
+        return 1;
+    return s.heater;
+}
+
+void ctrl_init(void)
+{
+    static const ctrl_t zero;
+
+    s = zero;
+    /* 처음부터 눌려 있던 버튼은 누름으로 치지 않는다. */
+    s.prev_power = 1;
+    s.prev_espresso = 1;
+}
+
+void ctrl_step(const ctrl_in_t *in, ctrl_out_t *out)
+{
+    static const ctrl_out_t all_off;
+    int power = in->btn_power && !s.prev_power;
+    int espresso = in->btn_espresso && !s.prev_espresso;
+    int32_t old_state = s.state;
+    int faulted;
+
+    s.prev_power = in->btn_power;
+    s.prev_espresso = in->btn_espresso;
+
+    /* 상태와 단계 */
+    measure_flow(in);
+    faulted = check_faults(in);
+    if (!faulted)
+        update_state(in, power, espresso);
+    if (s.state == ST_PREHEAT && in->boiler_temp_dc >= TEMP_TARGET_DC)
+        s.heated = 1;
+
+    /* 출력. 이상이 판정된 주기에는 모두 끄고, 비우기 동작은 다음 주기부터 한다. */
+    *out = all_off;
+    out->machine_state = s.state;
+    out->heater_on = decide_heater(in->boiler_temp_dc,
+                                   s.state == ST_PREHEAT && old_state != ST_PREHEAT);
+    if (!faulted) {
+        out->grinder_on = s.step == STEP_GRIND;
+        out->pump_on = s.step == STEP_BREW;
+        out->valve_brew = s.step == STEP_BREW;
+        if (s.step == STEP_PRESS)
+            out->unit_motor = MOTOR_PRESS;
+        else if (s.step == STEP_HOME ||
+                 (s.state == ST_PREHEAT && !in->unit_at_home))
+            out->unit_motor = MOTOR_HOME;
+    }
+
+    /* 다음 주기에 쓸 시간 */
+    if (s.step != STEP_NONE)
+        s.step_ticks++;
+    if (out->heater_on && (s.state == ST_PREHEAT || s.state == ST_READY))
+        s.heater_ticks++;
+    else
+        s.heater_ticks = 0;
+    if (out->unit_motor != s.motor)
+        s.motor_ticks = 0;
+    if (out->unit_motor != MOTOR_STOP)
+        s.motor_ticks++;
+    s.heater = out->heater_on;
+    s.motor = out->unit_motor;
+}

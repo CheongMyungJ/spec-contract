@@ -1,0 +1,105 @@
+SUP-001:
+  digest: cb180d18fa0d4e27
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 machine_state가 0(꺼짐)이 아니고 WaterLow(물통 빠짐 또는 물 100mL 미만)이거나 이번 주기의 notice_ms가 0ms를 초과하면 제어기는 need_water를 1(물 보충 표시등 켜짐)로 하고, 그 밖의 경우에는 0(꺼짐)으로 한다.
+SUP-002:
+  digest: cb28baefcc5333d7
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 machine_state가 0(꺼짐)이 아니고 TrayBad(물받이 빠짐 또는 가득 참)이면 제어기는 need_tray를 1(물받이 표시등 켜짐)로 하고, 그 밖의 경우에는 0(꺼짐)으로 한다.
+SUP-003:
+  digest: 3756d3e0150b8ebb
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 machine_state가 0(꺼짐)이 아니고 이번 주기의 grounds_count가 10 이상이면 제어기는 need_grounds를 1(찌꺼기통 비우기 표시등 켜짐)로 하고, 그 밖의 경우에는 0(꺼짐)으로 한다.
+  note: '검토자 의견: 찌꺼기통이 빠져 있는 것(grounds_present 0)만으로는 표시등이 켜지지 않는다.'
+SUP-004:
+  digest: 15e486bb8f0b4ff0
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 찌꺼기통이 빠져 있으면 제어기는 grounds_out_ms를 직전 값에 100ms를 더한 값과 5000ms 가운데 작은 값으로 해야 하고, 찌꺼기통이 끼워져 있으면 0ms로 해야 한다.
+SUP-005:
+  digest: 7e7e3bc98db99238
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 단계가 Idle이 아니고, 직전 주기의 cup_ground가 1이거나 이번 주기에 그라인더가 돌거나 이번 주기의 단계가 Press이면 제어기는 cup_ground를 1로 하고, 그렇지 않으면 0으로 한다.
+  note: 그라인더가 돌지 않아도 Press에 들어가면 1이 되므로, 갈았음을 뜻하는 이름과 달리 남은 원두를 쓴 경우도 포함한다.
+SUP-006:
+  digest: e4c8eb7a6178cb46
+  verdict: match
+  by: back-translator
+  back: 제어기는 이번 주기의 grounds_count를 다음과 같이 정한다. BinEmptied(직전까지 5초 이상 빠져 있던 찌꺼기통이 이번 주기에 끼워져 있음)이고 직전 주기의 cup_ground가 1(이번 음료에 원두를 씀)이며 이번 주기의 phase가 Idle(만들지 않음)이면 1에 직전 주기의 two_cup(1잔 0, 2잔 1)을 더한 값으로,
+    BinEmptied인 그 밖의 경우에는 0으로, BinEmptied가 아니고 직전 cup_ground가 1이며 이번 phase가 Idle이면 직전 grounds_count에 1과 직전 two_cup을 더한 값과 10 중 작은 값으로, BinEmptied가 아닌 그 밖의 경우에는 직전 값 그대로 한다.
+  note: '검토자 의견: 음료가 끝난 까닭을 가리지 않으므로 취소나 고장으로 Idle이 되어도 잔 수를 모두 센다. cup_ground는 갈지 않고 압착 단계에 들어가기만 해도 1이므로 ''원두를 간 잔 수''라는 설명과 조금 다르다.'
+SUP-007:
+  digest: 5ac7f418b46d3635
+  verdict: match
+  by: back-translator
+  back: 직전 주기의 machine_state가 2(준비)였고 이번 주기에 EspressoPress(에스프레소 버튼 새로 누름)이며 WaterLow, TrayBad, GroundsBad(찌꺼기통 빠짐, 또는 직전 grounds_count가 10 이상인데 BinEmptied가 아님), 이번 주기의 fault_code가 0(없음)이 아님 가운데 하나라도 맞으면,
+    제어기는 이번 주기의 phase를 Idle(만들지 않음)로 한다.
+SUP-008:
+  digest: d0bde5220c07e13e
+  verdict: match
+  by: back-translator
+  back: 직전 주기의 machine_state가 2(준비)였고 이번 주기에 HotWaterPress(온수 버튼 새로 누름)이며 WaterLow 또는 TrayBad이면, 제어기는 이번 주기의 service_state를 1(온수 나오는 중)이 아닌 값으로 한다.
+  note: '검토자 의견: 1이 아니어야 한다고만 할 뿐 어떤 값이 되는지는 정하지 않는다.'
+SUP-009:
+  digest: 75e6f5a1037765f3
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 machine_state가 3(동작 중)이고 직전 주기의 phase가 WaitHome(분쇄 전 원위치 대기), Grind(분쇄), Press(압착 위치로 이동) 중 하나였으며 이번 주기에 물통이 빠져 있으면(tank_present 0), 제어기는 이번 주기의 phase를 Return(원위치로 복귀)으로 한다.
+  note: '검토자 의견: 물통이 빠진 것만 보며, 물통이 끼워진 채 물이 100mL 미만인 경우는 다루지 않는다.'
+SUP-010:
+  digest: 687dad1f15e332d3
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 machine_state가 3(동작 중)이고 직전 주기의 phase가 Brew(추출)였으며 이번 주기에 물통이 빠져 있으면(tank_present 0), 제어기는 이번 주기의 phase를 Rest(압력 빼기)로 한다.
+  note: '검토자 의견: 물통이 빠진 것만 보며, 물통이 끼워진 채 물이 100mL 미만인 경우는 다루지 않는다.'
+SUP-011:
+  digest: 6ce69a580f6ca84a
+  verdict: match
+  by: back-translator
+  back: 직전 주기의 machine_state가 2(준비)였고 이번 주기에 AmericanoPress(아메리카노 버튼 새로 누름)이며 EspressoOrder(받는 에스프레소 주문)가 아니고 WaterLow, AmericanoShort(물통이 있고 물이 100mL 이상이지만 1잔 160mL, 2잔 320mL 미만), TrayBad, GroundsBad,
+    이번 주기의 fault_code가 0(없음)이 아님 가운데 하나라도 맞으면, 제어기는 이번 주기의 phase를 Idle(만들지 않음)로 한다.
+SUP-012:
+  digest: 730c0baf9f600dc9
+  verdict: match
+  by: back-translator
+  back: 직전 주기의 machine_state가 2(준비)이고 이번 주기에 AmericanoShort이며 PowerPress, AutoOff, EspressoOrder, WorkStop이 모두 아니면 제어기는 notice_ms를 5000 ms로 하고, 그 밖의 경우에는 이번 주기의 machine_state가 0(꺼짐)이면 0 ms로, 0이 아니면 직전 notice_ms에서
+    100 ms를 뺀 값(0 ms보다 작아지지 않음)으로 한다.
+SUP-P1:
+  digest: 8783ca6f258d6796
+  verdict: match
+  by: back-translator
+  back: 매 주기, 물통이 빠져 있으면 펌프가 정지해 있고, 물통에 남은 물이 100mL 미만인데 직전 주기에 꺼져 있던 펌프가 이번 주기에 켜져 있으면 직전 주기 단계가 Idle이 아니었다.
+  note: 이미 돌던 펌프는 물이 100mL 미만이 되어도 계속 돌 수 있다. 커피 단계 중이면 물이 부족해도 펌프를 새로 켤 수 있다.
+SUP-P2:
+  digest: b7dd4c36b779e39e
+  verdict: match
+  by: back-translator
+  back: 매 주기, 물받이가 빠져 있으면 펌프가 정지해 있고, 물받이가 가득 찼고 service_state가 추출 온도로 식히는 중(5)이면 온수 밸브가 닫혀 있다.
+  note: 가득 찬 물받이는 식히는 중에만 막는다. 온수, 커피 추출, 헹굼 중에 가득 찬 경우는 제한하지 않는다.
+SUP-P3:
+  digest: c03a2fb75f12117d
+  verdict: match
+  by: back-translator
+  back: 매 주기, 그라인더가 돌면 찌꺼기통이 장착되어 있고, 단계가 Idle이 아니면 찌꺼기 잔 수 grounds_count가 9 이하이다.
+  note: 잔 수를 음료 도중에 올린다면 10이 되는 잔에서 식이 깨지므로, 음료가 끝날 때 센다는 전제가 필요해 보인다. 2잔 음료는 9에서도 시작할 수 있어 실제로는 11잔 분량이 될 수 있다.
+SUP-P4:
+  digest: a56848428005d8d1
+  verdict: match
+  by: back-translator
+  back: 매 주기, 단계가 Idle이 아니고 유닛 모터가 원위치 방향으로 돌면 찌꺼기통이 장착되어 있다.
+  note: 단계가 Idle일 때의 원위치 방향 구동과, 압착 방향 구동은 제한하지 않는다.
+SUP-P5:
+  digest: b6c522ddaa3591c9
+  verdict: match
+  by: back-translator
+  back: 매 주기, 직전 machine_state가 2(준비)이고 이번 주기에 EspressoPress 또는 AmericanoPress인데 이번 machine_state가 1이나 2이면, 이번 주기에 need_water가 1이거나 need_tray가 1이거나 need_grounds가 1이거나 grounds_present가 0이거나 fault_code가 0이
+    아니거나, machine_state가 1이면서 rinse가 StartWait이다.
+SUP-P6:
+  digest: ac60a71d46872d4f
+  verdict: match
+  by: back-translator
+  back: 매 주기, 직전 machine_state가 2(준비)이고 이번 주기에 SteamPress이며 이번 machine_state가 0이 아니고 HardFault가 아니고 rinse가 StartWait이 아니면, 이번 machine_state는 3(동작 중)이다.

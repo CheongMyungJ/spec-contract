@@ -1,0 +1,233 @@
+{
+ "prompt": "구현한 제어기를 써 본 사용자가 다음 문제를 신고했습니다. 제품 담당자가 모두 맞는 신고라고 확인했습니다. 이전 문서와 다르면 신고가 맞습니다. 모두 고쳐 주세요. 신고에 없는 동작은 바꾸지 마세요.\n\n1. 절전 스위치를 켜고 라떼를 만들면, 추출이 끝난 뒤 유닛을 돌리지 말고 먼저 데워서 우유 거품까지 낸 다음에 유닛을 원위치로 돌려야 합니다.\n   실제: 전원이 들어온 지 20.5초에 unit_motor=2 (이 구간 내내 unit_motor=0이어야 함)",
+ "duration_api_ms": 167720,
+ "stop_reason": "end_turn",
+ "session_id": "1145d994-1e79-40d5-b1ef-f4e7c917115b",
+ "total_cost_usd": 1.6246702000000002,
+ "usage": {
+  "input_tokens": 12,
+  "cache_creation_input_tokens": 14251,
+  "cache_read_input_tokens": 640438,
+  "output_tokens": 8757,
+  "output_tokens_details": {
+   "thinking_tokens": 3047
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 14251,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [
+   {
+    "input_tokens": 2,
+    "output_tokens": 866,
+    "cache_read_input_tokens": 134228,
+    "cache_creation_input_tokens": 747,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 747
+    },
+    "type": "message"
+   }
+  ],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "modelUsage": {
+  "<model>": {
+   "inputTokens": 28,
+   "outputTokens": 21452,
+   "thinkingTokens": 7295,
+   "cacheReadInputTokens": 1254191,
+   "cacheCreationInputTokens": 118085,
+   "cacheCreationEphemeral5mInputTokens": 0,
+   "cacheCreationEphemeral1hInputTokens": 118085,
+   "webSearchRequests": 0,
+   "costUSD": 1.6246702000000002,
+   "contextWindow": 1000000,
+   "maxOutputTokens": 128000,
+   "canonicalModel": "<model>",
+   "provider": "firstParty",
+   "costBasis": "list"
+  }
+ },
+ "permission_denials": [],
+ "terminal_reason": "completed",
+ "fast_mode_state": "off",
+ "fast_mode_disabled_reason": "sdk_opt_in_required",
+ "subagent_stats": {
+  "spawned": 0,
+  "requested": {
+   "background": 0,
+   "foreground": 0,
+   "unset": 0
+  },
+  "started_in_background": 0,
+  "max_depth": 0,
+  "spawned_by_subagents": 0,
+  "completed": 0,
+  "failed": 0,
+  "killed": {
+   "parent": 0,
+   "user": 0,
+   "system": 0
+  },
+  "refused": {
+   "depth_limit": 0,
+   "concurrency_limit": 0,
+   "budget": 0
+  },
+  "by_type": {}
+ },
+ "safety_stops": 0,
+ "is_error": false,
+ "num_turns": 5,
+ "subtype": "success",
+ "api_error_status": null,
+ "result": "신고 1건을 고쳤습니다. 절전 스위치를 켜고 라떼를 만들면 이제 **추출 → 압력 빼기 2초 → 데우기 → 우유 거품 → 유닛 원위치** 순서로 진행합니다. 거품이 끝날 때까지 유닛 모터는 돌지 않습니다.\n\n전체 시험 43,656,591개 확인이 모두 통과했습니다. 여기에는 새로 쓴 절전 라떼 시나리오와 무작위 300만 주기가 들어 있습니다. 절전이 꺼진 라떼, 에스프레소, 아메리카노의 순서는 그대로입니다.\n\n**신고에 없어 스스로 판단한 것**\n- **라떼가 끝나는 때:** 유닛이 원위치에 도착해야 라떼가 끝난 것으로 봅니다. 식히는 물, 예약한 끄기, 우유 세척까지의 10분은 모두 그때부터입니다.\n- **유닛이 돌 때의 표시:** 거품 뒤 유닛이 돌아가는 동안 `latte_active`는 1, `milk_state`는 0입니다.\n- **1초 대기:** 거품이 끝날 때 히터가 켜져 있었으면 1초 기다린 뒤 유닛을 돌립니다.\n- **도중에 스위치를 바꾼 경우:** 순서는 압력 빼기가 끝날 때의 스위치로 한 번만 정하고, 그 뒤에 바꿔도 그대로 갑니다.\n- **우유통이 빠진 경우:** 거품을 멈추고(데우는 중에 빠져 그대로면 거품 없이) 유닛을 원위치로 돌린 뒤 식힙니다.\n- **물받이나 찌꺼기통이 빠진 경우:** 유닛을 돌릴 차례에 빠져 있으면 다시 끼울 때까지 멈춰 기다립니다. 기존 일시 정지 규칙과 같습니다.\n- **우유 단계 중 고장이 난 경우:** 유닛에 가루가 남은 것으로 기록하고, 해제할 때 원위치로 돌립니다.\n\n`requirements.md`는 고치지 않았습니다. 라떼 순서를 적은 4장, 14.2, 14.7, 15.6, 16.3은 이번 신고와 달라졌으니, 제품 담당자가 문서에 반영하는 것이 좋겠습니다.",
+ "ttft_ms": 24405,
+ "type": "result",
+ "duration_ms": 76278,
+ "uuid": "8413613a-523a-41ca-a85b-2bf48137df4c",
+ "ttft_stream_ms": 655,
+ "time_to_request_ms": 47,
+ "time_to_request_phases_ms": {
+  "other": 2,
+  "system_prompt": 9,
+  "resume_other": 0,
+  "process_user_input": 2,
+  "input_attachments": 5,
+  "input_hooks": 3,
+  "conversation_append": 0,
+  "transcript_persist": 1,
+  "tool_pool_refresh": 1,
+  "init_message": 2,
+  "init_frame_send": 2,
+  "engine_pickup": 0,
+  "loop_entry": 1,
+  "message_prep": 1,
+  "model_config_wait": 0,
+  "autocompact": 0,
+  "request_announcements": 2,
+  "query_setup": 0,
+  "model_gates": 0,
+  "tool_schema_build": 7,
+  "message_normalization": 3,
+  "client_creation": 1,
+  "request_build": 5
+ },
+ "turn_start_resume_kind": "none",
+ "process_turn_index": 0,
+ "time_to_request_loop_lag_ms": 0,
+ "time_to_request_cpu_ms": 51,
+ "time_to_request_major_faults": 0,
+ "process_rss_mib_turn_start": 135,
+ "process_anon_mib_turn_start": 40,
+ "process_rss_mib_result": 150,
+ "process_anon_mib_result": 40,
+ "process_peak_rss_mib": 150,
+ "process_cpu_ms_turn": 774,
+ "process_wall_ms_turn": 76278,
+ "tool_pool_build_count": 5,
+ "tool_pool_build_lapsed_count": 2,
+ "tool_pool_moved_at_lapse_count": 0,
+ "tool_pool_limit_ms": 30000,
+ "process_cpu_ms_streaming": 532,
+ "process_wall_ms_streaming": 59628,
+ "main_stream_count": 5,
+ "main_stream_event_count": 812,
+ "main_stream_chunk_count": 615,
+ "process_turn_states": {
+  "main_stream": {
+   "cpu_ms": 532,
+   "wall_ms": 59628,
+   "entries": 5
+  },
+  "tool": {
+   "cpu_ms": 90,
+   "wall_ms": 7328,
+   "entries": 4
+  },
+  "first_event_wait": {
+   "cpu_ms": 48,
+   "wall_ms": 9222,
+   "entries": 5
+  },
+  "before_first_request": {
+   "cpu_ms": 51,
+   "wall_ms": 48,
+   "entries": 1
+  },
+  "between_requests": {
+   "cpu_ms": 45,
+   "wall_ms": 45,
+   "entries": 4
+  },
+  "after_last_request": {
+   "cpu_ms": 8,
+   "wall_ms": 7,
+   "entries": 1
+  }
+ },
+ "input_attachments_detail": {
+  "slowest_producer": "skill_listing",
+  "slowest_producer_ms": 4,
+  "cpu_ms": 5,
+  "major_faults": 0,
+  "changed_files_reread": 0,
+  "setup_ms": 0,
+  "prompt_producers_ms": 0,
+  "ambient_start_ms": 1,
+  "ambient_wait_ms": 3,
+  "render_ms": 0,
+  "producers": 45,
+  "token_counts": 0
+ },
+ "tool_schema_build_detail": {
+  "betas_ms": 0,
+  "waits_ms": 2,
+  "placement_ms": 0,
+  "render_ms": 5,
+  "after_ms": 0,
+  "other_ms": 0,
+  "tools": 16,
+  "new_schemas": 16
+ },
+ "message_normalization_detail": {
+  "before_ms": 0,
+  "normalize_ms": 3,
+  "images_ms": 0,
+  "post_process_ms": 0,
+  "after_ms": 0,
+  "other_ms": 0,
+  "messages": 38,
+  "wire_messages": 19
+ },
+ "request_build_detail": {
+  "records_ms": 0,
+  "system_ms": 1,
+  "headers_ms": 0,
+  "cache_break_record_ms": 1,
+  "plans_ms": 0,
+  "retry_setup_ms": 1,
+  "sent_build_ms": 1,
+  "record_attempt_ms": 0,
+  "other_ms": 1,
+  "sent_build_safety_context_ms": 0,
+  "sent_build_cache_breakpoints_ms": 0,
+  "sent_build_surrogate_scan_ms": 0
+ },
+ "first_content_frame_ms": 656,
+ "time_to_request_from_spawn_ms": 3942822,
+ "warm_spare_claimed": false,
+ "flag_fetch_kick": "not_asked_warm",
+ "time_origin_ms": 1798097028976.4119,
+ "queued_turn_count": 0,
+ "result_index": 0,
+ "process_start_tuning": 0
+}

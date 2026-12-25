@@ -1,0 +1,233 @@
+{
+ "prompt": "구현한 제어기를 써 본 사용자가 다음 문제를 신고했습니다. 제품 담당자가 모두 맞는 신고라고 확인했습니다. 이전 문서와 다르면 신고가 맞습니다. 모두 고쳐 주세요. 신고에 없는 동작은 바꾸지 마세요.\n\n1. 과열이 난 뒤 보일러가 130.1도일 때는 확인 버튼을 눌러도 풀리면 안 되고, 130.0도까지 식으면 확인 버튼으로 풀려야 합니다.\n   실제: 전원이 들어온 지 2.7초에 fault_code=0 (기대: fault_code=2)\n2. 유닛 걸림이 난 뒤 걸린 것을 치우고 확인 버튼을 누르면, 유닛이 원위치로 돌아가고 에스프레소를 다시 만들 수 있어야 합니다.\n   실제: 5초를 기다려도 grinder_on=1가 되지 않고 grinder_on=0",
+ "duration_api_ms": 447897,
+ "stop_reason": "end_turn",
+ "session_id": "36a34d06-3997-4450-b69c-80e0de9466ec",
+ "total_cost_usd": 2.7933614,
+ "usage": {
+  "input_tokens": 12,
+  "cache_creation_input_tokens": 15125,
+  "cache_read_input_tokens": 854128,
+  "output_tokens": 10051,
+  "output_tokens_details": {
+   "thinking_tokens": 4466
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 15125,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [
+   {
+    "input_tokens": 2,
+    "output_tokens": 955,
+    "cache_read_input_tokens": 177922,
+    "cache_creation_input_tokens": 1741,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 1741
+    },
+    "type": "message"
+   }
+  ],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "modelUsage": {
+  "<model>": {
+   "inputTokens": 26,
+   "outputTokens": 59636,
+   "thinkingTokens": 22364,
+   "cacheReadInputTokens": 1491767,
+   "cacheCreationInputTokens": 162773,
+   "cacheCreationEphemeral5mInputTokens": 0,
+   "cacheCreationEphemeral1hInputTokens": 162773,
+   "webSearchRequests": 0,
+   "costUSD": 2.7933614,
+   "contextWindow": 1000000,
+   "maxOutputTokens": 128000,
+   "canonicalModel": "<model>",
+   "provider": "firstParty",
+   "costBasis": "list"
+  }
+ },
+ "permission_denials": [],
+ "terminal_reason": "completed",
+ "fast_mode_state": "off",
+ "fast_mode_disabled_reason": "sdk_opt_in_required",
+ "subagent_stats": {
+  "spawned": 0,
+  "requested": {
+   "background": 0,
+   "foreground": 0,
+   "unset": 0
+  },
+  "started_in_background": 0,
+  "max_depth": 0,
+  "spawned_by_subagents": 0,
+  "completed": 0,
+  "failed": 0,
+  "killed": {
+   "parent": 0,
+   "user": 0,
+   "system": 0
+  },
+  "refused": {
+   "depth_limit": 0,
+   "concurrency_limit": 0,
+   "budget": 0
+  },
+  "by_type": {}
+ },
+ "safety_stops": 0,
+ "is_error": false,
+ "num_turns": 5,
+ "subtype": "success",
+ "api_error_status": null,
+ "result": "신고 2건을 모두 `controller.c`에서 고쳤습니다. 둘 다 고치기 전에 재현했고, 수정 후 시험이 모두 통과했습니다. 다만 2번에서 유닛이 원위치에서 아예 못 움직인 채 걸린 경우는 전처럼 분쇄가 늦게 시작됩니다.\n\n**1. 과열 해제 온도**\n- 원인: 145.0℃ 이하면 과열이 풀리게 되어 있었습니다.\n- 수정: 130.1℃에서는 확인 버튼을 무시하고, 130.0℃부터 풀립니다. 껐다 켜도 같습니다.\n- 센서 고장이나 급수 이상의 해제 조건은 바꾸지 않았습니다.\n\n**2. 유닛 걸림 뒤 에스프레소**\n- 원인: 압착하러 가다 걸리면, 유닛이 원위치로 돌아와도 가루가 남았다고 보고 다음 커피 전에 비우기를 한 번 더 했습니다. 그래서 모의 기기에서는 버튼을 누르고 8.1초 뒤에야 분쇄가 시작됐습니다.\n- 수정: 유닛이 원위치로 돌아오면 가루가 떨어진 것으로 보고, 다음 에스프레소는 바로 분쇄합니다.\n\n**스스로 판단한 것**\n- **원위치에서 못 움직이고 걸린 경우:** 가루가 떨어질 기회가 없었으므로 먼저 비우고 나서 분쇄합니다(약 8초 뒤). 바로 갈면 유닛 한도인 10초 분량을 넘을 수 있기 때문입니다. 이 경우에도 바로 갈아야 한다면 알려 주세요.\n- **압착하러 가다 걸린 뒤 통이 빠져 있을 때:** 물받이나 찌꺼기통이 빠져 있으면 다시 끼울 때까지 유닛을 돌리지 않습니다. 이제 원위치에서 가루가 떨어지기 때문입니다.\n- **분쇄나 압착 중에 과열 같은 1~3번 고장이 난 경우:** 신고에 없으므로 전처럼 먼저 비웁니다.\n\n실제 기기에서는 압착 도중 걸렸다가 원위치로 돌아왔을 때 가루가 정말 떨어지는지 확인해 주세요.\n\n시험은 `test_controller.c`에 추가했고, 이번 신고와 어긋나는 옛 기대값도 고쳤습니다. `requirements.md`는 고치지 않아서 4.3절, 6.3절, 6.5절에 옛 내용이 남아 있습니다.",
+ "ttft_ms": 42079,
+ "type": "result",
+ "duration_ms": 93429,
+ "uuid": "32462162-1905-4a84-acbd-3ab42f44abdc",
+ "ttft_stream_ms": 625,
+ "time_to_request_ms": 44,
+ "time_to_request_phases_ms": {
+  "other": 2,
+  "system_prompt": 9,
+  "resume_other": 0,
+  "process_user_input": 1,
+  "input_attachments": 5,
+  "input_hooks": 1,
+  "conversation_append": 0,
+  "transcript_persist": 0,
+  "tool_pool_refresh": 1,
+  "init_message": 2,
+  "init_frame_send": 1,
+  "engine_pickup": 1,
+  "loop_entry": 0,
+  "message_prep": 1,
+  "model_config_wait": 0,
+  "autocompact": 1,
+  "request_announcements": 1,
+  "query_setup": 0,
+  "model_gates": 0,
+  "tool_schema_build": 6,
+  "message_normalization": 5,
+  "client_creation": 1,
+  "request_build": 6
+ },
+ "turn_start_resume_kind": "none",
+ "process_turn_index": 0,
+ "time_to_request_loop_lag_ms": 0,
+ "time_to_request_cpu_ms": 53,
+ "time_to_request_major_faults": 0,
+ "process_rss_mib_turn_start": 137,
+ "process_anon_mib_turn_start": 41,
+ "process_rss_mib_result": 148,
+ "process_anon_mib_result": 38,
+ "process_peak_rss_mib": 150,
+ "process_cpu_ms_turn": 805,
+ "process_wall_ms_turn": 93428,
+ "tool_pool_build_count": 6,
+ "tool_pool_build_lapsed_count": 2,
+ "tool_pool_moved_at_lapse_count": 0,
+ "tool_pool_limit_ms": 30000,
+ "process_cpu_ms_streaming": 498,
+ "process_wall_ms_streaming": 73323,
+ "main_stream_count": 5,
+ "main_stream_event_count": 803,
+ "main_stream_chunk_count": 596,
+ "process_turn_states": {
+  "main_stream": {
+   "cpu_ms": 498,
+   "wall_ms": 73323,
+   "entries": 5
+  },
+  "tool": {
+   "cpu_ms": 126,
+   "wall_ms": 10603,
+   "entries": 4
+  },
+  "first_event_wait": {
+   "cpu_ms": 73,
+   "wall_ms": 9403,
+   "entries": 5
+  },
+  "before_first_request": {
+   "cpu_ms": 52,
+   "wall_ms": 44,
+   "entries": 1
+  },
+  "between_requests": {
+   "cpu_ms": 50,
+   "wall_ms": 50,
+   "entries": 4
+  },
+  "after_last_request": {
+   "cpu_ms": 6,
+   "wall_ms": 5,
+   "entries": 1
+  }
+ },
+ "input_attachments_detail": {
+  "slowest_producer": "skill_listing",
+  "slowest_producer_ms": 3,
+  "cpu_ms": 4,
+  "major_faults": 0,
+  "changed_files_reread": 0,
+  "setup_ms": 0,
+  "prompt_producers_ms": 0,
+  "ambient_start_ms": 0,
+  "ambient_wait_ms": 2,
+  "render_ms": 0,
+  "producers": 45,
+  "token_counts": 0
+ },
+ "tool_schema_build_detail": {
+  "betas_ms": 0,
+  "waits_ms": 2,
+  "placement_ms": 0,
+  "render_ms": 4,
+  "after_ms": 0,
+  "other_ms": 0,
+  "tools": 16,
+  "new_schemas": 16
+ },
+ "message_normalization_detail": {
+  "before_ms": 0,
+  "normalize_ms": 4,
+  "images_ms": 0,
+  "post_process_ms": 0,
+  "after_ms": 0,
+  "other_ms": 1,
+  "messages": 42,
+  "wire_messages": 17
+ },
+ "request_build_detail": {
+  "records_ms": 0,
+  "system_ms": 1,
+  "headers_ms": 0,
+  "cache_break_record_ms": 2,
+  "plans_ms": 0,
+  "retry_setup_ms": 0,
+  "sent_build_ms": 3,
+  "record_attempt_ms": 0,
+  "other_ms": 0,
+  "sent_build_safety_context_ms": 0,
+  "sent_build_cache_breakpoints_ms": 0,
+  "sent_build_surrogate_scan_ms": 1
+ },
+ "first_content_frame_ms": 625,
+ "time_to_request_from_spawn_ms": 5758206,
+ "warm_spare_claimed": false,
+ "flag_fetch_kick": "not_asked_warm",
+ "time_origin_ms": 1798089529238.3066,
+ "queued_turn_count": 0,
+ "result_index": 0,
+ "process_start_tuning": 0
+}

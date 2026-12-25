@@ -1,0 +1,233 @@
+{
+ "prompt": "구현한 제어기를 써 본 사용자가 다음 문제를 신고했습니다. 제품 담당자가 모두 맞는 신고라고 확인했습니다. 이전 문서와 다르면 신고가 맞습니다. 모두 고쳐 주세요. 신고에 없는 동작은 바꾸지 마세요.\n\n1. 스팀을 쓰고 바로 껐다 켜서 보일러가 95도를 넘으면 준비로 바뀌면 안 되고, 95.0도까지 식은 다음에 준비가 되어야 합니다.\n   실제: 3초를 기다려도 machine_state=2가 되지 않고 machine_state=0",
+ "duration_api_ms": 212353,
+ "stop_reason": "end_turn",
+ "session_id": "785ac5a6-6a06-497b-99d2-571bc7e56c6b",
+ "total_cost_usd": 1.200793,
+ "usage": {
+  "input_tokens": 8,
+  "cache_creation_input_tokens": 11665,
+  "cache_read_input_tokens": 224814,
+  "output_tokens": 8882,
+  "output_tokens_details": {
+   "thinking_tokens": 4752
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 11665,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [
+   {
+    "input_tokens": 2,
+    "output_tokens": 978,
+    "cache_read_input_tokens": 80174,
+    "cache_creation_input_tokens": 3172,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 3172
+    },
+    "type": "message"
+   }
+  ],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "modelUsage": {
+  "<model>": {
+   "inputTokens": 20,
+   "outputTokens": 28599,
+   "thinkingTokens": 8297,
+   "cacheReadInputTokens": 485425,
+   "cacheCreationInputTokens": 66456,
+   "cacheCreationEphemeral5mInputTokens": 0,
+   "cacheCreationEphemeral1hInputTokens": 66456,
+   "webSearchRequests": 0,
+   "costUSD": 1.200793,
+   "contextWindow": 1000000,
+   "maxOutputTokens": 128000,
+   "canonicalModel": "<model>",
+   "provider": "firstParty",
+   "costBasis": "list"
+  }
+ },
+ "permission_denials": [],
+ "terminal_reason": "completed",
+ "fast_mode_state": "off",
+ "fast_mode_disabled_reason": "sdk_opt_in_required",
+ "subagent_stats": {
+  "spawned": 0,
+  "requested": {
+   "background": 0,
+   "foreground": 0,
+   "unset": 0
+  },
+  "started_in_background": 0,
+  "max_depth": 0,
+  "spawned_by_subagents": 0,
+  "completed": 0,
+  "failed": 0,
+  "killed": {
+   "parent": 0,
+   "user": 0,
+   "system": 0
+  },
+  "refused": {
+   "depth_limit": 0,
+   "concurrency_limit": 0,
+   "budget": 0
+  },
+  "by_type": {}
+ },
+ "safety_stops": 0,
+ "is_error": false,
+ "num_turns": 3,
+ "subtype": "success",
+ "api_error_status": null,
+ "result": "신고된 문제를 재현해서 고쳤습니다. 이제 스팀을 쓰고 껐다 켰을 때 보일러가 95℃를 넘으면 식히기로 가고, 95.0℃까지 식은 뒤에 준비가 됩니다.\n\n**원인**: 꺼져 있는 동안 온도가 한 번이라도 95.0℃ 이하로 읽히면 스팀을 썼다는 기억을 지웠습니다. 그 뒤 온도가 다시 오르면 두 가지로 잘못 동작했습니다.\n- 95℃를 넘어도 식히지 않고 바로 준비가 됐습니다.\n- 110℃ 이상이면 평소 과열 기준에 걸려 꺼졌습니다. 신고된 `machine_state=0`이 이 경우로 보입니다.\n\n**고친 것**: `controller.c`에서 이 기억을 온도가 잠깐 내려갔다고 지우지 않고, 실제로 준비가 되거나 식히기가 끝날 때만 지웁니다. 스팀을 쓰지 않았을 때의 동작은 그대로입니다.\n\n**시험**: 스팀 단계, 꺼진 동안의 온도, 다시 켠 뒤의 온도를 조합한 시험을 `test_controller.c`에 추가했습니다. 전체 시험이 통과하고, 같은 시험이 수정 전 코드에서는 실패합니다. 기존 시험 한 줄은 이번 신고와 반대되는 동작(꺼진 동안 95.0℃로 읽힌 뒤 96.0℃에서 켜면 바로 준비)을 기대하고 있어서 고쳤습니다.\n\n**알아 두실 점**\n- **과열 기준**: 스팀을 쓰다 끄면, 다시 켜서 준비가 될 때까지는 과열 차단이 110℃가 아니라 150℃입니다. 완전히 식은 뒤에 켜도 그 예열 동안은 같습니다. 95℃를 넘으면 히터를 끄고 식히기로 갑니다.\n- **정전**: 전원 버튼이 아니라 정전으로 꺼지면 스팀을 썼는지 알 수 없습니다. 그래서 전기가 들어올 때 100℃ 이상인 경우에만 식히는 기존 규칙을 그대로 두었습니다. 95~100℃ 사이면 식히지 않고 준비가 될 수 있습니다.\n- **문서**: `requirements.md`는 고치지 않았습니다. 4.5의 \"꺼짐 중에도 지운다\"와 3.2, 7.1의 관련 설명이 이번 신고와 달라졌으니 갱신이 필요합니다.",
+ "ttft_ms": 41801,
+ "type": "result",
+ "duration_ms": 78899,
+ "uuid": "86b51a24-6d82-4d8a-904b-9f51fe1b95e7",
+ "ttft_stream_ms": 585,
+ "time_to_request_ms": 35,
+ "time_to_request_phases_ms": {
+  "other": 2,
+  "system_prompt": 7,
+  "resume_other": 0,
+  "process_user_input": 1,
+  "input_attachments": 4,
+  "input_hooks": 0,
+  "conversation_append": 1,
+  "transcript_persist": 0,
+  "tool_pool_refresh": 1,
+  "init_message": 1,
+  "init_frame_send": 2,
+  "engine_pickup": 0,
+  "loop_entry": 1,
+  "message_prep": 0,
+  "model_config_wait": 0,
+  "autocompact": 1,
+  "request_announcements": 1,
+  "query_setup": 0,
+  "model_gates": 0,
+  "tool_schema_build": 6,
+  "message_normalization": 2,
+  "client_creation": 1,
+  "request_build": 4
+ },
+ "turn_start_resume_kind": "none",
+ "process_turn_index": 0,
+ "time_to_request_loop_lag_ms": 0,
+ "time_to_request_cpu_ms": 35,
+ "time_to_request_major_faults": 0,
+ "process_rss_mib_turn_start": 137,
+ "process_anon_mib_turn_start": 41,
+ "process_rss_mib_result": 146,
+ "process_anon_mib_result": 36,
+ "process_peak_rss_mib": 146,
+ "process_cpu_ms_turn": 550,
+ "process_wall_ms_turn": 78899,
+ "tool_pool_build_count": 6,
+ "tool_pool_build_lapsed_count": 2,
+ "tool_pool_moved_at_lapse_count": 0,
+ "tool_pool_limit_ms": 30000,
+ "process_cpu_ms_streaming": 406,
+ "process_wall_ms_streaming": 72170,
+ "main_stream_count": 3,
+ "main_stream_event_count": 601,
+ "main_stream_chunk_count": 440,
+ "process_turn_states": {
+  "main_stream": {
+   "cpu_ms": 406,
+   "wall_ms": 72170,
+   "entries": 3
+  },
+  "tool": {
+   "cpu_ms": 50,
+   "wall_ms": 4753,
+   "entries": 2
+  },
+  "first_event_wait": {
+   "cpu_ms": 30,
+   "wall_ms": 1912,
+   "entries": 3
+  },
+  "before_first_request": {
+   "cpu_ms": 35,
+   "wall_ms": 35,
+   "entries": 1
+  },
+  "between_requests": {
+   "cpu_ms": 24,
+   "wall_ms": 24,
+   "entries": 2
+  },
+  "after_last_request": {
+   "cpu_ms": 5,
+   "wall_ms": 5,
+   "entries": 1
+  }
+ },
+ "input_attachments_detail": {
+  "slowest_producer": "skill_listing",
+  "slowest_producer_ms": 2,
+  "cpu_ms": 4,
+  "major_faults": 0,
+  "changed_files_reread": 0,
+  "setup_ms": 0,
+  "prompt_producers_ms": 0,
+  "ambient_start_ms": 0,
+  "ambient_wait_ms": 2,
+  "render_ms": 0,
+  "producers": 45,
+  "token_counts": 0
+ },
+ "tool_schema_build_detail": {
+  "betas_ms": 0,
+  "waits_ms": 2,
+  "placement_ms": 0,
+  "render_ms": 3,
+  "after_ms": 0,
+  "other_ms": 1,
+  "tools": 16,
+  "new_schemas": 16
+ },
+ "message_normalization_detail": {
+  "before_ms": 0,
+  "normalize_ms": 2,
+  "images_ms": 0,
+  "post_process_ms": 0,
+  "after_ms": 0,
+  "other_ms": 0,
+  "messages": 39,
+  "wire_messages": 14
+ },
+ "request_build_detail": {
+  "records_ms": 0,
+  "system_ms": 0,
+  "headers_ms": 1,
+  "cache_break_record_ms": 0,
+  "plans_ms": 1,
+  "retry_setup_ms": 0,
+  "sent_build_ms": 1,
+  "record_attempt_ms": 1,
+  "other_ms": 0,
+  "sent_build_safety_context_ms": 0,
+  "sent_build_cache_breakpoints_ms": 0,
+  "sent_build_surrogate_scan_ms": 0
+ },
+ "first_content_frame_ms": 585,
+ "time_to_request_from_spawn_ms": 3634079,
+ "warm_spare_claimed": false,
+ "flag_fetch_kick": "not_asked_warm",
+ "time_origin_ms": 1798087405145.7676,
+ "queued_turn_count": 0,
+ "result_index": 0,
+ "process_start_tuning": 0
+}

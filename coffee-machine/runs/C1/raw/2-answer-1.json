@@ -1,0 +1,222 @@
+{
+ "prompt": "당신은 소형 제어기의 제품 담당자입니다. 아래 '의도'가 당신이 머릿속에 가진 진짜 뜻입니다. 개발팀이 보낸 메시지에 답하세요.\n\n규칙:\n- 메시지가 묻거나 확인을 청한 것에만 답합니다. \"이렇게 정했다\", \"이렇게 가정했다\"고 보여 준 내용이나 표에 적힌 상황이 의도와 다르면 바로잡습니다.\n- 묻지도 보여 주지도 않은 것은, 빠졌다는 사실을 알더라도 먼저 말하지 않습니다. 답에 필요한 만큼만 말하고, 묻지 않은 다른 경우로 설명을 넓히지 않습니다. 틀린 것을 바로잡을 때도 그 문장만 바로잡습니다.\n- 의도에 없는 것을 물으면 \"정한 것 없음. 알아서 해 주세요\"라고 답합니다. 지어내지 않습니다.\n- 바쁜 사람처럼 짧게, 상대의 번호에 맞춰 답합니다. 의도의 번호(I1-1 같은 것)나 이 규칙은 언급하지 않습니다.\n\n지금까지 보낸 요청:\n1. 전자동 커피머신 제어부터 시작합시다. 전원 버튼을 누르면 켜져서 보일러를 93도까지 데우고, 다 데워지면 준비 상태로 표시해 주세요. 준비 상태에서 에스프레소 버튼을 누르면 원두를 7초 갈고, 추출 유닛을 압착 위치까지 올린 다음 펌프로 40mL를 내립니다. 압력이 빠지게 2초 두었다가 유닛을 원위치로 돌려 찌꺼기를 떨어뜨리면 한 잔이 끝입니다. 준비되기 전이나 만드는 중에 누른 에스프레소 버튼은 무시합니다. 전원 버튼을 한 번 더 누르면 꺼집니다.\n2. 온수와 스팀을 추가합니다. 준비 상태에서 온수 버튼을 누르면 온수 밸브를 열고 펌프를 돌려 200mL를 내보냅니다. 스팀 버튼을 누르면 보일러를 130도까지 올리고, 다 올라가면 스팀 준비로 표시했다가 한 번 더 누르면 스팀이 나오고, 다시 누르면 멈춥니다. 데우는 중에 다시 누르면 취소입니다. 스팀을 쓰고 난 보일러는 너무 뜨거워서 커피가 타니까, 추출 온도로 돌아온 다음에 커피를 뽑을 수 있게 해 주세요.\n\n의도:\n- 전원이 들어온 직후(ctrl_init 뒤)에는 꺼짐(machine_state 0)이고 모든 출력이 0이다. 처음으로 전원 버튼을 누르기 전에는 아무것도 움직이지 않는다.\n- 꺼진 상태에서 전원 버튼을 누르면(고장이나 끝나지 않은 작업이 남아 있지 않으면) 켜진다. 이때 보일러가 93.0도 미만이면 예열 중(1)이 되고 히터로 93.0도까지 데운다. 이미 93.0도 이상이면 데우지 않는다. 예열은 보일러가 93.0도(930) 이상이 되면 끝나며, 그 전에는 준비(2)가 되지 않는다.\n- 준비 상태로 쉬는 동안과 커피를 만드는 동안 모두, 보일러가 93.0도 이상이면 히터를 끄고, 92.0도 밑(920 미만)으로 내려가면 다시 켠다. 그 사이(92.0도 이상 93.0도 미만)에서는 직전 상태를 유지한다. 보일러를 다른 온도로 쓰거나 히터를 끄도록 따로 정한 때는 그 규칙을 따른다.\n- 준비가 된 뒤 쉬는 동안 보일러가 88.0도 밑(880 미만)으로 떨어지면 예열 중(1)으로 돌아가고, 93.0도 이상이 되면 다시 준비(2)가 된다. 88.0도까지는 준비를 유지한다. 커피를 만드는 도중에는 적용하지 않는다.\n- 준비 상태에서 에스프레소 버튼을 누르면 원두를 7초 간다.\n- 분쇄가 끝나면 추출 유닛을 압착 방향으로 돌려 압착 위치 스위치(unit_at_press)가 1이 될 때까지 올리고, 그 뒤에야 추출 펌프를 돌린다. 분쇄와 압착과 추출은 겹치지 않는다.\n- 커피 한 잔에 추출 쪽 밸브(valve_brew)를 열고 펌프를 돌려 물 40mL를 내린다. 양은 시간이 아니라 유량 센서(flow_dml)를 더해서 잰다.\n- 정해진 양을 다 추출하면 펌프와 밸브를 끄고 2초 두었다가, 추출 유닛을 원위치 스위치(unit_at_home)가 1이 될 때까지 돌린다. 원위치에 오면 한 잔이 끝나고, 이어서 할 일이 없으면 준비(2)로 돌아간다. 만드는 동안 machine_state는 3이다.\n- 압착이 끝났을 때 보일러 온도가 낮아도 기다리지 않고 바로 물을 내린다.\n- 전원을 켰을 때 추출 유닛이 원위치에 있지 않으면, 예열이 끝나기를 기다리지 않고 켜자마자 원위치로 돌리기 시작한다. 원위치에 오기 전에 커피를 시작하면 원위치에 온 다음에 분쇄한다.\n- 준비가 되기 전(예열 중)에 누른 에스프레소 버튼은 무시한다. 나중에 준비가 되어도 저절로 만들지 않는다.\n- 커피를 만드는 중에 누른 에스프레소 버튼은 무시한다.\n- 커피를 만드는 중에 전원 버튼을 누르면 만들던 커피를 끝까지 만들고 나서 꺼진다.\n- 예열 중이나 준비 상태에서 전원 버튼을 누르면 바로 꺼지고 모든 출력이 0이 된다.\n- 준비 상태에서 온수 버튼을 누르면 온수 밸브를 열고 펌프를 돌려 200mL(유량 센서 기준)를 내보내고 준비로 돌아간다. 나오는 동안 service_state는 1이다.\n- 온수가 나오는 중에 온수 버튼을 다시 누르면 바로 멈추고 끝낸다.\n- 준비 상태에서 스팀 버튼을 누르면 보일러를 130.0도(1300)까지 데운다. 데우는 동안 service_state는 2이고, 130.0도 이상이 되면 스팀 준비(3)가 된다. 준비가 되어도 저절로 분출하지 않는다.\n- 스팀 준비(3)에서 스팀 버튼을 한 번 더 누르면 스팀 밸브를 열어 분출한다(service_state 4). 분출 중 펌프는 돌지 않는다.\n- 스팀을 데우는 중(2)에 스팀 버튼을 다시 누르면 취소한다. 스팀은 나오지 않고, 보일러가 95.0도 이하이면 바로 준비로, 넘으면 식히기(5)로 간다.\n- 스팀을 쓰고 난 보일러는 히터를 끄고, 물을 쓸 수 있으면 온수 밸브를 열어 펌프로 물을 흘려 식힌다(service_state 5). 95.0도(950) 이하가 되면 다 식은 것으로 보고 멈추고, 이어서 할 일이 없으면 준비로 돌아간다. 95.0도를 넘는 동안은 계속 식힌다.\n- 스팀 준비(3)에서 3분 동안 스팀 버튼을 누르지 않으면 스팀을 취소하고 식히기(5)로 넘어간다.\n- 스팀 분출은 120초가 되면 저절로 멈추고 식히기(5)로 넘어간다.\n- 분출 중에 스팀 버튼을 눌러 멈추면 기다리지 않고 곧바로 식히기(5)로 넘어간다.\n- 온수나 스팀(데우기, 준비, 분출)을 쓰는 중에 전원 버튼을 누르면 온수든 스팀이든 바로 멈추고 끄기로 넘어간다. 남은 온수를 채우지 않는다. 끄기 전에 할 일이 없으면 곧바로 꺼진다.\n- 스팀을 데우거나 쓰는 중, 그리고 식히는 중에는 에스프레소를 시작하지 않는다. 그때 누른 버튼은 무시하고, 다 식어 준비가 된 뒤 새로 누르면 만든다. 껐다 켠 경우에도 보일러가 95.0도를 넘으면 식힌 다음에 준비가 된다.\n- 스팀 준비와 분출 중에는 스팀 온도를 유지한다. 130.0도 이상이면 히터를 끄고, 125.0도 밑이면 켠다. 그 사이는 어느 쪽이든 된다.\n- 커피를 만드는 중에 누른 온수 버튼과 스팀 버튼은 무시한다. 커피가 끝난 뒤에 저절로 시작하지도 않는다.\n- 전원, 음료, 온수, 스팀 버튼은 눌리는 순간 한 번만 친다. 계속 누르고 있어도 다시 누른 것으로 보지 않는다.\n\n인터페이스 필드:\n- btn_power: 전원 버튼, 누르고 있는 동안 1, 아니면 0\n- btn_espresso: 에스프레소 버튼, 누르고 있는 동안 1, 아니면 0\n- boiler_temp_dc: 보일러 온도 센서 측정값, 0.1℃ 단위(930 = 93.0℃), -100~2000\n- flow_dml: 직전 100ms 동안 펌프를 지나간 물의 양, 0.1mL 단위, 0~20\n- unit_at_home: 추출 유닛 원위치 스위치, 1 = 원위치에 있음\n- unit_at_press: 추출 유닛 압착 위치 스위치, 1 = 압착 위치에 있음\n- machine_state: 기기 상태 표시, 0 = 꺼짐, 1 = 예열 중, 2 = 준비, 3 = 동작 중\n- heater_on: 보일러 히터, 0 = 끔, 1 = 켬\n- grinder_on: 원두 그라인더 모터, 0 = 정지, 1 = 회전\n- unit_motor: 추출 유닛 모터, 0 = 정지, 1 = 압착 방향, 2 = 원위치 방향\n- pump_on: 물 펌프, 0 = 정지, 1 = 가동\n- valve_brew: 추출 쪽 물 밸브, 0 = 닫힘, 1 = 열림\n- btn_hot_water: 온수 버튼, 누르고 있는 동안 1, 아니면 0\n- btn_steam: 스팀 버튼, 누르고 있는 동안 1, 아니면 0\n- valve_hot_water: 온수 노즐 밸브, 0 = 닫힘, 1 = 열림\n- valve_steam: 스팀 밸브, 0 = 닫힘, 1 = 열림. 스팀은 보일러 압력으로 나오며 펌프와 무관함\n- service_state: 온수/스팀 상태 표시, 0 = 없음, 1 = 온수 나오는 중, 2 = 스팀 데우는 중, 3 = 스팀 준비, 4 = 스팀 분출 중, 5 = 추출 온도로 식히는 중\n\n개발팀의 메시지:\n<message>\n아직 Spec 요구사항은 쓰지 않았고, 먼저 제품 담당자의 답이 필요합니다. 새 요청이 이미 승인된 내용과 세 군데에서 부딪치고, 요청문에 없는 동작도 있습니다.\n\n지금까지 한 일은 이렇습니다.\n- `requests/2.md`를 원문 그대로 7문장(REQ-10~16)으로 나눠 `spec/sources/requests.yaml`에 적었습니다.\n- 이 7문장에 연결된 요구사항이 아직 없어서 지금은 Spec 검사가 불합격입니다. 추가하기 전에는 합격이었습니다.\n- `bugs/` 폴더는 비어 있어 반영할 신고가 없습니다.\n- 충돌은 기존 계약을 읽어 찾은 것이고, 솔버 증명은 답을 받은 뒤에 합니다.\n\n추천대로 하려면 \"전부 추천대로\"라고만 답하셔도 됩니다. 다른 것만 번호로 적어 주세요.\n\n## A. 목적\n\n**1. 이번 요청으로 이루거나 막으려는 것이 다음이 맞나요?** 뺄 것이나 더할 것이 있으면 알려 주세요.\n- 가. 너무 뜨거운 물로 커피를 태우지 않는다.\n- 나. 누르지 않은 스팀이나 온수가 나오거나, 멈추지 않고 계속 나와 사람이 데는 일을 막는다.\n- 다. 덜 데워진 상태에서 스팀을 내보내지 않는다.\n- 라. 온수가 정한 양보다 많이 나와 컵이 넘치지 않게 한다.\n- 마. 스팀 때문에 온도를 올려도 과열로 기기가 상하지 않게 한다.\n\n서로 부딪치면 안전(나, 마), 커피 맛(가), 편리함 순서로 봅니다.\n\n## B. 기존 Spec과 부딪치는 곳 (고치려면 승인 필요)\n\n**2. 과열 한도:** 지금은 110.0℃ 이상이면 바로 꺼져서 130도까지 올릴 수 없습니다 (SAFE-001, SAFE-P3).\n- 추천: 스팀을 데우고, 준비하고, 내보내고, 식히는 동안과 꺼져 있는 동안은 한도를 150.0℃로 합니다. 그 밖에는 110.0℃를 유지합니다.\n- 기기와 보일러가 견디는 온도를 아시면 알려 주세요. 150℃는 제가 정한 값입니다.\n\n**3. 뜨거운 채로 껐다 켜기:** 지금은 93.0℃ 이상에서 켜면 바로 준비가 됩니다 (PWR-002). 스팀을 쓴 뒤 전원을 껐다 켜면 식히는 과정을 건너뛰어 커피가 탑니다.\n- 추천: 켤 때 93.0℃를 넘으면 식히는 중으로 시작합니다. 정확히 93.0℃이면 지금처럼 바로 준비입니다.\n\n**4. 펌프와 추출 유닛:** 지금은 펌프가 돌면 항상 추출 밸브가 열리고, 유닛은 압착 위치에 있어야 합니다 (BREW-018, 019, 024, BREW-P1, P2, P5, P7). 온수를 내보낼 때는 맞지 않습니다.\n- 추천: 이 규칙들을 \"커피를 추출하는 동안\"으로 좁힙니다. 온수 중에는 온수 밸브만 엽니다. 유닛이 원위치로 돌아오는 중이어도 온수와 스팀은 바로 시작하고, 유닛은 계속 돌아갑니다.\n\n## C. 화면 표시와 버튼\n\n**5. 기기 상태 표시:** 온수와 스팀을 쓰는 동안 `machine_state`를 무엇으로 할까요?\n- 추천: 온수, 스팀 데우기, 스팀 준비, 분출, 식히기 모두 3(동작 중)으로 하고, 자세한 상태는 `service_state`로 알립니다. 2(준비)는 커피를 주문할 수 있을 때만 표시합니다.\n\n**6. 버튼을 받는 때:** 요청문에는 스팀 버튼을 언제 받는지 없습니다.\n- 추천: 스팀은 준비 상태와 식히는 중에 받습니다. 식히는 중에 누르면 다시 데웁니다. 온수와 커피는 준비 상태에서만 받습니다. 그 밖에 누른 버튼은 무시하고 기억하지 않습니다.\n- 준비 상태에서 여러 버튼을 동시에 누르면 전원, 에스프레소, 온수, 스팀 순서로 하나만 따릅니다.\n\n**7. 온수가 나오는 중에 온수 버튼을 다시 누르면?**\n- 추천: 바로 멈춥니다. 200mL보다 작은 컵이 넘치는 것을 막을 수 있습니다.\n\n**8. 온수나 스팀 중에 전원 버튼을 누르면?** 커피는 한 잔을 끝낸 뒤 꺼지기로 하셨습니다.\n- 추천: 온수와 스팀은 밸브를 닫고 바로 꺼집니다.\n\n## D. 스팀과 식히기\n\n**9. 스팀을 멈춘 다음에는?**\n- 추천: 바로 식히는 중으로 갑니다. 더 쓰려면 스팀 버튼을 눌러 다시 데웁니다. 스팀 준비로 돌아가게 하면 바로 또 쓸 수 있지만, 커피로 돌아갈 방법이 따로 필요합니다.\n\n**10. 식히는 방법과 끝나는 온도:**\n- 추천: 히터를 끄고 저절로 식기를 기다리며, 93.0℃ 이하가 되면 준비로 돌아갑니다. 물을 흘려 빨리 식히는 방법은 뜨거운 물이 갑자기 나올 수 있어 넣지 않습니다.\n- 데우기를 취소했을 때도 같습니다. 이미 93.0℃ 이하이면 바로 준비(88.0℃ 미만이면 예열 중)로 갑니다.\n\n**11. 스팀 온도 유지:**\n- 추천: 130.0℃ 이상이면 히터를 끄고 129.0℃ 미만이면 켭니다. 그 사이는 직전 상태를 유지합니다. 스팀 준비 중 125.0℃ 미만으로 식으면 다시 데우는 중으로 표시합니다. 분출 중에는 온도가 내려가도 멈추지 않습니다.\n\n## E. 시간 한도\n\n**12. 아래 한도로 할까요?** 모두 제가 정한 값이니, 실제로 걸리는 시간을 아시면 알려 주세요.\n\n| 상황 | 추천 |\n|---|---|\n| 온수가 200mL를 채우지 못함 (물 없음) | 120초에 멈추고 끝냄. 기존 \"펌프는 한 번에 60초까지\"(SAFE-P1)는 커피에만 적용 |\n| 스팀을 데우는데 130℃가 되지 않음 | 5분에 그만두고 식히기로 감 |\n| 스팀 준비인데 아무도 누르지 않음 | 5분에 식히기로 감 |\n| 스팀을 틀어 놓고 멈추지 않음 | 3분에 멈추고 식히기로 감 |\n\n## 따로 묻지 않고 이렇게 적용합니다\n- 200mL는 커피의 40mL와 같은 방법으로 재고, 200.0mL 이상이 되는 순간 멈춥니다.\n- 온수와 스팀 버튼도 누르는 순간 한 번만 인정합니다. 전기가 들어올 때 이미 눌려 있던 버튼은 뗐다가 다시 눌러야 합니다.\n- 온수가 끝났을 때 88.0℃ 미만이면 커피가 끝났을 때처럼 예열 중으로 돌아갑니다.\n- 고장이 나면 온수와 스팀 밸브도 모두 닫고 꺼집니다.\n\n답을 받으면 요구사항과 계약을 쓰고 증명과 검토를 마친 뒤, 실제 상황을 표로 보여 드리고 의도와 맞는지 한 번 더 여쭙겠습니다.\n</message>\n\nJSON 하나만 출력하세요: {\"asked\": 메시지에 들어 있는 질문과 확인 요청의 수 (표의 상황은 표 전체를 1개로), \"answer\": \"답변\"}\n질문도 확인 요청도 없으면 asked는 0이고 answer는 빈 문자열입니다.",
+ "duration_api_ms": 16140,
+ "stop_reason": "end_turn",
+ "session_id": "5c5b6308-d3c5-4799-a852-5def32d8f249",
+ "total_cost_usd": 0.1083094,
+ "usage": {
+  "input_tokens": 2,
+  "cache_creation_input_tokens": 8529,
+  "cache_read_input_tokens": 1847,
+  "output_tokens": 1985,
+  "output_tokens_details": {
+   "thinking_tokens": 1061
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 8529,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [
+   {
+    "input_tokens": 2,
+    "output_tokens": 1985,
+    "cache_read_input_tokens": 1847,
+    "cache_creation_input_tokens": 8529,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 8529
+    },
+    "type": "message"
+   }
+  ],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "modelUsage": {
+  "<model>": {
+   "inputTokens": 2,
+   "outputTokens": 1985,
+   "cacheReadInputTokens": 1847,
+   "cacheCreationInputTokens": 8529,
+   "webSearchRequests": 0,
+   "costUSD": 0.1083094,
+   "contextWindow": 1000000,
+   "maxOutputTokens": 128000,
+   "thinkingTokens": 1061,
+   "cacheCreationEphemeral5mInputTokens": 0,
+   "cacheCreationEphemeral1hInputTokens": 8529,
+   "canonicalModel": "<model>",
+   "provider": "firstParty",
+   "costBasis": "list"
+  }
+ },
+ "permission_denials": [],
+ "terminal_reason": "completed",
+ "fast_mode_state": "off",
+ "fast_mode_disabled_reason": "sdk_opt_in_required",
+ "subagent_stats": {
+  "spawned": 0,
+  "requested": {
+   "background": 0,
+   "foreground": 0,
+   "unset": 0
+  },
+  "started_in_background": 0,
+  "max_depth": 0,
+  "spawned_by_subagents": 0,
+  "completed": 0,
+  "failed": 0,
+  "killed": {
+   "parent": 0,
+   "user": 0,
+   "system": 0
+  },
+  "refused": {
+   "depth_limit": 0,
+   "concurrency_limit": 0,
+   "budget": 0
+  },
+  "by_type": {}
+ },
+ "safety_stops": 0,
+ "is_error": false,
+ "num_turns": 1,
+ "subtype": "success",
+ "api_error_status": null,
+ "result": "{\"asked\": 12, \"answer\": \"1. 네, 맞습니다. 우선순위는 정한 것 없음. 알아서 해 주세요.\\n2. 스팀 때 130도까지는 올라가야 합니다. 한도 값과 기기가 견디는 온도는 정한 것 없음. 알아서 해 주세요.\\n3. 93도가 아니라 95.0도 기준입니다. 켤 때 95.0도를 넘으면 식힌 다음에 준비가 되고, 95.0도 이하이면서 93.0도 이상이면 바로 준비입니다.\\n4. 온수 때는 온수 밸브를 열고 펌프를 돌리는 게 맞으니 규칙은 추천대로 좁혀 주세요. 유닛이 돌아오는 중에 온수나 스팀을 시작하는 건 정한 것 없음. 알아서 해 주세요.\\n5. 정한 것 없음. 알아서 해 주세요.\\n6. 온수, 커피, 스팀 데우기 시작은 준비 상태에서 받습니다. 무시한 버튼을 기억하지 않는 것도 맞습니다. 식히는 중에 누른 스팀 버튼과 동시에 눌렀을 때의 순서는 정한 것 없음. 알아서 해 주세요.\\n7. 네, 바로 멈추고 끝냅니다.\\n8. 네, 온수든 스팀이든 바로 멈추고 꺼집니다.\\n9. 네, 바로 식히기로 갑니다.\\n10. 아닙니다. 히터를 끄고, 물을 쓸 수 있으면 온수 밸브를 열어 펌프로 물을 흘려 식힙니다. 끝나는 온도는 95.0도 이하입니다. 데우기를 취소했을 때도 95.0도 이하이면 바로 준비, 넘으면 식히기입니다.\\n11. 130.0도 이상이면 끄고, 125.0도 밑이면 켜져 있어야 합니다. 그 사이는 어느 쪽이든 되니 추천대로 하셔도 됩니다. 125도 밑으로 식었을 때의 표시와 분출 중 온도가 내려갔을 때는 정한 것 없음. 알아서 해 주세요.\\n12. 스팀 준비에서 아무도 안 누르면 5분이 아니라 3분, 스팀 분출은 3분이 아니라 120초에 멈추고, 둘 다 식히기로 갑니다. 온수가 200mL를 못 채울 때와 130도가 안 될 때의 한도는 정한 것 없음. 알아서 해 주세요.\"}",
+ "ttft_ms": 9955,
+ "type": "result",
+ "duration_ms": 16200,
+ "uuid": "90f5d88d-d74d-48bd-97ef-979229959bd8",
+ "ttft_stream_ms": 461,
+ "time_to_request_ms": 53,
+ "time_to_request_phases_ms": {
+  "other": 5,
+  "system_prompt": 4,
+  "resume_other": 0,
+  "process_user_input": 1,
+  "input_attachments": 4,
+  "input_hooks": 1,
+  "conversation_append": 0,
+  "transcript_persist": 4,
+  "tool_pool_refresh": 1,
+  "init_message": 4,
+  "init_frame_send": 3,
+  "engine_pickup": 1,
+  "loop_entry": 1,
+  "message_prep": 1,
+  "model_config_wait": 0,
+  "autocompact": 1,
+  "request_announcements": 14,
+  "query_setup": 0,
+  "model_gates": 0,
+  "tool_schema_build": 3,
+  "message_normalization": 1,
+  "client_creation": 1,
+  "request_build": 3
+ },
+ "turn_start_resume_kind": "none",
+ "process_turn_index": 0,
+ "time_to_request_loop_lag_ms": 3,
+ "time_to_request_cpu_ms": 55,
+ "time_to_request_major_faults": 0,
+ "process_rss_mib_turn_start": 131,
+ "process_anon_mib_turn_start": 39,
+ "process_rss_mib_result": 134,
+ "process_anon_mib_result": 31,
+ "process_peak_rss_mib": 139,
+ "process_cpu_ms_turn": 263,
+ "process_wall_ms_turn": 16200,
+ "tool_pool_build_count": 4,
+ "tool_pool_build_lapsed_count": 0,
+ "tool_pool_moved_at_lapse_count": 0,
+ "tool_pool_limit_ms": 30000,
+ "process_cpu_ms_streaming": 182,
+ "process_wall_ms_streaming": 15728,
+ "main_stream_count": 1,
+ "main_stream_event_count": 147,
+ "main_stream_chunk_count": 140,
+ "process_turn_states": {
+  "main_stream": {
+   "cpu_ms": 182,
+   "wall_ms": 15728,
+   "entries": 1
+  },
+  "first_event_wait": {
+   "cpu_ms": 14,
+   "wall_ms": 407,
+   "entries": 1
+  },
+  "before_first_request": {
+   "cpu_ms": 55,
+   "wall_ms": 53,
+   "entries": 1
+  },
+  "after_last_request": {
+   "cpu_ms": 12,
+   "wall_ms": 12,
+   "entries": 1
+  }
+ },
+ "input_attachments_detail": {
+  "slowest_producer": "skill_listing",
+  "slowest_producer_ms": 2,
+  "cpu_ms": 4,
+  "major_faults": 0,
+  "setup_ms": 0,
+  "prompt_producers_ms": 0,
+  "ambient_start_ms": 0,
+  "ambient_wait_ms": 2,
+  "render_ms": 0,
+  "producers": 45,
+  "token_counts": 0
+ },
+ "tool_schema_build_detail": {
+  "betas_ms": 0,
+  "waits_ms": 2,
+  "placement_ms": 1,
+  "render_ms": 0,
+  "after_ms": 0,
+  "other_ms": 0,
+  "tools": 0,
+  "new_schemas": 0
+ },
+ "message_normalization_detail": {
+  "before_ms": 0,
+  "normalize_ms": 1,
+  "images_ms": 0,
+  "post_process_ms": 0,
+  "after_ms": 0,
+  "other_ms": 0,
+  "messages": 8,
+  "wire_messages": 2
+ },
+ "request_build_detail": {
+  "records_ms": 0,
+  "system_ms": 1,
+  "headers_ms": 0,
+  "cache_break_record_ms": 0,
+  "plans_ms": 1,
+  "retry_setup_ms": 0,
+  "sent_build_ms": 1,
+  "record_attempt_ms": 0,
+  "other_ms": 0,
+  "sent_build_safety_context_ms": 0,
+  "sent_build_cache_breakpoints_ms": 0,
+  "sent_build_surrogate_scan_ms": 0
+ },
+ "first_content_frame_ms": 462,
+ "time_to_request_from_spawn_ms": 1655799,
+ "warm_spare_claimed": false,
+ "flag_fetch_kick": "not_asked_warm",
+ "time_origin_ms": 1798094741943.6765,
+ "queued_turn_count": 0,
+ "result_index": 0,
+ "process_start_tuning": 0
+}
