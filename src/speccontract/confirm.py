@@ -19,8 +19,11 @@ from .expr import BOOL, FALSE, TRUE, E, ExprError, Z3Env, _int, evaluate, neg, s
 from .model import Clause, Issue, Project
 from .verify import Model, _fmt, _imp, _label, _names, _solver, workers
 
-STATUS = ("확인 필요", "승인")
-OPEN, APPROVED = STATUS
+OPEN, APPROVED = "확인 필요", "승인"
+LEFT = "맡김"                   # a person was asked and left it to us
+SHOWN = "보임"                  # it was on a list that a person saw, and they did not object
+KEPT = "자동 보관"              # no person has seen it; it only tells when a later change alters the outcome
+STATUS = {"goal": (OPEN, APPROVED), "situation": (OPEN, APPROVED, KEPT), "decision": (OPEN, APPROVED, LEFT, SHOWN)}
 WORDS = ("forbidden", "allowed")
 
 
@@ -48,11 +51,32 @@ def _src(x) -> list[str]:
 
 
 def _signed(where: str, x: dict, what: str) -> list[Issue]:
-    if x.get("status") not in STATUS:
-        return [Issue("error", f"{what}-status", where, f"status must be one of {', '.join(STATUS)}")]
-    if x["status"] == APPROVED and not x.get("by"):
-        return [Issue("error", f"{what}-status", where, "approved, but `by` does not say by whom")]
+    if x.get("status") not in STATUS[what]:
+        return [Issue("error", f"{what}-status", where, f"status must be one of {', '.join(STATUS[what])}")]
+    if x["status"] not in (OPEN, KEPT) and not x.get("by"):
+        return [Issue("error", f"{what}-status", where, f"`{x['status']}` needs a person, but `by` does not say who")]
     return []
+
+
+# -- choices that nobody asked for ----------------------------------------------
+def level(d: dict) -> int:
+    """1: a person must decide | 2: a person sees what was chosen | 3: only written down. Unless said otherwise, a person must decide."""
+    return d.get("level", 1)
+
+
+def check_decisions(p: Project) -> list[Issue]:
+    out = []
+    for d in p.decisions():
+        i = str(d.get("id", "?"))
+        out += [Issue("warn", x.code, x.where, x.msg) if d.get("status") == APPROVED and "level" not in d else x      # written before levels existed
+                for x in _signed(i, d, "decision")]
+        if level(d) not in (1, 2, 3):
+            out.append(Issue("error", "decision-level", i, "`level` must be 1 (a person must decide), 2 (a person sees it) or 3 (only written down)"))
+        elif level(d) == 3 and not d.get("why"):
+            out.append(Issue("error", "decision-level", i, "say in `why` why it matters little which way this goes; otherwise a person should see it"))
+        elif level(d) == 1 and d.get("status") == SHOWN:
+            out.append(Issue("error", "decision-level", i, f"silence does not settle this; ask, then record `{APPROVED}` or `{LEFT}`"))
+    return out
 
 
 # -- goals --------------------------------------------------------------------
@@ -706,8 +730,10 @@ def issues(p: Project, a: dict, missing=True) -> list[Issue]:
         out += _signed(i, rec, "situation")
         if x["verdict"] == "broken":
             when = f" when {_fmt(x['when'])}" if x.get("when") else ""
-            out.append(Issue("error", "situation-broken", i, f"the answer on record is {say(rec['expect'])}, but the contracts "
-                             + (f"also allow {say(x['actual'])}; nothing decides it" if x.get("open") else f"lead to {say(x['actual'])}{when}")))
+            kept = rec.get("status") == KEPT
+            out.append(Issue("error", "situation-broken", i, f"the {'outcome kept' if kept else 'answer'} on record is {say(rec['expect'])}, but the contracts "
+                             + (f"also allow {say(x['actual'])}; nothing decides it" if x.get("open") else f"lead to {say(x['actual'])}{when}")
+                             + ("; if that is intended, run `specc situations --keep`, which lists what changed" if kept else "")))
         elif x["verdict"] == "impossible":
             out.append(Issue("error", "situation-impossible", i, "the contracts never let this situation occur"))
         elif x["verdict"] != "proved":
@@ -720,7 +746,7 @@ def issues(p: Project, a: dict, missing=True) -> list[Issue]:
             for r in c.reqs:
                 n[r] = n.get(r, 0) + 1
         for r, k in n.items():
-            out.append(Issue("error", "situation-missing", r, f"{k} case(s) were never shown to a person; run `specc situations`"))
+            out.append(Issue("error", "situation-missing", r, f"{k} case(s) are not on record; run `specc situations`, show a person those that matter and store the rest with `--keep`"))
         for c in a["unknown"]:
             out.append(Issue("error", "situation-unknown", c, "could not decide whether every case can occur"))
     return out
@@ -735,5 +761,12 @@ def repeated(p: Project, res: dict) -> dict[str, list[str]]:
 
 def pending(p: Project) -> dict[str, int]:
     """What still waits for a person."""
-    rows = {"해석 결정": p.decisions(), "목적": p.goals(), "상황": p.situations().values()}
-    return {k: n for k, v in rows.items() if (n := sum(x.get("status", OPEN) != APPROVED for x in v))}
+    rows = {"해석 결정": [d for d in p.decisions() if level(d) != 3], "목적": p.goals(), "상황": p.situations().values()}
+    return {k: n for k, v in rows.items() if (n := sum(x.get("status", OPEN) == OPEN for x in v))}
+
+
+def unseen(p: Project) -> dict[str, int]:
+    """What was settled without any person seeing it. It does not wait, and it is not agreed to either."""
+    rows = {"해석 결정": sum(level(d) == 3 and d.get("status") == OPEN for d in p.decisions()),
+            "상황": sum(x.get("status") == KEPT for x in p.situations().values())}
+    return {k: n for k, n in rows.items() if n}

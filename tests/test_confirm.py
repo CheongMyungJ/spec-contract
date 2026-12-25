@@ -328,6 +328,100 @@ def test_recording_keeps_the_answer_and_who_gave_it(tmp_path, capsys):
     assert cli.main(["-C", str(root), "situation-record", str(root / "bad.yaml")]) == 1
 
 
+def decide(root, *rows):
+    base = {"topic": "t", "question": "q", "choice": "c", "affects": ["T-1"]}
+    (root / "decisions.yaml").write_text(yaml.safe_dump({"decisions": [{"id": f"D-{i}", **base, **r} for i, r in enumerate(rows, 1)]}, allow_unicode=True), encoding="utf-8")
+    p = Project(root)
+    assert not p.issues, p.issues
+    return p, {(i.where, i.code) for i in confirm.check_decisions(p)}
+
+
+@pytest.mark.parametrize("row, code", [
+    ({"status": "확인 필요"}, None),
+    ({"status": "승인", "level": 1}, "decision-status"),                           # approved by nobody
+    ({"status": "승인", "by": "me"}, None),
+    ({"status": "맡김"}, "decision-status"),
+    ({"status": "맡김", "by": "me"}, None),
+    ({"status": "아무거나"}, "decision-status"),
+    ({"status": "보임", "by": "me", "level": 2}, None),
+    ({"status": "보임", "by": "me", "level": 1}, "decision-level"),                # silence settles nothing that matters
+    ({"status": "보임", "by": "me"}, "decision-level"),                            # without a level a person must decide
+    ({"status": "확인 필요", "level": 3}, "decision-level"),                       # why is it not worth a question?
+    ({"status": "확인 필요", "level": 3, "why": "nobody would notice"}, None),
+    ({"status": "확인 필요", "level": 4}, "decision-level"),
+])
+def test_a_choice_is_settled_only_by_someone_who_saw_it(tmp_path, row, code):
+    assert decide(project(tmp_path), row)[1] == ({("D-1", code)} if code else set())
+
+
+def test_an_older_approval_without_a_name_is_only_a_warning(tmp_path):
+    p, _ = decide(project(tmp_path), {"status": "승인"}, {"status": "승인", "level": 1}, {"status": "맡김"})
+    assert [(i.where, i.level) for i in confirm.check_decisions(p)] == [("D-1", "warn"), ("D-2", "error"), ("D-3", "error")]
+
+
+def test_a_long_list_is_cut_and_says_so(tmp_path):
+    root = project(tmp_path)
+    (root / "situations").mkdir()
+    rows = {f"S-S{n}": {"given": {"temp": n}, "expect": {"fan": True}, "status": "확인 필요", **({"text": f"case {n}"} if n > 28 else {})} for n in range(1, 31)}
+    (root / "situations" / "S.yaml").write_text(yaml.safe_dump(rows, allow_unicode=True))
+    p, _ = decide(root, *[{"status": "확인 필요"}] * 12)
+    said = cli.ask(p, 3)
+    assert "꼭 결정할 것 (12)" in said and "D-10 " in said and "D-11 " not in said and "2개 더 있음" in said
+    part = said.split("이 결과가 맞나요? (30)")[1].strip().splitlines()
+    assert part[0] == "- S-S29 case 29" and part[1] == "- S-S30 case 30" and part[2].startswith("- S-S1 ") and part[-1] == "- … 20개 더 있음"
+
+
+def test_what_nobody_saw_neither_waits_nor_counts_as_agreed(tmp_path):
+    root, low = project(tmp_path), {"status": "확인 필요", "level": 3, "why": "nobody would notice"}
+    p, _ = decide(root, {"status": "확인 필요"}, {"status": "확인 필요", "level": 2}, {"status": "맡김", "by": "me"}, *[low] * 5)
+    assert confirm.pending(p) == {"해석 결정": 2} and confirm.unseen(p) == {"해석 결정": 5}
+    said = cli.ask(p, 3)
+    shown = lambda text: [f"D-{i}" for i in range(1, 9) if f"D-{i} " in text]
+    assert shown(said)[:2] == ["D-1", "D-2"] and len(shown(said)) == 5 and "D-3 " not in said
+    assert said == cli.ask(Project(root), 3) and len(shown(cli.ask(p, 0))) == 2
+    p, _ = decide(root, {"status": "승인", "by": "me"}, *[low] * 5)
+    res = verify.verify(p, jobs=1)
+    tr = trace.analyse(p)[0]
+    res["situations"] = cli.situations(p, res, cases=False)
+    page = cli.render.render(p, res, tr, trace.reviews(p)[0], [])["verification.md"]
+    assert "충족. 사람이 보지 않고 기록만 한 것: 해석 결정 5" in page and page.count("아무도 보지 않음") == 5
+
+
+def test_kept_situations_report_changes_without_asking_anyone(tmp_path, capsys):
+    root = project(tmp_path)
+    run = lambda *a: cli.main(["-C", str(root), "--jobs", "1", *a])
+    assert run("situations", "--keep") == 0
+    p, _, st, iss = state(root)
+    kept = p.situations()
+    assert not codes(iss) and not st["missing"] and kept and {x["status"] for x in kept.values()} == {"자동 보관"}
+    assert "상황" not in confirm.pending(p) and confirm.unseen(p) == {"상황": len(kept)}
+    # Those recorded as questions keep waiting, unless they are given up as questions.
+    (root / "w.yaml").write_text(yaml.safe_dump(kept, allow_unicode=True))
+    assert run("situation-record", str(root / "w.yaml")) == 0 and run("situations", "--keep") == 0
+    assert confirm.pending(Project(root))["상황"] == len(kept)
+    assert run("situations", "--keep", "--waiting") == 0 and Project(root).situations() == kept
+    # A person answers one of them; it is no longer a kept one.
+    one = next(i for i, x in kept.items() if x["given"].get("batt") == 9 and x["expect"] == {"fan": False})
+    (root / "a.yaml").write_text(yaml.safe_dump({one: kept[one]}, allow_unicode=True))
+    assert run("situation-record", str(root / "a.yaml"), "--by", "me") == 0 and confirm.unseen(Project(root)) == {"상황": len(kept) - 1}
+    # A later change alters outcomes. What nobody saw is replaced and listed, what a person answered still blocks.
+    spec = root / "specs" / "s.yaml"
+    spec.write_text(spec.read_text().replace("batt < 10", "batt < 5"))
+    capsys.readouterr()
+    assert run("situations", "--keep") == 1 and one in capsys.readouterr().out
+    (root / "situations" / "S.yaml").write_text(yaml.safe_dump({**Project(root).situations(), one: kept[one]}, allow_unicode=True))
+    _, _, _, iss = state(root)
+    assert ("situation-broken", one) in codes(iss) and "--keep" in next(i.msg for i in iss if i.where == one)
+    (root / "b.yaml").write_text(yaml.safe_dump({one: kept[one]}, allow_unicode=True))
+    assert run("situation-record", str(root / "b.yaml")) == 0 and run("situations", "--keep") == 1           # it waits for an answer
+    capsys.readouterr()
+    assert run("situations", "--keep", "--waiting") == 0
+    out = capsys.readouterr().out
+    assert f"{one}:" in out and out.count("was: ") == 1 and "{fan: false}" in out
+    p, _, st, iss = state(root)
+    assert not codes(iss) and not st["missing"] and p.situations().get(one) != kept[one]
+
+
 def test_documents_say_what_waits_for_a_person(tmp_path):
     root = project(tmp_path, goals=[{k: v for k, v in GOAL.items() if k != "by"} | {"status": "확인 필요"}])
     answer(root, state(root)[2])

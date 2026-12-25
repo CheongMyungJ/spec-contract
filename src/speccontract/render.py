@@ -102,8 +102,11 @@ def render(p: Project, res: dict, tr: dict, rv: dict, issues: list) -> dict[str,
 def _situations(p, spec) -> list[str]:
     """What a person was shown, in the words shown if they were kept."""
     rows = {i: x for i, x in p.situations().items() if i.rpartition("-S")[0] == spec}
+    kept = [i for i, x in rows.items() if x.get("status") == confirm.KEPT]
+    also = [f"사람이 보지 않고 자동 보관한 상황 {len(kept)}개는 `situations/{spec}.yaml`에 있습니다. 결과가 바뀌면 빌드가 알려 줍니다.\n"] if kept else []
+    rows = {i: x for i, x in rows.items() if i not in kept}
     if not rows:
-        return []
+        return ["## 확인한 상황\n", *also] if kept else []
     val = lambda v: {True: "참", False: "거짓"}[v] if isinstance(v, bool) else v
     says = lambda d: ", ".join(f"`{k}`={val(v)}" for k, v in d.items())
     o = ["## 확인한 상황\n", "솔버가 조건마다 경계의 안팎을 골라 사람에게 보여 준 예입니다. 빌드할 때마다 계약이 지금도 같은 결과를 내는지 다시 증명합니다.\n",
@@ -113,7 +116,7 @@ def _situations(p, spec) -> list[str]:
             ", ".join(filter(None, [says(x.get("expect") or {}), *[f"`{n}`: 구현에 맡김" for n in x.get("open") or []]]))
         given = says(x.get("given") or {}) or "항상"
         o.append(f"| {i} | {_cell(x['text'] + ' (' + given + ')' if x.get('text') else given)} | {_cell(want)} | {_who(x)} |")
-    return o + [""]
+    return o + ["", *also]
 
 
 def _who(x) -> str:
@@ -223,6 +226,8 @@ def _verification(p, res, tr, rv, issues, st) -> str:
     agreed, wait = none("review-missing", "review-stale", "review-open", *[c for c in by if c.startswith(("goal", "situation"))]), confirm.pending(p)
     if agreed == "충족" and wait:
         agreed = f"사람 확인 대기 ({', '.join(f'{k} {n}' for k, n in wait.items())})"
+    if unseen := confirm.unseen(p):
+        agreed += f". 사람이 보지 않고 기록만 한 것: {', '.join(f'{k} {n}' for k, n in unseen.items())}"
     o = [HEAD + "# 검증 보고서\n",
          f"**판정: {'합격' if m['errors'] == 0 else '불합격'}** · 오류 {m['errors']} · 경고 {m['warnings']} · "
          f"엔진 {res['engine']} · Z3 {res['z3']} · cvc5 {res['cvc5']}\n",
@@ -262,10 +267,16 @@ def _verification(p, res, tr, rv, issues, st) -> str:
         o += [f"| {k} | {v} |" for k, v in by.most_common()] + [""]
     dec = p.decisions()
     if dec:
-        o.append("## 해석 결정\n\n원문이 모호하거나 서로 부딪쳐 해석을 고른 항목입니다. `확인 필요`는 사람이 승인해야 합니다.\n")
-        for d in dec:
-            o.append(f"### {d['id']} {d.get('topic', '')} ({d.get('status', '확인 필요')})\n\n- **질문:** {d.get('question', '')}\n"
+        o.append("## 해석 결정\n\n원문이 모호하거나 서로 부딪쳐 해석을 고른 항목입니다. `확인 필요`는 사람이 승인해야 합니다."
+                 + (" `맡김`은 사람이 질문을 보고 맡긴 것, `보임`은 사람에게 보여 주었고 다른 말이 없었던 것입니다." if any(d.get("status") in (confirm.LEFT, confirm.SHOWN) for d in dec) else "") + "\n")
+        for d in (d for d in dec if confirm.level(d) != 3):
+            o.append(f"### {d['id']} {d.get('topic', '')} ({_who(d)})\n\n- **질문:** {d.get('question', '')}\n"
                      f"- **지금의 해석:** {d.get('choice', '')}\n- **관련:** {', '.join(d.get('affects') or [])}\n")
+    low = [d for d in dec if confirm.level(d) == 3]
+    if low:
+        o.append("### 기록만 한 선택\n\n어느 쪽으로 정해도 피해가 작다고 보고 묻지 않은 것입니다. 이 판단도 틀릴 수 있으니 훑어보고 다른 것이 있으면 알려 주세요.\n\n"
+                 "| ID | 무엇 | 정한 것 | 묻지 않은 까닭 | 사람 확인 |\n|---|---|---|---|---|")
+        o += [f"| {d['id']} | {_cell(d.get('topic'))} | {_cell(d.get('choice'))} | {_cell(d.get('why'))} | {_who(d) if d.get('status') != confirm.OPEN else '아무도 보지 않음'} |" for d in low] + [""]
     cond = [c for c in res["components"] if c["verdict"] == "conditional"]
     if cond:
         o.append("## 조건부 증명의 가정\n\n| 증명 단위 | 필요한 가정 |\n|---|---|")
@@ -294,8 +305,9 @@ def _confirmed(p, res) -> list[str]:
         return []
     g, s, st = p.goals(), p.situations().values(), res["situations"]
     ok = lambda xs: sum(x.get("status") == confirm.APPROVED for x in xs)
+    kept = sum(x.get("status") == confirm.KEPT for x in s)
     return [f"| 요청의 목적 | {len(g)} (증명한 성질에 연결 {sum(bool(x.get('proved_by')) for x in g)}, 사람이 승인 {ok(g)}) |",
-            f"| 구체적인 상황 | {len(s)} (계약이 기록과 같은 결과를 냄 {sum(x['verdict'] == 'proved' for x in st['recorded'])}, 사람이 승인 {ok(s)}) |",
+            f"| 구체적인 상황 | {len(s)} (계약이 기록과 같은 결과를 냄 {sum(x['verdict'] == 'proved' for x in st['recorded'])}, 사람이 승인 {ok(s)}{f', 아무도 보지 않고 자동 보관 {kept}' if kept else ''}) |",
             f"| 상황으로 보여 줄 경우 (조건마다 경계의 안과 밖) | {st['cases'] - len(st['missing'])}/{st['cases']} |"]
 
 

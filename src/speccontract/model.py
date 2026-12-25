@@ -98,7 +98,7 @@ FIELDS = {k: set(v.split()) for k, v in {
     "type": "values desc ref", "spec": "spec title status purpose requirements properties supersedes",
     "requirement": "id title type priority src derived where while when if actor shall why verify contracts noncontract needs status rationale",
     "contract": "when then raises may on invariant", "verify": "method criteria", "property": "id text expr why",
-    "decision": "id topic question choice status affects by date", "source": "section page note", "exclusion": "reason of note",
+    "decision": "id topic question choice status affects by date level why note", "source": "section page note", "exclusion": "reason of note",
     "request": "text date by", "goal": "id text src proved_by noproof status by date note",
     "situation": "text given expect open status by date note"}.items()}
 

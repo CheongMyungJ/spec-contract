@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import random
 import re
 import sys
 from collections import Counter
@@ -57,7 +58,7 @@ def gate(p: Project, a) -> tuple[dict, list, dict, dict]:
             for x, y, _ in similar(p)]
     asked = not getattr(a, "no_review", False)
     st = res["situations"] = situations(p, res, cases=asked, jobs=a.jobs)
-    iss += confirm.issues(p, st)
+    iss += confirm.issues(p, st) + confirm.check_decisions(p)
     if asked:
         iss += ri + ai + confirm.check_goals(p)
     return res, iss, tr, {**rv, **au}
@@ -105,6 +106,11 @@ def main(argv=None) -> int:
     s = sub.add_parser("situations", help="concrete situations that a person has not confirmed yet, as YAML for `situation-record`")
     s.add_argument("ids", nargs="*", help="only cases of these requirements")
     s.add_argument("--all", action="store_true", help="also what recorded situations already show")
+    s.add_argument("--keep", action="store_true", help="store the rest as seen by nobody, to tell later changes; lists what changed since the last time")
+    s.add_argument("--waiting", action="store_true", help="with --keep: also those on record that still wait for an answer")
+    s = sub.add_parser("ask", help="what a person should see now: choices to decide, choices already made, and a few of those only written down")
+    s.add_argument("--spot", type=int, default=3, help="how many choices of level 3 to show (default 3)")
+    s.add_argument("--limit", type=int, default=10, help="how many of each other kind to show (default 10)")
     s = sub.add_parser("situation-record", help="store situations together with the person's answers")
     s.add_argument("file", help="YAML as printed by `situations`; correct `expect` where the person expects something else")
     s.add_argument("--by", help="who answered; without it the situations stay open")
@@ -156,7 +162,14 @@ def main(argv=None) -> int:
     if a.cmd == "record":
         return record(p, Path(a.file), a.by)
     if a.cmd == "situations":
+        if a.keep and a.all:
+            ap.error("--keep stores only what is not recorded yet; leave out --all")
+        if a.waiting and not a.keep:
+            ap.error("--waiting needs --keep")
         return show_situations(p, a)
+    if a.cmd == "ask":
+        print(ask(p, a.spot, a.limit))
+        return 0
     if a.cmd == "situation-record":
         return situation_record(p, Path(a.file), a.by, a.date)
     if a.cmd == "audit-pack":
@@ -167,7 +180,7 @@ def main(argv=None) -> int:
     if a.cmd == "explain":
         return explain(p, a.id)
     if a.cmd == "lint":
-        iss = list(p.issues) + ears.lint(p) + verify.structural(p)
+        iss = list(p.issues) + ears.lint(p) + verify.structural(p) + confirm.check_decisions(p)
         report(iss, a.limit, not a.info)
         return int(any(i.level == "error" for i in iss))
     if a.cmd == "trace":
@@ -213,6 +226,8 @@ def main(argv=None) -> int:
     note_goals(p, res)
     if wait:
         print("waiting for a person:", ", ".join(f"{k} {n}" for k, n in wait.items()))
+    if unseen := confirm.unseen(p):
+        print("settled without a person seeing it:", ", ".join(f"{k} {n}" for k, n in unseen.items()))
     return int(not ok)
 
 
@@ -293,7 +308,10 @@ def show_situations(p: Project, a) -> int:
     """The questions for a person. Comments say why a situation is worth asking about; they are not stored."""
     res = verify.verify(p, jobs=a.jobs)
     st = situations(p, res, jobs=a.jobs)
-    broken = [i for i in confirm.issues(p, st, missing=False) if i.level == "error"]
+    old = p.situations()
+    free = {confirm.KEPT, *([confirm.OPEN] if a.waiting else [])} if a.keep else ()                     # what no person has answered
+    lost = {x["id"]: x for x in st["recorded"] if x["verdict"] in ("broken", "impossible") and old[x["id"]].get("status") in free}
+    broken = [i for i in confirm.issues(p, st, missing=False) if i.level == "error" and i.where not in lost]
     if any(c["verdict"] not in ("proved", "conditional") for c in res["components"]) or broken:
         report(verify.issues(res) + broken)
         print("fix these first: examples from contradicting contracts, or next to answers that no longer hold, would mislead", file=sys.stderr)
@@ -304,13 +322,23 @@ def show_situations(p: Project, a) -> int:
         cases = [c for c in cases if set(c.reqs) & set(a.ids)]
     chosen = b.choose(cases, a.jobs) if cases else []
     flow = lambda v: json.dumps(v, ensure_ascii=False) if not isinstance(v, dict) else "{" + ", ".join(f"{k}: {json.dumps(x, ensure_ascii=False)}" for k, x in v.items()) + "}"
-    used, n = set(p.situations()), {}
+    used, n, names = set(old), {}, []
     for x in chosen:
         spec = p.reqs[x.cases[0].reqs[0]].spec
         n[spec] = n.get(spec, 0) + 1
         while f"{spec}-S{n[spec]}" in used:
             n[spec] += 1
-        print(f"{spec}-S{n[spec]}:")
+        names.append(f"{spec}-S{n[spec]}")
+    if a.keep:
+        for i, x in lost.items():
+            print(f"{i}: {flow(old[i].get('given') or {})}\n  was: {flow(old[i]['expect'])}\n  now: "
+                  + ("cannot occur any more" if x["verdict"] == "impossible" else flow(x["actual"]) + (" is possible too" if x.get("open") else "")))
+        idle = {i: {**x, "status": confirm.KEPT} for i, x in old.items() if a.waiting and x.get("status") == confirm.OPEN}
+        store_situations(p, {**idle, **{i: {"given": x.given, "expect": x.expect, **({"open": x.open} if x.open else {}), "status": confirm.KEPT} for i, x in zip(names, chosen)}}, lost)
+        print(f"kept {len(chosen)} new situations" + (f" and {len(idle)} that waited for an answer" if a.waiting else "") + f"; no person has seen them. {len(lost)} recorded earlier had another outcome and were dropped", file=sys.stderr)
+        return 0
+    for i, x in zip(names, chosen):
+        print(f"{i}:")
         for note in x.notes:
             print("  #", note)
         print(f"  given: {flow(x.given)}\n  expect: {flow(x.expect)}" + (f"  # {', '.join(f'{k}: {v}' for k, v in x.by.items() if v)}" if x.by else ""))
@@ -320,11 +348,44 @@ def show_situations(p: Project, a) -> int:
     return 0
 
 
+def ask(p: Project, spot: int, limit: int = 10) -> str:
+    """The list for a person. Level 3 is not hidden: some of it is shown each time, so that a wrong level comes to light."""
+    todo = [d for d in p.decisions() if d.get("status") == confirm.OPEN]
+    by = {n: [d for d in todo if confirm.level(d) == n] for n in (1, 2, 3)}
+    line = lambda d: f"- {d['id']} {d['topic']}: {d['choice']}"
+    out = []
+
+    def part(title, rows):
+        if rows := list(rows):
+            out.extend([f"## {title} ({len(rows)})", *rows[:limit], *([f"- … {len(rows) - limit}개 더 있음"] if len(rows) > limit else []), ""])
+    part("꼭 결정할 것", (f"- {d['id']} {d['topic']}\n  - 질문: {d['question']}\n  - 지금 정한 것: {d['choice']}" for d in by[1]))
+    part("이렇게 정했습니다. 다르면 알려 주세요", map(line, by[2]))
+    if by[3] and spot > 0:
+        some = random.Random("|".join(d["id"] for d in by[3])).sample(by[3], min(spot, len(by[3])))
+        out += [f"## 기록만 한 것 {len(by[3])}개 가운데 무작위 {len(some)}개", *map(line, sorted(some, key=by[3].index)), ""]
+    part("목적이 맞나요?", (f"- {x['id']} {x['text']}" for x in p.goals() if x.get("status") == confirm.OPEN))
+    told = sorted((not x.get("text"), n, i) for n, (i, x) in enumerate(p.situations().items()) if x.get("status") == confirm.OPEN)      # those put into words first
+    part("이 결과가 맞나요?", (f"- {i} {x.get('text') or str(x.get('given')) + ' → ' + str(x.get('expect'))}" for _, _, i in told for x in [p.situations()[i]]))
+    return "\n".join(out).rstrip() or "사람에게 물을 것이 없습니다."
+
+
+def store_situations(p: Project, new: dict, drop=()):
+    """Writes situations to the file of their Spec, and removes those in `drop`."""
+    import yaml
+    (p.root / "situations").mkdir(exist_ok=True)
+    spec = lambda i: re.fullmatch(r"(.+)-S\d+", str(i))[1]
+    for s in dict.fromkeys(spec(i) for i in [*new, *drop]):
+        f = p.root / "situations" / f"{s}.yaml"
+        rows = {**((yaml.safe_load(f.read_text(encoding="utf-8")) if f.exists() else {}) or {}), **{i: x for i, x in new.items() if spec(i) == s}}
+        f.write_text(yaml.safe_dump({i: x for i, x in rows.items() if i not in drop}, allow_unicode=True, sort_keys=False, width=200, default_flow_style=None), encoding="utf-8")
+
+
 def situation_record(p: Project, file: Path, by: str | None, date: str | None) -> int:
     import yaml
     new = yaml.safe_load(file.read_text(encoding="utf-8")) or {}
     specs = {s.id for s in p.specs}
-    files: dict[str, dict] = {}
+    rows: dict[str, dict] = {}
+    old = p.situations()
     for i, x in new.items():
         m = re.fullmatch(r"(.+)-S\d+", str(i))
         if not m or m[1] not in specs:
@@ -334,17 +395,13 @@ def situation_record(p: Project, file: Path, by: str | None, date: str | None) -
             print(f"{i}: `expect` is missing")
             return 1
         row = {k: x[k] for k in ("text", "given", "expect", "open", "note") if x.get(k) or k == "expect"}
-        files.setdefault(m[1], {})[i] = {**row, "status": confirm.APPROVED if by else confirm.OPEN,
+        rows[i] = {**row, "status": confirm.APPROVED if by else confirm.OPEN,
                                          **({"by": by} if by else {}), **({"date": date} if by and date else {})}
-    (p.root / "situations").mkdir(exist_ok=True)
-    for spec, rows in files.items():
-        f = p.root / "situations" / f"{spec}.yaml"
-        old = (yaml.safe_load(f.read_text(encoding="utf-8")) if f.exists() else {}) or {}
-        for i in rows:
-            was = old.get(i) or rows[i]
-            if any(was.get(k) != rows[i].get(k) for k in ("given", "expect")):
-                print(f"{i} replaces an answer ({was.get('status')}): {was.get('given')} -> {was.get('expect')}")
-        f.write_text(yaml.safe_dump({**old, **rows}, allow_unicode=True, sort_keys=False, width=200, default_flow_style=None), encoding="utf-8")
+    for i in rows:
+        was = old.get(i) or rows[i]
+        if any(was.get(k) != rows[i].get(k) for k in ("given", "expect")):
+            print(f"{i} replaces an answer ({was.get('status')}): {was.get('given')} -> {was.get('expect')}")
+    store_situations(p, rows)
     print(f"recorded {len(new)} situations")
     return 0
 
