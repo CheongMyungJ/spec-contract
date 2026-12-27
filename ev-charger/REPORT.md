@@ -554,7 +554,7 @@ B는 B3\~B6, C는 C1\~C4입니다. 글자 뒤의 숫자는 실행 번호입니�
 Python 3이 필요하고, 채점에는 C 컴파일러도 필요합니다. 이 폴더에서 실행합니다.
 
 ```
-python3 tables.py      # 이 보고서의 통계 표와 data/의 CSV
+python3 tables.py      # 3절과 4절의 표, data/의 CSV (3.5절의 문서 크기, 3.6절, 3.8절은 빼고)
 python3 figures.py     # 그림
 python3 grade.py key runs/B3/snap/8-2-graded/controller.c 8    # 저장된 코드를 요청 8 기준으로 다시 채점
 ```
