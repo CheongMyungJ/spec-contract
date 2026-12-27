@@ -14,7 +14,7 @@ def svg(name, w, h, title, body):
 
 
 R = {r["실행"]: r for r in read("runs.csv")}; b = []
-P = [("첫 구현이 의도와 어긋난 원인 (개)", "어긋난 원인", 12, 4, "{:.2f}"), ("비용 (달러)", "전체 비용 (달러)", 300, 100, "{:.0f}"), ("시간 (분)", "전체 시간 (분)", 1000, 250, "{:.0f}")]
+P = [("첫 구현의 결함 수 (건)", "결함 수", 12, 4, "{:.2f}"), ("비용 (달러)", "전체 비용 (달러)", 300, 100, "{:.0f}"), ("시간 (분)", "전체 시간 (분)", 1000, 250, "{:.0f}")]
 W, GAP, X0 = 236, 38, 34
 for p, (title, key, top, step, f) in enumerate(P):
     x0 = X0 + p * (W + GAP); sx = lambda v: x0 + v / top * W
@@ -30,15 +30,15 @@ for p, (title, key, top, step, f) in enumerate(P):
         b.append(line(sx(m), y - 24, sx(m), y + 24, INK, 2))
         b += [f'<circle cx="{q:.1f}" cy="{y + d}" r="5.5" fill="{COL[s]}" stroke="#ffffff" stroke-width="2"/>' for q, d in placed]
         far = m / top > .6; b.append(txt(max(sx(m), x0 + 22) if not far else sx(m), y - 31, "평균 " + f.format(m), 13, INK, "middle", 600))
-b.append(txt(X0, 250, "점 하나가 실행 한 번, 세로선이 평균입니다. B는 질문하고 정리하라고 시킨 Claude, C는 플러그인입니다.", 12, SOFT))
-svg("result.svg", X0 + 3 * W + 2 * GAP + 24, 264, "B와 C의 어긋난 원인, 비용, 시간", b)
+b.append(txt(X0, 250, "점 하나가 실행 1회, 세로선이 평균입니다. B는 질문·문서 정리 후 구현, C는 플러그인 사용 후 구현입니다.", 12, SOFT))
+svg("result.svg", X0 + 3 * W + 2 * GAP + 24, 264, "B와 C의 결함 수, 비용, 시간 비교", b)
 
 Q = read("requests.csv"); avg = {s: [sum(float(q["전체(분)"]) for q in Q if q["실행"] in runs and int(q["요청"]) == k) / 4 for k in range(1, 11)] for s, runs in (("B", ("B3", "B4", "B5", "B6")), ("C", ("C1", "C2", "C3", "C4")))}
-x, y = (lambda k: 60 + (k - 1) * 62), (lambda v: 230 - v / 200 * 180); b = [txt(20, 26, "요청 하나에 걸린 시간 (분, 4번 평균)", 14, w=600)]
+x, y = (lambda k: 60 + (k - 1) * 62), (lambda v: 230 - v / 200 * 180); b = [txt(20, 26, "요청별 처리 시간 (분, 4회 평균)", 14, w=600)]
 for v in (0, 50, 100, 150, 200): b += [line(60, y(v), 618, y(v)), txt(50, y(v) + 4, str(v), 12, SOFT, "end")]
 b += [txt(x(k), 250, str(k), 12, SOFT, "middle") for k in range(1, 11)] + [txt(339, 272, "요청 순서", 12, SOFT, "middle")]
 for s, label in (("B", "B"), ("C", "C")):
     b.append('<polyline fill="none" stroke="%s" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="%s"/>' % (COL[s], " ".join(f"{x(k):.1f},{y(v):.1f}" for k, v in enumerate(avg[s], 1))))
     b += [f'<circle cx="{x(k):.1f}" cy="{y(v):.1f}" r="4.5" fill="{COL[s]}" stroke="#ffffff" stroke-width="2"/>' for k, v in enumerate(avg[s], 1)]
     b.append(txt(x(10) + 12, y(avg[s][-1]) + 5, f"{label} {avg[s][-1]:.0f}분", 13, INK, w=600))
-svg("time.svg", 700, 284, "요청 순서에 따른 시간", b)
+svg("time.svg", 700, 284, "요청 순서에 따른 처리 시간", b)
