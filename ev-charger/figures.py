@@ -30,7 +30,7 @@ for p, (title, key, top, step, f) in enumerate(P):
         b.append(line(sx(m), y - 24, sx(m), y + 24, INK, 2))
         b += [f'<circle cx="{q:.1f}" cy="{y + d}" r="5.5" fill="{COL[s]}" stroke="#ffffff" stroke-width="2"/>' for q, d in placed]
         far = m / top > .6; b.append(txt(max(sx(m), x0 + 22) if not far else sx(m), y - 31, "평균 " + f.format(m), 13, INK, "middle", 600))
-b.append(txt(X0, 250, "점 하나가 실행 한 번, 세로선이 평균입니다. B는 보통의 Claude가 묻고 정리, C는 플러그인으로 정제입니다.", 12, SOFT))
+b.append(txt(X0, 250, "점 하나가 실행 한 번, 세로선이 평균입니다. B는 질문하고 정리하라고 시킨 Claude, C는 플러그인입니다.", 12, SOFT))
 svg("result.svg", X0 + 3 * W + 2 * GAP + 24, 264, "B와 C의 어긋난 원인, 비용, 시간", b)
 
 Q = read("requests.csv"); avg = {s: [sum(float(q["전체(분)"]) for q in Q if q["실행"] in runs and int(q["요청"]) == k) / 4 for k in range(1, 11)] for s, runs in (("B", ("B3", "B4", "B5", "B6")), ("C", ("C1", "C2", "C3", "C4")))}
