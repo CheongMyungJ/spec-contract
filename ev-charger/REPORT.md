@@ -59,6 +59,7 @@
 | 기대 동작 | PO가 원하는 동작을 미리 정해 둔 목록. 모두 154개이며, 상당수는 요청문에 적혀 있지 않습니다. 채점 기준(정답)입니다. |
 | 히든 테스트 | 기대 동작을 확인하는 자동 테스트. 모두 222개이며, 구현하는 쪽에는 공개하지 않습니다. |
 | 의도 불일치 | 첫 구현이 기대 동작과 다르게 동작하는 것. 히든 테스트 실패를 **근본 원인(root cause)별로 묶어** 셉니다. 코드 한 곳을 고쳐 함께 해결되면 1건입니다. 묶기 전의 개수는 "실패한 기대 동작"이라고 씁니다. |
+| 계약(contract) | 요구사항을 "이 조건이면 이 결과를 보장한다"는 논리식으로 옮긴 것. 플러그인(C)만 만들며, 솔버가 검증하는 대상입니다. 예시는 2.5, 전체 문서 링크는 4.5에 있습니다. |
 | 실행(run) | 요청 10개를 처음부터 끝까지 한 번 처리한 것. `B3`은 방식 B의 3번째 실행입니다. |
 | 세션 | 대화 맥락을 공유하는 Claude 대화 하나. 새 세션은 이전 대화를 모릅니다. |
 
@@ -294,17 +295,45 @@ A의 구현 프롬프트에 아래 한 줄만 추가했습니다. **"질문할 �
 > 22\~25. 맞습니다.<br>
 > 26\~35. 다른 것 없습니다.
 
-구현 세션이 보는 `spec/docs/`에는 요구사항마다 계약이 붙어 있습니다.
+#### C: 요청문이 계약으로 바뀌는 과정 (C4, 4번 요청)
 
-> **CHG-046 예약 시간 밖에는 시작 요청 지우기**<br>
-> **While** `Closed`인 동안, 충전 제어기는 커넥터마다 `Request`를 거짓으로 해야 한다
->
-> | 계약 | 조건 | 보장 | 판정 |
-> |---|---|---|---|
-> | C1 | `ClosedA` | `not RequestA` | 조건부 증명 |
-> | C2 | `ClosedB` | `not RequestB` | 조건부 증명 |
+플러그인은 요청문을 문장 단위로 나누고, 각 문장을 요구사항으로 정리한 뒤 계약으로 옮깁니다. PO의 답변도 요구사항의 출처로 기록합니다. 아래는 그중 세 개입니다. 출처는 대표 문장만, 계약은 커넥터 A의 것만 옮겼습니다. 커넥터 B에도 같은 형태의 계약이 있습니다.
 
-"예약 시간 밖(`ClosedA`)이면 A 커넥터의 충전 요청(`RequestA`)이 없다"는 뜻입니다. "조건부 증명"은 직전 상태나 다른 구성 요소가 자신의 계약을 지킨다는 전제에서 성립한다는 의미입니다.
+| 출처 | 요구사항 | 계약 (조건 → 보장) |
+|---|---|---|
+| **요청문:** "예약을 켜 둔 커넥터는 그 시간 밖에는 절대 충전이 되면 안 됩니다." | **CHG-046** `Closed`인 동안, 충전 제어기는 커넥터마다 `Request`를 거짓으로 해야 한다 | `ClosedA`<br>→ `not RequestA` |
+| **요청문:** "커넥터마다 시작 시각과 끝 시각을 정해 두고 차를 꽂아 두면, 시작 버튼을 안 눌러도 그 시각에 알아서 충전이 시작되고" | **CHG-047** `AutoStart`이면, 충전 제어기는 커넥터마다 `Request`를 참으로 해야 한다 | `AutoStartA`<br>→ `RequestA` |
+| **요청문:** "옆 차 때문에 차례를 기다리는 게 아니면 시작 시각에서 늦어도 10분 안에는 꼭 충전이 되고 있어야 합니다"<br>**PO 답변:** 집에 남는 전류가 6A보다 적으면 10분이 지나도 충전하지 않는다는 추천에 "추천대로." | **CHG-054** `Window`가 참이고 `Skip`이 거짓이고 `Car`가 `Wants`이며 `RoomOk`이고, 직전 주기의 `Resting`이 거짓이거나 `RestDone`인 동안, 충전 제어기는 커넥터마다 `Relay`나 `Queued`를 참으로 해야 한다 | `WindowA and not SkipA and CarA == 'Wants' and RoomOk and (not pre(RestingA) or RestDoneA)`<br>→ `RelayA or QueuedA` |
+
+식에 쓰인 이름은 신호 사전에 따로 정의합니다.
+
+| 이름 | 뜻 |
+|---|---|
+| `WindowA`, `ClosedA` | 지금이 예약 시간 안인지, 예약이 켜져 있는데 예약 시간 밖인지 |
+| `RequestA`, `RelayA` | 충전 요청이 살아 있는지, 릴레이가 켜져 전기가 통하는지. 요청이 거짓이면 릴레이도 꺼집니다(CHG-007). |
+| `AutoStartA` | 예약 시간 안이고, 예약을 건너뛰는 중이 아니며, 차가 충전을 요구하는데 직전 주기에 충전 요청이 없었던 경우 |
+| `RoomOk` | 집에 남는 전류가 6A 이상인지. 위의 PO 답변이 이 조건으로 들어갔습니다. |
+| `SkipA` | 정지 버튼 등으로 이번 예약을 건너뛰는 중인지 |
+| `RestingA`, `RestDoneA` | 전류가 모자라 쉬는 중인지, 다시 시작해도 될 만큼 쉬었는지 |
+| `QueuedA` | 옆 차 때문에 차례를 기다리는지 |
+| `pre(...)` | 직전 주기의 값 |
+
+**솔버는 이 계약으로 두 가지를 확인합니다.**
+
+1. **계약끼리 충돌하지 않는가.** 가능한 모든 입력에서 모든 계약을 동시에 지킬 수 있는지 증명합니다. 예를 들어 "시작 버튼을 누르면 충전 요청을 받는다"는 계약(CHG-001)에는 "예약 시간 밖이 아닐 때"라는 조건이 들어 있습니다. 보고서를 쓰면서 이 조건을 일부러 빼고 다시 검증해 보니(실험 결과에는 포함하지 않음), 솔버가 충돌을 보고했습니다. 다음은 그중 하나입니다.
+
+   ```text
+   ERROR conflict  CHG-001/C1 + CHG-012/C1 + CHG-046/C1 + CHG-048/C1: cannot all be met when
+     CarA=Wants, SchedOnA=true, SchedStartA=1, SchedEndA=0, Clock=0, StartBtnA=true, StopBtnA=false, …
+   ```
+
+   예약 시간 밖(시작 00:01, 끝 00:00, 현재 00:00)에 시작 버튼을 누르면, CHG-001은 요청을 받으라고 하고 CHG-046은 지우라고 하므로 둘 다 지킬 수 없다는 뜻입니다.
+
+2. **요청문에서 원한 결과가 나오는가.** 여러 계약을 합친 결과를 속성으로 따로 증명합니다. 첫 번째 문장에 대한 속성은 CHG-P36-A로, "예약을 켜 두었는데 지금이 예약 시간 밖이면 릴레이는 꺼져 있고 차에 알려 주는 전류도 0"입니다.
+
+다만 계약은 요구사항을 옮긴 것이므로, **요구사항이 PO의 의도와 다르면 검증을 모두 통과해도 의도 불일치가 생깁니다.** 바로 아래 결과의 ㉢이 그런 경우입니다.
+
+구현 세션은 요구사항과 계약이 함께 적힌 `spec/docs/`를 보고 구현합니다. [이 시점의 전체 문서](runs/C4/snap/4-1-refined/spec/docs/specs/CHG.md)에서 모든 요구사항과 계약을 볼 수 있습니다. 문서의 판정에 나오는 "조건부 증명"은 직전 상태나 다른 구성 요소가 자신의 계약을 지킨다는 전제에서 성립한다는 의미입니다.
 
 4번 요청을 마친 시점의 검증 대상은 요구사항 54개, 계약 98개, 속성(property, 여러 주기에 걸쳐 항상 지켜져야 하는 규칙) 83개, 시나리오 255개였고 모두 통과했습니다.
 
@@ -463,6 +492,8 @@ B는 B3\~B6, C는 C1\~C4의 결과입니다. A1, B1, B2는 과제 난이도를 �
 | 요구사항 | 27 | 40 | 66 | 84 | 101 | 120 | 129 | 138 | 152 | 167 |
 | 계약 | 26 | 40 | 93 | 115 | 140 | 167 | 182 | 198 | 226 | 248 |
 | 시나리오 | 44 | 93 | 214 | 377 | 526 | 715 | 914 | 1,220 | 1,484 | 1,450 |
+
+계약 수는 원본 파일에 적힌 계약의 개수입니다. 플러그인이 만든 검증 보고서의 "계약 절"은 조건이 갈라지는 식을 여러 개로 쪼개고 정의 규칙도 함께 세므로 이보다 많습니다. 예를 들어 C4의 10번 요청은 214개와 225개입니다.
 
 플러그인은 새 요구사항이 기존 요구사항과 충돌하지 않는지도 검증합니다. 그래서 요구사항이 쌓일수록 검증할 대상이 늘어납니다.
 
@@ -752,6 +783,22 @@ B의 의도 불일치가 너무 적으면 C와의 차이를 확인할 수 없으
 | `authoring/` | 과제 작성과 검토 기록 |
 | `logs/` | 메모리 사용량, 정답 유출 검사, 실행 로그 |
 | `sessions/` | 전체 세션 로그 (`tar.xz`) |
+
+**C의 계약 문서 바로 가기**
+
+요구사항과 계약의 개수는 10번 요청까지 마친 시점의 값입니다. "요구사항과 계약"은 사람이 읽는 문서이고, 플러그인이 "계약 원본"에서 자동으로 만듭니다.
+
+| 실행 | 요구사항 | 계약 | 요구사항과 계약 (4번 요청까지) | 요구사항과 계약 (10번 요청까지) | 검증 결과 | 계약 원본 | 신호 사전 |
+|---|---|---|---|---|---|---|---|
+| C1 | 149개 | 317개 | [전체](runs/C1/snap/4-1-refined/spec/docs/specs/EVC-CHG.md) | [전체](runs/C1/snap/10-1-refined/spec/docs/specs/EVC-CHG.md) | [보고서](runs/C1/snap/10-1-refined/spec/docs/verification.md) | [YAML](runs/C1/snap/10-1-refined/spec/specs) | [사전](runs/C1/snap/10-1-refined/spec/docs/dictionary.md) |
+| C2 | 189개 | 239개 | [커넥터 A와 공통](runs/C2/snap/4-1-refined/spec/docs/specs/EVC-CON.md), [커넥터 B](runs/C2/snap/4-1-refined/spec/docs/specs/EVC-CONB.md) | [커넥터 A와 공통](runs/C2/snap/10-1-refined/spec/docs/specs/EVC-CON.md), [커넥터 B](runs/C2/snap/10-1-refined/spec/docs/specs/EVC-CONB.md) | [보고서](runs/C2/snap/10-1-refined/spec/docs/verification.md) | [YAML](runs/C2/snap/10-1-refined/spec/specs) | [사전](runs/C2/snap/10-1-refined/spec/docs/dictionary.md) |
+| C3 | 219개 | 224개 | [커넥터 A](runs/C3/snap/4-1-refined/spec/docs/specs/CHG-A.md), [커넥터 B](runs/C3/snap/4-1-refined/spec/docs/specs/CHG-B.md), [공통](runs/C3/snap/4-1-refined/spec/docs/specs/CHG-AB.md) | [커넥터 A](runs/C3/snap/10-1-refined/spec/docs/specs/CHG-A.md), [커넥터 B](runs/C3/snap/10-1-refined/spec/docs/specs/CHG-B.md), [공통](runs/C3/snap/10-1-refined/spec/docs/specs/CHG-AB.md) | [보고서](runs/C3/snap/10-1-refined/spec/docs/verification.md) | [YAML](runs/C3/snap/10-1-refined/spec/specs) | [사전](runs/C3/snap/10-1-refined/spec/docs/dictionary.md) |
+| C4 | 112개 | 214개 | [전체](runs/C4/snap/4-1-refined/spec/docs/specs/CHG.md) | [전체](runs/C4/snap/10-1-refined/spec/docs/specs/CHG.md) | [보고서](runs/C4/snap/10-1-refined/spec/docs/verification.md) | [YAML](runs/C4/snap/10-1-refined/spec/specs) | [사전](runs/C4/snap/10-1-refined/spec/docs/dictionary.md) |
+
+- **다른 요청 시점의 문서:** 주소의 `10-1-refined`에서 앞의 숫자를 요청 번호로 바꾸면 됩니다.
+- **요청문 문장과 요구사항의 대응:** 같은 시점의 `spec/docs/traceability.csv`에 있습니다.
+- **PO와 정한 내용:** `spec/decisions.yaml`에 결정마다 질문, 선택, 승인 여부가 있습니다.
+- **계약이 없는 요구사항:** 실행마다 0\~2개 있습니다. 제품의 범위나 전원을 켤 때의 초깃값처럼 단계별 식으로 쓰지 않는 내용입니다.
 
 `PROTOCOL.md`와 스크립트, 로그는 실험 당시의 기록이라 용어가 이 보고서와 다릅니다. 예를 들어 "어긋난 의도"는 실패한 기대 동작, "원인 수"는 의도 불일치 건수, "세트"는 방식, "정제"는 분석을 뜻합니다.
 
