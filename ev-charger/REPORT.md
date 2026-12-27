@@ -186,7 +186,7 @@ flowchart TD
 | ⑥ 시나리오 확인 | **솔버**가 고르고 **PO**가 확인 | 경곗값 주변의 구체적인 입력과 결과를 보여 주고, 의도와 맞는지 확인받습니다. |
 | ⑦ 문서 생성 | **프로그램** (AI 아님) | 구현 세션이 볼 문서와 검증 보고서를 만듭니다. |
 
-솔버가 증명하는 방법, PO에게 물을 것을 고르는 기준, 보장하는 것과 보장하지 못하는 것은 [플러그인은 어떻게 동작하나](https://github.com/CheongMyungJ/spec-contract/blob/0526e1ae5ba68bac05ad61c6e6fb56372b0f35b1/docs/how-it-works.md)에서 자세히 설명합니다. Claude가 따르는 지침 원문은 [SKILL.md](https://github.com/CheongMyungJ/spec-contract/blob/b2eaf4d/skills/spec/SKILL.md)에 있습니다.
+솔버가 증명하는 방법, PO에게 물을 것을 고르는 기준, 보장하는 것과 보장하지 못하는 것은 [플러그인은 어떻게 동작하나](https://github.com/CheongMyungJ/spec-contract/blob/ed9471a5fb74315e9f477c61daed37dc7876e659/docs/how-it-works.md)에서 자세히 설명합니다. Claude가 따르는 지침 원문은 [SKILL.md](https://github.com/CheongMyungJ/spec-contract/blob/b2eaf4d/skills/spec/SKILL.md)에 있습니다.
 
 #### B, C: 구현 세션
 
