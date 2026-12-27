@@ -66,6 +66,13 @@ for name, f, vals in (("요청문", lambda i: I[i]["kind"], (("stated", "명시�
         rows.append([f"{name}: {t}", n, f"{b:.2f} ({b / n:.0%})", f"{c:.2f} ({c / n:.0%})"])
 table("실패한 기대 동작의 분류 (실행 1회 평균)", ["분류", "전체 개수", "B 실패", "C 실패"], rows)
 
+OPT = {d["id"]: {o["key"]: o["weight"] for o in d["options"]} for d in load(K / "decisions.json")}; PICK = load(K / "picks.json")
+drawn = lambda i: (lambda f: "no" if not f else "top" if OPT[f][PICK[f]] == max(OPT[f].values()) else "other")(I[i].get("from")); rows = []
+for v, t in (("no", "추첨하지 않음 (대부분 요청문에 명시되거나 추론 가능)"), ("top", "추첨: 가장 흔한 답이 뽑힘"), ("other", "추첨: 덜 흔한 답이 뽑힘")):
+    n = sum(drawn(i) == v for i in I); b, c = (sum(drawn(i) == v for a in s for i in new[a]) / 4 for s in (B, C))
+    rows.append([t, n, f"{b:.2f} ({b / n:.0%})", f"{c:.2f} ({c / n:.0%})"])
+table("정답을 정한 방법과 실패 (실행 1회 평균)", ["정답을 정한 방법", "전체 개수", "B 실패", "C 실패"], rows)
+
 # 3. why
 why = {a: [{(x["request"], x["id"]): x for x in load(H / "judge-why" / f"{a}-{j}.json")} for j in (1, 2)] for a in ALL}
 W = {"doc": "① **공유하지 않은 결정:** 문서에 정해 두고 PO에게 알리지 않음", "shown": "② **PO가 지적하지 않음:** 질문하거나 보여 주었지만 PO가 바로잡지 않음", "missed": "③ **분석 누락:** 메시지에도 문서에도 없음", "told": "④ **잘못 반영:** PO가 맞게 알려 주었지만 다르게 문서화하거나 구현함", "test": "⑤ **테스트 문제:** 규칙은 맞지만 테스트 방식 때문에 실패함"}
