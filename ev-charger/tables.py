@@ -62,10 +62,10 @@ table("실패한 기대 동작의 분류 (실행 1회 평균)", ["분류", "전�
 
 # 3. why
 why = {a: [{(x["request"], x["id"]): x for x in load(H / "judge-why" / f"{a}-{j}.json")} for j in (1, 2)] for a in ALL}
-W = {"doc": "**공유하지 않은 결정:** 문서에 정해 두고 PO에게 알리지 않음", "shown": "**PO가 지적하지 않음:** 질문하거나 보여 주었지만 PO가 바로잡지 않음", "missed": "**분석 누락:** 메시지에도 문서에도 없음", "told": "**잘못 반영:** PO가 맞게 알려 주었지만 다르게 문서화하거나 구현함", "test": "**테스트 문제:** 규칙은 맞지만 테스트 방식 때문에 실패함"}
+W = {"doc": "① **공유하지 않은 결정:** 문서에 정해 두고 PO에게 알리지 않음", "shown": "② **PO가 지적하지 않음:** 질문하거나 보여 주었지만 PO가 바로잡지 않음", "missed": "③ **분석 누락:** 메시지에도 문서에도 없음", "told": "④ **잘못 반영:** PO가 맞게 알려 주었지만 다르게 문서화하거나 구현함", "test": "⑤ **테스트 문제:** 규칙은 맞지만 테스트 방식 때문에 실패함"}
 kind = lambda a, k, i: (lambda w: w[0] if w[0] == w[1] else "split")([j[(k, i)]["why"] for j in why[a]])
 cnt = {s: Counter(kind(*d) for d in dev if d[0][0] == s) for s in "BC"}
-table("실패 원인", ["원인", "B", "C"], [[t, cnt["B"][w], cnt["C"][w]] for w, t in W.items()] + [["평가자 의견 불일치", cnt["B"]["split"], cnt["C"]["split"]], ["합계", sum(cnt["B"].values()), sum(cnt["C"].values())]])
+table("실패 원인", ["원인", "B", "C"], [[t, cnt["B"][w], cnt["C"][w]] for w, t in W.items()] + [["? 평가자 의견 불일치", cnt["B"]["split"], cnt["C"]["split"]], ["합계", sum(cnt["B"].values()), sum(cnt["C"].values())]])
 
 # 4. burden, time, cost
 S = {}
@@ -85,12 +85,12 @@ table("요청별 비용 (달러)", ["", *map(str, range(1, 11))], [[s + " 평균
 P = causes(H / "judge-cause-check"); table("사전 실행", ["", *CHECK], [["실패한 기대 동작", *(sum(len(g["broken"]) for g in grade[a].values()) for a in CHECK)], ["결함 수", *(sum(x == a for x, k, i in P) for a in CHECK)], *([m, *(fmt(S[a][m]) for a in CHECK)] for m in ("질문·확인 요청 (개)", "전체 시간 (분)", "전체 비용 (달러)"))])
 
 # 6. raw: which run departed from which intent
-MARK = {"doc": "미공유", "shown": "미지적", "missed": "누락", "told": "오반영", "test": "테스트", "split": "이견"}; ids = sorted({(int(i[1:].split("-")[0]), int(i.split("-")[1]), i) for a, k, i in dev})
+MARK = {"doc": "①", "shown": "②", "missed": "③", "told": "④", "test": "⑤", "split": "?"}; ids = sorted({(int(i[1:].split("-")[0]), int(i.split("-")[1]), i) for a, k, i in dev})
 rows = []
 for *_, i in ids:
     cell = {a: " ".join(MARK[kind(a, k, i)] + (f"({k})" if k != I[i]["stage"] else "") for x, k, j in dev if x == a and j == i) for a in ALL}
     rows.append([i, I[i]["text"], *(cell[a] for a in ALL), sum(bool(cell[a]) for a in ALL)])
-table("실행별로 실패한 기대 동작", ["ID", "기대 동작", *ALL, "실패한 실행"], rows)
+table("실행별로 실패한 기대 동작", ["ID", "기대 동작", *ALL, "합계"], rows)
 
 save("deviations.csv", ["실행", "요청", "ID", "기대 동작", "실패 시 영향", "버그 리포트", "실제 동작", "원인 (평가자 1)", "원인 (평가자 2)", "설명", "근거"], [
     [a, k, i, I[i]["text"], I[i].get("harm", "normal"), " / ".join(T[t]["report"] for t in grade[a][k]["failed"] if T[t]["intents"][0] == i), " / ".join(b["msg"] for t, b in grade[a][k]["failed"].items() if T[t]["intents"][0] == i),
