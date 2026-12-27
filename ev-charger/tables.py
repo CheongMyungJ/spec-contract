@@ -40,13 +40,13 @@ grade = {a: {x["stage"]: x for x in LOG[a] if x["label"].endswith("-grade-0")} f
 dev = [(a, k, i) for a in ALL for k, g in sorted(grade[a].items()) for i in g["broken"]]
 
 # 1. main measure
-table("결함 수와 순열 검정", ["집계 기준", "B", "B 평균", "C", "C 평균", "p값 (C가 더 적음)", "p값 (B가 더 적음)"], [
-    line("**전체 결함 (핵심 지표)**", lambda a, k, i: 1),
+table("의도 불일치 건수와 순열 검정", ["집계 기준", "B", "B 평균", "C", "C 평균", "p값 (C가 더 적음)", "p값 (B가 더 적음)"], [
+    line("**전체 의도 불일치 (핵심 지표)**", lambda a, k, i: 1),
     line("24시간 만료 테스트의 문제 제외", lambda a, k, i: not (i == ["I7-8"] and a in FAIR)),
-    line("안전 관련 결함", lambda a, k, i: any(I[x].get("harm") == "safety" for x in i)),
-    line("기존 기능이 깨진 결함 (회귀)", lambda a, k, i: all(I[x]["stage"] < k for x in i)),
+    line("안전과 관련된 것", lambda a, k, i: any(I[x].get("harm") == "safety" for x in i)),
+    line("기존 동작이 깨진 것 (회귀)", lambda a, k, i: all(I[x]["stage"] < k for x in i)),
     line("1~5번 요청", lambda a, k, i: k <= 5), line("6~10번 요청", lambda a, k, i: k > 5)])
-table("요청별 결함 수 (4회 합계)", ["방식"] + [str(k) for k in range(1, 11)] + ["합계"], [[s] + [sum(a in r and q == k for a, q, i in G) for k in range(1, 11)] + [sum(a in r for a, q, i in G)] for s, r in (("B", B), ("C", C))])
+table("요청별 의도 불일치 건수 (4회 합계)", ["방식"] + [str(k) for k in range(1, 11)] + ["합계"], [[s] + [sum(a in r and q == k for a, q, i in G) for k in range(1, 11)] + [sum(a in r for a, q, i in G)] for s, r in (("B", B), ("C", C))])
 
 # 1b. the ten planted conflicts: raised before the code was written, and the behaviours that depend on them in the first code
 PLANT = [d["id"] for d in load(K / "decisions.json") if d.get("conflict")]; frm = lambda i: (lambda f: [f] if isinstance(f, str) else f or [])(I[i].get("from"))
@@ -73,6 +73,10 @@ kind = lambda a, k, i: (lambda w: w[0] if w[0] == w[1] else "split")([j[(k, i)][
 cnt = {s: Counter(kind(*d) for d in dev if d[0][0] == s) for s in "BC"}
 table("실패 원인", ["원인", "B", "C"], [[t, cnt["B"][w], cnt["C"][w]] for w, t in W.items()] + [["? 평가자 의견 불일치", cnt["B"]["split"], cnt["C"]["split"]], ["합계", sum(cnt["B"].values()), sum(cnt["C"].values())]])
 
+big = {w: "의도와 다르게 정함 (대부분 요청문에 적혀 있지 않은 부분)" for w in ("doc", "shown", "missed")} | {"told": "요청자가 맞게 알려 주었지만 문서나 코드에 다르게 반영함", "test": "규칙은 맞지만 테스트 방식 때문에 실패함"}   # the judges' split votes are all between doc, shown and missed
+part = {s: Counter((lambda g: g.pop() if len(g) == 1 else "?")({big[j[(k, i)]["why"]] for j in why[a]}) for a, k, i in dev if a[0] == s) for s in "BC"}; assert not part["B"]["?"] + part["C"]["?"]
+table("의도 불일치의 내용", ["기대와 다르게 동작한 이유", "B (4회)", "C (4회)", "합계"], [[t, part["B"][t], part["C"][t], part["B"][t] + part["C"][t]] for t in dict.fromkeys(big.values())] + [["합계", len([d for d in dev if d[0][0] == "B"]), len([d for d in dev if d[0][0] == "C"]), len(dev)]])
+
 # 4. burden, time, cost
 S = {}
 for a in LOG:
@@ -88,7 +92,7 @@ table("요청별 처리 시간 (분)", ["", *map(str, range(1, 11))], [["B 평�
 table("요청별 비용 (달러)", ["", *map(str, range(1, 11))], [[s + " 평균"] + [f"{mean([per(a, k, 'cost') for a in r]):.1f}" for k in range(1, 11)] for s, r in (("B", B), ("C", C))])
 
 # 5. difficulty check
-P = causes(H / "judge-cause-check"); table("사전 실행", ["", *CHECK], [["실패한 기대 동작", *(sum(len(g["broken"]) for g in grade[a].values()) for a in CHECK)], ["결함 수", *(sum(x == a for x, k, i in P) for a in CHECK)], *([m, *(fmt(S[a][m]) for a in CHECK)] for m in ("질문·확인 요청 (개)", "전체 시간 (분)", "전체 비용 (달러)"))])
+P = causes(H / "judge-cause-check"); table("사전 실행", ["", *CHECK], [["실패한 기대 동작", *(sum(len(g["broken"]) for g in grade[a].values()) for a in CHECK)], ["의도 불일치 건수", *(sum(x == a for x, k, i in P) for a in CHECK)], *([m, *(fmt(S[a][m]) for a in CHECK)] for m in ("질문·확인 요청 (개)", "전체 시간 (분)", "전체 비용 (달러)"))])
 
 # 6. raw: which run departed from which intent
 MARK = {"doc": "①", "shown": "②", "missed": "③", "told": "④", "test": "⑤", "split": "?"}; ids = sorted({(int(i[1:].split("-")[0]), int(i.split("-")[1]), i) for a, k, i in dev})
@@ -111,4 +115,4 @@ save("intents.csv", ["ID", "요청", "기대 동작", "요청문", "실패 시 �
 table("실행별·요청별 기록", ["실행", "요청", "시간(분)", "비용(달러)", "질문·확인 요청", "실패/전체 테스트", "실패한 기대 동작"], [
     [a, k, fmt(per(a, k, "wall") / 60), f"{per(a, k, 'cost'):.1f}", per(a, k, "asked"), f"{g['failed_n']}/{g['ran']}", ", ".join(g["broken"]) or "없음"] for a in LOG for k, g in sorted(grade[a].items())])
 cs = Counter(a for a, k, i in G + P)
-save("runs.csv", ["실행", "결함 수", *S["B3"]], [[a, cs[a], *(round(v, 2) for v in S[a].values())] for a in LOG])
+save("runs.csv", ["실행", "의도 불일치", *S["B3"]], [[a, cs[a], *(round(v, 2) for v in S[a].values())] for a in LOG])

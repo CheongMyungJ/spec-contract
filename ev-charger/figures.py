@@ -14,7 +14,7 @@ def svg(name, w, h, title, body):
 
 
 R = {r["실행"]: r for r in read("runs.csv")}; b = []
-P = [("첫 구현의 결함 수 (건)", "결함 수", 12, 4, "{:.2f}"), ("비용 (달러)", "전체 비용 (달러)", 300, 100, "{:.0f}"), ("시간 (분)", "전체 시간 (분)", 1000, 250, "{:.0f}")]
+P = [("의도와 다르게 구현된 건수", "의도 불일치", 12, 4, "{:.2f}"), ("비용 (달러)", "전체 비용 (달러)", 300, 100, "{:.0f}"), ("시간 (분)", "전체 시간 (분)", 1000, 250, "{:.0f}")]
 W, GAP, X0 = 236, 38, 34
 for p, (title, key, top, step, f) in enumerate(P):
     x0 = X0 + p * (W + GAP); sx = lambda v: x0 + v / top * W
@@ -31,7 +31,7 @@ for p, (title, key, top, step, f) in enumerate(P):
         b += [f'<circle cx="{q:.1f}" cy="{y + d}" r="5.5" fill="{COL[s]}" stroke="#ffffff" stroke-width="2"/>' for q, d in placed]
         far = m / top > .6; b.append(txt(max(sx(m), x0 + 22) if not far else sx(m), y - 31, "평균 " + f.format(m), 13, INK, "middle", 600))
 b.append(txt(X0, 250, "점 하나가 실행 1회, 세로선이 평균입니다. B는 질문·문서 정리 후 구현, C는 플러그인 사용 후 구현입니다.", 12, SOFT))
-svg("result.svg", X0 + 3 * W + 2 * GAP + 24, 264, "B와 C의 결함 수, 비용, 시간 비교", b)
+svg("result.svg", X0 + 3 * W + 2 * GAP + 24, 264, "B와 C의 의도 불일치, 비용, 시간 비교", b)
 
 Q = read("requests.csv"); avg = {s: [sum(float(q["전체(분)"]) for q in Q if q["실행"] in runs and int(q["요청"]) == k) / 4 for k in range(1, 11)] for s, runs in (("B", ("B3", "B4", "B5", "B6")), ("C", ("C1", "C2", "C3", "C4")))}
 x, y = (lambda k: 60 + (k - 1) * 62), (lambda v: 230 - v / 200 * 180); b = [txt(20, 26, "요청별 처리 시간 (분, 4회 평균)", 14, w=600)]
