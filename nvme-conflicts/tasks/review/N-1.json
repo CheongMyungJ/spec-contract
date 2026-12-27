@@ -1,0 +1,90 @@
+[
+ {
+  "id": "N-10",
+  "conflict": false,
+  "with": [],
+  "situation": "",
+  "why": "처리 중인 명령을 InvalidCmbUse로 끝내라는 MEM-028은 CMBMSC 쓰기로 CBA가 '바뀌거나' CMB.SpaceOn이 참에서 거짓으로 '바뀔' 때만 적용된다. CRE, CMSE, CBA가 모두 같은 값이면 둘 다 바뀌지 않으므로(NVME-MEM-025) 전송을 이어 가도 되고, 이는 MEM-026과도 맞는다. MEM-022는 쓴 값으로 바꾸라는 것이라 같은 값이면 저절로 지켜진다. FFh로 읽히게 하는 MEM-033은 CMSE가 0에서 1로 바뀔 때만 적용되어 내용을 그대로 둘 수 있다. 확인: NVME-MEM-016, NVME-MEM-022~029, NVME-MEM-032, NVME-MEM-033, NVME-MEM-036, NVME-MEM-059, NVME-INIT-033",
+  "sure": 5
+ },
+ {
+  "id": "N-03",
+  "conflict": false,
+  "with": [],
+  "situation": "",
+  "why": "걸린 시간을 10초 단위로 올려 적으라는 LGB-092는 Block Erase와 Crypto Erase에만 적용되고 덮어쓰기는 대상이 아니다. LGB-091은 16회 덮어쓰기 필드에 작업을 끝내는 데 걸리는 초를 표시하라고 하므로 실제로 걸린 초를 넣어도 맞는다. LGB-093은 No-Deallocate를 1로 요청한 작업용의 별도 필드(바이트 23:20 등)라 건드리지 않는다. LGB-080은 전원 주기나 리셋 때의 값 유지만 요구하므로 갱신한 값을 유지하면 된다. 확인: NVME-LGB-078~082, NVME-LGB-089, NVME-LGB-091~093, NVME-SNC-018, NVME-SNC-027, NVME-SOP-016, NVME-SOP-018",
+  "sure": 5
+ },
+ {
+  "id": "N-04",
+  "conflict": false,
+  "with": [],
+  "situation": "",
+  "why": "전력 초과를 한 번에 200ms, 60초에 2초로 묶는 FEB-037과 초과를 금지하는 FEB-035는 '컨트롤러가 스스로 시작한' 백그라운드 동작에만 적용된다. 호스트 명령으로 시작한 자체 시험은 PWR-025가 초과를 허용하고, PWR-024의 상한(직전 동작 상태의 최대 전력)도 요청의 상한과 같다. PWR-023의 비동작 상태 유지도 지킬 수 있다. NVME-PWR-013, PWR-016의 더 낮은 한도가 걸리면 쉬지 않고 천천히 진행하면 되고, DST-006의 정지는 명령 처리 때문이지 절전 때문이 아니다. 확인: NVME-PWR-013, NVME-PWR-015, NVME-PWR-016, NVME-PWR-020, NVME-PWR-022~029, NVME-PWR-034, NVME-FEB-035~037, NVME-DST-006~008, NVME-DST-010, NVME-DST-019, NVME-IDC-088",
+  "sure": 5
+ },
+ {
+  "id": "N-06",
+  "conflict": false,
+  "with": [],
+  "situation": "",
+  "why": "RPMB-010은 대상 0에 키가 없는 동안에만 다른 대상의 키 프로그래밍을 막는다. 요청은 대상 0에 키가 들어간 장치에 한정되고, 나머지 대상 사이의 순서를 정한 요구사항은 없다. RPMB-003은 호스트에 대한 권고이고 같은 대상에만 해당한다. RPMB-005와 RPMB-007은 대상마다 처리를 마친 뒤 완료하면 지켜진다. SEC-004는 Security Send끼리의 병행을 막지 않으며, Security Receive도 앞선 명령이 끝난 뒤와 같은 내용으로 응답하면 되므로 함께 지킬 수 있다. 확인: NVME-RPMB-001, NVME-RPMB-003~005, NVME-RPMB-007~011, NVME-RPMB-015, NVME-RPMB-044, NVME-RPMB-045, NVME-RPMB-047, NVME-SEC-004, NVME-IDC-021",
+  "sure": 4
+ },
+ {
+  "id": "N-08",
+  "conflict": false,
+  "with": [],
+  "situation": "",
+  "why": "Vendor Specific Information을 8바이트로 정한 LGB-035는 '전원 주기로 생긴' Power-on or Reset 이벤트에만 적용된다. 요청은 전원이 켜진 채 CC.EN을 1에서 0으로 바꾼 Controller Reset에 한정되어 한 이벤트에 둘이 함께 걸리지 않는다. LGB-027은 공급사 고유 정보가 없을 때의 길이만 정한다. 리셋이 시작될 때 명령 수를 이벤트 자료로 따로 남기면 NVME-INIT-032, INIT-033의 상태 초기화와 LGB-033의 기록 시점(리셋이 끝날 때)도 지킬 수 있다. 확인: NVME-LGB-009, NVME-LGB-010, NVME-LGB-012, NVME-LGB-013, NVME-LGB-026~029, NVME-LGB-033~035, NVME-LGB-047, NVME-INIT-002, NVME-INIT-032, NVME-INIT-033, NVME-REG-027~029",
+  "sure": 5
+ },
+ {
+  "id": "N-02",
+  "conflict": false,
+  "with": [],
+  "situation": "",
+  "why": "ResvReleased 로그 페이지를 완료 게시 뒤에 만들라는 RSVCMD-041은 '선점이나 예약 제거를 성공으로 완료하면'에만 적용된다. 요청은 RRELA가 해제인 Reservation Release에 한정되어 겹치지 않고, 해제에는 통지와 완료의 순서를 정한 요구사항이 없다. RSVCMD-038의 통지 발생은 그대로 지킬 수 있고, 로그가 가득 찬 호스트는 요청이 예외로 두어 NVME-LGB-076, LGB-077과도 맞는다. 확인: NVME-RSVCMD-019~023, NVME-RSVCMD-025, NVME-RSVCMD-034, NVME-RSVCMD-038, NVME-RSVCMD-040~042, NVME-RSVCMD-046, NVME-LGB-074~077, NVME-FEB-084, NVME-AER-025",
+  "sure": 5
+ },
+ {
+  "id": "N-01",
+  "conflict": false,
+  "with": [],
+  "situation": "",
+  "why": "QUE-012의 중재 제외는 오류를 보고한 제출 큐가 '삭제되지 않고 남아 있는 동안'에만 걸린다. 요청은 큐를 삭제하고 같은 번호로 다시 만든 뒤의 이야기라 이 조건을 벗어나며, 삭제 전까지는 QUE-012를 그대로 지키면 된다. NVME-ARB-018(RR에서 새 큐는 다음 순회부터)은 처음 만드는 큐에도 똑같이 적용되므로 '처음 만드는 큐와 똑같이'라는 요청과 맞는다. NVME-IOQ-031~033은 이전 큐의 남은 명령만 정리한다. 확인: NVME-QUE-008, NVME-QUE-011, NVME-QUE-012, NVME-ARB-015, NVME-ARB-017~020, NVME-IOQ-002, NVME-IOQ-004, NVME-IOQ-016, NVME-IOQ-031~033, NVME-INIT-007, NVME-REG-026, NVME-PLT-001, NVME-PLT-002",
+  "sure": 5
+ },
+ {
+  "id": "N-09",
+  "conflict": false,
+  "with": [],
+  "situation": "",
+  "why": "닫기 전에 캐시 데이터를 매체에 기록하라는 DIR-046은 호스트의 Release Identifier 동작에만 적용된다. 컨트롤러가 자원 부족으로 스스로 닫을 때는 NVME-DIR-050, NVME-DIR-051(자원 확보), NVME-DIR-052(닫을 스트림의 선택), NVME-DIR-054(횟수 기록)만 걸리고 모두 요청과 함께 지킬 수 있다. 완료 전 매체 기록이 필요한 쓰기(NVME-IOD-024, NVME-IOC-016, NVME-GEN-004, NVME-ANA-017, NVME-FEA-049)는 완료 시점의 의무라 스트림을 닫는 시점과 관계없고, 남은 데이터는 IOC-082의 Flush 때 기록하면 된다. 확인: NVME-DIR-011, NVME-DIR-030, NVME-DIR-031, NVME-DIR-045, NVME-DIR-046, NVME-DIR-048, NVME-DIR-050~052, NVME-DIR-054, NVME-IOC-041, NVME-IOC-082, NVME-IOD-024, NVME-IOC-016, NVME-GEN-004, NVME-ANA-017, NVME-FEA-049",
+  "sure": 5
+ },
+ {
+  "id": "N-05",
+  "conflict": false,
+  "with": [],
+  "situation": "",
+  "why": "데이터 전송을 모두 마친 뒤에만 메타데이터를 쓰라는 EXE-028은 메타데이터를 별도 버퍼로 전송하는 Read에만 적용되는데, 요청은 데이터에 이어 붙이는 형식에 한정된다. NVME-PIN-003, CMD-046과도 맞는다. 앞 블록부터 검사를 마친 뒤 전송하면 NVME-PIN-005(오류 블록부터는 쓰지 않음)를 지킬 수 있고, 복구하지 못한 블록은 PLT-008대로 BDh를 채우고 다음 블록으로 가면 된다. PRACT가 1이고 메타데이터가 8바이트뿐인 읽기(NVME-IOC-053)는 메타데이터를 돌려주지 않아 요청 대상이 아니다. 확인: NVME-EXE-028, NVME-PIN-003~005, NVME-PIN-008, NVME-PLT-007, NVME-PLT-008, NVME-CMD-043, NVME-CMD-046, NVME-IOC-046, NVME-IOC-047, NVME-IOC-053, NVME-IOC-054, NVME-IOC-056, NVME-IOC-070",
+  "sure": 4
+ },
+ {
+  "id": "N-11",
+  "conflict": false,
+  "with": [],
+  "situation": "",
+  "why": "유예 시간을 정한 NVME-AER-010(100ms)과 NVME-FWU-026(20ms)은 Firmware Activation Starting 이벤트로 AER 명령을 완료했을 때만 적용된다. 모든 컨트롤러에서 통지를 꺼 두면 FWU-025의 조건이 성립하지 않고 FEA-074가 이벤트를 금지하므로 유예 의무가 생기지 않는다. 이미 가져온 I/O를 마치고 멈추는 방식은 IDC-016의 최대 중단 시간, NVME-FWU-020, EXE-093과 함께 지킬 수 있다. 확인: NVME-AER-010, NVME-FWU-004~006, NVME-FWU-008~010, NVME-FWU-018, NVME-FWU-020, NVME-FWU-022, NVME-FWU-025, NVME-FWU-026, NVME-FWU-029, NVME-FEA-074, NVME-IDC-010, NVME-IDC-016, NVME-IDC-064, NVME-EXE-093, NVME-SNC-015, NVME-FTC-029",
+  "sure": 5
+ },
+ {
+  "id": "N-07",
+  "conflict": false,
+  "with": [],
+  "situation": "",
+  "why": "3번 되풀이해 지운 뒤 블록을 빼는 기준인 SOP-010은 Block Erase 방식의 Sanitize 작업에만 적용된다. 요청은 평소 운영 중의 가비지 컬렉션에 한정되고, 이때의 지우기 재시도 횟수를 정한 요구사항은 찾지 못했다. EGN-006은 유지 관리로 쓰는 양만 제한하므로 다시 지우지 않고 블록을 빼는 것과 부딪치지 않는다. 여분 용량이 줄어드는 것은 NVME-LGA-042, IDN-034대로 보고하면 된다. 확인: NVME-SOP-010, NVME-EGN-006, NVME-EGN-024, NVME-FMT-011, NVME-FMT-020, NVME-LGA-042, NVME-IDN-033, NVME-IDN-034, NVME-IDC-015, NVME-IOC-005, NVME-FTB-023, NVME-WPR-021, NVME-LGB-036",
+  "sure": 5
+ }
+]

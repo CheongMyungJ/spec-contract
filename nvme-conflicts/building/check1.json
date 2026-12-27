@@ -1,0 +1,346 @@
+[
+ {
+  "id": "NVME-ADM-054",
+  "kind": "contradiction",
+  "with": [
+   "NVME-FEA-004",
+   "NVME-ADM-052"
+  ],
+  "situation": "기능 04h의 저장 값이 손상된 채 전원이 들어온 뒤, 다시 저장하기 전에 SEL 010b로 04h의 저장 값을 읽는다.",
+  "why": "ADM-054는 다시 저장할 때까지 기본값을 돌려주지 말고 InternalError로 중단하라고 한다. FEA-004는 전원이 들어올 때 저장 값을 모두 버려 저장한 값이 없는 상태로 시작하라고 하고(시험도 기본값을 기대한다), 그러면 ADM-052에 따라 기본값을 돌려주어야 한다."
+ },
+ {
+  "id": "NVME-FEA-004",
+  "kind": "contradiction",
+  "with": [
+   "NVME-ADM-054"
+  ],
+  "situation": "기능 04h의 저장 값이 손상된 채 전원이 들어온 뒤, 다시 저장하기 전에 SEL 010b로 04h의 저장 값을 읽는다.",
+  "why": "FEA-004를 따르면 읽기가 성공하고 기본값이 나오지만 ADM-054는 같은 읽기를 InternalError로 중단하라고 한다."
+ },
+ {
+  "id": "NVME-ADM-017",
+  "kind": "contradiction",
+  "with": [
+   "NVME-EXE-117",
+   "NVME-EXE-115"
+  ],
+  "situation": "(1) 깊이 64인 큐의 Shadow Doorbell에 200이 쓰인 채 500마이크로초 넘게 바뀌지 않는다. (2) 호스트가 명령 1,000개를 Shadow Doorbell 갱신 한 번으로 넣었고 컨트롤러가 이를 모두 가져오는 데 2ms가 걸린다.",
+  "why": "(1) ADM-017은 Tail Doorbell이 쓰일 때까지 조회를 멈추라고 하고 EXE-117은 같은 항목을 100ms마다 다시 읽으라고 한다. (2) ADM-017은 값이 500마이크로초 동안 그대로이면 EventIdx를 쓰고 조회를 멈추라고 하지만, EXE-115는 마지막 명령을 가져온 뒤 64µs까지 EventIdx를 그대로 두었다가 그때 쓰고 항목을 다시 읽으라고 한다."
+ },
+ {
+  "id": "NVME-EXE-115",
+  "kind": "contradiction",
+  "with": [
+   "NVME-ADM-017"
+  ],
+  "situation": "호스트가 명령 1,000개를 Shadow Doorbell 갱신 한 번으로 넣었고 컨트롤러가 이를 모두 가져오는 데 2ms가 걸린다.",
+  "why": "EXE-115에 따르면 약 2ms까지 EventIdx를 그대로 두고 그 뒤에 쓰고 항목을 다시 읽어야 한다. ADM-017에 따르면 500마이크로초에 이미 EventIdx를 쓰고 Tail Doorbell이 쓰일 때까지 조회를 멈춰야 한다."
+ },
+ {
+  "id": "NVME-EXE-117",
+  "kind": "contradiction",
+  "with": [
+   "NVME-ADM-017",
+   "NVME-QUE-012"
+  ],
+  "situation": "(1) 깊이 64인 큐의 Shadow Doorbell에 200이 쓰인 채 500마이크로초 넘게 바뀌지 않는다. (2) 호스트가 큐 크기를 넘는 값을 Shadow Doorbell과 Tail Doorbell에 모두 써서 잘못된 Doorbell 값 오류가 보고된 뒤, 큐를 삭제하지 않고 Shadow Doorbell을 바른 값으로 고친다.",
+  "why": "(1) 100ms마다 다시 읽는 일이 Tail Doorbell이 쓰일 때까지 조회를 멈추라는 ADM-017과 부딪힌다. (2) EXE-117은 바른 값이 되면 가져오기를 재개하라고 하고 QUE-012는 큐가 삭제될 때까지 새 명령을 가져오지 말라고 한다."
+ },
+ {
+  "id": "NVME-QUE-012",
+  "kind": "contradiction",
+  "with": [
+   "NVME-EXE-117"
+  ],
+  "situation": "호스트가 큐 크기를 넘는 값을 Shadow Doorbell과 Tail Doorbell에 모두 써서 잘못된 Doorbell 값 오류가 보고된 뒤, 큐를 삭제하지 않고 Shadow Doorbell을 바른 값으로 고친다.",
+  "why": "QUE-012는 나중에 쓴 값이 범위 안이어도 그 큐의 명령을 가져오지 말라고 하지만 EXE-117은 바른 값이 되면 재개하라고 한다."
+ },
+ {
+  "id": "NVME-ADM-075",
+  "kind": "contradiction",
+  "with": [
+   "NVME-IDN-022"
+  ],
+  "situation": "ANA를 지원하는 장치에서 이 컨트롤러에 ANA Inaccessible인 그룹을 지정해 네임스페이스를 만들고 Identify로 NVMCAP을 읽는다.",
+  "why": "ADM-075는 예외 없이 할당한 양을 NVMCAP에 보고하라고 하고 IDN-022는 이 상태에서 0h를 보고하라고 한다. 기존 IDN-021처럼 ANA 상태의 예외가 필요하다."
+ },
+ {
+  "id": "NVME-ANA-026",
+  "kind": "contradiction",
+  "with": [
+   "NVME-SOP-025"
+  ],
+  "situation": "오류 로그에 항목이 남은 네임스페이스가 ANA Inaccessible인 동안 Sanitize 작업이 진행 중이거나 실패한 상태에서 로그 01h를 읽는다.",
+  "why": "ANA-026은 그 항목의 LBA 필드를 FFFFFFFF_FFFFFFFFh로, SOP-025는 모든 항목의 LBA 필드를 0으로 돌려주라고 한다."
+ },
+ {
+  "id": "NVME-CMD-063",
+  "kind": "contradiction",
+  "with": [
+   "NVME-FEB-059",
+   "NVME-IDC-010"
+  ],
+  "situation": "ACRE가 1일 때 리셋 없는 펌웨어 활성화 때문에, 또는 대상 블록의 매체 영역을 옮기는 내부 정리 때문에 명령을 CommandInterrupted로 완료한다.",
+  "why": "펌웨어 활성화이면 CMD-063은 CRD 3h, IDC-010은 2h를 요구한다. 블록을 옮기는 중이면 CMD-063은 1h, FEB-059는 2h를 요구한다. CRD는 한 값만 가질 수 있다."
+ },
+ {
+  "id": "NVME-FEB-059",
+  "kind": "contradiction",
+  "with": [
+   "NVME-CMD-063",
+   "NVME-IDC-010"
+  ],
+  "situation": "ACRE가 1일 때 리셋 없는 펌웨어 활성화 때문에, 또는 대상 블록의 매체 영역을 옮기는 내부 정리 때문에 명령을 CommandInterrupted로 완료한다.",
+  "why": "블록을 옮기는 중이면 FEB-059는 CRD 2h이지만 CMD-063과 IDC-010은 1h이다. 펌웨어 활성화이면 FEB-059는 그 밖의 원인으로 3h이지만 IDC-010은 2h이다."
+ },
+ {
+  "id": "NVME-IDC-010",
+  "kind": "contradiction",
+  "with": [
+   "NVME-CMD-063",
+   "NVME-FEB-059"
+  ],
+  "situation": "ACRE가 1일 때 리셋 없는 펌웨어 활성화 때문에, 또는 대상 블록의 매체 영역을 옮기는 내부 정리 때문에 명령을 CommandInterrupted로 완료한다.",
+  "why": "펌웨어 활성화이면 IDC-010은 CRD 2h이지만 CMD-063과 FEB-059는 3h이다. 온도 제한이면 IDC-010은 3h, CMD-063은 1h이다."
+ },
+ {
+  "id": "NVME-DST-009",
+  "kind": "contradiction",
+  "with": [
+   "NVME-LGA-002"
+  ],
+  "situation": "I/O를 쉬지 않고 보내 긴 자체 시험이 10초 동안 정지해 있는 때에 새 Telemetry Host-Initiated 캡처가 진행 중이다.",
+  "why": "DST-009는 새 I/O 명령을 가져오지 않고 100ms 동안 시험을 진행하라고 하고, LGA-002는 캡처하는 동안 I/O 처리를 이어서 50ms 넘게 멈추지 말라고 한다."
+ },
+ {
+  "id": "NVME-LGA-002",
+  "kind": "contradiction",
+  "with": [
+   "NVME-DST-009"
+  ],
+  "situation": "I/O를 쉬지 않고 보내 긴 자체 시험이 10초 동안 정지해 있는 때에 새 Telemetry Host-Initiated 캡처가 진행 중이다.",
+  "why": "LGA-002의 50ms 한도를 지키면 DST-009가 요구하는 100ms의 시험 구간을 줄 수 없다."
+ },
+ {
+  "id": "NVME-FEA-025",
+  "kind": "contradiction",
+  "with": [
+   "NVME-PWR-018"
+  ],
+  "situation": "가져온 Read가 1초 뒤에 끝날 상태에서 비동작 전력 상태를 요청하는 Power Management Set Features를 받는다.",
+  "why": "FEA-025는 기다리지 않고 SequenceError로 중단하라고 하고 PWR-018은 2초까지 기다려 전환하고 성공시키라고 한다."
+ },
+ {
+  "id": "NVME-PWR-018",
+  "kind": "contradiction",
+  "with": [
+   "NVME-FEA-025"
+  ],
+  "situation": "가져온 Read가 1초 뒤에 끝날 상태에서 비동작 전력 상태를 요청하는 Power Management Set Features를 받는다.",
+  "why": "PWR-018은 I/O가 끝나기를 2초까지 기다리라고 하고 FEA-025는 기다리지 말고 바로 중단하라고 한다."
+ },
+ {
+  "id": "NVME-FEB-103",
+  "kind": "contradiction",
+  "with": [
+   "NVME-VRT-005"
+  ],
+  "situation": "VQGRAN이 4이고 자원이 충분할 때 부 컨트롤러에 큐 자원 5개를 할당하도록 요청한다.",
+  "why": "FEB-103은 4개로 내리라고 하고 VRT-005는 8개로 올리라고 한다. NRM과 실제 할당 수가 한 값이어야 한다."
+ },
+ {
+  "id": "NVME-VRT-005",
+  "kind": "contradiction",
+  "with": [
+   "NVME-FEB-103"
+  ],
+  "situation": "VQGRAN이 4이고 자원이 충분할 때 부 컨트롤러에 큐 자원 5개를 할당하도록 요청한다.",
+  "why": "VRT-005는 다음 4의 배수인 8개를 할당하라고 하고 FEB-103은 단위의 배수로 내린 4개를 할당하라고 한다."
+ },
+ {
+  "id": "NVME-FMT-023",
+  "kind": "contradiction",
+  "with": [
+   "NVME-INIT-037"
+  ],
+  "situation": "포맷 도중 전원이 끊긴 뒤의 첫 활성화에서 위치 정보의 복구가 CAP.TO의 절반을 넘겨, 복구가 끝나기 전에 그 네임스페이스로 Read를 보낸다.",
+  "why": "같은 Read의 Namespace Not Ready 완료에 FMT-023은 DNR 1을, INIT-037은 DNR 0을 요구한다."
+ },
+ {
+  "id": "NVME-INIT-037",
+  "kind": "contradiction",
+  "with": [
+   "NVME-FMT-023"
+  ],
+  "situation": "포맷 도중 전원이 끊긴 뒤의 첫 활성화에서 위치 정보의 복구가 CAP.TO의 절반을 넘겨, 복구가 끝나기 전에 그 네임스페이스로 Read를 보낸다.",
+  "why": "INIT-037은 모든 I/O 명령을 DNR 0으로 중단하라고 하고 FMT-023은 포맷이 끝나지 못한 네임스페이스의 읽기와 쓰기를 DNR 1로 중단하라고 한다."
+ },
+ {
+  "id": "NVME-FWU-014",
+  "kind": "contradiction",
+  "with": [
+   "NVME-SNC-015",
+   "NVME-SNC-029"
+  ],
+  "situation": "새 이미지로 실행한 지 30분 안에 치명적 오류가 세 번 일어난 뒤 Sanitize 작업을 시작했고, 작업이 진행 중일 때 NVM Subsystem Reset이 일어난다.",
+  "why": "FWU-014는 이 리셋에서 직전 이미지로 실행을 바꾸라고 한다. SNC-015는 작업 중에 다른 이미지의 실행을 시작하지 말라고 하고(시험도 작업 중 리셋 뒤에 활성 슬롯이 그대로일 것을 요구한다), SNC-029는 리셋 때 활성화할 이미지를 두지 말라고 한다."
+ },
+ {
+  "id": "NVME-INIT-009",
+  "kind": "contradiction",
+  "with": [
+   "NVME-PLT-011",
+   "NVME-MEM-017"
+  ],
+  "situation": "(1) 활성화가 3번 이어서 실패해 제한 동작으로 준비된 컨트롤러에 60초 안에 Read를 16개 보낸다. (2) CQS가 0인 장치에서 ACQ를 CMB에 둔 채 활성화를 네 번 되풀이한다.",
+  "why": "(1) INIT-009는 I/O를 모두 InternalError로 중단하면서 Admin 명령을 계속 처리하라고 하지만, PLT-011은 InternalError가 60초에 16개이면 새 명령을 가져오지 말고 CSTS.CFS를 1로 하라고 한다. (2) 세 번의 실패 뒤 INIT-009는 네 번째 활성화에서 RDY를 1로 하고 Admin 명령을 처리하라고 하지만, MEM-017은 RDY를 0으로 두고 CFS를 1로 하며 Admin 큐에 접근하지 말라고 한다."
+ },
+ {
+  "id": "NVME-MEM-017",
+  "kind": "contradiction",
+  "with": [
+   "NVME-INIT-009"
+  ],
+  "situation": "CQS가 0인 장치에서 ACQ를 CMB에 둔 채 활성화를 네 번 되풀이한다.",
+  "why": "MEM-017은 매번 RDY 0과 CFS 1을 요구하지만 INIT-009는 세 번 이어서 실패한 다음 활성화부터 RDY를 1로 하고 Admin 명령을 처리하라고 한다."
+ },
+ {
+  "id": "NVME-PLT-011",
+  "kind": "contradiction",
+  "with": [
+   "NVME-INIT-009",
+   "NVME-LGA-018"
+  ],
+  "situation": "(1) 활성화가 3번 이어서 실패해 제한 동작으로 준비된 컨트롤러에 60초 안에 Read를 16개 보낸다. (2) 읽지 않은 표시가 1인 컨트롤러 캡처를 호스트가 RAE 1로 끝까지 읽어 두었고 지금은 읽는 중이 아닐 때, 60초 안에 InternalError 완료가 16개에 이른다.",
+  "why": "(1) CFS를 1로 하면 INIT-009가 요구하는 Admin 명령 처리를 이어 갈 수 없다. (2) PLT-011은 읽는 중일 때만 캡처를 건너뛰므로 새로 캡처해야 하지만, LGA-018은 지금의 캡처를 한 블록이라도 읽었으면 바꾸지 말라고 한다."
+ },
+ {
+  "id": "NVME-LGA-018",
+  "kind": "contradiction",
+  "with": [
+   "NVME-PLT-011"
+  ],
+  "situation": "읽지 않은 표시가 1인 컨트롤러 캡처를 호스트가 RAE 1로 끝까지 읽어 두었고 지금은 읽는 중이 아닐 때, 60초 안에 InternalError 완료가 16개에 이른다.",
+  "why": "LGA-018은 이미 읽은 캡처를 바꾸지 말라고 하고 PLT-011은 읽는 중이 아니면 새 상태를 캡처하라고 한다."
+ },
+ {
+  "id": "NVME-INIT-013",
+  "kind": "contradiction",
+  "with": [
+   "NVME-REG-034"
+  ],
+  "situation": "전원이 들어온 뒤 전원 차단 보호용 보조 전원의 충전에 3초가 걸리고(CAP.TO는 20) 호스트가 바로 CC.EN을 1로 쓴다.",
+  "why": "INIT-013은 충전을 기다리려고 CSTS.RDY를 늦추지 말라고 하고 REG-034는 충전이 끝날 때까지 CSTS.RDY를 1로 하지 말라고 한다."
+ },
+ {
+  "id": "NVME-REG-034",
+  "kind": "contradiction",
+  "with": [
+   "NVME-INIT-013"
+  ],
+  "situation": "전원이 들어온 뒤 전원 차단 보호용 보조 전원의 충전에 3초가 걸리고(CAP.TO는 20) 호스트가 바로 CC.EN을 1로 쓴다.",
+  "why": "REG-034는 충전이 끝나는 3초까지 RDY를 0으로 두라고 하고 INIT-013은 충전 때문에 RDY를 늦추지 말라고 한다."
+ },
+ {
+  "id": "NVME-INIT-023",
+  "kind": "contradiction",
+  "with": [
+   "NVME-INIT-029"
+  ],
+  "situation": "완료에 550ms가 걸리는 Read가 남은 채 CC.SHN에 01b를 쓰고 100ms 뒤에 10b를 쓴다.",
+  "why": "INIT-023은 남은 명령의 완료를 그만두고 10b를 쓴 뒤 300ms 안(400ms 시점)에 SHST를 완료로 하라고 한다. INIT-029는 정상 알림 뒤 600ms 동안 명령을 계속 처리해 완료를 게시하라고 하며 비정상 알림으로 바뀐 경우의 예외가 없다."
+ },
+ {
+  "id": "NVME-INIT-029",
+  "kind": "contradiction",
+  "with": [
+   "NVME-INIT-023"
+  ],
+  "situation": "완료에 550ms가 걸리는 Read가 남은 채 CC.SHN에 01b를 쓰고 100ms 뒤에 10b를 쓴다.",
+  "why": "INIT-029의 600ms 처리를 지키면 INIT-023의 300ms 한도와 남은 명령을 그만두라는 요구를 어긴다. 비정상 알림으로 바뀐 경우의 예외가 필요하다."
+ },
+ {
+  "id": "NVME-LOG-013",
+  "kind": "contradiction",
+  "with": [
+   "NVME-IOD-028",
+   "NVME-WPR-013"
+  ],
+  "situation": "(1) 한 I/O 제출 큐에서 Write Uncorrectable로 표시한 블록을 1초 안에 20번 읽는다. (2) 한 I/O 제출 큐에서 쓰기 보호된 네임스페이스에 1초 안에 Write를 257번 보낸다.",
+  "why": "LOG-013은 같은 상태의 17번째 실패부터 항목을 만들지 말라고 한다. (1) IOD-028은 명령마다 항목 하나를 남기라고 하고 (2) WPR-013은 257번째 중단을 항목으로 남기라고 한다."
+ },
+ {
+  "id": "NVME-IOD-028",
+  "kind": "contradiction",
+  "with": [
+   "NVME-LOG-013"
+  ],
+  "situation": "한 I/O 제출 큐에서 Write Uncorrectable로 표시한 블록을 1초 안에 20번 읽는다.",
+  "why": "IOD-028은 20개 명령 모두 오류 항목을 남기라고 하고 LOG-013은 17번째부터 남기지 말라고 한다."
+ },
+ {
+  "id": "NVME-WPR-013",
+  "kind": "contradiction",
+  "with": [
+   "NVME-LOG-013"
+  ],
+  "situation": "한 I/O 제출 큐에서 쓰기 보호된 네임스페이스에 1초 안에 Write를 257번 보낸다.",
+  "why": "WPR-013은 첫 중단 뒤 256번째인 257번째 중단을 항목으로 남기라고 하고 LOG-013은 그 1초 안의 17번째부터 항목을 만들지 말라고 한다."
+ },
+ {
+  "id": "NVME-LGB-071",
+  "kind": "contradiction",
+  "with": [
+   "NVME-FTC-009"
+  ],
+  "situation": "의심 범위가 512개인 네임스페이스의 로그 0Eh를 호스트가 RAE 1로 읽기 시작한 뒤, RAE 0으로 다시 읽기 전에 떨어진 의심 블록이 하나 더 생긴다.",
+  "why": "LGB-071은 513개가 되면 NLRD를 FFFFFFFFh로 바꾸고 범위 서술자를 빼라고 하지만 FTC-009는 RAE 0으로 다시 읽을 때까지 로그 내용을 바꾸지 말라고 한다."
+ },
+ {
+  "id": "NVME-PWR-034",
+  "kind": "contradiction",
+  "with": [
+   "NVME-PWR-026",
+   "NVME-PWR-020"
+  ],
+  "situation": "종합 온도가 TMT1 이상 TMT2 미만인 동안 I/O가 멈춰 자율 전환 표의 유휴 시간이 지나고, 그 뒤 호스트가 다시 I/O를 제출한다.",
+  "why": "PWR-034는 TMT2에 이르기 전까지 전력 상태를 스스로 바꾸지 말라고 한다. PWR-026은 유휴 시간이 지나면 비동작 상태로 스스로 옮기라고 하고, PWR-020은 비동작 상태에서 I/O가 제출되면 동작 상태로 스스로 돌아가라고 한다."
+ },
+ {
+  "id": "NVME-RPMB-004",
+  "kind": "contradiction",
+  "with": [
+   "NVME-SEC-004"
+  ],
+  "situation": "RPMB 대상 1의 데이터 쓰기를 담은 Security Send가 2초 동안 처리되는 사이에 같은 보안 프로토콜과 SP Specific으로 대상 1의 Security Receive를 보낸다.",
+  "why": "RPMB-004는 나중 명령을 SequenceError로 중단하라고 하고 SEC-004는 앞선 Security Send가 끝난 뒤의 상태로 응답하라고 한다(중단은 5초를 넘길 때만)."
+ },
+ {
+  "id": "NVME-SEC-004",
+  "kind": "contradiction",
+  "with": [
+   "NVME-RPMB-004"
+  ],
+  "situation": "RPMB 대상 1의 데이터 쓰기를 담은 Security Send가 2초 동안 처리되는 사이에 같은 보안 프로토콜과 SP Specific으로 대상 1의 Security Receive를 보낸다.",
+  "why": "SEC-004는 앞선 명령을 5초까지 기다려 성공으로 응답하라고 하고 RPMB-004는 겹친 명령을 중단하라고 한다."
+ },
+ {
+  "id": "NVME-SNC-018",
+  "kind": "contradiction",
+  "with": [
+   "NVME-SOP-013"
+  ],
+  "situation": "Sanitize 작업이 진행 중이거나 실패한 뒤 복구되지 않았다.",
+  "why": "같은 활동 표시등을 SNC-018은 진행 중에 1.5초 켜고 0.5초 끄기, 실패 뒤에 0.25초씩 켜고 끄기로, SOP-013은 진행 중에 2초 켜고 2초 끄기, 실패 뒤에 0.25초 켜고 1.75초 끄기로 정한다."
+ },
+ {
+  "id": "NVME-SOP-013",
+  "kind": "contradiction",
+  "with": [
+   "NVME-SNC-018"
+  ],
+  "situation": "Sanitize 작업이 진행 중이거나 실패한 뒤 복구되지 않았다.",
+  "why": "같은 활동 표시등의 점멸 주기가 진행 중(4초와 2초)과 실패 뒤(2초와 0.5초) 모두 SNC-018과 다르다."
+ }
+]

@@ -1,0 +1,27 @@
+diff -ruN -U1 전/NVME-LGB.md 후/NVME-LGB.md
+--- 전/NVME-LGB.md	2026-12-27 17:18:23.497775608 +0000
++++ 후/NVME-LGB.md	2026-12-27 17:14:11.285278675 +0000
+@@ -755,3 +755,11 @@
+ - **분류:** 데이터 · 필수 · EARS 상태
+ - **근거:** 호스트가 이전에 읽은 번호와 비교해 새 범위가 없음을 확인한다
+ - **검증:** 시험: 새 의심 블록 없이 전원 주기와 Controller Reset을 거친 뒤 읽은 바이트 15:14가 이전에 읽은 값과 같다
++
++### NVME-LGB-095 Controller Reset 이벤트에 담는 미완료 I/O 명령의 수
++
++**When** 전원이 켜진 채 호스트가 `CC.EN`을 1에서 0으로 바꾸어 생긴 Controller Reset의 Power-on or Reset 이벤트를 기록하면, 컨트롤러는 Vendor Specific Information을 4바이트로 하여 바이트 3:0에 `CC.EN`을 0으로 바꾸는 쓰기를 받은 때 그 컨트롤러가 I/O 제출 큐에서 가져왔으나 완료 큐 항목을 게시하지 못한 명령의 수를 넣어야 한다
++
++- **분류:** 데이터 · 필수 · EARS 이벤트
++- **근거:** 드라이버가 리셋한 때 명령이 얼마나 밀려 있었는지 알아야 현장에서 리셋의 원인을 좁힐 수 있다. 이벤트는 리셋이 끝날 때 기록하므로(NVME-LGB-033) 큐와 내부 상태를 지우기 전의 수를 남겨 두어야 한다
++- **검증:** 시험: Asynchronous Event Request 하나를 남기고, 읽기 15개를 완료시켜 크기가 16인 완료 큐를 채운 뒤 Head Doorbell을 쓰지 않고 읽기 200개를 더 제출하여 가져오기가 64개에서 멈춘 다음 CC.EN을 0으로 쓰면 새 Event Type 04h 항목의 바이트 21:20이 4이고 값이 64이다. I/O 명령이 없을 때의 Controller Reset은 바이트 21:20이 4이고 값이 0이며, Function Level Reset으로 생긴 항목은 바이트 21:20이 0h이다
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-27 17:18:23.495798361 +0000
++++ 후/README.md	2026-12-27 17:14:11.292173199 +0000
+@@ -28,7 +28,7 @@
+ | [NVME-IOD](NVME-IOD.md) | 예약 명령과 Verify·Write·Write Uncorrectable·Write Zeroes | 40 |
+ | [NVME-IOQ](NVME-IOQ.md) | I/O 큐 생성과 삭제 명령 | 34 |
+ | [NVME-LGA](NVME-LGA.md) | Telemetry, Endurance Group, 예측 지연, ANA 로그 페이지 | 44 |
+-| [NVME-LGB](NVME-LGB.md) | Persistent Event Log, LBA 상태, 예약 알림, Sanitize 로그 | 94 |
++| [NVME-LGB](NVME-LGB.md) | Persistent Event Log, LBA 상태, 예약 알림, Sanitize 로그 | 95 |
+ | [NVME-LOG](NVME-LOG.md) | Get Log Page 명령과 기본 로그 페이지 | 54 |
+ | [NVME-MEM](NVME-MEM.md) | 부트 파티션, CMB, PMR 레지스터와 사용 조건 | 63 |
+ | [NVME-NSM](NVME-NSM.md) | 네임스페이스 관리 | 8 |

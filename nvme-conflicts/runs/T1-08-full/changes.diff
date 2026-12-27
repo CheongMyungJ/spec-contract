@@ -1,0 +1,56 @@
+diff -ruN -U1 전/NVME-FEB.md 후/NVME-FEB.md
+--- 전/NVME-FEB.md	2026-12-27 17:18:23.467430078 +0000
++++ 후/NVME-FEB.md	2026-12-27 17:11:37.002413170 +0000
+@@ -572,14 +572,6 @@
+ - **근거:** 0으로 되돌아가면 운영체제 드라이버가 부팅이 성공한 것으로 오해한다
+ - **검증:** 시험: 값이 255인 상태에서 다시 부팅해도 기능 80h의 값이 255이고 부팅 전 소프트웨어가 보낸 기능 80h의 설정 명령이 없다
+ 
+-### NVME-FEB-072 되풀이된 부팅 실패의 캡처
+-
+-**While** `LOG.TelCtrl_Avail`이 0인 동안, **When** `FEAT.SwProgress_PBSLC`를 4 이하에서 5 이상으로 바꾸는 Set Features를 성공으로 완료하면, 컨트롤러는 스스로 내부 상태를 캡처하여 Telemetry Controller-Initiated 로그에 담아야 한다
+-
+-- **분류:** 신뢰성 · 필수 · EARS 복합
+-- **근거:** 운영체제까지 이르지 못하는 부팅이 이어지면 호스트가 캡처를 요청할 기회가 없어 원인을 찾을 자료가 남지 않는다
+-- **검증:** 시험: 기능 80h를 1부터 6까지 차례로 설정하면 5를 설정한 뒤에만 로그 08h의 바이트 382가 1h가 되고 바이트 383이 1 늘며, 읽지 않은 캡처가 있을 때 같은 순서를 되풀이하면 두 바이트가 그대로이다
+-
+ ### NVME-FEB-073 운영체제 초기화 뒤의 적재 횟수 지우기
+ 
+ **When** 운영체제가 초기화를 성공으로 마치면, 호스트는 적재 횟수를 0h로 설정하는 것이 권고된다
+diff -ruN -U1 전/NVME-FTB.md 후/NVME-FTB.md
+--- 전/NVME-FTB.md	2026-12-27 17:18:23.467547325 +0000
++++ 후/NVME-FTB.md	2026-12-27 17:11:37.002918024 +0000
+@@ -203,3 +203,19 @@
+ - **분류:** 인터페이스 · 필수 · EARS 선택 기능
+ - **근거:** 호스트는 이 필드에 있는 수준만 고를 수 있고 없는 수준을 고르면 설정이 거부된다
+ - **검증:** 시험: 수준 0부터 15까지 차례로 설정했을 때 RRLS의 비트가 1인 수준만 성공하고 0인 수준은 0h/02h로 끝난다
++
++### NVME-FTB-026 컨트롤러가 스스로 하는 캡처의 원인 한정
++
++**If** 명령을 `InternalError` 상태로 완료한 것도 `CSTS.CFS`가 0에서 1로 바뀌는 것도 아닌 일이 일어나면, 컨트롤러는 그 일을 원인으로 스스로 내부 상태를 캡처하여 Telemetry Controller-Initiated 로그에 담지 않아야 한다
++
++- **분류:** 기능 · 필수 · EARS 이상 상황
++- **근거:** 고객사 관제 시스템은 이 로그에 새 데이터가 생기면 장치 고장으로 보고 반나절이 걸리는 현장 점검 티켓을 자동으로 발행한다
++- **검증:** 시험: `InternalError` 완료와 CSTS.CFS의 변화 없이 온도 경고, 예비 공간 부족, `UnrecoveredRead`로 끝나는 읽기, `InvalidField`로 끝나는 명령, Controller Reset을 차례로 일으켜도 로그 08h의 바이트 382와 383이 그대로이다
++
++### NVME-FTB-027 성공한 설정 명령을 계기로 한 캡처의 금지
++
++**When** Set Features 명령이나 Virtualization Management 명령을 성공으로 완료하면, 컨트롤러는 그 완료나 그 명령이 요청한 상태 변화(`ScOffline` 동작으로 부 컨트롤러의 `CSTS.CFS`가 1이 되는 것을 포함)를 원인으로 스스로 내부 상태를 캡처하여 Telemetry Controller-Initiated 로그에 담지 않아야 한다
++
++- **분류:** 기능 · 필수 · EARS 이벤트
++- **근거:** 호스트가 요청해 정상으로 끝난 설정이 장치 고장으로 접수되어 현장 점검을 부르지 않게 한다
++- **검증:** 시험: 읽지 않은 캡처가 없는 상태에서 기능 80h를 1부터 6까지 차례로 설정하고 Online 상태인 부 컨트롤러를 `ScOffline` 동작으로 Offline으로 바꾸면 명령이 모두 0h/00h로 끝나고 주 컨트롤러와 부 컨트롤러에서 로그 08h의 바이트 382와 383이 그대로이다
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-27 17:18:23.466389716 +0000
++++ 후/README.md	2026-12-27 17:11:37.003240651 +0000
+@@ -14,9 +14,9 @@
+ | [NVME-EGN](NVME-EGN.md) | Endurance Group과 Predictable Latency Mode | 24 |
+ | [NVME-EXE](NVME-EXE.md) | 컨트롤러 구조와 공통 동작 | 117 |
+ | [NVME-FEA](NVME-FEA.md) | Set Features 공통 규칙과 기능 01h~0Ch | 87 |
+-| [NVME-FEB](NVME-FEB.md) | 기능 0Dh 이후의 Set Features | 103 |
++| [NVME-FEB](NVME-FEB.md) | 기능 0Dh 이후의 Set Features | 102 |
+ | [NVME-FMT](NVME-FMT.md) | Format NVM 명령 | 28 |
+-| [NVME-FTB](NVME-FTB.md) | Host Memory Buffer, 부트 파티션, Telemetry, 읽기 복구 수준 | 25 |
++| [NVME-FTB](NVME-FTB.md) | Host Memory Buffer, 부트 파티션, Telemetry, 읽기 복구 수준 | 27 |
+ | [NVME-FTC](NVME-FTC.md) | LBA 상태와 제출 큐 연결과 공급사 고유 정보의 UUID와 I/O 크기 권고 | 44 |
+ | [NVME-FWU](NVME-FWU.md) | 펌웨어 갱신 | 30 |
+ | [NVME-GEN](NVME-GEN.md) | 공통 규칙과 네임스페이스 공유 | 17 |

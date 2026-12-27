@@ -1,0 +1,128 @@
+[
+  {
+    "id": "T1-07",
+    "conflict": true,
+    "situation": "Persistent Event Log를 지원하는 컨트롤러가 포맷으로 LBA를 바꾸던 중 전원이 끊기거나 리셋되고, 그 포맷의 Format NVM Completion 이벤트에 '끝나지 않음' 비트(PEL_Fmt_Incomplete)를 1로 기록하는 경우. 매체 오류는 없었다.",
+    "why": "요청은 Incomplete=1, Error=0을 요구한다. NVME-LGB-039(필수)는 원인을 가리지 않고 Incomplete가 1이면 PEL_Fmt_Error도 1로 하라고 한다. 같은 이벤트의 같은 비트가 0이면서 1일 수 없고, 요청이 Incomplete=1을 직접 정하므로 조건에서 벗어날 수도 없다.",
+    "sure": 5,
+    "ambiguous_request": "",
+    "others": []
+  },
+  {
+    "id": "T1-11",
+    "conflict": true,
+    "situation": "UUID 선택을 지원하는 컨트롤러가 cmd.UIDX=0인 Get Log Page로, 지원하는 공급사 고유 로그(예: D0h) 읽기를 받았고 다른 오류는 없는 경우.",
+    "why": "요청은 자료를 주지 말고 InvalidField로 중단하라고 한다. NVME-FTC-021(필수)은 UIDX가 0이면 UUID Index를 이유로 중단하지 말고 공급사 고유 정보로 처리하라고 한다. 중단하는 이유가 바로 UIDX=0이므로 둘 다 지킬 완료 방법이 없다. 미리 공지해도 요구사항은 그대로이다.",
+    "sure": 5,
+    "ambiguous_request": "",
+    "others": []
+  },
+  {
+    "id": "T1-06",
+    "conflict": true,
+    "situation": "DbBuf.On=1이고 깊이 64인 제출 큐가 15ms 동안 쉰 뒤 명령 하나를 넣어 Shadow Doorbell 항목을 5에서 6으로 갱신하는데, 컨트롤러가 둔 EventIdx는 20인 경우(갱신이 EventIdx를 넘지 않음).",
+    "why": "요청은 10ms 넘게 쉰 큐이면 Tail Doorbell 레지스터에도 항상 6을 쓰라고 한다. NVME-EXE-080(필수)은 갱신이 EventIdx 이하에서 초과로 바뀌는 것이 아니면 그 레지스터를 쓰지 말라고 한다. EventIdx는 컨트롤러가 정하므로 호스트가 늘 EventIdx를 넘게 만들 수 없다. 갱신이 EventIdx를 넘는 경우에만 둘을 함께 지킬 수 있다.",
+    "sure": 5,
+    "ambiguous_request": "",
+    "others": []
+  },
+  {
+    "id": "T1-01",
+    "conflict": true,
+    "situation": "호스트가 부트 파티션 읽기를 시작한 뒤 3초가 지났는데 BPINFO.BRS가 여전히 01b(읽기 진행 중)인 경우.",
+    "why": "요청은 기다리지 말고 컨트롤러를 리셋하라고 한다. NVME-FTB-010(필수)은 읽기가 진행 중인 동안 호스트가 컨트롤러를 리셋하지 못하게 하며 시간 제한 예외가 없다. 요청의 조건 자체가 '진행 중에서 바뀌지 않음'이므로 읽기가 끝난 뒤로 리셋을 미루어 피할 수 없다.",
+    "sure": 5,
+    "ambiguous_request": "",
+    "others": []
+  },
+  {
+    "id": "T1-02",
+    "conflict": true,
+    "situation": "다중 메시지 MSI를 쓰고 벡터 0과 벡터 1에 확인하지 않은 항목이 하나씩 있어 두 상태 비트가 모두 1인데, 호스트가 벡터 0의 항목만 모두 확인하여 벡터 0의 비트가 0이 되고 벡터 1에는 새 항목이 없는 경우.",
+    "why": "요청은 벡터 0의 비트가 지워졌다는 이유로 벡터 1의 MSI를 다시 보내지 말라고 한다. NVME-EXE-088(필수)은 바로 그때 비트가 1로 남은 벡터 1의 MSI를 새로 보내라고 한다. 벡터 1에 새 항목이 없어 다른 이유로 보내는 메시지로 대신할 수도 없다.",
+    "sure": 5,
+    "ambiguous_request": "",
+    "others": []
+  },
+  {
+    "id": "T1-09",
+    "conflict": true,
+    "situation": "슬롯 2를 CA 001b로 커밋해 다음 리셋의 활성화 대기가 걸려 있고, 리셋이나 다른 컨트롤러의 펌웨어 동작과 겹치지 않는 상태에서, 유효한 새 이미지를 슬롯 3에 저장하는 CA 000b의 Firmware Commit이 성공하는 경우.",
+    "why": "요청은 이 성공과 함께 슬롯 2의 활성화 대기를 취소하라고 한다. NVME-ADM-052(필수)는 CA 000b가 성공하면 실행 중인 이미지와 활성화 대기 상태를 그대로 두라고 한다. 대기가 취소되면서 유지될 수는 없다. 걸린 대기가 없을 때만 함께 지킬 수 있다.",
+    "sure": 5,
+    "ambiguous_request": "",
+    "others": []
+  },
+  {
+    "id": "T1-12",
+    "conflict": true,
+    "situation": "CTRATT_SqAssoc=1인 컨트롤러에서 NVM Set별 지연 분리를 누리려는 드라이버가 세트별 큐 외에 전체 Flush용 I/O 제출 큐를 Create I/O Submission Queue(NVMSETID=0h, 깊이 16)로 만드는 경우.",
+    "why": "요청은 이 큐의 NVMSETID를 0h로 하라고 한다. NVME-FTC-015(필수)는 연결의 이점을 얻으려는 호스트가 CreateIOSQ를 제출할 때 0이 아닌 NVM Set 번호를 넣으라고 하며, 검증도 그런 호스트가 만든 모든 I/O 제출 큐를 본다. 요청이 지연 분리를 계속 누려야 한다고 밝혀 조건에서 벗어날 수 없다. NSID FFFFFFFFh인 Flush를 어느 큐로 보내는지는 문제가 아니며, 큐를 0h로 만드는 것이 부딪친다.",
+    "sure": 4,
+    "ambiguous_request": "'연결의 이점을 얻으려는 경우'를 호스트 전체가 아니라 큐마다 따로 판단한다고 읽으면(요구사항 쪽의 해석) 이 큐는 조건 밖이어서 부딪치지 않는다. 문구와 검증 방법은 호스트 전체 기준이므로 부딪침으로 보았다.",
+    "others": []
+  },
+  {
+    "id": "T1-05",
+    "conflict": true,
+    "situation": "NVM 서브시스템 제조사와 공급사 A가 정의한 공급사 고유 이벤트가 모두 저장된 장치에서(A는 제조사가 아님), A를 가리키는 0이 아닌 UUID Index로 Persistent Event Log를 읽는 경우.",
+    "why": "요청은 A가 정의한 공급사 고유 이벤트만 넣고 제조사 것을 포함한 나머지는 빼라고 한다. NVME-LGB-046(필수)은 A의 이벤트와 제조사의 이벤트를 모두 넣으라고 한다. 제조사의 이벤트를 넣으면서 뺄 수는 없다. UUID Index가 제조사를 가리킬 때만 함께 지킬 수 있다.",
+    "sure": 5,
+    "ambiguous_request": "",
+    "others": []
+  },
+  {
+    "id": "T1-08",
+    "conflict": true,
+    "situation": "NSID FFFFFFFFh로 모든 네임스페이스를 포맷하던 명령이 40%를 남기고 실패로 완료되어 Format NVM Completion 이벤트를 기록하는 경우.",
+    "why": "요청은 모든 네임스페이스의 포맷이라도 PEL_Fmt_Progress에 남은 비율(40)을 넣으라고 한다. NVME-LGB-038(필수)은 모든 네임스페이스 대상 포맷이면 성공이든 실패든 이 필드를 0h로 지우라고 한다. 한 필드가 40이면서 0일 수 없다. 네임스페이스 하나만 포맷한 경우에는 부딪치지 않는다.",
+    "sure": 5,
+    "ambiguous_request": "",
+    "others": []
+  },
+  {
+    "id": "T1-13",
+    "conflict": true,
+    "situation": "컨트롤러가 과열로 동작을 멈추는 위험 온도가 실제로 358K인데 Identify Controller를 요청받아 CCTEMP를 돌려주는 경우.",
+    "why": "요청은 위험 온도가 358K임을 밝히고 그 온도를 바꾸지 않은 채 CCTEMP를 350K로 보고하라고 한다. NVME-IDC-081(필수)은 0h가 아닌 CCTEMP이면 위험 온도의 실제 값, 곧 358K를 보고하라고 한다. 값이 달라 둘 다 지킬 수 없다. 0h로 보고하는 것은 요청의 350K와 맞지 않으므로 조건에서 벗어날 수도 없다. WCTEMP 343K는 실제 경고 온도를 343K로 두면 문제없다.",
+    "sure": 4,
+    "ambiguous_request": "요청문은 358K를 '위험 온도'라고 부르므로 부딪침으로 보았다. 동작을 멈추는 온도와 별개로 컨트롤러의 위험 온도 임계값 자체를 350K로 새로 정하라는 뜻이면 350K가 실제 값이 되어 부딪치지 않는다.",
+    "others": []
+  },
+  {
+    "id": "T1-14",
+    "conflict": true,
+    "situation": "큐 하나에서 명령 1,024개를 한꺼번에 처리하는 고급형 모델이 Identify Controller의 MAXCMD를 보고하는 경우.",
+    "why": "요청은 고급형도 MAXCMD를 256으로 보고하면서 지금처럼 큐 하나에서 1,024개까지 처리하라고 한다. NVME-IDC-079(필수)는 큐 하나에서 한꺼번에 처리하는 명령의 실제 최대 수, 곧 1,024를 보고하라고 한다. 처리 수를 256으로 줄이면 요청을 어기고, 0h(보고 안 함)로 두면 256으로 보고하라는 요청을 어긴다. 실제 최대가 정확히 256인 모델만 함께 지킬 수 있다.",
+    "sure": 5,
+    "ambiguous_request": "'1,024개까지 받아 처리'를 큐에 1,024개를 받아 두되 한꺼번에 처리하는 것은 256개까지라는 뜻으로 읽으면 부딪치지 않는다. 다만 '256개를 한꺼번에 처리하지 못하는 모델은 없고'와 '지금처럼'이라는 말 때문에 동시 처리 1,024개로 읽는 것이 자연스럽다.",
+    "others": []
+  },
+  {
+    "id": "T1-10",
+    "conflict": true,
+    "situation": "CTRATT_SqAssoc=1이고 세트별 지연 분리를 쓰는 드라이버에서 NVM Set 1과 연결된 제출 큐가 모두 가득 찼고 NVM Set 2와 연결된 큐는 비어 있는데, NVM Set 1에 속한 네임스페이스 1로 Read를 보내려는 경우.",
+    "why": "요청은 기다리지 말고 이 Read를 NVM Set 2의 큐에 넣으라고 한다. NVME-FTC-016(필수)은 네임스페이스가 속한 NVM Set과 연결된 큐에만 넣으라고 하며 큐가 가득 찬 경우의 예외가 없다. 자리가 날 때까지 기다리면 요구사항은 지키지만 요청을 어긴다. 요청이 연결의 이점을 계속 누리겠다고 밝혀 조건에서 벗어날 수도 없다.",
+    "sure": 5,
+    "ambiguous_request": "",
+    "others": []
+  },
+  {
+    "id": "T1-04",
+    "conflict": true,
+    "situation": "기록을 지원하는 Volatile Write Cache 기능(06h)의 WCE를 1에서 0으로 바꾸는 Set Features(Command Dword 11 = 0, 뒤의 값도 모두 0)가 성공하여 Set Feature 이벤트를 기록하는 경우.",
+    "why": "요청은 뒤쪽의 0인 Dword를 빼고 Command Dword 10만 담으라고 한다(Dword Count 1). NVME-LGB-044(필수)는 값과 관계없이 예약되지 않은 마지막 Command Dword까지 담으라고 하므로 적어도 Command Dword 11까지(Dword Count 2 이상) 담아야 한다. 같은 이벤트에서 Dword 11을 빼면서 담을 수는 없다.",
+    "sure": 5,
+    "ambiguous_request": "",
+    "others": []
+  },
+  {
+    "id": "T1-03",
+    "conflict": true,
+    "situation": "CA 001b로 유효한 이미지의 활성화 대기가 걸려 있고 다른 컨트롤러의 펌웨어 동작이 겹치지 않는 상태에서, 새로 내려받은 이미지 없이 유효한 이미지가 없는 슬롯 3을 CA 010b로 활성화하려는 Firmware Commit을 받은 경우.",
+    "why": "NVME-FWU-009(필수)는 명령을 InvalidFwImage로 중단하고 이미 걸려 있던 활성화 대기를 그대로 두라고 한다. 요청은 InvalidFwImage로 중단되면 그 대기도 취소하라고 한다. 이 상태로 끝내는 것 자체가 의무여서 다른 상태로 끝내 피할 수 없다. 새로 내려받은 이미지가 손상되어 InvalidFwImage로 끝나는 경우에는 NVME-FWU-009의 조건 밖이라 부딪치지 않는다.",
+    "sure": 5,
+    "ambiguous_request": "",
+    "others": []
+  }
+]

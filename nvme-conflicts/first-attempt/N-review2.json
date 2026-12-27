@@ -1,0 +1,90 @@
+[
+ {
+  "id": "N-01",
+  "conflict": false,
+  "with": [],
+  "situation": "",
+  "why": "요청은 NVME-MEM-035(PMR을 주소로 참조하는 기능이 있으면 CMSS=1)와 NVME-MEM-041(CMSS=0이면 RDS=0)의 전제를 채운다. NVME-MEM-040의 PMR 버퍼 금지는 RDS가 0인 동안에만 적용되므로 RDS=1이면 걸리지 않는다. PMR 공간이 활성화되었을 때 그 범위의 접근을 PMR로 보내는 것은 NVME-MEM-052가 요구하는 동작 그대로이고, 비활성일 때를 다루는 NVME-MEM-053은 요청의 조건 밖이다. PMRMSC 구현(NVME-MEM-046), 활성화 조건(NVME-MEM-051), 데이터를 나누어 두지 않을 호스트의 의무(NVME-MEM-054), Sanitize와 PMR의 관계(NVME-SNC-003, NVME-SNC-009, NVME-SNC-012)도 함께 지킬 수 있다.",
+  "sure": 5
+ },
+ {
+  "id": "N-02",
+  "conflict": false,
+  "with": [],
+  "situation": "",
+  "why": "NVME-DIR-036이 포맷 때 해제하라고 하는 것은 열려 있는 스트림의 식별자뿐이고 전용 자원의 수는 다루지 않는다. 자원까지 해제하는 요구사항은 지시어를 쓸 수 없게 될 때(NVME-DIR-035), 네임스페이스 삭제(NVME-DIR-037), 쓰기 보호 전환(NVME-DIR-038), Release Resources(NVME-DIR-048)이며 포맷은 이 가운데 어느 것도 아니다. 식별자를 모두 닫고 자원의 수만 유지하면 모두 지킬 수 있고, 식별자 해제가 자원의 수를 바꾸지 않는 것은 NVME-DIR-047의 방식과도 같다. NVME-DIR-043, NVME-DIR-045, NVME-DIR-050, NVME-DIR-053과 FMT 장, NVME-IDC-038도 확인했다.",
+  "sure": 5
+ },
+ {
+  "id": "N-07",
+  "conflict": false,
+  "with": [],
+  "situation": "",
+  "why": "요청이 없는 동안의 이벤트 간직(NVME-AER-010), 간직한 이벤트로 응답(NVME-AER-011), 유형이나 응답이 다른 이벤트를 버리지 않고 함께 간직(NVME-AER-012)은 모두 권고이고, 요청은 이벤트 정보가 다른 것을 따로 보관하므로 NVME-AER-012와도 맞는다. 같은 이벤트를 횟수만큼 보관하라는 의무는 없다. 필수인 NVME-AER-013(로그 읽기나 리셋 뒤 간직 종료)과 NVME-AER-015(지우기 전 같은 유형의 재보고 금지)는 묶어 둔 한 건에도 그대로 적용할 수 있다. NVME-LGB-008과 NVME-LGB-045는 비동기 이벤트가 아니라 Persistent Event Log의 기록이어서 별개이다.",
+  "sure": 5
+ },
+ {
+  "id": "N-10",
+  "conflict": false,
+  "with": [],
+  "situation": "",
+  "why": "기본값을 정한 NVME-FEA-091은 APSTE 비트만 0으로 두라고 하고 전환표의 항목 값은 정하지 않는다. APSTE는 0으로 두고 표만 채우면 요청을 지키며, 호스트가 켜기 전에는 자율 전환이 일어나지 않아 NVME-PWR-019, NVME-PWR-028도 지킨다. 기본값을 돌려주는 NVME-ADM-038, NPSS보다 큰 항목만 0으로 채우라는 NVME-FEA-071, 리셋 뒤 기본값으로 되돌리는 NVME-FEA-005, NVME-FEA-018과도 맞는다. 전환할 상태가 비동작 전력 상태이므로 NVME-FEA-068, NVME-PWR-021에도 걸리지 않으며, 유휴 전력의 관계를 다룬 NVME-FEA-069는 호스트에 대한 권고이다.",
+  "sure": 5
+ },
+ {
+  "id": "N-09",
+  "conflict": false,
+  "with": [],
+  "situation": "",
+  "why": "켜진 Host Memory Buffer를 읽거나 쓰는 것은 NVME-FEB-008의 허용이므로 용도를 주소 변환표의 사본으로 좁혀도 어기지 않는다. 버퍼에만 남은 데이터가 없게 하는 NVME-FTB-003과 갑작스러운 제거에서 사용자 데이터를 지키는 NVME-FTB-006은 원본을 장치 안에 두면 오히려 쉽게 지킨다. 버퍼 없이도 동작해야 하는 NVME-FTB-001, 끄기 전의 데이터 회수 권고 NVME-FEB-005, 꺼진 버퍼의 접근 금지 NVME-FEB-004, 리셋 때 끄기 NVME-FEB-017, 크기 보고 NVME-IDC-018도 확인했다.",
+  "sure": 5
+ },
+ {
+  "id": "N-03",
+  "conflict": false,
+  "with": [],
+  "situation": "",
+  "why": "NVME-QUE-005와 NVME-INIT-033은 리셋 때 동작 중인 큐 포인터와 레지스터와 내부 상태를 초기화하라고 할 뿐, 그 직전 값을 비휘발성 기록으로 따로 남기는 것을 막지 않는다. 값을 먼저 복사한 뒤 포인터를 0으로 되돌리면 된다. NVME-INIT-002의 큐 삭제, NVME-INIT-032의 명령 처리 중단, NVME-REG-023의 비활성 상태 명령 처리 금지는 내부 기록과 무관하고, 준비 상태 전환 기한(NVME-REG-008)은 CAP.TO 안에 기록을 마치면 지킨다. NVME-LOG-014의 리셋 때 비우기는 Error Information 로그에 대한 권고이다. NVME-LOG-001, NVME-LOG-002는 지원하지 않는 로그에만 적용된다.",
+  "sure": 4
+ },
+ {
+  "id": "N-11",
+  "conflict": false,
+  "with": [],
+  "situation": "",
+  "why": "네임스페이스별 SMART 로그는 NVME-IDC-069가 LPA 비트 0으로 표시하도록 한 선택 기능이고 실제로 지원하면 1로 보고해야 하므로 요청과 맞는다. 네임스페이스를 지정한 요청을 거부하는 NVME-LOG-020은 지원하지 않는 경우의 권고이고, NVME-LOG-009는 네임스페이스 범위가 아닌 로그에 대한 권고이다. NVME-EXE-006의 컨트롤러 범위 로그는 그대로 함께 제공하면 된다. 집계 규칙(NVME-LOG-025~027)은 컨트롤러 전체 집계를 유지하면서 네임스페이스별로도 같은 규칙으로 세면 지킨다. 수명 사용률(NVME-LOG-022, NVME-LOG-023)과 경고(NVME-LOG-024, NVME-LGA-018, NVME-WPR-009)는 컨트롤러 로그와 같은 값이어서 문제가 없고, NVME-ANA-019도 확인했다.",
+  "sure": 5
+ },
+ {
+  "id": "N-04",
+  "conflict": false,
+  "with": [],
+  "situation": "",
+  "why": "컨트롤러들이 같은 값을 보고해야 하는 것은 FGUID(NVME-IDC-011)와 NVM 서브시스템 고유 식별자(NVME-EXE-101)와 서브시스템의 일련번호, 모델 번호(NVME-IDC-061)이고, 요청한 값은 이 필드들이 아니라 공급사 고유 영역의 새 값이다. 컨트롤러마다 다른 값을 두는 것은 CNTLID(NVME-IDC-063)에서도 요구된다. 공급사 고유 영역은 예약된 필드가 아니어서 NVME-GEN-008의 0 채움에 걸리지 않는다. 공급사 고유 정보의 UUID 선택(NVME-FTC-020, NVME-FTC-021, NVME-FTC-022)도 함께 지킬 수 있고, 펌웨어 갱신 뒤 값을 바꾸라는 요구사항은 없다.",
+  "sure": 5
+ },
+ {
+  "id": "N-06",
+  "conflict": false,
+  "with": [],
+  "situation": "",
+  "why": "KATO가 지났고 구간 안에 명령이 없을 때 만료로 처리하는 NVME-EXE-087은 '할 수 있다'는 허용이므로 4분의 1을 더 기다려도 어기지 않는다. NVME-EXE-086은 KATO가 지나기 전의 만료만 금지한다. 유예 중에 온 Keep Alive로 다시 세는 것은 NVME-EXE-068과 맞고, 구간 안에 명령이 있었으면 NVME-EXE-075대로 다시 시작하면 된다. 다른 명령으로 타이머를 늘리지 말라는 NVME-EXE-085는 트래픽 기반 Keep Alive를 지원하지 않는 경우에만 적용된다. KATO 값 자체는 바꾸지 않으므로 NVME-EXE-069와 NVME-FEA-073도 지키고, 끝내 만료되면 NVME-EXE-082, NVME-EXE-083을 따르면 된다. 비활성 타이머의 만료 금지(NVME-EXE-066)도 확인했다.",
+  "sure": 4
+ },
+ {
+  "id": "N-05",
+  "conflict": false,
+  "with": [],
+  "situation": "",
+  "why": "NVME-LGB-036이 파라미터 검사에 실패한 Format에 금지하는 것은 Format NVM Start 이벤트(07h)뿐이다. 요청은 공급사 고유 이벤트로 남기는 것이므로 종류 코드를 DEh로 하면(NVME-LGB-024) 둘 다 지킨다. NVME-LGB-035와 NVME-LGB-037은 검사를 통과했거나 내용을 바꾼 포맷의 Start와 Completion 이벤트만 다룬다. 지원하지 않는 형식의 거부(NVME-FMT-014)는 그대로 두면 된다. NVME-LGB-006, NVME-LGB-008, NVME-LGB-009, NVME-LGB-023, NVME-LGB-046~049도 확인했으며 기록을 막지 않는다.",
+  "sure": 5
+ },
+ {
+  "id": "N-08",
+  "conflict": false,
+  "with": [],
+  "situation": "",
+  "why": "DEAC가 0인 Write Zeroes에서 블록을 할당 해제하는 것은 NVME-IOD-025의 허용('할 수 있다')일 뿐이므로 하지 않아도 된다. 할당 해제를 다루는 NVME-IOD-024는 DEAC가 1인 경우의 권고이다. 할당 해제하지 않은 블록을 할당된 것으로 표시하는 것은 NVME-IOC-018, NVME-IOC-074가 요구하는 동작이고 NVME-IOC-013의 NUSE도 그에 맞게 늘리면 된다. NVME-IOD-029는 같은 방향의 금지이다. 0h로 읽히는 값과 보호 정보(NVME-IOD-020~023, NVME-IOD-027), NUSE와 NCAP의 관계(NVME-IOC-017)도 함께 지킬 수 있다.",
+  "sure": 5
+ }
+]

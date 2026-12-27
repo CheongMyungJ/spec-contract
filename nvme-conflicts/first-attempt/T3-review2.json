@@ -1,0 +1,202 @@
+[
+  {
+    "id": "T3-14",
+    "conflict": true,
+    "situation": "ANA를 지원하는 서브시스템에서 Create.ANAGRPID=0h인 Namespace Management 생성이 성공해 새 네임스페이스(예: NSID 5)가 그룹 2에 배정되었고, 아직 Namespace Attachment를 하지 않은 상태에서 RGO=0인 ANA 로그(0Ch)를 읽는 경우.",
+    "why": "요청은 그룹이 정해진 때부터 그룹 2 설명자에 NSID 5가 나오라고 한다. NSM-005는 생성이 성공하면 그룹을 바로 배정하게 하므로 요청의 조건이 생성 직후에 이미 성립하고, ADM-067은 그때 네임스페이스를 어느 컨트롤러에도 연결하지 않게 하며, LGA-028은 '연결된 네임스페이스의 식별자만' 담게 하므로 NSID 5를 넣을 수 없다. NSM-005가 없으면 그룹 배정을 연결 시점으로 미루고, ADM-067이 없으면 생성하면서 연결하고, LGA-028이 없으면 연결 전의 NSID도 실어 모두 지킬 수 있다. LGA-031도 연결된 네임스페이스가 하나도 없는 그룹의 설명자를 싣지 못하게 하므로, 새 네임스페이스가 그 그룹의 유일한 구성원이면 따로 부딪친다.",
+    "without": {
+      "NVME-NSM-005": true,
+      "NVME-ADM-067": true,
+      "NVME-LGA-028": true
+    },
+    "sure": 5,
+    "ambiguous_request": "",
+    "others": [
+      "NVME-LGA-031"
+    ]
+  },
+  {
+    "id": "T3-07",
+    "conflict": true,
+    "situation": "WPAC 비트 0이 1일 때 네임스페이스에 WPS=010b(다음 전원 주기까지)를 걸어 둔 장치에서 정전이 나고, 전원이 돌아온 뒤 부팅 스크립트가 RPMB 인증 없이 Set Features(84h, WPS=010b)를 보내는 경우.",
+    "why": "전원 주기로 WPR-007은 NS.WPS를 보호 안 함으로, FTB-068은 WPAC 비트 1:0을 00b로 바꾸게 한다. 그러면 WpacUntilPc=0이므로 FTB-069가 이 Set Features를 FeatNotChangeable로 중단하게 하는데, 요청은 같은 명령을 성공으로 완료하라고 한다. 부팅 단계에서 보낼 수 있는 명령이 이것뿐이어서 장치 구성 블록을 먼저 써서 비트를 다시 켜는 길도 없다. WPR-007이 없으면 보호가 유지되어 요청의 조건(보호 안 함으로 올라옴)이 생기지 않고, FTB-068이 없으면 WPAC 비트를 1로 둘 수 있고, FTB-069가 없으면 비트가 0이어도 성공시킬 수 있다.",
+    "without": {
+      "NVME-FTB-068": true,
+      "NVME-FTB-069": true,
+      "NVME-WPR-007": true
+    },
+    "sure": 5,
+    "ambiguous_request": "",
+    "others": []
+  },
+  {
+    "id": "T3-01",
+    "conflict": true,
+    "situation": "컨트롤러 A와 B가 같은 NVM 서브시스템에 있고 둘 다 리비전 1.0을 실행하는데, 서버 1이 A에 CA=011b Firmware Commit을 보내 리비전 1.1 이미지를 리셋 없이 활성화하는 데 성공하고, 그때 B는 처리 중인 명령도 리셋도 없는 경우.",
+    "why": "요청은 B의 Identify Controller FR이 B가 리셋될 때까지 1.0이기를 요구한다. FWU-026은 B도 그 슬롯의 이미지(1.1)로 실행을 바꾸게 하고, IDC-064는 FR로 실행 중인 펌웨어의 리비전을 보고하게 하므로 B의 FR은 리셋 없이 1.1이 되어야 한다. FWU-026이 없으면 B가 리셋까지 1.0을 계속 실행하고, IDC-064가 없으면 실행 이미지만 바꾸고 FR은 이전 값을 보고해 모두 지킬 수 있다.",
+    "without": {
+      "NVME-IDC-064": true,
+      "NVME-FWU-026": true
+    },
+    "sure": 5,
+    "ambiguous_request": "",
+    "others": []
+  },
+  {
+    "id": "T3-05",
+    "conflict": true,
+    "situation": "AUSE=1(비제한 완료 모드)인 Sanitize가 실패한 뒤 Exit Failure Mode(SANACT 001b)가 성공해 복구되었고 새 Sanitize는 시작하지 않은 상태에서, NVM Subsystem Reset으로만 활성화되는 유효한 이미지를 CA=001b/010b/011b로 활성화 요청하는 Firmware Commit을 받는 경우.",
+    "why": "SOP-010에 따라 San.State는 Idle(복구됨)이지만 LGB-080 때문에 SSTAT는 계속 011b이다. 요청은 SSTAT가 011b이므로 명령을 SanitizeFailed로 중단하라고 하고, FWU-011은 '실패한 뒤 아직 복구되지 않은 상태'가 아니므로 FwNeedsSubsysReset으로 완료하라고 한다. 한 명령에 상태 코드 두 개를 줄 수 없다. SOP-010이 없으면 실패 상태로 남겨 FWU-011의 조건에서 벗어나고, LGB-080이 없으면 복구 때 SSTAT를 011b가 아닌 값으로 바꾸고, FWU-011이 없으면 SanitizeFailed로 끝낼 수 있다. 복구하기 전의 실패 상태에서는 부딪치지 않는다.",
+    "without": {
+      "NVME-SOP-010": true,
+      "NVME-LGB-080": true,
+      "NVME-FWU-011": true
+    },
+    "sure": 5,
+    "ambiguous_request": "",
+    "others": []
+  },
+  {
+    "id": "T3-09",
+    "conflict": true,
+    "situation": "씬 프로비저닝 네임스페이스(NSFEAT.THINP=1, ANA로 가려지지 않음)에서 이미 쓰여 할당된 블록 0~999를 범위로 하고 IDW=1, AD=0인 Dataset Management가 성공으로 완료된 직후, 다시 쓰기 전에 Identify Namespace를 읽는 경우.",
+    "why": "요청은 NUSE가 1,000 줄어들기를 요구한다. IOC-070은 AD=0인 명령 때문에 블록을 할당 해제하지 못하게 하므로 할당된 블록 수는 그대로이고, IDN-044는 씬 프로비저닝에서 NUSE로 할당된 블록 수를 보고하게 하므로 NUSE도 그대로여야 한다. IOC-070이 없으면 알려 온 범위를 할당 해제해 실제 할당 수와 함께 NUSE를 줄이고, IDN-044가 없으면 할당은 그대로 두고 NUSE만 줄여 보고할 수 있다. 다만 IOC-013도 NUSE를 할당 표시된 블록 수와 같게 하라고 하므로 따로 부딪친다.",
+    "without": {
+      "NVME-IOC-070": true,
+      "NVME-IDN-044": true
+    },
+    "sure": 5,
+    "ambiguous_request": "'범위의 블록 수만큼'이 범위 안에서 실제 할당되어 있던 블록 수인지, 할당 여부와 관계없는 범위 전체의 블록 수인지 불분명하다. conflict 판정은 어느 쪽이든 같지만, 후자로 읽으면 일부만 할당된 범위에서는 할당 해제를 해도 NUSE와 할당 수가 어긋나므로 without의 IOC-070이 false로 바뀔 수 있다. 앞의 뜻으로 읽고 판정했다.",
+    "others": [
+      "NVME-IOC-013"
+    ]
+  },
+  {
+    "id": "T3-02",
+    "conflict": true,
+    "situation": "NGUID와 EUI64가 모두 0인 제품에서 원본(UUID=U0)의 내용을 Namespace Management로 새로 만든 네임스페이스에 옮기고 공급사 고유 명령으로 복제 관계를 지정한 뒤, 복제본에 CNS 03h Identify를 요청하는 경우.",
+    "why": "요청은 유형 3h 서술자에 원본의 U0를 싣게 한다. EXE-063은 NGUID와 EUI64가 0이므로 복제본의 UUID에 다른 네임스페이스와 겹치지 않는 값(U1≠U0)을 주게 하고, EXE-064는 그 복제본 자신의 UUID를 식별 서술자로 제공하게 하므로 U1의 유형 3h 서술자도 필요하다. 그런데 IDL-005는 유형마다 서술자를 하나만 허용해 U0와 U1을 함께 실을 수 없다. EXE-063이 없으면 복제본의 UUID 자체를 U0로 하고, EXE-064가 없으면 U1을 서술자로 내지 않고 U0만 싣고, IDL-005가 없으면 유형 3h 서술자를 둘 실어 모두 지킬 수 있다. EXE-063을 '생성 순간에만' 지키면 된다고 좁게 읽어 나중에 복제본의 UUID를 U0로 바꾸는 우회가 있으나, 네임스페이스를 영구히 구별한다는 식별자의 뜻에 어긋나고, 항상 전역 고유 값을 제공하라는 IDN-038 때문에도 허용되지 않는다.",
+    "without": {
+      "NVME-IDL-005": true,
+      "NVME-EXE-063": true,
+      "NVME-EXE-064": true
+    },
+    "sure": 4,
+    "ambiguous_request": "",
+    "others": [
+      "NVME-IDN-038"
+    ]
+  },
+  {
+    "id": "T3-12",
+    "conflict": true,
+    "situation": "공간을 NVM Set 두 개로 나누고 마모 관리는 Endurance Group 하나(예: 1번)로 하는 모델에서, NVM Set 1에 속한 네임스페이스의 Identify Namespace를 읽는 경우.",
+    "why": "요청은 이 모델에도 ENDGID=0을 요구한다. ARB-005는 NVM Set이 있으면 Endurance Group을 지원하고 NVM Set마다 0h가 아닌 그룹 번호를 보고하게 하고, EGN-003은 ENDGID에 실제로 속한 그룹의 번호(1)를 보고하게 하므로 0이 될 수 없다. ARB-005가 없으면 Endurance Group을 지원하지 않는 것으로 하여 EGN-003의 조건에서 벗어나고, EGN-003이 없으면 그룹을 지원하면서도 ENDGID를 0으로 보고할 수 있다. NVM Set이 없는 모델만 보면 Endurance Group을 지원하지 않는 것으로 하여 모두 지킬 수 있으므로, 부딪치는 것은 NVM Set 두 개짜리 모델이다.",
+    "without": {
+      "NVME-ARB-005": true,
+      "NVME-EGN-003": true
+    },
+    "sure": 5,
+    "ambiguous_request": "",
+    "others": []
+  },
+  {
+    "id": "T3-08",
+    "conflict": true,
+    "situation": "로그 0Eh의 범위 서술자에 LBA 100이 있고 도구가 RAE=1로 로그를 읽기 시작했다. RAE=0으로 다시 읽기 전에 호스트가 LBA 100에 Write를 성공했고(그 뒤 새 오류는 없음), 로그의 RATYPE대로 LBA 100을 포함하는 범위에 Get LBA Status를 보내는 경우.",
+    "why": "FTC-008은 RAE=0으로 다시 읽을 때까지 로그 내용을 바꾸지 못하게 하므로 로그에는 LBA 100이 남아 있다. 요청은 그때 로그에 있는 블록이 Get LBA Status 서술자에도 모두 나오라고 하지만, SEC-009는 성공적으로 다시 기록되고 새로 발견되지 않은 LBA를 어떤 서술자에도 넣지 못하게 한다. FTC-008이 없으면 다시 기록될 때 로그에서도 LBA 100을 빼고, SEC-009가 없으면 로그가 고정된 동안 LBA 100을 계속 돌려주어 모두 지킬 수 있다. SEC-009를 '내부 자료 구조에서 제거된 뒤'에만 적용된다고 읽어 제거를 미루는 우회는 SEC-008이 이 명령에서 제거를 의무로 하므로 통하지 않는다.",
+    "without": {
+      "NVME-FTC-008": true,
+      "NVME-SEC-009": true
+    },
+    "sure": 4,
+    "ambiguous_request": "",
+    "others": []
+  },
+  {
+    "id": "T3-11",
+    "conflict": true,
+    "situation": "온도 임계값의 현재 값은 350K(앞서 SV=0으로 설정)이고 저장 값은 345K인 상태에서, 부팅 드라이버가 같은 센서와 종류에 TMPTH=350K, SV=1인 Set Features를 보내 성공하는 경우(공급사의 빈도 기준은 넘지 않음).",
+    "why": "현재 값과 같은 값이므로 요청은 Set Feature 이벤트를 남기지 말라고 한다. FEA-002는 저장 값을 345K에서 350K로 바꾸게 하고, LGB-043은 SV=1로 저장 값을 다른 값으로 바꾼 명령이 성공하면 현재 값이 그대로여도 이벤트를 기록하게 한다. FEA-002가 없으면 이 명령에서 저장 값을 바꾸지 않아 기록 의무가 생기지 않고, LGB-043이 없으면 기록하지 않아도 된다. 현재 값과 저장 값이 모두 이미 같은 반복 설정은 LGB-043의 대상이 아니므로 그 경우만이라면 부딪치지 않는다.",
+    "without": {
+      "NVME-FEA-002": true,
+      "NVME-LGB-043": true
+    },
+    "sure": 5,
+    "ambiguous_request": "",
+    "others": []
+  },
+  {
+    "id": "T3-04",
+    "conflict": true,
+    "situation": "SQ Associations를 지원하는(CTRATT 비트 8=1) 중급형 컨트롤러에 Identify Controller를 보내 CTRATT와 OAES를 읽는 경우. 요청대로라면 OAES 비트 12가 0이다.",
+    "why": "FTC-014는 제출 큐 연결을 지원하면 CTRATT의 NVM Set과 Predictable Latency Mode 비트를 1로 보고하게 하고, IDC-068은 그 비트를 실제로 지원할 때만 1로 하게 하므로 Predictable Latency Mode를 실제로 지원해야 한다. 그러면 EGN-012가 이벤트 로그 변경 알림을 지원하고 OAES 비트 12를 1로 보고하게 하는데, 요청은 알림을 넣지 않고 0으로 내보내라고 한다. EGN-012가 없으면 모드는 지원하고 알림만 뺄 수 있고, FTC-014가 없으면 모드를 지원하지 않은 채 큐 연결만 넣을 수 있고, IDC-068이 없으면 실제로는 모드를 지원하지 않으면서 비트만 1로 보고해 EGN-012의 조건에서 벗어날 수 있다.",
+    "without": {
+      "NVME-EGN-012": true,
+      "NVME-FTC-014": true,
+      "NVME-IDC-068": true
+    },
+    "sure": 5,
+    "ambiguous_request": "",
+    "others": []
+  },
+  {
+    "id": "T3-13",
+    "conflict": true,
+    "situation": "입도를 1GiB로 보고하는 장치에서 4KiB 블록으로 NSZE=NCAP=262,145(1GiB+4KiB)인 생성 명령을 받는 경우(남은 용량은 충분하고 다른 오류 없음).",
+    "why": "NSM-007은 입도에 맞지 않는다는 이유로 이 생성을 중단하지 못하게 한다. 1GiB 단위로만 할당하므로 할당된 크기는 1GiB의 배수(2GiB)이고, IDN-022는 NVMCAP으로 할당된 크기를 보고하게 한다. 요청은 NVMCAP이 지정한 용량 262,145×4,096바이트와 정확히 같으라고 하는데 이 값은 1GiB의 배수가 아니다. NSM-007이 없으면 1GiB 배수가 아닌 생성을 거부하고, IDN-022가 없으면 NVMCAP에 할당 크기 대신 지정한 용량을 보고해 모두 지킬 수 있다. (ANA를 지원하는 모델이라면 접근할 수 없는 상태에서 NVMCAP을 0h로 하라는 IDN-023과도 어긋나지만, 요청에 ANA 언급이 없어 others에는 넣지 않았다.)",
+    "without": {
+      "NVME-NSM-007": true,
+      "NVME-IDN-022": true
+    },
+    "sure": 5,
+    "ambiguous_request": "",
+    "others": []
+  },
+  {
+    "id": "T3-10",
+    "conflict": true,
+    "situation": "짧은 자체 시험(STC 1h)이 진행 중일 때 Controller Reset이 일어났고, 리셋 뒤 서브시스템에 진행 중인 시험이 없는 상태에서 유지보수 스크립트가 STC=Fh인 Device Self-test를 보내 완료되는 경우.",
+    "why": "DST-009는 리셋 때 시험을 중단해 시험 없음으로 만들고, LOG-045는 그 결과를 실제 원인인 리셋에 의한 중단(2h)으로 기록하게 한다. 뒤이은 중단 명령은 진행 중인 시험이 없으므로 ADM-048에 따라 로그를 바꾸지 못해 가장 최근 결과는 2h로 남는데, 요청은 1h로 보이라고 한다. ADM-048이 없으면 중단 명령이 가장 최근 결과를 1h로 바꾸고, DST-009가 없으면 시험을 리셋 너머로 이어 가다 명령으로 중단해 1h를 남기고, LOG-045가 없으면 리셋으로 중단된 시험을 처음부터 1h로 기록해 모두 지킬 수 있다. LOG-044도 끝난 시험이 없는 단계에 결과를 추가하지 못하게 하여 1h 결과를 새로 넣는 길을 막는다.",
+    "without": {
+      "NVME-ADM-048": true,
+      "NVME-DST-009": true,
+      "NVME-LOG-045": true
+    },
+    "sure": 5,
+    "ambiguous_request": "",
+    "others": [
+      "NVME-LOG-044"
+    ]
+  },
+  {
+    "id": "T3-03",
+    "conflict": true,
+    "situation": "ANA를 지원하는 이중 포트 장치에서 네임스페이스 속성 통지를 켜 둔 호스트의 컨트롤러와 연결된 네임스페이스의 관계가 ANA Optimized에서 ANA Inaccessible로 바뀌고, 할당 크기 등 다른 속성은 그대로인 경우.",
+    "why": "IDN-023에 따라 이 컨트롤러가 보고하는 NVMCAP은 원래 값에서 0h로 바뀐다. 요청은 자기가 보고하는 NVMCAP이 직전과 달라질 때마다 Namespace Attribute Changed 이벤트를 내라고 하고, AER-018은 ANA 상태 변화 때문에 바뀐 용량 정보뿐이면 그 이벤트를 내지 못하게 한다. IDN-023이 없으면 Inaccessible에서도 원래 값을 계속 보고해 변화가 생기지 않고, AER-018이 없으면 이벤트를 내면 된다.",
+    "without": {
+      "NVME-IDN-023": true,
+      "NVME-AER-018": true
+    },
+    "sure": 5,
+    "ambiguous_request": "",
+    "others": []
+  },
+  {
+    "id": "T3-06",
+    "conflict": true,
+    "situation": "LBA 100의 읽기가 실패한 뒤 호스트가 Telemetry를 캡처해 그 블록의 사용자 데이터 512바이트가 원본 그대로 Data Area 2에 담겼고, 이어서 Sanitize가 성공으로 끝난 다음, 새 캡처나 Firmware Commit이나 전원 인가 리셋 없이 Create 비트=0으로 로그 07h를 읽는 경우.",
+    "why": "요청에 따라 캡처에는 변환하지 않은 이전 사용자 데이터가 들어 있다. LGA-003은 캡처를 그대로 유지하게 하므로 Sanitize 뒤에도 그 512바이트가 읽히는데, SOP-012는 Sanitize가 성공하면 남은 이전 사용자 데이터를 어떤 경로로도 읽을 수 없게 하라고 한다. LGA-003이 없으면 Sanitize 때 캡처를 지우거나 그 부분을 비우고, SOP-012가 없으면 그대로 두어 모두 지킬 수 있다. 같은 이유로 캡처 뒤에 그 네임스페이스를 포맷하면 이전 사용자 데이터를 읽을 수 없게 하라는 FMT-002, FMT-009, FMT-010과도 부딪친다.",
+    "without": {
+      "NVME-LGA-003": true,
+      "NVME-SOP-012": true
+    },
+    "sure": 5,
+    "ambiguous_request": "",
+    "others": [
+      "NVME-FMT-002",
+      "NVME-FMT-009",
+      "NVME-FMT-010"
+    ]
+  }
+]

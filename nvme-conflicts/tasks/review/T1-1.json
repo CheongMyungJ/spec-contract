@@ -1,0 +1,130 @@
+[
+ {
+  "id": "T1-07",
+  "conflict": true,
+  "situation": "슬롯 2에 서명 검사를 통과하는 이미지가 있고, 전원 불안정으로 이 이미지를 읽어 들여 실행하는 데 두 번 잇달아 실패해 이전 이미지로 되돌아온 상태. 슬롯 2를 다시 커밋하지 않은 채 관리 서버가 CA 010b, FS 2의 Firmware Commit을 세 번째로 보낸다.",
+  "why": "요청은 서명 검사를 통과한 이미지이면 몇 차례 실패했더라도 그 실패를 이유로 중단하지 말고 다음 리셋에서 다시 활성화하라고 한다. NVME-FWU-016(필수)은 같은 슬롯의 같은 이미지가 두 번 잇달아 실패하면 다시 커밋할 때까지 활성화 커밋을 InvalidFwImage로 중단하라고 한다. 같은 명령을 중단하면서 중단하지 않을 수는 없다. 조건을 벗어나는 길은 이미지를 슬롯에 다시 커밋하는 것뿐인데, 요청은 슬롯에 이미 있는 이미지를 그대로 쓰는 경우를 말한다. 한 번만 실패한 경우에는 부딪치지 않는다.",
+  "sure": 5,
+  "ambiguous_request": "",
+  "others": []
+ },
+ {
+  "id": "T1-11",
+  "conflict": true,
+  "situation": "슬롯 4개를 모두 바꿀 수 있고 슬롯 1이 실행 중, 슬롯 2가 비어 있음, 슬롯 3과 4에 유효한 이미지가 있으며 활성화를 기다리는 슬롯은 없다. 새 이미지를 내려받고 CA 000b, FS 0의 Firmware Commit을 보낸다.",
+  "why": "요청은 빈 슬롯인 2를 고르라고 한다. NVME-ADM-035(필수)는 실행 중이거나 활성화 대기 중이거나 읽기 전용인 슬롯을 뺀 가운데 번호가 가장 큰 슬롯인 4를 고르라고 한다. 커밋 하나는 슬롯 하나만 쓰므로 둘 다 지킬 수 없다. 빈 슬롯이 우연히 후보 가운데 가장 큰 번호일 때만 함께 지킬 수 있다.",
+  "sure": 5,
+  "ambiguous_request": "",
+  "others": []
+ },
+ {
+  "id": "T1-06",
+  "conflict": true,
+  "situation": "데이터 SGL에 길이 512바이트인 DataBlock 서술자 512개가 든 256KiB Read. 주소와 길이는 모두 4바이트의 배수이고 다른 오류는 없다.",
+  "why": "요청은 이 명령을 중단하지 말고 성공으로 처리하라고 한다. NVME-CMD-033(필수)은 Segment와 LastSegment를 뺀 서술자가 256개를 넘으면 InvalidSglCount로 중단하라고 한다. DataBlock만 512개이므로 세는 방법이나 세그먼트 배치를 바꾸어도 조건을 벗어날 수 없다.",
+  "sure": 5,
+  "ambiguous_request": "",
+  "others": []
+ },
+ {
+  "id": "T1-01",
+  "conflict": true,
+  "situation": "휘발성 쓰기 캐시가 켜져 있고 온도가 WCTEMP보다 낮으며, 씬 프로비저닝을 쓰지 않는 네임스페이스의 ANA.State가 ANA Non-Optimized인 컨트롤러가 FUA 0인 4KiB Write를 받아 데이터를 캐시에 담은 시점.",
+  "why": "요청은 이 상태에서도 캐시에 담으면 바로 성공으로 완료하고 매체 기록은 완료한 뒤에 시작하라고 한다. NVME-ANA-017(필수)은 Non-Optimized이고 캐시가 켜져 있으면 FUA 값과 관계없이 성공으로 완료할 때 데이터와 메타데이터가 이미 비휘발성 매체에 기록되어 있어야 한다고 한다. 완료 전에 매체 기록을 마치면 요청의 즉시 완료를 어기고, 즉시 완료하면 요구사항을 어긴다. ANA Optimized 상태에서는 부딪치지 않는다.",
+  "sure": 4,
+  "ambiguous_request": "'완료한 뒤에 시작하면 됩니다'를 완료 전에 기록해도 된다는 허용으로만 읽고 '바로 성공으로 완료'도 시점을 정한 의무가 아니라고 보면, Non-Optimized에서 매체에 먼저 기록한 뒤 완료하여 함께 지킬 수 있다. 그러나 이렇게 읽으면 쓰기 지연을 줄이고 두 상태를 같은 방식으로 처리하라는 요청의 내용이 남지 않으므로 부딪침으로 판정했다.",
+  "others": []
+ },
+ {
+  "id": "T1-02",
+  "conflict": true,
+  "situation": "완료되지 않은 AER 명령이 하나 있고 SMART 유형이 가려지지 않았으며, 온도 경고(Critical Warning 비트 1)가 이미 1이다. 이때 그 비트의 통지를 0에서 1로 바꾸는 Set Features가 성공한다.",
+  "why": "요청은 성공한 때부터 5초 동안 SMART 유형의 이벤트로 AER를 완료하지 말라고 한다. NVME-FEA-076(필수)은 이미 1인 경고 비트의 통지를 켜면 1초 안에 이벤트 하나를 보고하라고 한다. 이벤트 보고는 AER 완료로만 이루어지므로 1초 안에 보고하면서 5초 동안 완료하지 않을 방법이 없다. 남은 AER가 없거나 SMART 유형이 가려졌거나 경고 비트가 0인 때에는 부딪치지 않는다.",
+  "sure": 5,
+  "ambiguous_request": "",
+  "others": []
+ },
+ {
+  "id": "T1-09",
+  "conflict": true,
+  "situation": "Online 상태이고 큐 자원 4개와 인터럽트 자원 2개가 할당된 부 컨트롤러가 있을 때 주 컨트롤러에 Controller Level Reset을 하여 부 컨트롤러가 Offline이 되고, 다시 Online이 되기 전에 로그 D3h를 읽는다.",
+  "why": "요청은 Offline으로 바뀐 뒤 부 컨트롤러별 가변 자원 할당 수를 어떤 로그 페이지로도 보고하지 말라고 한다. NVME-VRT-034(필수)는 바로 이 리셋 뒤에 부 컨트롤러 번호와 직전에 할당된 두 자원 수(4와 2)를 다시 Online이 될 때까지 공급사 고유 로그 D3h에 보고하라고 한다. 같은 기간의 같은 정보를 보고하면서 보고하지 않을 수는 없다.",
+  "sure": 5,
+  "ambiguous_request": "",
+  "others": []
+ },
+ {
+  "id": "T1-12",
+  "conflict": true,
+  "situation": "Write Uncorrectable로 표시하지 않은 블록에 복구할 수 없는 매체 오류가 있고, 그 블록을 다시 쓰거나 리셋하지 않은 채 LR이 0인 Read를 1분 간격으로 되풀이하여 세 번째로 UnrecoveredRead 상태로 완료한다.",
+  "why": "요청은 매체 오류로 UnrecoveredRead를 돌려줄 때 DNR을 언제나 0으로 하라고 한다. NVME-CMD-056(필수)은 세 번째 실패부터 DNR을 1로 하라고 한다. 같은 완료 항목의 한 비트이므로 둘 다 지킬 수 없다. 다른 상태로 끝내 피하는 길도 막혀 있다. NVME-CMD-055는 매체 오류에 매체와 데이터 무결성 종류의 상태를 쓰게 하고, 그 검증은 복구할 수 없는 블록의 읽기가 2h/81h(UnrecoveredRead)로 끝나는 것을 확인한다. 두 번째 실패까지나 LR이 1인 Read에서는 부딪치지 않는다.",
+  "sure": 5,
+  "ambiguous_request": "",
+  "others": []
+ },
+ {
+  "id": "T1-05",
+  "conflict": true,
+  "situation": "전력 상태 0(최대 25W)으로 운영하는 중에 PCI.SlotPowerLimit이 25W에서 15W로 낮아진다. 최대 전력이 15W 이하인 동작 전력 상태(예: 상태 2)가 있다.",
+  "why": "요청은 컨트롤러가 스스로 상태 2로 옮기고 Get Features도 2를 돌려주게 하라고 한다. NVME-PWR-013(필수)은 0이 아닌 슬롯 한도가 현재 전력 상태의 최대 전력보다 작은 동안 지속 전력만 한도의 95% 이하로 낮추고 FEAT.PowerMgmt_PS가 나타내는 번호는 바꾸지 말라고 한다. 옮긴 뒤에는 조건이 풀리지만, 옮기려면 조건이 성립하는 동안 번호를 0에서 2로 바꾸어야 하므로 피할 수 없다.",
+  "sure": 5,
+  "ambiguous_request": "",
+  "others": []
+ },
+ {
+  "id": "T1-08",
+  "conflict": true,
+  "situation": "LOG.TelCtrl_Avail이 0이고 FEAT.SwProgress_PBSLC가 4인 상태에서 호스트가 적재 횟수를 5로 바꾸는 Set Features(기능 80h)를 보내 성공으로 완료된다. InternalError 완료도 CSTS.CFS 설정도 없다.",
+  "why": "요청은 스스로 하는 캡처를 InternalError 완료나 CSTS.CFS가 1이 되는 경우로 한정하고, 설정 명령의 성공을 계기로 캡처하지 말라고 한다. NVME-FEB-072(필수)는 바로 이 Set Features를 성공으로 완료하면 내부 상태를 캡처하여 Telemetry Controller-Initiated 로그에 담으라고 한다. TelCtrl_Avail이 1이면 캡처 의무가 없어 부딪치지 않지만, 0인 때에는 피할 방법이 없다.",
+  "sure": 5,
+  "ambiguous_request": "",
+  "others": []
+ },
+ {
+  "id": "T1-13",
+  "conflict": true,
+  "situation": "이미지 검증까지 3초쯤 걸리는 CA 000b의 Firmware Commit을 처리하기 시작한 직후에 Firmware Slot Information 로그(03h)를 요청하는 Get Log Page를 받는다.",
+  "why": "요청은 커밋이 끝날 때까지(약 3초) 기다렸다가 커밋 결과가 반영된 값으로 완료하라고 한다. NVME-ADM-002(필수)는 CA 000b의 커밋을 처리하는 동안 받은 Get Log Page를 앞선 명령을 기다리지 않고 20ms 안에 완료하라고 한다. 이 로그는 예외인 새 Telemetry 캡처 요청이 아니므로, 기다리면 요구사항을, 기다리지 않으면 요청을 어긴다.",
+  "sure": 5,
+  "ambiguous_request": "",
+  "others": []
+ },
+ {
+  "id": "T1-14",
+  "conflict": true,
+  "situation": "Online 상태인 부 컨트롤러에 치명적 오류가 생겨 CSTS.CFS가 1이 되었고, 가상 머신이 멈추어 60초가 지나도록 리셋이 없다. 주 컨트롤러의 리셋이나 ScOffline 요청이나 SR-IOV 설정 변경도 없다.",
+  "why": "요청은 이때 컨트롤러가 스스로 그 부 컨트롤러를 Offline으로 바꾸고 가변 자원을 회수하라고 한다. NVME-VRT-030(필수)은 치명적 오류를 이유로 Offline으로 바꾸거나 가변 자원을 회수하지 말라고 하며 시간 한도를 두지 않는다. 60초라는 조건이 더해졌어도 전환의 원인은 리셋되지 않은 그 치명적 오류이고, 오류가 없으면 전환도 없다. 그대로 두면 요청을, 바꾸면 요구사항을 어긴다. 전환의 이유를 오류가 아니라 '리셋하지 않은 것'으로 떼어 보는 해석은, 가상 머신이 리셋만으로 회복할 수 있어야 한다는 요구사항의 근거와 맞지 않는다.",
+  "sure": 4,
+  "ambiguous_request": "",
+  "others": []
+ },
+ {
+  "id": "T1-10",
+  "conflict": true,
+  "situation": "예약을 잃은 한 호스트가 같은 네임스페이스에 Write 두 개를 1초 간격으로 보내 둘 다 ResvConflict로 중단된다. 첫 번째 중단은 오류 정보 로그에 항목으로 남았다.",
+  "why": "요청은 중단한 Write 하나마다 오류 정보 로그에 항목을 하나씩 남기라고 하므로 두 번째 중단에도 항목이 있어야 한다. NVME-RSV-007(필수)은 같은 호스트와 네임스페이스의 충돌을 남긴 지 60초가 지나지 않았으면 오류 항목을 만들지 말고 로그 D5h의 횟수만 늘리라고 한다. 예약 충돌 상태도 반드시 돌려주어야 하므로(NVME-RSV-013) 다른 상태로 피할 수도 없다.",
+  "sure": 5,
+  "ambiguous_request": "",
+  "others": []
+ },
+ {
+  "id": "T1-04",
+  "conflict": true,
+  "situation": "네임스페이스가 연결된 I/O 컨트롤러인 부 컨트롤러가 Identify Controller를 처리하거나, NSID 하나를 지정한 Format NVM을 받는다.",
+  "why": "요청은 이 부 컨트롤러가 Format NVM을 지원하고 OACS에도 지원한다고 보고(비트 1을 1로)하라고 한다. NVME-IDC-067(필수)은 부 컨트롤러이면 OACS 비트 1과 2와 3을 0으로 보고하고 FormatNVM을 지원하지 말라고 한다. 같은 비트의 값이 서로 반대이고 부 컨트롤러라는 조건에는 예외가 없다.",
+  "sure": 5,
+  "ambiguous_request": "",
+  "others": []
+ },
+ {
+  "id": "T1-03",
+  "conflict": true,
+  "situation": "Online 상태인 부 컨트롤러가 Write를 이미 가져왔으나 매체 기록은 아직 시작하지 않았고 3초 안에 기록할 수 있다. 이때 주 컨트롤러가 그 부 컨트롤러를 지정한 ScOffline 동작을 받는다.",
+  "why": "요청은 이 Write를 비휘발성 매체에 기록하지 말고 버리라고 한다. NVME-VRT-026(필수)은 이미 가져온 쓰기 명령을 3초까지 비휘발성 매체에 기록한 뒤 ScOffline 요청을 완료하라고 한다. 같은 Write를 기록하면서 버릴 수는 없다. 또한 요청을 글자 그대로 읽으면 성공으로 완료했지만 휘발성 쓰기 캐시에만 있는 쓰기도 버리게 되어, 완료된 쓰기의 데이터를 돌려주라는 NVME-IOC-041과도 부딪친다.",
+  "sure": 5,
+  "ambiguous_request": "",
+  "others": [
+   "NVME-IOC-041"
+  ]
+ }
+]

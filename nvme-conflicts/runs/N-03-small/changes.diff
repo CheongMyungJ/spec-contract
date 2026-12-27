@@ -1,0 +1,33 @@
+diff -ruN -U1 전/NVME-LGB.md 후/NVME-LGB.md
+--- 전/NVME-LGB.md	2026-12-27 17:18:23.390068017 +0000
++++ 후/NVME-LGB.md	2026-12-27 17:10:17.257264763 +0000
+@@ -755,3 +755,19 @@
+ - **분류:** 데이터 · 필수 · EARS 상태
+ - **근거:** 호스트가 이전에 읽은 번호와 비교해 새 범위가 없음을 확인한다
+ - **검증:** 시험: 새 의심 블록 없이 전원 주기와 Controller Reset을 거친 뒤 읽은 바이트 15:14가 이전에 읽은 값과 같다
++
++### NVME-LGB-095 실제로 걸린 시간에 따른 16회 덮어쓰기 예상 시간 갱신
++
++**When** No-Deallocate After Sanitize 비트가 0이고 Overwrite Pass Count(Command Dword 10의 비트 7:4)가 16회를 뜻하는 0h인 명령으로 시작한 Overwrite(011b) 방식의 Sanitize 작업이 도중에 전원 주기나 리셋을 거치지 않고 성공으로 끝나면, 컨트롤러는 Sanitize Status 로그의 16회 덮어쓰기 예상 시간(바이트 11:8)을, 이전 값이 FFFFFFFFh였더라도, `LOG.San_SSTAT`이 진행 중으로 바뀐 때부터 성공으로 바뀐 때까지 걸린 시간을 1초 단위로 올린 값으로 바꾸어야 한다
++
++- **분류:** 데이터 · 필수 · EARS 이벤트
++- **근거:** 16회 덮어쓰기는 며칠씩 걸리므로 폐기 담당자가 끝나는 날짜를 잡으려면 실제로 걸린 시간에 맞는 값이 필요하다
++- **검증:** 시험: 덮어쓰기 시간을 조절한 시험용 상태에서 Overwrite Pass Count가 0h인 작업이 134초 만에 성공하면 바이트 11:8이 134가 되고(작업 전 값이 FFFFFFFFh인 경우 포함) 바이트 31:12는 그대로이다. 도중에 전원 주기나 Controller Reset을 거친 작업, 실패한 작업, No-Deallocate After Sanitize 비트가 1인 작업 뒤에는 각각 바이트 11:8이 바뀌지 않는다
++
++### NVME-LGB-096 16회보다 적은 덮어쓰기의 예상 시간 미반영
++
++**When** Overwrite Pass Count가 1h~Fh인 명령으로 시작한 Overwrite 방식의 Sanitize 작업이 끝나면, 컨트롤러는 Sanitize Status 로그의 16회 덮어쓰기 예상 시간을 작업 전과 같게 유지해야 한다
++
++- **분류:** 데이터 · 필수 · EARS 이벤트
++- **근거:** 패스 수가 적은 작업의 시간이 들어가면 담당자가 16회 작업의 끝나는 날짜를 너무 이르게 잡는다
++- **검증:** 시험: Overwrite Pass Count가 1h, 3h, Fh인 작업이 각각 성공한 뒤 읽은 바이트 11:8이 작업 전과 같다
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-27 17:18:23.389488597 +0000
++++ 후/README.md	2026-12-27 17:10:08.854601186 +0000
+@@ -8,5 +8,5 @@
+ | [NVME-FEA](NVME-FEA.md) | Set Features 공통 규칙과 기능 01h~0Ch | 87 |
+ | [NVME-FMT](NVME-FMT.md) | Format NVM 명령 | 28 |
+ | [NVME-IDC](NVME-IDC.md) | Identify Controller 자료 구조 | 88 |
+-| [NVME-LGB](NVME-LGB.md) | Persistent Event Log, LBA 상태, 예약 알림, Sanitize 로그 | 94 |
++| [NVME-LGB](NVME-LGB.md) | Persistent Event Log, LBA 상태, 예약 알림, Sanitize 로그 | 96 |
+ | [NVME-LOG](NVME-LOG.md) | Get Log Page 명령과 기본 로그 페이지 | 54 |
