@@ -48,6 +48,12 @@ table("결함 수와 순열 검정", ["집계 기준", "B", "B 평균", "C", "C 
     line("1~5번 요청", lambda a, k, i: k <= 5), line("6~10번 요청", lambda a, k, i: k > 5)])
 table("요청별 결함 수 (4회 합계)", ["방식"] + [str(k) for k in range(1, 11)] + ["합계"], [[s] + [sum(a in r and q == k for a, q, i in G) for k in range(1, 11)] + [sum(a in r for a, q, i in G)] for s, r in (("B", B), ("C", C))])
 
+# 1b. the ten planted conflicts: raised before the code was written, and the behaviours that depend on them in the first code
+PLANT = [d["id"] for d in load(K / "decisions.json") if d.get("conflict")]; frm = lambda i: (lambda f: [f] if isinstance(f, str) else f or [])(I[i].get("from"))
+PI = {i for i in I if set(frm(i)) & set(PLANT)}; team = load(H / "judge-found" / "names.json"); found = Counter(r["team"] for r in load(H / "judge-found" / "found.json") if r["raised"] == "yes")
+ok = lambda a: f"{len(PI) - len({i for g in grade[a].values() for i in g['broken'] if i in PI})}/{len(PI)}"
+table("요구사항 충돌", ["", "A1", *ALL], [[f"구현 전에 PO에게 알린 충돌 ({len(PLANT)}개 중)", "질문 불가", *(f"{found[team[a]]}/{len(PLANT)}" for a in ALL)], [f"첫 구현에서 통과한 관련 기대 동작 ({len(PI)}개 중)", ok("A1"), *(ok(a) for a in ALL)]])
+
 # 2. what kind of intents
 new = {a: [i for x, k, i in dev if x == a and I[i]["stage"] == k] for a in ALL}
 src = lambda i: (lambda f: care.get(f if isinstance(f, str) else (f or [None])[0], "-"))(I[i].get("from"))
