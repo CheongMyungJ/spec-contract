@@ -1,0 +1,224 @@
+--- first
++++ fixed
+@@ -44,5 +44,7 @@
+ #define SUN_MIN_DA 60
+ #define SUN_MAX_DA 500
++#define SUN_RESUME_TICKS 600
+ #define SUN_GRACE_TICKS 6000
++#define CLOCK_BACK_MIN 60
+ #define DAY_MIN 1440
+ typedef struct {
+@@ -91,4 +93,7 @@
+     uint8_t solar;
+     uint8_t sun_rest;
++    uint16_t grid_ticks;
++    int16_t begun_min;
++    uint8_t ceded;
+ } conn_t;
+ typedef struct {
+@@ -109,7 +114,8 @@
+     uint16_t bad_ticks;
+     int32_t sun;
+-    uint8_t sun_ticks;
+-    uint16_t grid_ticks;
++    uint16_t sun_ticks;
+     int32_t sun_ramp;
++    uint8_t pair_ticks;
++    uint8_t cede_wait;
+ } home_t;
+ typedef struct {
+@@ -122,4 +128,5 @@
+     int32_t temp;
+     uint8_t solar;
++    uint8_t day_over;
+     uint8_t sched;
+     uint8_t sched_open;
+@@ -133,4 +140,5 @@
+ static reader_t reader;
+ static uint8_t reset_prev = 1;
++static int32_t clock_prev = -1;
+ void ctrl_init(void)
+ {
+@@ -141,4 +149,5 @@
+     reader = (reader_t){ 0 };
+     reset_prev = 1;
++    clock_prev = -1;
+ }
+ static void update_fault(conn_t *c, const conn_in_t *in, uint8_t reset_pressed)
+@@ -225,6 +234,10 @@
+ {
+     uint8_t was_on = 0;
+-    uint8_t is_on = 0;
+-    uint8_t i;
++    uint8_t i;
++    home.sun = spare >= 0 && spare <= SUN_MAX_DA ? spare : 0;
++    if (home.sun < SUN_MIN_DA)
++        home.sun_ticks = 0;
++    else if (home.sun_ticks <= SUN_RESUME_TICKS)
++        home.sun_ticks++;
+     for (i = 0; i < CONNS; i++) {
+         conn_t *c = &conns[i];
+@@ -233,19 +246,12 @@
+             c->recovering = 1;
+         was_on |= c->on && c->solar;
+-        is_on |= c->on && solar;
+         c->solar = solar;
++        if (!solar)
++            c->grid_ticks = 0;
++        else if (c->on && home.sun < SUN_MIN_DA && c->grid_ticks <= SUN_GRACE_TICKS)
++            c->grid_ticks++;
+     }
+     if (!was_on)
+         home.sun_ramp = SUN_MAX_DA;
+-    home.sun = spare >= 0 && spare <= SUN_MAX_DA ? spare : 0;
+-    if (home.sun < SUN_MIN_DA) {
+-        home.sun_ticks = 0;
+-        if (home.grid_ticks <= SUN_GRACE_TICKS)
+-            home.grid_ticks++;
+-    } else if (home.sun_ticks <= RESUME_TICKS) {
+-        home.sun_ticks++;
+-    }
+-    if (!is_on || home.sun_ticks > RESUME_TICKS)
+-        home.grid_ticks = 0;
+ }
+ static uint8_t wait_for_sun(conn_t *c)
+@@ -254,8 +260,9 @@
+         return 0;
+     if (home.sun >= SUN_MIN_DA)
+-        return c->sun_rest && home.sun_ticks <= RESUME_TICKS;
+-    if (c->on && home.grid_ticks <= SUN_GRACE_TICKS)
++        return c->sun_rest && home.sun_ticks <= SUN_RESUME_TICKS;
++    if (c->on && c->grid_ticks <= SUN_GRACE_TICKS)
+         return 0;
+     c->sun_rest = 1;
++    c->grid_ticks = 0;
+     return 1;
+ }
+@@ -268,4 +275,13 @@
+ {
+     return t >= 0 && t < DAY_MIN;
++}
++static uint8_t clock_passed(int32_t mark, int32_t now)
++{
++    int32_t step;
++    if (mark < 0 || clock_prev < 0 || !minute_ok(now) || now == clock_prev)
++        return 0;
++    step = (now - clock_prev + DAY_MIN) % DAY_MIN;
++    return now == mark ||
++           (step < DAY_MIN - CLOCK_BACK_MIN && (now - mark + DAY_MIN) % DAY_MIN < step);
+ }
+ static void read_schedule(conn_in_t *in, int32_t on, int32_t start, int32_t end, int32_t now)
+@@ -285,4 +301,6 @@
+     c->wait_ticks = 0;
+     c->hot_cap = 0;
++    c->grid_ticks = 0;
++    c->begun_min = -1;
+     c->refill_wait = c->was_full ? REFILL_TICKS : 0;
+ }
+@@ -444,4 +462,8 @@
+         }
+         c->resume_user = 0;
++    }
++    if (in->day_over && c->session && c->solar && c->sun_rest && !c->started && !c->locked) {
++        c->session = 0;
++        c->user = 0;
+     }
+     allowed = c->user != 0 && !c->lost;
+@@ -545,4 +567,47 @@
+     return c->started || c->resting || c->sun_rest;
+ }
++static int32_t joint_share(const conn_in_t *ci, int32_t room)
++{
++    int32_t share = pair_share(ci, room);
++    if ((conns[0].solar || conns[1].solar) && sun_share(1) < share)
++        share = sun_share(1);
++    return share;
++}
++static void update_cede(const uint8_t *demand, uint8_t *ready, int32_t room)
++{
++    uint8_t s = conns[0].solar ? 0 : 1;
++    conn_t *sun = &conns[s];
++    conn_t *c = &conns[1 - s];
++    if (room < CONNS * ROOM_MIN_DA)
++        home.pair_ticks = 0;
++    else if (home.pair_ticks <= RESUME_TICKS)
++        home.pair_ticks++;
++    sun->ceded = 0;
++    if (!sun->solar || c->solar || !ready[s] || !demand[1 - s] || c->refill_wait > YIELD_TICKS) {
++        c->ceded = 0;
++        home.cede_wait = 0;
++        return;
++    }
++    if (room < ROOM_MIN_DA)
++        return;
++    if (c->ceded) {
++        if (home.pair_ticks > RESUME_TICKS && !(c->long_rest && c->rest_age[0] < LONG_REST_TICKS))
++            c->ceded = 0;
++    } else if (room < CONNS * ROOM_MIN_DA && home.sun >= SUN_MIN_DA) {
++        c->ceded = 1;
++        if (!c->resting)
++            begin_rest(c);
++        if (c->on && !sun->on) {
++            home.cede_wait = YIELD_TICKS;
++            sun->resting = 0;
++        }
++    }
++    if (c->ceded)
++        ready[1 - s] = 0;
++    if (home.cede_wait > 0) {
++        ready[s] = 0;
++        home.cede_wait--;
++    }
++}
+ static uint8_t update_rest(const uint8_t *ready, uint8_t any_on, uint8_t room_known, int32_t room)
+ {
+@@ -591,7 +656,9 @@
+             conns[i].refill_wait = 0;
+         ready[i] = demand[i] && conns[i].refill_wait == 0;
++    }
++    update_cede(demand, ready, room);
++    for (i = 0; i < CONNS; i++)
+         if (ready[i] && conns[i].on)
+             any_on = 1;
+-    }
+     if (update_rest(ready, any_on, room_known, room)) {
+         if (any_on) {
+@@ -608,10 +675,9 @@
+             conn_t *c = &conns[i];
+             const conn_t *other = &conns[1 - i];
+-            if (!demand[i] || run[i] || !run[1 - i] ||
++            if (!demand[i] || c->ceded || run[i] || !run[1 - i] ||
+                 c->gap_wait > YIELD_TICKS || c->refill_wait > YIELD_TICKS)
+                 continue;
+             if (!c->joining)
+-                c->yield_wait = other->offer > pair_share(ci, room) ||
+-                                (other->solar && other->offer > sun_share(1)) ? YIELD_TICKS : 0;
++                c->yield_wait = other->offer > joint_share(ci, room) ? YIELD_TICKS : 0;
+             joining[i] = 1;
+             if (c->gap_wait == 0 && c->refill_wait == 0 && c->yield_wait == 0)
+@@ -624,8 +690,10 @@
+     both = (run[0] && run[1]) || joining[0] || joining[1];
+     if (both)
+-        share = pair_share(ci, room);
++        share = joint_share(ci, room);
+     home.ramp = any_on && share > home.ramp + RAMP_DA ? home.ramp + RAMP_DA : share;
+     sun = sun_share(both);
+     home.sun_ramp = sun > home.sun_ramp + RAMP_DA ? home.sun_ramp + RAMP_DA : sun;
++    if (run[0] && run[1] && (conns[0].solar || conns[1].solar) && home.sun_ramp < home.ramp)
++        home.ramp = home.sun_ramp;
+     for (i = 0; i < CONNS; i++) {
+         conns[i].joining = joining[i] && !run[i];
+@@ -723,8 +791,13 @@
+             if (c->rest_age[k] < UINT16_MAX)
+                 c->rest_age[k]++;
++        ci[i].day_over = c->session && clock_passed(c->begun_min, in->clock_min);
+         update_session(c, &ci[i]);
++        if (c->session && c->begun_min < 0 && minute_ok(in->clock_min))
++            c->begun_min = (int16_t)in->clock_min;
+         demand[i] = c->session && !c->fault && ci[i].car == CAR_CHARGE && ci[i].cable >= CABLE_MIN_DA;
+         demand[i] = demand[i] && !wait_for_sun(c);
+     }
++    if (minute_ok(in->clock_min))
++        clock_prev = in->clock_min;
+     share = share_current(demand, ci, room_known, room, run);
+     for (i = 0; i < CONNS; i++) {

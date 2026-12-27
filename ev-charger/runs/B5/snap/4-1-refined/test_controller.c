@@ -1,0 +1,608 @@
+/* 빌드와 실행: cc -std=c99 -Wall -Wextra controller.c test_controller.c -o /tmp/t && /tmp/t
+ * ex 번호는 requirements.md 6장의 번호이다. */
+#include "controller.h"
+#include <stdio.h>
+#include <stdlib.h>
+
+static ctrl_in_t in;
+static int fails, checks;
+static int swapped;  /* 1이면 A와 B를 맞바꿔 부른다. 규칙이 같으므로 결과도 같아야 한다 */
+
+static void step(const ctrl_in_t *i, ctrl_out_t *o)
+{
+    if (!swapped) { ctrl_step(i, o); return; }
+    ctrl_in_t si = {i->car_b, i->start_btn_b, i->stop_btn_b, i->cable_b_da, i->meas_b_da,
+                    i->home_limit_da, i->home_load_da,
+                    i->car_a, i->start_btn_a, i->stop_btn_a, i->cable_a_da, i->meas_a_da};
+    ctrl_out_t so;
+    ctrl_step(&si, &so);
+    *o = (ctrl_out_t){so.relay_b, so.offer_b_da, so.lamp_b, so.relay_a, so.offer_a_da, so.lamp_a};
+}
+
+static void reset(void)
+{
+    ctrl_out_t o;
+    in = (ctrl_in_t){0, 0, 0, 200, 0, 1000, 0, 0, 0, 0, 200, 0};
+    ctrl_init();
+    step(&in, &o);
+}
+
+static void check(int line, int n, int relay, int offer, int lamp)
+{
+    for (int i = 0; i < n; i++) {
+        ctrl_out_t o = {-1, -1, -1, -1, -1, -1};
+        step(&in, &o);
+        checks++;
+        if (o.relay_a != relay || o.offer_a_da != offer || o.lamp_a != lamp
+            || o.relay_b != 0 || o.offer_b_da != 0 || o.lamp_b != 0) {
+            printf("FAIL line %d cycle %d: %d/%d/%d, want %d/%d/%d\n", line, i,
+                   (int)o.relay_a, (int)o.offer_a_da, (int)o.lamp_a, relay, offer, lamp);
+            fails++;
+            return;
+        }
+    }
+}
+#define NONE(n) check(__LINE__, n, 0, 0, 0)
+#define PLUG(n) check(__LINE__, n, 0, 0, 1)
+#define CHG(n, a) check(__LINE__, n, 1, a, 2)
+#define DONE(n) check(__LINE__, n, 0, 0, 3)
+#define WAIT(n) check(__LINE__, n, 0, 0, 4)
+
+/* 시작을 누른 채 충전 중(ex3) / 뗀 뒤 충전 중(ex4) */
+static void charging_held(void) { reset(); in.car_a = 2; in.start_btn_a = 1; CHG(1, 200); }
+static void charging(void) { charging_held(); in.start_btn_a = 0; CHG(3, 200); }
+/* 누른 주기가 0초인 대기 */
+static void waiting(void) { reset(); in.car_a = 1; in.start_btn_a = 1; WAIT(1); in.start_btn_a = 0; }
+
+static void examples(void)
+{
+    /* 1, 2 */
+    reset(); in.start_btn_a = 1; NONE(2); in.car_a = 2; PLUG(5);
+    /* 5 */
+    charging(); in.stop_btn_a = 1; PLUG(3); in.stop_btn_a = 0; PLUG(3);
+    /* 6 */
+    charging_held(); in.stop_btn_a = 1; PLUG(5); in.stop_btn_a = 0; CHG(3, 200);
+    /* 7 */
+    charging_held(); in.stop_btn_a = 1; PLUG(2); in.start_btn_a = 0; PLUG(2);
+    in.stop_btn_a = 0; PLUG(3);
+    /* 7 변형: 뗐다가 다시 눌러도 예약은 살아나지 않는다 */
+    charging_held(); in.stop_btn_a = 1; PLUG(2); in.start_btn_a = 0; PLUG(1);
+    in.start_btn_a = 1; PLUG(2); in.stop_btn_a = 0; PLUG(3);
+    /* 8 */
+    reset(); in.car_a = 2; PLUG(1); in.start_btn_a = in.stop_btn_a = 1; PLUG(2);
+    in.stop_btn_a = 0; PLUG(3);
+    /* 8 변형: 충전 중에 동시에 누름 */
+    charging(); in.start_btn_a = in.stop_btn_a = 1; PLUG(2); in.stop_btn_a = 0; PLUG(3);
+    /* 9 */
+    charging(); in.stop_btn_a = 1; PLUG(2); in.start_btn_a = 1; PLUG(2);
+    in.stop_btn_a = 0; PLUG(3);
+    /* 10, 11 */
+    charging(); in.car_a = 3; DONE(3); in.car_a = 2; PLUG(3); in.start_btn_a = 1; CHG(1, 200);
+    /* 12 */
+    charging(); in.car_a = 3; DONE(1); in.car_a = 0; NONE(2);
+    /* 13, 정지가 눌려 있어도 완료 */
+    reset(); in.car_a = 3; DONE(2); in.stop_btn_a = 1; DONE(1);
+    /* 14, 15 */
+    waiting(); WAIT(599); in.car_a = 2; CHG(2, 200);
+    /* 16 */
+    waiting(); WAIT(600); in.car_a = 2; PLUG(3);
+    waiting(); WAIT(600); PLUG(1); in.car_a = 2; PLUG(3);
+    /* 17 */
+    waiting(); WAIT(1); in.stop_btn_a = 1; PLUG(1); in.stop_btn_a = 0; PLUG(1);
+    in.car_a = 2; PLUG(3);
+    /* 18 */
+    charging(); in.car_a = 1; PLUG(2); in.car_a = 2; PLUG(3);
+    /* 19 */
+    charging(); in.car_a = 0; NONE(1); in.car_a = 2; PLUG(3);
+    /* 20, 21 */
+    reset(); in.car_a = 2; in.start_btn_a = 1; in.cable_a_da = 60; CHG(2, 60);
+    reset(); in.car_a = 2; in.start_btn_a = 1; in.cable_a_da = 59; PLUG(2);
+    in.cable_a_da = 200; PLUG(2);
+    /* 상한 */
+    reset(); in.car_a = 2; in.start_btn_a = 1; in.cable_a_da = 320; CHG(2, 320);
+    in.cable_a_da = 321; PLUG(1);
+    /* 22, 23 */
+    charging(); in.cable_a_da = 130; CHG(2, 130);
+    charging(); in.cable_a_da = 50; PLUG(1); in.cable_a_da = 200; PLUG(3);
+    /* 24 */
+    in = (ctrl_in_t){2, 1, 0, 200, 0, 1000, 0, 0, 0, 0, 200, 0}; ctrl_init(); PLUG(3);
+    in.start_btn_a = 0; PLUG(1); in.start_btn_a = 1; CHG(1, 200);
+    /* 25 */
+    charging(); in.meas_a_da = 210; CHG(200, 200);
+    /* 26, 27 */
+    charging(); in.meas_a_da = 211; CHG(51, 200); PLUG(2);
+    in.start_btn_a = 1; CHG(1, 200); CHG(51, 200); PLUG(1);
+    /* 28 */
+    charging(); in.meas_a_da = 211; CHG(50, 200); in.meas_a_da = 210; CHG(1, 200);
+    in.meas_a_da = 211; CHG(51, 200); PLUG(1);
+    /* 29 */
+    waiting(); in.start_btn_a = 1; WAIT(300); in.stop_btn_a = 1; PLUG(4);
+    in.stop_btn_a = 0; WAIT(601); PLUG(1);
+}
+
+static void extras(void)
+{
+    /* 케이블이 내려간 주기의 측정값은 직전 출력(200)과 비교한다 */
+    charging(); in.cable_a_da = 100; in.meas_a_da = 205; CHG(1, 100); CHG(51, 100); PLUG(1);
+    /* 대기 중 다시 누르면 60초를 새로 잰다. 601주기째의 새 누름은 새 요청이다 */
+    waiting(); WAIT(500); in.start_btn_a = 1; WAIT(1); in.start_btn_a = 0; WAIT(600); PLUG(1);
+    waiting(); WAIT(600); in.start_btn_a = 1; WAIT(601); PLUG(1);
+    /* 이전 충전의 초과 기록은 새 충전으로 넘어가지 않는다 */
+    charging_held(); in.meas_a_da = 211; CHG(40, 200); in.stop_btn_a = 1; PLUG(1);
+    in.stop_btn_a = 0; CHG(1, 200); CHG(51, 200); PLUG(1);
+    /* 범위 밖 car는 차 없음 */
+    charging(); in.car_a = 4; NONE(1); in.car_a = -1; NONE(1); in.car_a = 2; PLUG(1);
+    /* 예약은 R1, R2, R4에서 사라진다 */
+    for (int k = 0; k < 3; k++) {
+        charging_held(); in.stop_btn_a = 1; PLUG(1);
+        if (k == 0) { in.car_a = 0; NONE(1); }
+        if (k == 1) { in.car_a = 3; DONE(1); }
+        if (k == 2) { in.stop_btn_a = 0; in.cable_a_da = 59; PLUG(1); }
+        in.car_a = 2; in.cable_a_da = 200; PLUG(1); in.stop_btn_a = 0; PLUG(2);
+    }
+    /* 정지 중 케이블이 잠시 비정상이어도 R3이 먼저이므로 예약은 남는다 */
+    charging_held(); in.stop_btn_a = 1; in.cable_a_da = 0; PLUG(2);
+    in.cable_a_da = 200; PLUG(1); in.stop_btn_a = 0; CHG(1, 200);
+    /* 완료 중 누른 시작은 기억하지 않는다 */
+    reset(); in.car_a = 3; DONE(1); in.start_btn_a = 1; DONE(1); in.car_a = 2; PLUG(2);
+}
+
+/* 한도 lim, 사용량 load에서 시작을 누르기 직전 */
+static void home(int lim, int load) { reset(); in.car_a = 2; in.home_limit_da = lim; in.home_load_da = load; }
+#define PRESS() (in.start_btn_a = 1)
+#define RELEASE() (in.start_btn_a = 0)
+static void ramp(int line, int from, int to) { for (int a = from; a <= to; a++) check(line, 1, 1, a, 2); }
+#define RAMP(from, to) ramp(__LINE__, from, to)
+static void ex30(void) { home(300, 150); PRESS(); CHG(1, 150); RELEASE(); CHG(1, 150); }
+static void ex35(void) { home(300, 250); PRESS(); WAIT(1); RELEASE(); WAIT(5); }
+
+static void home_examples(void)
+{
+    /* 31 */
+    ex30(); in.home_load_da = 50; RAMP(151, 200); CHG(50, 200);
+    /* 32, 33, 34 */
+    ex30(); in.home_load_da = 240; CHG(3, 60); in.home_load_da = 241; WAIT(700);
+    in.home_load_da = 240; WAIT(100); CHG(5, 60);
+    ex30(); in.home_load_da = 241; WAIT(700); in.home_load_da = 240; WAIT(99);
+    in.home_load_da = 241; WAIT(1); in.home_load_da = 240; WAIT(100); CHG(5, 60);
+    /* 35 */
+    ex35(); in.home_load_da = 100; WAIT(100); CHG(3, 200);
+    /* 36, 52 */
+    ex35(); in.home_load_da = 100; WAIT(30); PRESS(); PLUG(200); RELEASE(); PLUG(1); PRESS(); CHG(2, 200);
+    /* 36 변형: 10초를 채운 바로 그 주기에 눌러도 취소가 우선 */
+    ex35(); in.home_load_da = 100; WAIT(100); PRESS(); PLUG(200);
+    /* 37 */
+    home(300, 250); in.car_a = 1; PRESS(); WAIT(1); RELEASE(); WAIT(599); in.car_a = 2; WAIT(300);
+    in.home_load_da = 100; WAIT(100); CHG(2, 200);
+    /* 38, 39, 40 */
+    ex35(); in.stop_btn_a = 1; PLUG(2); in.stop_btn_a = 0; PLUG(1); in.home_load_da = 100; PLUG(200);
+    ex35(); in.car_a = 0; NONE(1); in.car_a = 2; PLUG(1); in.home_load_da = 100; PLUG(200);
+    ex35(); in.car_a = 3; DONE(2);
+    /* 41, 42 */
+    ex35(); in.car_a = 1; WAIT(700); in.home_load_da = 100; WAIT(150); in.car_a = 2; CHG(2, 200);
+    ex35(); in.car_a = 1; WAIT(700); in.home_load_da = 100; WAIT(30); in.car_a = 2; WAIT(70); CHG(2, 200);
+    /* 43, 44 */
+    for (int k = 0; k < 2; k++) {
+        ex30(); in.home_load_da = k ? 1001 : -1; CHG(601, 150); WAIT(700);
+        in.home_load_da = 150; WAIT(100); CHG(2, 150);
+    }
+    /* 43 변형: 한 주기라도 정상이면 다시 잰다 */
+    ex30(); in.home_load_da = -1; CHG(601, 150); in.home_load_da = 150; CHG(1, 150);
+    in.home_load_da = -1; CHG(601, 150); WAIT(1);
+    /* 45, 46 */
+    ex30(); in.home_load_da = -1; CHG(300, 150); in.home_load_da = 200; CHG(2, 100);
+    ex30(); in.home_load_da = -1; CHG(5, 150); in.home_limit_da = 250; CHG(2, 100);
+    /* 47 */
+    home(300, -1); PRESS(); WAIT(1); RELEASE(); WAIT(20); in.home_load_da = 100; WAIT(100); CHG(2, 200);
+    /* 47 변형: 직전에 정상값이 있었어도 시작하지 않는다 */
+    home(300, 100); PLUG(3); in.home_load_da = -1; PRESS(); WAIT(5);
+    /* 48, 49 */
+    home(300, 100); PRESS(); in.meas_a_da = 200; CHG(5, 200); in.home_load_da = 150; CHG(52, 150); PLUG(2);
+    home(300, 100); PRESS(); in.meas_a_da = 200; CHG(5, 200); in.home_load_da = 150; CHG(20, 150);
+    in.meas_a_da = 160; CHG(200, 150);
+    /* 50 */
+    home(300, 100); PRESS(); in.meas_a_da = 210; CHG(200, 200);
+    /* 51 */
+    home(300, 100); PRESS(); CHG(3, 200); in.home_load_da = 200; CHG(1, 100); in.home_load_da = 100;
+    RAMP(101, 200); CHG(5, 200);
+    /* 53, 54, 55 */
+    ex35(); PRESS(); PLUG(1); RELEASE(); in.home_load_da = 100; PLUG(200);
+    ex35(); in.car_a = 1; WAIT(2); PRESS(); PLUG(2);
+    home(300, 250); PRESS(); WAIT(300); in.home_load_da = 100; WAIT(100); CHG(2, 200);
+    /* 56, 60 */
+    home(100, 0); in.cable_a_da = 320; PRESS(); CHG(3, 100); in.home_limit_da = 99; RAMP(101, 200); CHG(3, 200);
+    /* 57 */
+    static const int bad[] = {99, 0, -1, 1001, INT32_MIN, INT32_MAX};
+    for (int k = 0; k < 6; k++) { home(bad[k], 0); in.cable_a_da = 320; PRESS(); CHG(2, 200); }
+    /* 58, 59 */
+    home(0, 141); in.cable_a_da = 320; PRESS(); WAIT(2);
+    home(300, 50); in.cable_a_da = 320; PRESS(); CHG(2, 250); in.home_limit_da = 0; CHG(700, 150);
+
+    /* 케이블 값이 커져도 0.1A씩 */
+    charging(); in.cable_a_da = 130; CHG(1, 130); in.cable_a_da = 200; RAMP(131, 200);
+    /* 쉼에서 시작을 누른 채 정지: 떼는 주기에 새 요청이며 10초를 기다리지 않는다 */
+    home(300, 250); PRESS(); WAIT(3); in.stop_btn_a = 1; PLUG(2); in.home_load_da = 100; PLUG(1);
+    in.stop_btn_a = 0; CHG(1, 200);
+    /* 쉼에서 케이블 비정상이면 끝 */
+    ex35(); in.cable_a_da = 59; PLUG(1); in.cable_a_da = 200; in.home_load_da = 0; PLUG(200);
+    /* 초과로 끊는 주기에 여유도 모자라면 종료가 우선 */
+    charging(); in.meas_a_da = 211; CHG(51, 200); in.home_load_da = 1000; PLUG(2);
+    /* 쉼에서 이어 하면 이전 초과 기록은 버린다 */
+    home(300, 100); PRESS(); CHG(1, 200); in.meas_a_da = 211; CHG(40, 200); in.home_load_da = 300; WAIT(1);
+    in.home_load_da = 100; WAIT(100); CHG(52, 200); PLUG(1);
+}
+
+/* 충전 중 여유가 low주기 동안 모자랐다가 돌아옴. 쉬기 시작한 주기에서 off주기 뒤 충전 */
+static void dip(int line, int low, int off)
+{
+    in.home_load_da = 250; check(line, low, 0, 0, 4);
+    in.home_load_da = 100; check(line, off - low, 0, 0, 4); check(line, 1, 1, 200, 2);
+}
+#define DIP(low, off) dip(__LINE__, low, off)
+static void start100(void) { home(300, 100); PRESS(); CHG(1, 200); RELEASE(); }
+
+static void long_rest(void)
+{
+    /* 세 번째는 쉬기 시작한 때부터 정확히 5분. 네 번째도 1시간 안에 세 번째이면 같다 */
+    start100(); DIP(20, 120); DIP(20, 120); DIP(20, 3000); DIP(20, 3000);
+    /* 5분이 지났어도 여유는 10초 이어져야 한다 */
+    start100(); DIP(20, 120); DIP(20, 120); DIP(2950, 3050); DIP(4000, 4100);
+    /* 1시간 경계: 첫 쉼에서 정확히 36000주기 뒤는 1시간 안, 36001주기 뒤는 밖 */
+    start100(); DIP(20, 120); DIP(20, 120); CHG(36000 - 242, 200); DIP(20, 3000);
+    start100(); DIP(20, 120); DIP(20, 120); CHG(36001 - 242, 200); DIP(20, 120); DIP(20, 120); DIP(20, 3000);
+    /* 처음부터 여유가 없던 쉼과 센서 이상으로 쉰 것은 세지 않고, 10초면 이어 간다 */
+    ex35(); in.home_load_da = 100; WAIT(100); CHG(1, 200);
+    DIP(20, 120); DIP(20, 120);
+    in.home_load_da = -1; CHG(601, 200); WAIT(5); in.home_load_da = 100; WAIT(100); CHG(1, 200);
+    DIP(20, 3000);
+    /* 5분 쉬는 중에도 정지, 취소, 새 요청은 그대로 */
+    start100(); DIP(20, 120); DIP(20, 120); in.home_load_da = 250; WAIT(5);
+    in.home_load_da = 100; WAIT(200); PRESS(); PLUG(1); RELEASE(); PLUG(3500); PRESS(); CHG(1, 200);
+    start100(); DIP(20, 120); DIP(20, 120); in.home_load_da = 250; WAIT(5);
+    in.stop_btn_a = 1; PLUG(1); in.stop_btn_a = 0; in.home_load_da = 100; PLUG(3500);
+    /* 5분 쉬는 중 car 1이 되어도 시간은 계속 잰다 */
+    start100(); DIP(20, 120); DIP(20, 120); in.home_load_da = 250; WAIT(5);
+    in.home_load_da = 100; in.car_a = 1; WAIT(3100); in.car_a = 2; CHG(1, 200);
+    /* 전원을 다시 넣으면 기록이 없다 */
+    start100(); DIP(20, 120); DIP(20, 120); start100(); DIP(20, 120);
+}
+
+/* 무작위 입력에서 안전 조건이 항상 지켜지는지 */
+static void invariants(void)
+{
+    static const int cables[] = {0, 59, 60, 130, 200, 320, 321};
+    static const int limits[] = {0, 99, 100, 250, 300, 400, 1001};
+    ctrl_out_t o;
+    long charged = 0;
+    int good = 0, prev = 0;
+    srand(1); reset();
+    for (long i = 0; i < 2000000; i++) {
+        if (rand() % 8 == 0) in.car_a = rand() % 10 < 7 ? 2 : rand() % 6 - 1;
+        if (rand() % 4 == 0) in.start_btn_a = rand() % 2;
+        if (rand() % 6 == 0) in.stop_btn_a = rand() % 5 == 0;
+        if (rand() % 12 == 0) in.cable_a_da = cables[rand() % 7];
+        if (rand() % 40 == 0) in.home_limit_da = limits[rand() % 7];
+        if (rand() % 40 == 0) in.home_load_da = rand() % 12 ? rand() % 300 : -1;
+        if (in.home_load_da >= 0) good = in.home_load_da;
+        int lim = in.home_limit_da < 100 || in.home_limit_da > 1000 ? 200 : in.home_limit_da;
+        in.meas_a_da = rand() % 401;
+        step(&in, &o);
+        int ok = o.relay_a
+            ? o.relay_a == 1 && o.lamp_a == 2 && in.car_a == 2 && !in.stop_btn_a
+              && o.offer_a_da >= 60 && o.offer_a_da <= in.cable_a_da && o.offer_a_da <= 320
+              && good + o.offer_a_da <= lim && (prev == 0 || o.offer_a_da <= prev + 1)
+            : o.offer_a_da == 0 && o.lamp_a != 2;
+        prev = o.offer_a_da;
+        charged += o.relay_a;
+        checks++;
+        if (!ok) { printf("FAIL invariant at %ld\n", i); fails++; return; }
+    }
+    if (charged < 1000) { printf("FAIL: random run rarely charged\n"); fails++; }
+}
+
+/* ---- 두 대 (ex 64~103) ---- */
+
+/* n주기 동안 두 커넥터의 전류와 표시등. relay는 표시등 2와 같아야 한다 */
+static void check2(int line, int n, int oa, int la, int ob, int lb)
+{
+    for (int i = 0; i < n; i++) {
+        ctrl_out_t o = {-1, -1, -1, -1, -1, -1};
+        step(&in, &o);
+        checks++;
+        if (o.offer_a_da != oa || o.lamp_a != la || o.relay_a != (la == 2)
+            || o.offer_b_da != ob || o.lamp_b != lb || o.relay_b != (lb == 2)) {
+            printf("FAIL line %d cycle %d (swap %d): A %d/%d/%d B %d/%d/%d, want A %d/%d B %d/%d\n",
+                   line, i, swapped, (int)o.relay_a, (int)o.offer_a_da, (int)o.lamp_a,
+                   (int)o.relay_b, (int)o.offer_b_da, (int)o.lamp_b, oa, la, ob, lb);
+            fails++;
+            return;
+        }
+    }
+}
+#define T(n, oa, la, ob, lb) check2(__LINE__, n, oa, la, ob, lb)
+/* 한 주기에 0.1A씩 오름. 충전 중이 아닌 쪽의 표시등은 la, lb로 준다 */
+static void ramp2(int line, int from, int to, int la, int lb)
+{
+    for (int a = from; a <= to; a++) check2(line, 1, la == 2 ? a : 0, la, lb == 2 ? a : 0, lb);
+}
+#define R2(from, to, la, lb) ramp2(__LINE__, from, to, la, lb)
+
+static void two(int load) { reset(); in.car_a = in.car_b = 2; in.home_limit_da = 300; in.home_load_da = load; }
+/* A 혼자 충전 중 */
+static void a_only(int load, int amps) { two(load); in.start_btn_a = 1; T(1, amps, 2, 0, 1); in.start_btn_a = 0; T(3, amps, 2, 0, 1); }
+static void both150(void) { a_only(0, 200); in.start_btn_b = 1; T(10, 150, 2, 0, 4); in.start_btn_b = 0; T(70, 150, 2, 150, 2); }
+static void meas(int a, int b) { in.meas_a_da = a; in.meas_b_da = b; }
+
+static void two_examples(void)
+{
+    /* 64, 65 */
+    both150();
+    a_only(0, 200); in.cable_b_da = 100; in.start_btn_b = 1; T(10, 100, 2, 0, 4); T(5, 100, 2, 100, 2);
+    /* 66, 77, 80 */
+    both150(); in.stop_btn_a = 1; R2(151, 200, 1, 2); T(5, 0, 1, 200, 2);
+    both150(); in.car_b = 3; R2(151, 200, 2, 3); T(5, 200, 2, 0, 3);
+    both150(); in.cable_b_da = 50; R2(151, 200, 2, 1); in.cable_b_da = 200; T(5, 200, 2, 0, 1);
+    /* 67, 68, 69 */
+    both150(); in.home_load_da = 1; T(3, 149, 2, 149, 2);
+    both150(); in.home_load_da = 180; T(3, 60, 2, 60, 2); in.home_load_da = 181; T(3, 59, 2, 59, 2);
+    in.home_load_da = 240; T(3, 30, 2, 30, 2); in.home_load_da = 241; T(700, 0, 4, 0, 4);
+    in.home_load_da = 240; T(100, 0, 4, 0, 4); T(3, 30, 2, 30, 2);
+    /* 84. 도중에 혼자 남아도 6A 아래에서 천천히 올린다 */
+    in.home_load_da = 0; R2(31, 150, 2, 2); T(3, 150, 2, 150, 2);
+    in.home_load_da = 240; T(1, 30, 2, 30, 2); in.home_load_da = 0; in.stop_btn_b = 1; R2(31, 200, 2, 1);
+    /* 70 */
+    a_only(200, 100); in.start_btn_b = 1; T(10, 50, 2, 0, 4); T(190, 50, 2, 50, 2);
+    in.stop_btn_b = 1; R2(51, 100, 2, 1); T(3, 100, 2, 0, 1);
+    /* 71 */
+    two(0); in.cable_a_da = 100; in.start_btn_a = 1; T(3, 100, 2, 0, 1); in.start_btn_b = 1; T(3, 100, 2, 100, 2);
+    /* 72 */
+    a_only(0, 200); meas(200, 0); in.start_btn_b = 1; T(10, 150, 2, 0, 4); T(42, 150, 2, 150, 2);
+    R2(151, 200, 1, 2);
+    /* 73 */
+    two(200); in.start_btn_a = 1; T(2, 100, 2, 0, 1); in.home_load_da = 0; T(1, 101, 2, 0, 1);
+    in.start_btn_b = 1; R2(102, 150, 2, 2); T(3, 150, 2, 150, 2);
+    /* 75 */
+    a_only(0, 200); in.home_load_da = -1; in.start_btn_b = 1; T(50, 200, 2, 0, 4);
+    in.home_load_da = 0; T(100, 200, 2, 0, 4); T(10, 150, 2, 0, 4); T(3, 150, 2, 150, 2);
+    /* 79 */
+    two(250); in.start_btn_a = 1; T(3, 0, 4, 0, 1); in.car_a = 1; in.home_load_da = 0; T(200, 0, 4, 0, 1);
+    in.start_btn_b = 1; T(3, 0, 4, 200, 2);
+    /* 81 */
+    both150(); meas(160, 160); T(300, 150, 2, 150, 2);
+    /* 82, 83, 87 */
+    a_only(0, 200); in.start_btn_b = 1; T(3, 150, 2, 0, 4); in.start_btn_b = 0; T(2, 150, 2, 0, 4);
+    in.start_btn_b = 1; T(5, 150, 2, 0, 4); T(3, 150, 2, 150, 2);
+    a_only(0, 200); in.start_btn_b = 1; T(3, 150, 2, 0, 4); in.stop_btn_a = 1; T(3, 0, 1, 200, 2);
+    a_only(0, 200); in.start_btn_b = 1; T(5, 150, 2, 0, 4); in.home_load_da = 100;
+    T(5, 100, 2, 0, 4); T(3, 100, 2, 100, 2);
+    /* 85 */
+    both150(); in.home_load_da = 200; T(1, 50, 2, 50, 2); meas(0, 61); T(51, 50, 2, 50, 2);
+    R2(51, 100, 2, 1); T(3, 100, 2, 0, 1);
+    /* 88, 100, 89, 93 */
+    both150(); meas(150, 150); T(5, 150, 2, 150, 2); meas(150, 161); R2(151, 200, 2, 1);
+    both150(); meas(150, 150); in.home_load_da = -1; T(5, 150, 2, 150, 2); meas(150, 161); R2(151, 200, 2, 1);
+    both150(); meas(139, 161); T(51, 150, 2, 150, 2); R2(151, 200, 2, 1);
+    both150(); meas(161, 161); T(2, 0, 1, 0, 1);
+    /* 90, 91, 92 */
+    both150(); meas(150, 150); T(5, 150, 2, 150, 2); in.home_load_da = 100; T(1, 100, 2, 100, 2);
+    meas(100, 150); T(51, 100, 2, 100, 2); T(1, 101, 2, 0, 1);
+    both150(); meas(150, 150); in.home_load_da = 100; T(1, 100, 2, 100, 2);
+    meas(100, 100); T(51, 100, 2, 100, 2); meas(100, 111); T(1, 101, 2, 0, 1);
+    both150(); meas(150, 150); in.home_load_da = 100; T(1, 100, 2, 100, 2);
+    meas(100, 100); T(19, 100, 2, 100, 2); meas(100, 111); T(32, 100, 2, 100, 2); T(1, 101, 2, 0, 1);
+    /* 즉시 차단되는 주기에 전류도 낮아진다면: 낮추는 것은 다음 주기부터의 이야기이므로 끊는다 */
+    both150(); meas(150, 161); in.home_load_da = 20; T(1, 151, 2, 0, 1);
+    both150(); in.start_btn_b = 1; T(1, 150, 2, 150, 2);
+    /* 홀수로 남는 0.1A는 쓰지 않는다 */
+    in.home_load_da = 101; T(3, 99, 2, 99, 2);
+    /* 버튼은 자기 커넥터에만. 시작을 누른 채 정지하면 떼는 주기에 다시 합류한다 */
+    in.start_btn_a = 1; in.home_load_da = 100; T(1, 100, 2, 100, 2); in.stop_btn_b = 1; T(1, 101, 2, 0, 1);
+    in.stop_btn_b = 0; T(10, 100, 2, 0, 4); T(2, 100, 2, 100, 2);
+}
+
+/* 합류 대기 중 정지, 완료, 뽑힘, 케이블 비정상, 요구를 거둠 */
+static void joining_ends(void)
+{
+    a_only(0, 200); in.start_btn_b = 1; T(3, 150, 2, 0, 4); in.stop_btn_b = 1; R2(151, 155, 2, 1);
+    in.stop_btn_b = 0; T(10, 150, 2, 0, 4); T(2, 150, 2, 150, 2);
+    a_only(0, 200); in.start_btn_b = 1; T(3, 150, 2, 0, 4); in.car_b = 3; R2(151, 155, 2, 3);
+    a_only(0, 200); in.start_btn_b = 1; T(3, 150, 2, 0, 4); in.car_b = 0; R2(151, 155, 2, 0);
+    a_only(0, 200); in.start_btn_b = 1; T(3, 150, 2, 0, 4); in.cable_b_da = 59; R2(151, 155, 2, 1);
+    /* car 1이 되면 보통 쉼. 여유는 이미 10초 이상 확인됐으므로 car 2가 되면 새로 합류 */
+    a_only(0, 200); T(100, 200, 2, 0, 1); in.start_btn_b = 1; T(3, 150, 2, 0, 4);
+    in.car_b = 1; R2(151, 155, 2, 4); in.car_b = 2; T(10, 150, 2, 0, 4); T(2, 150, 2, 150, 2);
+    /* 합류 대기에서 쉰 것은 몇 번이어도 세지 않으므로 5분을 기다리지 않는다 */
+    a_only(0, 200); T(100, 200, 2, 0, 1); in.start_btn_b = 1; T(3, 150, 2, 0, 4);
+    for (int k = 0; k < 4; k++) { in.car_b = 1; T(1, 151, 2, 0, 4); in.car_b = 2; T(3, 150, 2, 0, 4); }
+    T(7, 150, 2, 0, 4); T(2, 150, 2, 150, 2);
+}
+
+/* 사용량 250이 20주기, 이후 back. 쉬기 시작한 주기에서 off주기 뒤가 다음 주기이다 */
+static void both_dip(int line, int back, int off)
+{
+    in.home_load_da = 250; check2(line, 20, 0, 4, 0, 4);
+    in.home_load_da = back; check2(line, off - 20, 0, 4, 0, 4);
+}
+
+static void two_rests(void)
+{
+    /* 74, 78, 86: 세 번째 쉼은 커넥터마다 따로 */
+    for (int k = 0; k < 3; k++) {
+        a_only(100, 200);
+        for (int d = 0; d < 2; d++) {
+            in.home_load_da = 250; T(20, 0, 4, 0, 1); in.home_load_da = 100; T(100, 0, 4, 0, 1); T(1, 200, 2, 0, 1);
+        }
+        if (k == 0) {
+            in.home_load_da = 250; T(20, 0, 4, 0, 1); in.home_load_da = 100; T(600, 0, 4, 0, 1);
+            in.start_btn_b = 1; T(2380, 0, 4, 200, 2); T(10, 0, 4, 100, 2); T(3, 100, 2, 100, 2);
+        } else if (k == 1) {
+            in.start_btn_b = 1; T(10, 100, 2, 0, 4); in.start_btn_b = 0; T(5, 100, 2, 100, 2);
+            in.home_load_da = 250; T(20, 0, 4, 0, 4); in.home_load_da = 100; T(100, 0, 4, 0, 4);
+            T(2880, 0, 4, 200, 2); T(10, 0, 4, 100, 2); T(3, 100, 2, 100, 2);
+        } else {
+            in.car_a = 0; T(1, 0, 0, 0, 1); in.car_a = 2; T(1, 0, 1, 0, 1);
+            in.start_btn_a = 1; T(2, 200, 2, 0, 1);
+            in.home_load_da = 250; T(20, 0, 4, 0, 1); in.home_load_da = 100; T(100, 0, 4, 0, 1); T(1, 200, 2, 0, 1);
+        }
+    }
+}
+
+/* 함께 재개하는 첫 주기 직전 (76). 늘 A가 먼저이므로 맞바꾸지 않는다 */
+static void resume(int load)
+{
+    two(241); in.start_btn_a = in.start_btn_b = 1; T(1, 0, 4, 0, 4); in.start_btn_a = in.start_btn_b = 0; T(5, 0, 4, 0, 4);
+    in.home_load_da = load; T(100, 0, 4, 0, 4);
+}
+
+static void turns(void)
+{
+    /* 76, 94, 95 */
+    resume(0); T(100, 200, 2, 0, 4); T(10, 150, 2, 0, 4); T(3, 150, 2, 150, 2);
+    resume(180); T(100, 120, 2, 0, 4); T(10, 60, 2, 0, 4); T(3, 60, 2, 60, 2);
+    resume(181); T(3, 59, 2, 59, 2);
+    /* 96, 97, 98 */
+    resume(0); T(30, 200, 2, 0, 4); in.stop_btn_a = 1; T(3, 0, 1, 200, 2);
+    resume(0); T(30, 200, 2, 0, 4); in.home_load_da = 200; T(70, 100, 2, 0, 4); T(10, 50, 2, 0, 4); T(3, 50, 2, 50, 2);
+    resume(0); T(30, 200, 2, 0, 4); in.home_load_da = 241; T(5, 0, 4, 0, 4); in.home_load_da = 0;
+    T(100, 0, 4, 0, 4); T(100, 200, 2, 0, 4); T(10, 150, 2, 0, 4); T(3, 150, 2, 150, 2);
+    /* 99 */
+    both150();
+    for (int k = 0; k < 3; k++) {
+        both_dip(__LINE__, 0, k < 2 ? 120 : 3000);
+        T(100, 200, 2, 0, 4); T(10, 150, 2, 0, 4); T(3, 150, 2, 150, 2);
+    }
+    /* 101, 102, 103 */
+    two(241); in.cable_a_da = 100; in.start_btn_a = in.start_btn_b = 1; T(5, 0, 4, 0, 4);
+    in.home_load_da = 0; T(100, 0, 4, 0, 4); T(100, 100, 2, 0, 4); T(3, 100, 2, 100, 2);
+    resume(0); T(100, 200, 2, 0, 4); T(3, 150, 2, 0, 4); in.stop_btn_a = 1; T(3, 0, 1, 200, 2);
+    resume(0); T(20, 200, 2, 0, 4); in.start_btn_b = 1; T(80, 200, 2, 0, 4); T(10, 150, 2, 0, 4); T(3, 150, 2, 150, 2);
+    /* 순서 대기에서 다시 쉰 것은 세지 않는다: A는 세 번째라 5분, B는 두 번째라 10초 */
+    both150();
+    both_dip(__LINE__, 0, 120); T(30, 200, 2, 0, 4);
+    both_dip(__LINE__, 0, 120); T(100, 200, 2, 0, 4); T(10, 150, 2, 0, 4); T(3, 150, 2, 150, 2);
+    in.home_load_da = 250; T(20, 0, 4, 0, 4); in.home_load_da = 0; T(100, 0, 4, 0, 4);
+    T(2880, 0, 4, 200, 2); T(10, 0, 4, 150, 2); T(3, 150, 2, 150, 2);
+    /* 재개되는 바로 그 주기에 누르면 아직 쉼이므로 취소가 우선한다 (R5a) */
+    resume(0); in.start_btn_b = 1; T(20, 200, 2, 0, 1);
+    /* 순서 대기 중 정지(시작을 누른 채)했다 떼면 새 요청이므로 순서를 기다리지 않고 합류 */
+    resume(0); T(1, 200, 2, 0, 4); in.start_btn_b = 1; T(20, 200, 2, 0, 4); in.stop_btn_b = 1; T(2, 200, 2, 0, 1);
+    in.stop_btn_b = 0; T(10, 150, 2, 0, 4); T(3, 150, 2, 150, 2);
+}
+
+/* 두 대 무작위: C1~C8이 항상 지켜지는지 */
+static void invariants2(void)
+{
+    static const int cables[] = {59, 60, 130, 200, 320, 321};
+    ctrl_out_t o, p = {0, 0, 0, 0, 0, 0};
+    long both = 0, joined = 0;
+    int good = 0;
+    srand(2); reset();
+    for (long i = 0; i < 3000000; i++) {
+        if (rand() % 100 == 0) in.car_a = rand() % 10 < 9 ? 2 : rand() % 6 - 1;
+        if (rand() % 100 == 0) in.car_b = rand() % 10 < 9 ? 2 : rand() % 6 - 1;
+        if (rand() % 20 == 0) in.start_btn_a = rand() % 2;
+        if (rand() % 20 == 0) in.start_btn_b = rand() % 2;
+        in.stop_btn_a = rand() % 200 == 0;
+        in.stop_btn_b = rand() % 200 == 0;
+        if (rand() % 200 == 0) in.cable_a_da = cables[rand() % 6];
+        if (rand() % 200 == 0) in.cable_b_da = cables[rand() % 6];
+        if (rand() % 500 == 0) in.home_limit_da = 90 + rand() % 500;
+        if (rand() % 150 == 0) in.home_load_da = rand() % 12 ? rand() % 300 : -1;
+        if (in.home_load_da >= 0) good = in.home_load_da;
+        int room = (in.home_limit_da < 100 ? 200 : in.home_limit_da) - good;
+        in.meas_a_da = p.offer_a_da + rand() % 12; in.meas_b_da = p.offer_b_da + rand() % 12;
+        step(&in, &o);
+        int a = o.relay_a, b = o.relay_b, oa = o.offer_a_da, ob = o.offer_b_da;
+        int ok = (a || oa == 0) && (b || ob == 0) && (o.lamp_a == 2) == a && (o.lamp_b == 2) == b
+            && (!a || (in.car_a == 2 && !in.stop_btn_a && oa >= 30 && oa <= in.cable_a_da))
+            && (!b || (in.car_b == 2 && !in.stop_btn_b && ob >= 30 && ob <= in.cable_b_da))
+            && (!(a || b) || (room >= 60 && oa + ob <= room))
+            && (!(a && b) || oa == ob)
+            && (!(a && p.relay_a) || oa <= p.offer_a_da + 1)
+            && (!(b && p.relay_b) || ob <= p.offer_b_da + 1);
+        joined += a && b && p.relay_a != p.relay_b;
+        both += a && b;
+        p = o; checks++;
+        if (!ok) { printf("FAIL invariant2 at %ld (swap %d)\n", i, swapped); fails++; return; }
+    }
+    if (both < 1000 || joined < 100) { printf("FAIL: random run rarely shared\n"); fails++; }
+}
+
+/* 신고 D1: 두 시작을 같은 주기에 누르면 A는 바로, B는 30초 뒤(A를 낮추고 1초 뒤에 켜짐) */
+static void press_together(int load) { two(load); T(3, 0, 1, 0, 1); in.start_btn_a = in.start_btn_b = 1; }
+static void bug_together(void)
+{
+    press_together(0); T(5, 200, 2, 0, 4); in.start_btn_a = in.start_btn_b = 0;
+    T(295, 200, 2, 0, 4); T(10, 150, 2, 0, 4); T(5, 150, 2, 150, 2);
+    /* 여유가 12A 미만이어도 같다. 낮출 것이 없으면 정확히 30초 뒤 */
+    press_together(200); in.home_load_da = 220; T(300, 80, 2, 0, 4); T(10, 40, 2, 0, 4); T(3, 40, 2, 40, 2);
+    press_together(0); in.cable_a_da = 100; T(300, 100, 2, 0, 4); T(3, 100, 2, 100, 2);
+    /* 한 주기라도 다르게 누르면 기존대로 1초 */
+    two(0); in.start_btn_a = 1; T(1, 200, 2, 0, 1); in.start_btn_b = 1; T(10, 150, 2, 0, 4); T(3, 150, 2, 150, 2);
+    two(0); in.start_btn_b = 1; T(1, 0, 1, 200, 2); in.start_btn_a = 1; T(10, 0, 4, 150, 2); T(3, 150, 2, 150, 2);
+    /* 기다리는 동안 A가 끝나면 바로, B를 다시 누르는 것은 무시, B 정지는 취소 */
+    press_together(0); T(50, 200, 2, 0, 4); in.car_a = 3; T(3, 0, 3, 200, 2);
+    press_together(0); T(50, 200, 2, 0, 4); in.start_btn_b = 0; T(1, 200, 2, 0, 4); in.start_btn_b = 1;
+    T(249, 200, 2, 0, 4); T(10, 150, 2, 0, 4); T(3, 150, 2, 150, 2);
+    press_together(0); T(50, 200, 2, 0, 4); in.start_btn_b = 0; in.stop_btn_b = 1; T(1, 200, 2, 0, 1);
+    in.stop_btn_b = 0; T(400, 200, 2, 0, 1); in.start_btn_b = 1; T(10, 150, 2, 0, 4); T(3, 150, 2, 150, 2);
+    /* 센서가 잠깐 이상해도 30초보다 먼저 켜지 않는다 */
+    press_together(0); T(20, 200, 2, 0, 4); in.home_load_da = -1; T(1, 200, 2, 0, 4); in.home_load_da = 0;
+    T(279, 200, 2, 0, 4); T(10, 150, 2, 0, 4); T(3, 150, 2, 150, 2);
+    /* 한쪽만 준비된 경우는 준비된 쪽이 바로 시작하고, 나중 쪽은 기존대로 합류 */
+    press_together(0); in.car_a = 1; T(5, 0, 4, 200, 2); in.car_a = 2; T(10, 0, 4, 150, 2); T(3, 150, 2, 150, 2);
+}
+
+/* A는 다 찼고 B만 충전 중. A가 다시 요구한 상태 */
+static void refill(void)
+{
+    both150(); in.car_a = 3; R2(151, 200, 3, 2); T(20, 0, 3, 200, 2); in.car_a = 2; T(5, 0, 1, 200, 2);
+}
+/* 신고 D2: 10분 기다린 뒤 B를 낮추고 1초 뒤에 켜짐. A와 B를 맞바꿔도 같다 */
+static void bug_refill(void)
+{
+    refill(); in.start_btn_a = 1; T(5, 0, 4, 200, 2); in.start_btn_a = 0; T(5995, 0, 4, 200, 2);
+    T(10, 0, 4, 150, 2); T(5, 150, 2, 150, 2);
+    /* 다시 충전한 뒤의 정지와 시작은 다 찬 뒤가 아니다 */
+    in.stop_btn_a = 1; T(1, 0, 1, 151, 2); in.stop_btn_a = 0; in.start_btn_a = 1; T(10, 0, 4, 150, 2); T(3, 150, 2, 150, 2);
+    /* 낮출 것이 없으면 정확히 10분 */
+    refill(); in.cable_b_da = 100; in.start_btn_a = 1; T(6000, 0, 4, 100, 2); T(3, 100, 2, 100, 2);
+    /* 끝나기 직전에 잠깐 쉬었다 돌아와도 더 늦어지지 않는다 */
+    refill(); in.start_btn_a = 1; T(5950, 0, 4, 200, 2); in.car_a = 1; T(30, 0, 4, 200, 2); in.car_a = 2;
+    T(20, 0, 4, 200, 2); T(10, 0, 4, 150, 2); T(3, 150, 2, 150, 2);
+    /* B가 끝나면 바로 */
+    refill(); in.start_btn_a = 1; T(100, 0, 4, 200, 2); in.car_b = 3; T(3, 200, 2, 0, 3);
+    /* B가 충전 중이 아니면 바로 */
+    refill(); in.stop_btn_b = 1; T(1, 0, 1, 0, 1); in.stop_btn_b = 0; in.start_btn_a = 1; T(3, 200, 2, 0, 1);
+    /* 차를 뽑았다 꽂으면 새 차이므로 기존대로 1초 */
+    refill(); in.car_a = 0; T(1, 0, 0, 200, 2); in.car_a = 2; in.start_btn_a = 1; T(10, 0, 4, 150, 2); T(3, 150, 2, 150, 2);
+    /* 정지로 취소. 다시 누르면 10분을 새로 잰다 */
+    refill(); in.start_btn_a = 1; T(100, 0, 4, 200, 2); in.start_btn_a = 0; in.stop_btn_a = 1; T(1, 0, 1, 200, 2);
+    in.stop_btn_a = 0; T(3, 0, 1, 200, 2); in.start_btn_a = 1; T(6000, 0, 4, 200, 2); T(10, 0, 4, 150, 2); T(1, 150, 2, 150, 2);
+    /* 준비 전에 눌렀어도, 도중에 차가 요구를 거뒀거나 함께 쉬었어도 누른 때부터 10분 */
+    refill(); in.car_a = 1; in.start_btn_a = 1; T(100, 0, 4, 200, 2); in.car_a = 2; T(900, 0, 4, 200, 2);
+    in.car_a = 1; T(50, 0, 4, 200, 2); in.car_a = 2; T(950, 0, 4, 200, 2);
+    in.home_load_da = 250; T(20, 0, 4, 0, 4); in.home_load_da = 0; T(100, 0, 4, 0, 4);
+    T(3880, 0, 4, 200, 2); T(10, 0, 4, 150, 2); T(3, 150, 2, 150, 2);
+}
+
+int main(void)
+{
+    for (swapped = 0; swapped < 2; swapped++) {
+        examples();
+        extras();
+        home_examples();
+        long_rest();
+        invariants();
+        two_examples();
+        joining_ends();
+        two_rests();
+        bug_refill();
+        invariants2();
+    }
+    swapped = 0;
+    turns();
+    bug_together();
+    printf("%d checks, %d failures\n", checks, fails);
+    return fails != 0;
+}

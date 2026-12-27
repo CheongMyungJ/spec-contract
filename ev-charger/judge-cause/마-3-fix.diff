@@ -1,0 +1,131 @@
+--- first
++++ fixed
+@@ -21,4 +21,6 @@
+ #define TURN_CYCLES 100u
+ #define JOIN_CYCLES 10u
++#define YIELD_TOGETHER_CYCLES 300u
++#define YIELD_REFILL_CYCLES 6000u
+ #define LOWERED_CYCLES 51u
+ typedef enum {
+@@ -46,4 +48,7 @@
+     uint32_t wait_cycles;
+     uint32_t hold_cycles;
++    uint32_t yield_left;
++    bool was_full;
++    bool requested;
+     uint32_t over_cycles;
+     uint32_t lowered_age;
+@@ -107,4 +112,7 @@
+     p->lowered_age = count_up(p->lowered_age);
+     p->hold_cycles = count_up(p->hold_cycles);
++    if (p->yield_left > 0u) {
++        p->yield_left--;
++    }
+ }
+ static state_t begin_charging(port_t *p)
+@@ -175,4 +183,5 @@
+     const bool restart = p->restart && in->start;
+     p->restart = false;
++    p->requested = false;
+     if (in->car < CAR_NOT_READY || in->car > CAR_FULL) {
+         forget_rests(p);
+@@ -201,4 +210,6 @@
+     }
+     if (start_edge || restart) {
++        p->requested = true;
++        p->yield_left = 0;
+         if (in->car == CAR_REQUEST) {
+             return try_start(p);
+@@ -222,7 +233,17 @@
+     return result;
+ }
++static state_t yield_turn(port_t *p)
++{
++    if (p->state != ST_TURN) {
++        p->hold_cycles = TURN_CYCLES;
++    }
++    return ST_TURN;
++}
+ static state_t join(port_t *p, const port_t *kept, const port_in_t in[PORTS], int32_t room_da)
+ {
+     static const bool both[PORTS] = {true, true};
++    if (p->yield_left > 0u) {
++        return yield_turn(p);
++    }
+     if (p->state == ST_TURN && p->hold_cycles < TURN_CYCLES) {
+         return ST_TURN;
+@@ -237,22 +258,48 @@
+     return ST_CHARGING;
+ }
++static void yield_refill(const state_t next[PORTS])
++{
++    for (int i = 0; i < PORTS; i++) {
++        const int other = PORTS - 1 - i;
++        if (s_port[i].requested && s_port[i].was_full
++            && next[other] == ST_CHARGING && s_port[other].state == ST_CHARGING) {
++            s_port[i].yield_left = YIELD_REFILL_CYCLES;
++        }
++    }
++}
++static void start_together(state_t next[PORTS], const port_in_t in[PORTS], int32_t room_da)
++{
++    const bool pressed_together = in[A].start && !s_port[A].prev_start
++                               && in[B].start && !s_port[B].prev_start;
++    if (pressed_together) {
++        s_port[B].yield_left = YIELD_TOGETHER_CYCLES;
++    }
++    if (s_port[A].yield_left > 0u) {
++        next[A] = yield_turn(&s_port[A]);
++        return;
++    }
++    if (s_port[B].yield_left > 0u) {
++        next[B] = yield_turn(&s_port[B]);
++    }
++    if (s_port[A].state == ST_RESTING && s_port[B].state == ST_RESTING
++        && room_da >= TURNS_MIN_DA) {
++        s_port[B].hold_cycles = 0;
++        next[B] = ST_TURN;
++    }
++}
+ static void stagger(state_t next[PORTS], const port_in_t in[PORTS], int32_t room_da)
+ {
++    yield_refill(next);
+     if (next[A] != ST_CHARGING || next[B] != ST_CHARGING) {
+         return;
+     }
+-    if (s_port[A].state == ST_RESTING && s_port[B].state == ST_RESTING) {
+-        if (room_da >= TURNS_MIN_DA) {
+-            s_port[B].hold_cycles = 0;
+-            next[B] = ST_TURN;
+-        }
+-        return;
+-    }
+-    for (int i = 0; i < PORTS; i++) {
+-        const port_t *other = &s_port[PORTS - 1 - i];
+-        if (s_port[i].state != ST_CHARGING && other->state == ST_CHARGING) {
+-            next[i] = join(&s_port[i], other, in, room_da);
+-            return;
+-        }
++    const bool a_kept = s_port[A].state == ST_CHARGING;
++    const bool b_kept = s_port[B].state == ST_CHARGING;
++    if (!a_kept && !b_kept) {
++        start_together(next, in, room_da);
++    } else if (!a_kept) {
++        next[A] = join(&s_port[A], &s_port[B], in, room_da);
++    } else if (!b_kept) {
++        next[B] = join(&s_port[B], &s_port[A], in, room_da);
+     }
+ }
+@@ -279,4 +326,12 @@
+     if (p->state == ST_CHARGING && next == ST_CHARGING && offer_da < p->prev_offer_da) {
+         p->lowered_age = 0;
++    }
++    if (next == ST_DONE) {
++        p->was_full = true;
++    } else if (next == ST_NONE || next == ST_CHARGING) {
++        p->was_full = false;
++    }
++    if (next == ST_NONE || next == ST_PLUGGED || next == ST_DONE || next == ST_CHARGING) {
++        p->yield_left = 0;
+     }
+     p->state = next;

@@ -1,0 +1,53 @@
+--- first
++++ fixed
+@@ -84,4 +84,6 @@
+     bool pulled;
+     bool just_released;
++    int32_t reuse_card;
++    uint32_t reuse_age;
+     bool card_reset;
+     uint32_t over_cycles;
+@@ -221,4 +223,8 @@
+         p->next_user = p->user;
+     }
++    if (p->pulled) {
++        p->reuse_card = p->user;
++        p->reuse_age = 0;
++    }
+     reset_auto(p);
+     p->user = CARD_NONE;
+@@ -271,4 +277,5 @@
+     for (int i = 0; i < PORTS; i++) {
+         s_port[i].just_released = false;
++        s_port[i].reuse_card = CARD_NONE;
+     }
+ }
+@@ -300,4 +307,22 @@
+     }
+ }
++static void use_reuse_card(const port_in_t in[PORTS])
++{
++    bool used = false;
++    for (int i = 0; i < PORTS; i++) {
++        port_t *p = &s_port[i];
++        p->reuse_age = count_up(p->reuse_age);
++        if (p->reuse_age > CARD_HOLD_CYCLES + 1u) {
++            p->reuse_card = CARD_NONE;
++        }
++        if (p->reuse_card != CARD_NONE && can_take_card(p, &in[i], true)) {
++            authorize(p, p->reuse_card);
++            used = true;
++        }
++    }
++    for (int i = 0; used && i < PORTS; i++) {
++        s_port[i].reuse_card = CARD_NONE;
++    }
++}
+ static void handle_card(int32_t card, const port_in_t in[PORTS])
+ {
+@@ -315,4 +340,5 @@
+     }
+     use_held_card(in, true);
++    use_reuse_card(in);
+     use_held_card(in, false);
+ }

@@ -1,0 +1,69 @@
+--- first
++++ fixed
+@@ -19,4 +19,6 @@
+ #define JOIN_STEPS 10
+ #define JOIN_REST_STEPS 100
++#define JOIN_START_STEPS 300
++#define REFILL_STEPS 6000
+ typedef struct {
+     int32_t car;
+@@ -42,4 +44,7 @@
+     int32_t rest_age2;
+     int32_t room_da;
++    bool new_start;
++    bool was_full;
++    int32_t yield_count;
+ } conn_t;
+ typedef struct {
+@@ -121,4 +126,5 @@
+     const bool car_paused = p->relay && me->car == CAR_NOT_READY && !start_press;
+     const bool rest_cancel = p->paused && start_press;
++    c->new_start = start_press && !p->session;
+     c->session = (p->session || start_press)
+               && plugged && !me->stop && !over_trip && !wait_over && !car_paused && !rest_cancel;
+@@ -130,5 +136,5 @@
+     const bool rest_start = p->relay && home->is_short && me->car == CAR_REQUEST && !me->stop && !over_trip;
+     const bool lack_rest = rest_start && !home->unknown;
+-    const bool new_beside = start_press && !p->session && plugged
++    const bool new_beside = c->new_start && plugged
+                          && prev->c[other].relay && in[other].car == CAR_REQUEST;
+     if (me->car == CAR_NONE) {
+@@ -147,4 +153,12 @@
+         }
+     }
++    c->was_full = me->car == CAR_FULL || (p->was_full && me->car != CAR_NONE);
++    if (!c->session) {
++        c->yield_count = 0;
++    } else if (new_beside && c->was_full) {
++        c->yield_count = REFILL_STEPS - JOIN_STEPS;
++    } else {
++        c->yield_count = count_down(p->yield_count);
++    }
+     c->paused = c->session && (rest_start || p->paused);
+     c->stopped = me->stop && plugged && (p->stopped || (p->relay && !over_trip));
+@@ -165,4 +179,7 @@
+     if (prev->both) {
+         return count_down(prev->join_wait);
++    }
++    if (s.c[A].new_start && s.c[B].new_start) {
++        return JOIN_START_STEPS;
+     }
+     return (a->paused || rest_wait(a)) && (b->paused || rest_wait(b)) ? JOIN_REST_STEPS : JOIN_STEPS;
+@@ -181,4 +198,6 @@
+     }
+     c->paused = false;
++    c->was_full = false;
++    c->yield_count = 0;
+     int32_t room = share_da;
+     if (p->relay) {
+@@ -226,6 +245,8 @@
+     update_session(&prev, conn, &home, A);
+     update_session(&prev, conn, &home, B);
+-    const bool ready_a = is_ready(&s.c[A], &home);
+-    const bool ready_b = is_ready(&s.c[B], &home);
++    const bool can_a = is_ready(&s.c[A], &home);
++    const bool can_b = is_ready(&s.c[B], &home);
++    const bool ready_a = can_a && !(can_b && s.c[A].yield_count > 0);
++    const bool ready_b = can_b && !(can_a && s.c[B].yield_count > 0);
+     s.both = ready_a && ready_b;
+     s.join_wait = next_join_wait(&prev, s.both);

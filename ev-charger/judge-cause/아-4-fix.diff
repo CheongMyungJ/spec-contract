@@ -1,0 +1,20 @@
+--- first
++++ fixed
+@@ -146,4 +146,6 @@
+     const bool auto_start = sched.in_window && !p->sched_seen && !p->sched_skip && !p->session
+                          && plugged && !me->stop;
++    const bool release_start = p->sched_armed && can_charge(p->car) && !me->sched_on && plugged && !me->stop;
++    const bool start = start_press || auto_start || release_start;
+     const bool over = p->relay && me->meas_da > p->offer_da + OVER_MARGIN_DA;
+     c->over_count = over ? count_up(p->over_count, OVER_LIMIT_STEPS) : 0;
+@@ -157,7 +159,7 @@
+     const bool car_paused = p->relay && me->car == CAR_NOT_READY && !start_press;
+     const bool rest_cancel = p->paused && start_press;
+-    const bool sched_off = p->sched_on && !me->sched_on && !start_press;
+-    c->new_start = (start_press || auto_start) && !p->session;
+-    c->session = (p->session || start_press || auto_start)
++    const bool sched_off = p->sched_on && !me->sched_on && !start;
++    c->new_start = start && !p->session;
++    c->session = (p->session || start)
+               && plugged && !me->stop && !over_trip && !wait_over && !car_paused && !rest_cancel
+               && !sched.outside && !sched_off;

@@ -1,0 +1,63 @@
+--- first
++++ fixed
+@@ -7,4 +7,6 @@
+ #define WAIT_CYCLES 600
+ #define ROOM_CYCLES 100
++#define REST_WINDOW_CYCLES 36000
++#define LONG_REST_CYCLES 3000
+ #define RAMP_DA 1
+ #define LIMIT_MIN_DA 100
+@@ -28,4 +30,7 @@
+ static int32_t wait_cycles = 0;
+ static int32_t room_cycles = 0;
++static int32_t rest_age = REST_WINDOW_CYCLES + 1;
++static int32_t older_rest_age = REST_WINDOW_CYCLES + 1;
++static int32_t long_rest = 0;
+ static int32_t last_load_da = 0;
+ static int32_t bad_load_cycles = LOAD_HOLD_CYCLES + 1;
+@@ -38,4 +43,7 @@
+     wait_cycles = 0;
+     room_cycles = 0;
++    rest_age = REST_WINDOW_CYCLES + 1;
++    older_rest_age = REST_WINDOW_CYCLES + 1;
++    long_rest = 0;
+     last_load_da = 0;
+     bad_load_cycles = LOAD_HOLD_CYCLES + 1;
+@@ -65,4 +73,7 @@
+     }
+     room_cycles = 0;
++    long_rest = (older_rest_age <= REST_WINDOW_CYCLES);
++    older_rest_age = rest_age;
++    rest_age = 0;
+     return ST_RESTING;
+ }
+@@ -88,4 +99,7 @@
+     }
+     if (state == ST_RESTING) {
++        if (start_request) {
++            return ST_PLUGGED;
++        }
+         if (!has_room) {
+             room_cycles = 0;
+@@ -93,6 +107,8 @@
+             room_cycles++;
+         }
+-        return (in->car_a == CAR_REQUEST && room_cycles >= ROOM_CYCLES)
+-                   ? ST_CHARGING : ST_RESTING;
++        if (in->car_a != CAR_REQUEST || room_cycles < ROOM_CYCLES) {
++            return ST_RESTING;
++        }
++        return (long_rest && rest_age < LONG_REST_CYCLES) ? ST_RESTING : ST_CHARGING;
+     }
+     if (start_request) {
+@@ -122,4 +138,10 @@
+         over_cycles = 0;
+     }
++    if (rest_age <= REST_WINDOW_CYCLES) {
++        rest_age++;
++    }
++    if (older_rest_age <= REST_WINDOW_CYCLES) {
++        older_rest_age++;
++    }
+     const int32_t available_da = update_available_da(in);
+     const state_t prev_state = state;

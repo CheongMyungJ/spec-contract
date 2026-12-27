@@ -1,0 +1,328 @@
+#include "controller.h"
+#include <stdbool.h>
+#define CAR_NOT_READY 1
+#define CAR_REQUEST 2
+#define CAR_FULL 3
+#define CHARGE_MIN_DA 60
+#define TURNS_MIN_DA 120
+#define CABLE_MIN_DA 60
+#define CABLE_MAX_DA 320
+#define HOME_MAX_DA 1000
+#define LIMIT_MIN_DA 100
+#define LIMIT_DEFAULT_DA 200
+#define RAMP_DA 1
+#define OVER_MARGIN_DA 10
+#define WAIT_MAX_CYCLES 600u
+#define OVER_MAX_CYCLES 50u
+#define LOAD_BAD_MAX_CYCLES 600u
+#define RESUME_CYCLES 100u
+#define REST_WINDOW_CYCLES 36000u
+#define LONG_REST_CYCLES 3000u
+#define TURN_CYCLES 100u
+#define JOIN_CYCLES 10u
+#define LOWERED_CYCLES 51u
+typedef enum {
+    ST_NONE,
+    ST_PLUGGED,
+    ST_WAITING,
+    ST_RESTING,
+    ST_TURN,
+    ST_JOINING,
+    ST_CHARGING,
+    ST_DONE
+} state_t;
+typedef struct {
+    int32_t car;
+    bool start;
+    bool stop;
+    int32_t cable_da;
+    int32_t meas_da;
+} port_in_t;
+typedef struct {
+    state_t state;
+    bool prev_start;
+    bool restart;
+    int32_t prev_offer_da;
+    uint32_t wait_cycles;
+    uint32_t hold_cycles;
+    uint32_t over_cycles;
+    uint32_t lowered_age;
+    uint32_t rest_age[2];
+    bool long_rest;
+} port_t;
+typedef struct {
+    int32_t room_da;
+    bool over_limit;
+} home_t;
+enum { A, B, PORTS };
+static port_t s_port[PORTS];
+static int32_t s_good_load_da;
+static uint32_t s_bad_cycles;
+static uint32_t s_room_cycles;
+static void forget_rests(port_t *p)
+{
+    p->rest_age[0] = UINT32_MAX;
+    p->rest_age[1] = UINT32_MAX;
+}
+void ctrl_init(void)
+{
+    for (int i = 0; i < PORTS; i++) {
+        s_port[i] = (port_t){
+            .state = ST_NONE,
+            .prev_start = true,
+            .lowered_age = UINT32_MAX
+        };
+        forget_rests(&s_port[i]);
+    }
+    s_good_load_da = 0;
+    s_bad_cycles = 0;
+    s_room_cycles = 0;
+}
+static uint32_t count_up(uint32_t n)
+{
+    return (n < UINT32_MAX) ? n + 1u : n;
+}
+static home_t update_home(const ctrl_in_t *in)
+{
+    const bool load_ok = in->home_load_da >= 0 && in->home_load_da <= HOME_MAX_DA;
+    const bool limit_ok = in->home_limit_da >= LIMIT_MIN_DA && in->home_limit_da <= HOME_MAX_DA;
+    const int32_t limit = limit_ok ? in->home_limit_da : LIMIT_DEFAULT_DA;
+    home_t home;
+    if (load_ok) {
+        s_good_load_da = in->home_load_da;
+        s_bad_cycles = 0;
+    } else {
+        s_bad_cycles = count_up(s_bad_cycles);
+    }
+    home.room_da = limit - s_good_load_da;
+    home.over_limit = s_port[A].state == ST_CHARGING && s_port[B].state == ST_CHARGING
+                   && (int64_t)in->meas_a_da + in->meas_b_da > home.room_da;
+    s_room_cycles = (load_ok && home.room_da >= CHARGE_MIN_DA) ? count_up(s_room_cycles) : 0u;
+    return home;
+}
+static void update_ages(port_t *p)
+{
+    p->rest_age[0] = count_up(p->rest_age[0]);
+    p->rest_age[1] = count_up(p->rest_age[1]);
+    p->lowered_age = count_up(p->lowered_age);
+    p->hold_cycles = count_up(p->hold_cycles);
+}
+static state_t begin_charging(port_t *p)
+{
+    p->over_cycles = 0;
+    p->lowered_age = UINT32_MAX;
+    return ST_CHARGING;
+}
+static state_t begin_resting(port_t *p)
+{
+    p->long_rest = false;
+    return ST_RESTING;
+}
+static state_t begin_resting_no_room(port_t *p)
+{
+    p->long_rest = p->rest_age[1] <= REST_WINDOW_CYCLES;
+    p->rest_age[1] = p->rest_age[0];
+    p->rest_age[0] = 0;
+    return ST_RESTING;
+}
+static state_t try_start(port_t *p)
+{
+    return (s_room_cycles > 0u) ? begin_charging(p) : begin_resting(p);
+}
+static state_t continue_charging(port_t *p, const port_in_t *in, const home_t *home)
+{
+    if (in->car == CAR_NOT_READY) {
+        return ST_PLUGGED;
+    }
+    const bool over = in->meas_da > p->prev_offer_da + OVER_MARGIN_DA;
+    p->over_cycles = over ? count_up(p->over_cycles) : 0u;
+    if (p->over_cycles > OVER_MAX_CYCLES + 1u) {
+        return ST_PLUGGED;
+    }
+    if (over && home->over_limit && p->lowered_age > LOWERED_CYCLES) {
+        return ST_PLUGGED;
+    }
+    if (s_bad_cycles > LOAD_BAD_MAX_CYCLES + 1u) {
+        return begin_resting(p);
+    }
+    if (home->room_da < CHARGE_MIN_DA) {
+        return begin_resting_no_room(p);
+    }
+    return ST_CHARGING;
+}
+static state_t continue_resting(port_t *p, const port_in_t *in, bool start_edge)
+{
+    if (start_edge) {
+        return ST_PLUGGED;
+    }
+    const bool rested = !p->long_rest || p->rest_age[0] >= LONG_REST_CYCLES;
+    if (in->car == CAR_REQUEST && s_room_cycles > RESUME_CYCLES && rested) {
+        return begin_charging(p);
+    }
+    return ST_RESTING;
+}
+static state_t continue_waiting(port_t *p, const port_in_t *in)
+{
+    p->wait_cycles++;
+    if (p->wait_cycles > WAIT_MAX_CYCLES) {
+        return ST_PLUGGED;
+    }
+    return (in->car == CAR_REQUEST) ? try_start(p) : ST_WAITING;
+}
+static state_t decide(port_t *p, const port_in_t *in, const home_t *home)
+{
+    const bool start_edge = in->start && !p->prev_start;
+    const bool restart = p->restart && in->start;
+    p->restart = false;
+    if (in->car < CAR_NOT_READY || in->car > CAR_FULL) {
+        forget_rests(p);
+        return ST_NONE;
+    }
+    if (in->car == CAR_FULL) {
+        return ST_DONE;
+    }
+    if (in->stop) {
+        const bool stopped_now = p->state != ST_NONE && p->state != ST_PLUGGED
+                              && p->state != ST_DONE;
+        p->restart = restart || (stopped_now && in->start && p->prev_start);
+        return ST_PLUGGED;
+    }
+    if (in->cable_da < CABLE_MIN_DA || in->cable_da > CABLE_MAX_DA) {
+        return ST_PLUGGED;
+    }
+    if (p->state == ST_CHARGING) {
+        return continue_charging(p, in, home);
+    }
+    if (p->state == ST_RESTING) {
+        return continue_resting(p, in, start_edge);
+    }
+    if (p->state == ST_TURN || p->state == ST_JOINING) {
+        return (in->car == CAR_REQUEST) ? try_start(p) : begin_resting(p);
+    }
+    if (start_edge || restart) {
+        if (in->car == CAR_REQUEST) {
+            return try_start(p);
+        }
+        p->wait_cycles = 0;
+        return ST_WAITING;
+    }
+    if (p->state == ST_WAITING) {
+        return continue_waiting(p, in);
+    }
+    return ST_PLUGGED;
+}
+static int32_t split_room(const port_in_t in[PORTS], const bool share[PORTS], int32_t room_da)
+{
+    int32_t result = (share[A] && share[B]) ? room_da / 2 : room_da;
+    for (int i = 0; i < PORTS; i++) {
+        if (share[i] && in[i].cable_da < result) {
+            result = in[i].cable_da;
+        }
+    }
+    return result;
+}
+static state_t join(port_t *p, const port_t *kept, const port_in_t in[PORTS], int32_t room_da)
+{
+    static const bool both[PORTS] = {true, true};
+    if (p->state == ST_TURN && p->hold_cycles < TURN_CYCLES) {
+        return ST_TURN;
+    }
+    if (p->state == ST_JOINING) {
+        return (p->hold_cycles < JOIN_CYCLES) ? ST_JOINING : ST_CHARGING;
+    }
+    if (split_room(in, both, room_da) < kept->prev_offer_da) {
+        p->hold_cycles = 0;
+        return ST_JOINING;
+    }
+    return ST_CHARGING;
+}
+static void stagger(state_t next[PORTS], const port_in_t in[PORTS], int32_t room_da)
+{
+    if (next[A] != ST_CHARGING || next[B] != ST_CHARGING) {
+        return;
+    }
+    if (s_port[A].state == ST_RESTING && s_port[B].state == ST_RESTING) {
+        if (room_da >= TURNS_MIN_DA) {
+            s_port[B].hold_cycles = 0;
+            next[B] = ST_TURN;
+        }
+        return;
+    }
+    for (int i = 0; i < PORTS; i++) {
+        const port_t *other = &s_port[PORTS - 1 - i];
+        if (s_port[i].state != ST_CHARGING && other->state == ST_CHARGING) {
+            next[i] = join(&s_port[i], other, in, room_da);
+            return;
+        }
+    }
+}
+static int32_t common_offer(const state_t next[PORTS], const port_in_t in[PORTS], int32_t room_da)
+{
+    bool share[PORTS];
+    for (int i = 0; i < PORTS; i++) {
+        share[i] = next[i] == ST_CHARGING || next[i] == ST_JOINING;
+    }
+    if (!share[A] && !share[B]) {
+        return 0;
+    }
+    int32_t offer = split_room(in, share, room_da);
+    for (int i = 0; i < PORTS; i++) {
+        const bool kept = next[i] == ST_CHARGING && s_port[i].state == ST_CHARGING;
+        if (kept && offer > s_port[i].prev_offer_da + RAMP_DA) {
+            offer = s_port[i].prev_offer_da + RAMP_DA;
+        }
+    }
+    return offer;
+}
+static void commit(port_t *p, state_t next, int32_t offer_da, bool start)
+{
+    if (p->state == ST_CHARGING && next == ST_CHARGING && offer_da < p->prev_offer_da) {
+        p->lowered_age = 0;
+    }
+    p->state = next;
+    p->prev_offer_da = offer_da;
+    p->prev_start = start;
+}
+static int32_t lamp_of(state_t state)
+{
+    switch (state) {
+    case ST_PLUGGED:
+        return 1;
+    case ST_CHARGING:
+        return 2;
+    case ST_DONE:
+        return 3;
+    case ST_WAITING:
+    case ST_RESTING:
+    case ST_TURN:
+    case ST_JOINING:
+        return 4;
+    case ST_NONE:
+    default:
+        return 0;
+    }
+}
+void ctrl_step(const ctrl_in_t *in, ctrl_out_t *out)
+{
+    const port_in_t pin[PORTS] = {
+        {in->car_a, in->start_btn_a == 1, in->stop_btn_a != 0, in->cable_a_da, in->meas_a_da},
+        {in->car_b, in->start_btn_b == 1, in->stop_btn_b != 0, in->cable_b_da, in->meas_b_da}
+    };
+    const home_t home = update_home(in);
+    state_t next[PORTS];
+    for (int i = 0; i < PORTS; i++) {
+        update_ages(&s_port[i]);
+        next[i] = decide(&s_port[i], &pin[i], &home);
+    }
+    stagger(next, pin, home.room_da);
+    const int32_t offer = common_offer(next, pin, home.room_da);
+    for (int i = 0; i < PORTS; i++) {
+        commit(&s_port[i], next[i], (next[i] == ST_CHARGING) ? offer : 0, pin[i].start);
+    }
+    out->relay_a = (next[A] == ST_CHARGING) ? 1 : 0;
+    out->offer_a_da = s_port[A].prev_offer_da;
+    out->lamp_a = lamp_of(next[A]);
+    out->relay_b = (next[B] == ST_CHARGING) ? 1 : 0;
+    out->offer_b_da = s_port[B].prev_offer_da;
+    out->lamp_b = lamp_of(next[B]);
+}

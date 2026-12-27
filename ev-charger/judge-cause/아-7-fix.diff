@@ -1,0 +1,124 @@
+--- first
++++ fixed
+@@ -34,4 +34,5 @@
+ #define GRID_USE_STEPS 6000
+ #define SUN_LIMIT_NONE_DA 1000
++#define DAY_MIN 1440
+ typedef struct {
+     int32_t car;
+@@ -92,4 +93,6 @@
+     int32_t sun_hold;
+     int32_t grid_use;
++    int32_t session_min;
++    bool behind;
+ } conn_t;
+ typedef struct {
+@@ -103,4 +106,5 @@
+     int32_t pend_age;
+     bool reset_held;
++    int32_t clock_min;
+ } state_t;
+ typedef struct {
+@@ -120,4 +124,5 @@
+     int32_t need_two_da;
+     bool active[CONN_COUNT];
++    bool in_window[CONN_COUNT];
+ } sun_t;
+ #define INITIAL_CONN { \
+@@ -260,4 +265,10 @@
+     s.pend_age = s.pend_card == 0 || arm ? 0 : count_up(prev->pend_age, CARD_STEPS - 1);
+     return card;
++}
++static void count_rest(conn_t *c)
++{
++    c->long_rest = c->rest_age2 <= REST_WINDOW_STEPS;
++    c->rest_age2 = c->rest_age1;
++    c->rest_age1 = 0;
+ }
+ static void update_session(const state_t *prev, const conn_in_t in[CONN_COUNT], const home_t *home,
+@@ -292,4 +303,7 @@
+     c->wait_count = waiting ? count_up(p->wait_count, WAIT_LIMIT_STEPS) : 0;
+     const bool wait_over = c->wait_count > WAIT_LIMIT_STEPS;
++    const int32_t session_min = min_i32(p->session_min + (clock_min - prev->clock_min + DAY_MIN) % DAY_MIN, DAY_MIN);
++    const bool sun_expired = p->session && !p->guard && p->sun_hold > 0 && me->solar_on && !sched.in_window
++                          && session_min >= DAY_MIN;
+     const bool car_paused = p->relay && me->car == CAR_NOT_READY && !start_press;
+     const bool rest_cancel = p->paused && start_press && !in_fault;
+@@ -298,6 +312,10 @@
+     c->session = (p->session || start)
+               && plugged && !stop && !unlock && !over_trip && !wait_over && !car_paused && !rest_cancel
+-              && !sched.outside && !sched_off;
+-    if (me->car == CAR_NONE || (stop && p->session && !me->sched_on)) {
++              && !sched.outside && !sched_off && !sun_expired;
++    c->session_min = c->session && p->session ? session_min : 0;
++    if (sun_expired) {
++        c->fault_keep = false;
++    }
++    if (me->car == CAR_NONE || sun_expired || (stop && p->session && !me->sched_on)) {
+         c->owner = 0;
+     } else if (card->start[i] || card->take[i]) {
+@@ -334,7 +352,5 @@
+         c->rest_age2 = count_up(p->rest_age2, REST_WINDOW_STEPS);
+         if (lack_rest) {
+-            c->long_rest = c->rest_age2 <= REST_WINDOW_STEPS;
+-            c->rest_age2 = c->rest_age1;
+-            c->rest_age1 = 0;
++            count_rest(c);
+         } else if (new_beside) {
+             c->long_rest = false;
+@@ -362,5 +378,6 @@
+     sun.need_two_da = min_i32(2 * MIN_OFFER_DA, home->room_da);
+     for (int i = 0; i < CONN_COUNT; i++) {
+-        sun.active[i] = conn[i].solar_on && !get_sched(&conn[i], in->clock_min).in_window;
++        sun.in_window[i] = get_sched(&conn[i], in->clock_min).in_window;
++        sun.active[i] = conn[i].solar_on && !sun.in_window[i];
+     }
+     return sun;
+@@ -420,4 +437,21 @@
+         && c->fault == NO_FAULT;
+ }
++static bool update_behind(const state_t *prev, const sun_t *sun, const home_t *home, bool other_ready, int i)
++{
++    const int other = 1 - i;
++    const conn_t *p = &prev->c[i];
++    conn_t *c = &s.c[i];
++    const bool sun_enough = sun->spare_da >= MIN_OFFER_DA || (p->behind && prev->c[other].relay);
++    c->behind = c->session && other_ready && sun->active[other] && !sun->active[i] && !sun->in_window[i]
++             && home->room_da < 2 * MIN_OFFER_DA && sun_enough;
++    if (c->behind) {
++        c->hold_count = HOLD_STEPS;
++        if (p->relay && c->car == CAR_REQUEST && c->fault == NO_FAULT) {
++            c->paused = true;
++            count_rest(c);
++        }
++    }
++    return c->behind;
++}
+ static int32_t next_join_wait(const state_t *prev, bool both)
+ {
+@@ -495,5 +529,5 @@
+     c->lock = plugged && (c->relay || (p->lock && !unlock && c->fault == NO_FAULT));
+     c->guard = c->lock || (c->session && p->guard);
+-    c->fault_keep = plugged && !c->lock && !unlock && !stop_cancel && (p->lock || p->fault_keep);
++    c->fault_keep = plugged && !c->lock && !unlock && !stop_cancel && (p->lock || c->fault_keep);
+ }
+ static int32_t lamp(const conn_t *c)
+@@ -534,4 +568,5 @@
+     const bool reset_press = in->reset_btn != 0 && !prev.reset_held;
+     s.reset_held = in->reset_btn != 0;
++    s.clock_min = in->clock_min;
+     update_fault(&prev.c[A], &conn[A], reset_press, &s.c[A]);
+     update_fault(&prev.c[B], &conn[B], reset_press, &s.c[B]);
+@@ -544,6 +579,10 @@
+     const bool can_a = is_ready(&s.c[A], &home);
+     const bool can_b = is_ready(&s.c[B], &home);
+-    const bool ready_a = can_a && !(can_b && s.c[A].yield_count > 0);
+-    const bool ready_b = can_b && !(can_a && s.c[B].yield_count > 0);
++    const bool turn_a = can_a && !(can_b && s.c[A].yield_count > 0);
++    const bool turn_b = can_b && !(can_a && s.c[B].yield_count > 0);
++    const bool behind_a = update_behind(&prev, &sun, &home, turn_b, A);
++    const bool behind_b = update_behind(&prev, &sun, &home, turn_a, B);
++    const bool ready_a = turn_a && !behind_a;
++    const bool ready_b = turn_b && !behind_b;
+     s.both = ready_a && ready_b;
+     s.join_wait = next_join_wait(&prev, s.both);

@@ -1,0 +1,28 @@
+types:
+  CarState:
+    desc: 차의 상태. 괄호 안은 인터페이스의 숫자 값
+    values: {NoCar: (0) 차 없음, NotReady: (1) 꽂혀 있으나 아직 전기를 받을 준비가 안 됨, Request: (2) 충전을 요구함, Full: (3) 다 참}
+  LampState:
+    desc: 표시등의 상태. 괄호 안은 인터페이스의 숫자 값
+    values: {Dark: (0) 꺼짐, Plugged: (1) 차가 꽂혀 있음, Charging: (2) 충전 중, Done: (3) 완료, Waiting: (4) 기다리는 중}
+signals:
+  CarA: {t: CarState, owner: input, desc: "커넥터 A에 꽂힌 차의 상태. 입력 `car_a` (0 NoCar, 1 NotReady, 2 Request, 3 Full)"}
+  StartBtnA: {t: bool, owner: input, desc: "커넥터 A의 시작 버튼이 눌려 있다. 입력 `start_btn_a` (1 참, 0 거짓)"}
+  StopBtnA: {t: bool, owner: input, desc: "커넥터 A의 정지 버튼이 눌려 있다. 입력 `stop_btn_a` (1 참, 0 거짓)"}
+  CableA: {t: 60..320, unit: 0.1A, owner: input, desc: "커넥터 A에 꽂힌 케이블이 버티는 전류. 입력 `cable_a_da`"}
+  MeasA: {t: 0..400, unit: 0.1A, owner: input, desc: "커넥터 A의 차가 실제로 쓰고 있는 전류의 측정값. 입력 `meas_a_da`"}
+  StartHeldA: {t: bool, owner: system, cover: total, init: true, desc: "내부 기억값: 이번 주기의 시작 버튼 상태. 다음 주기에 직전 값으로 써서 새로 눌렀는지 가린다. ctrl_init에서 참"}
+  StoppedA: {t: bool, owner: system, cover: total, init: false, desc: "내부 기억값: 충전 중에 정지 버튼으로 멈췄고 그 정지 버튼이 아직 눌려 있다. 다음 주기에 정지 버튼을 떼면 직전 값으로 써서 다시 시작할지 가린다. ctrl_init에서 거짓"}
+  SessionA: {t: bool, owner: system, cover: hold, init: false, desc: "내부 기억값: 시작 버튼으로 받은 충전 신청이 살아 있다. ctrl_init에서 거짓"}
+  WaitCountA: {t: 0..601, unit: 주기, owner: system, cover: total, init: 0, desc: "내부 기억값: 마지막으로 시작한 주기(0)부터 차가 준비되기를 기다린 주기 수. ctrl_init에서 0"}
+  OverCountA: {t: 0..51, unit: 주기, owner: system, cover: total, init: 0, desc: "내부 기억값: 측정 전류가 내준 전류보다 1.0A 넘게 많은 상태로 이어진 주기 수. ctrl_init에서 0"}
+  RelayA: {t: bool, owner: system, cover: total, init: false, desc: "커넥터 A의 전원 릴레이가 붙어 전기가 통한다. 출력 `relay_a` (1 참, 0 거짓)"}
+  OfferA: {t: 0..320, unit: 0.1A, owner: system, cover: total, init: 0, desc: "커넥터 A의 차에 써도 된다고 알려 주는 최대 전류. 0은 전류를 주지 않음. 출력 `offer_a_da`"}
+  LampA: {t: LampState, owner: system, cover: total, init: Dark, desc: "커넥터 A의 표시등. 출력 `lamp_a` (0 Dark, 1 Plugged, 2 Charging, 3 Done, 4 Waiting)"}
+defs:
+  StartPressA: {expr: "StartBtnA and not StopBtnA and (not pre(StartHeldA) or pre(StoppedA))", desc: "시작. 정지 버튼이 눌려 있지 않은 주기에 시작 버튼이 눌려 있고, 직전 주기에 시작 버튼이 눌려 있지 않았거나(새로 누름) 직전 주기에 StoppedA가 참이었다(충전 중에 정지로 멈춘 뒤 정지 버튼을 뗌). 전원이 들어온 뒤 첫 주기에 이미 눌려 있던 시작 버튼은 시작이 아니다"}
+  OverA: {expr: "pre(RelayA) and MeasA > pre(OfferA) + 10", desc: "과전류. 직전 주기에 전기가 통했고 이번 주기의 측정 전류가 직전 주기에 내준 전류(OfferA)보다 1.0A(값 10) 넘게 많다. 정확히 1.0A 많은 것은 과전류가 아니다"}
+  OverTripA: {expr: "OverCountA > 50", desc: 과전류 차단 조건. 과전류가 50주기(5초)를 넘겨 51주기째 이어졌다}
+  WaitOverA: {expr: "WaitCountA > 600", desc: 기다림 기한 지남. 시작한 주기부터 600주기(60초)가 지나고도 충전이 시작되지 않았다. 정확히 600주기째까지는 기한 안이다}
+glossary:
+  주기: ctrl_step이 한 번 불리는 100ms. 입력을 읽고 그 입력에 대한 출력을 같은 호출에서 쓴다. 직전 값은 앞 호출이 끝났을 때의 값이다

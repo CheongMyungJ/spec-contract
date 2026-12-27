@@ -1,0 +1,102 @@
+--- first
++++ fixed
+@@ -69,4 +69,5 @@
+     bool skip_next;
+     int32_t user;
++    int32_t next_user;
+     bool locked;
+     bool pulled;
+@@ -187,6 +188,9 @@
+     p->card_reset = true;
+ }
+-static void release_port(port_t *p)
+-{
++static void release_port(port_t *p, sched_t sched)
++{
++    if (sched == SCHED_INSIDE && is_active(p->state)) {
++        p->next_user = p->user;
++    }
+     reset_auto(p);
+     p->user = CARD_NONE;
+@@ -197,16 +201,35 @@
+     p->state = ST_PLUGGED;
+ }
+-static void tap_card(int32_t card)
+-{
++static void authorize(port_t *p, int32_t card)
++{
++    reset_auto(p);
++    p->user = card;
++    p->next_user = CARD_NONE;
++    p->just_released = false;
++}
++static void restore_user(port_t *p, sched_t sched)
++{
++    if (sched == SCHED_OFF) {
++        p->next_user = CARD_NONE;
++    } else if (sched == SCHED_OUTSIDE && p->next_user != CARD_NONE) {
++        authorize(p, p->next_user);
++    }
++}
++static void tap_card(int32_t card, const port_in_t in[PORTS])
++{
++    bool in_use = false;
+     for (int i = 0; i < PORTS; i++) {
+         port_t *p = &s_port[i];
+         if (p->user == card) {
+             if (p->locked) {
+-                release_port(p);
++                release_port(p, in[i].sched);
+             } else {
+                 reset_auto(p);
+             }
+-            return;
++            in_use = true;
+         }
++    }
++    if (in_use) {
++        return;
+     }
+     s_held_card = card;
+@@ -229,13 +252,17 @@
+ static void use_held_card(const port_in_t in[PORTS], bool with_button)
+ {
+-    for (int i = 0; i < PORTS && s_held_card != CARD_NONE; i++) {
+-        port_t *p = &s_port[i];
+-        if (can_take_card(p, &in[i], with_button)) {
+-            reset_auto(p);
+-            p->user = s_held_card;
+-            p->just_released = false;
+-            s_held_card = CARD_NONE;
++    bool used = false;
++    if (s_held_card == CARD_NONE) {
++        return;
++    }
++    for (int i = 0; i < PORTS && (with_button || !used); i++) {
++        if (can_take_card(&s_port[i], &in[i], with_button)) {
++            authorize(&s_port[i], s_held_card);
++            used = true;
+         }
+     }
++    if (used) {
++        s_held_card = CARD_NONE;
++    }
+ }
+ static void handle_card(int32_t card, const port_in_t in[PORTS])
+@@ -243,8 +270,9 @@
+     for (int i = 0; i < PORTS; i++) {
+         s_port[i].card_reset = false;
++        restore_user(&s_port[i], in[i].sched);
+     }
+     s_held_age = count_up(s_held_age);
+     if (card != s_prev_card && is_registered(card)) {
+-        tap_card(card);
++        tap_card(card, in);
+     }
+     s_prev_card = card;
+@@ -345,4 +373,5 @@
+         p->pulled = p->locked;
+         p->just_released = false;
++        p->next_user = CARD_NONE;
+         return ST_NONE;
+     }

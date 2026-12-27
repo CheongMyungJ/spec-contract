@@ -1,0 +1,43 @@
+--- first
++++ fixed
+@@ -43,4 +43,5 @@
+     bool skip;
+     bool charged;
++    bool awaiting;
+     int32_t sched_start_min;
+     int32_t sched_end_min;
+@@ -172,6 +173,7 @@
+     const bool cancelled = now->press && prev->resting;
+     const bool auto_start = c->window && !c->skip && now->car == CAR_WANTS && !prev->request;
++    const bool released = prev->awaiting && !now->sched_on && now->car == CAR_WANTS;
+     const bool wait_over = c->wait_count >= WAIT_OVER_STEPS;
+-    if (accepted || (auto_start && !blocked)) {
++    if (accepted || ((auto_start || released) && !blocked)) {
+         c->request = true;
+     } else if (blocked || cancelled || withdrawn || wait_over) {
+@@ -285,7 +287,10 @@
+     }
+ }
++static bool is_reserved(const conn_t *c, const cycle_t *now)
++{
++    return now->sched_on && now->sched_start_min != now->sched_end_min && !c->skip;
++}
+ static int32_t lamp_of(const conn_t *c, const cycle_t *now)
+ {
+-    const bool reserved = now->sched_on && now->sched_start_min != now->sched_end_min && !c->skip;
+     if (now->car == CAR_NONE) {
+         return LAMP_OFF;
+@@ -297,5 +302,5 @@
+         return LAMP_CHARGING;
+     }
+-    return (c->request || reserved) ? LAMP_WAITING : LAMP_PLUGGED;
++    return (c->request || is_reserved(c, now)) ? LAMP_WAITING : LAMP_PLUGGED;
+ }
+ static void remember_buttons(conn_t *c, const conn_t *prev, const cycle_t *now)
+@@ -343,4 +348,6 @@
+         update_rest(&conns[i], &prev[i], &now[i], load_short);
+         remember_buttons(&conns[i], &prev[i], &now[i]);
++        conns[i].awaiting = now[i].closed && is_reserved(&conns[i], &now[i])
++                            && now[i].car != CAR_NONE && !conns[i].finished;
+     }
+     out->relay_a = conns[CONN_A].relay ? 1 : 0;

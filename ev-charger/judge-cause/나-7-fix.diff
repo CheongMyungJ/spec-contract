@@ -1,0 +1,78 @@
+--- first
++++ fixed
+@@ -133,4 +133,5 @@
+     uint32_t bridge_ticks;
+     bool sun_blocked;
++    int32_t sun_wait_min;
+     bool yielding;
+ } conn_t;
+@@ -139,4 +140,5 @@
+ static uint32_t pair_ticks;
+ static uint32_t sun_ticks;
++static int32_t prev_clock_min;
+ static int32_t prev_room_da;
+ static int32_t good_load_da;
+@@ -173,4 +175,5 @@
+     sun_ticks = 0;
+     prev_room_da = 0;
++    prev_clock_min = -1;
+     good_load_da = 0;
+     bad_load_ticks = LOAD_HOLD_TICKS + 2u;
+@@ -367,4 +370,5 @@
+     c->pause_long = false;
+     c->bridge_ticks = 0;
++    c->sun_wait_min = 0;
+     c->yielding = false;
+ }
+@@ -455,4 +459,33 @@
+     if (waiting_card != CARD_NONE && ++waiting_age > CARD_VALID_TICKS) {
+         waiting_card = CARD_NONE;
++    }
++}
++static int32_t minutes_passed(int32_t now)
++{
++    int32_t passed = 0;
++    if (minute_ok(now)) {
++        if (prev_clock_min >= 0) {
++            passed = (now - prev_clock_min + DAY_MINUTES) % DAY_MINUTES;
++        }
++        prev_clock_min = now;
++    }
++    return passed;
++}
++static void expire_sun_wait(conn_t *c, const conn_in_t *in, int32_t passed_min)
++{
++    if (!is_waiting(c->state) || !in->solar || c->locked || c->pause_from_charge) {
++        c->sun_wait_min = 0;
++        return;
++    }
++    c->sun_wait_min += passed_min;
++    if (c->sun_wait_min < DAY_MINUTES) {
++        return;
++    }
++    c->sun_wait_min = DAY_MINUTES;
++    if (c->sun_blocked) {
++        c->user = CARD_NONE;
++        c->confirmed = false;
++        c->booking_card = CARD_NONE;
++        c->state = ST_IDLE;
+     }
+ }
+@@ -604,8 +637,9 @@
+     }
+ }
+-static void step_cards(int32_t card, const conn_in_t in[], event_t ev[])
++static void step_cards(int32_t card, int32_t passed_min, const conn_in_t in[], event_t ev[])
+ {
+     for (int i = 0; i < CONN_COUNT; i++) {
+         begin_conn(&conns[i], &in[i]);
++        expire_sun_wait(&conns[i], &in[i], passed_min);
+     }
+     expire_cards();
+@@ -954,5 +988,5 @@
+         step_heat(&conns[i], &cin[i]);
+     }
+-    step_cards(in->card_id, cin, ev);
++    step_cards(in->card_id, minutes_passed(in->clock_min), cin, ev);
+     for (int i = 0; i < CONN_COUNT; i++) {
+         was_charging[i] = conns[i].state == ST_CHARGE;

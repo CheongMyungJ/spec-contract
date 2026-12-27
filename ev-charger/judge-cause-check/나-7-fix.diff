@@ -1,0 +1,139 @@
+--- first
++++ fixed
+@@ -38,4 +38,6 @@
+ #define SOLAR_READY_TICKS 600
+ #define SOLAR_BOOST_TICKS 6000
++#define SUN_WAIT_LIMIT_MIN DAY_MIN
++#define CLOCK_UNKNOWN (-1)
+ enum { CAR_NONE = 0, CAR_NOT_READY = 1, CAR_REQUEST = 2, CAR_FULL = 3 };
+ enum { CONN_A, CONN_B, CONN_COUNT };
+@@ -108,4 +110,7 @@
+     int32_t heat_cap_da;
+     int32_t boost_ticks;
++    bool charged;
++    int32_t asked_min;
++    int32_t asked_clock;
+     int32_t last_offer_da;
+     int32_t good_ticks;
+@@ -128,4 +133,5 @@
+ static int32_t load_da;
+ static int32_t load_age;
++static int32_t clock_now;
+ static int32_t sun_da;
+ static int32_t sun_one_ticks;
+@@ -166,4 +172,5 @@
+     load_da = 0;
+     load_age = LOAD_HOLD_TICKS + 1;
++    clock_now = CLOCK_UNKNOWN;
+     sun_da = 0;
+     sun_one_ticks = 0;
+@@ -232,4 +239,6 @@
+     c->wait_ticks = 0;
+     c->boost_ticks = 0;
++    c->asked_min = 0;
++    c->asked_clock = clock_now;
+     c->requested = true;
+ }
+@@ -239,4 +248,5 @@
+     c->confirmed = false;
+     c->user_ticks = 0;
++    c->charged = false;
+ }
+ static void update_sched(conn_t *c, conn_in_t *in)
+@@ -575,4 +585,27 @@
+            (sun_shared(in, i) ? sun_two_ticks : sun_one_ticks) > SOLAR_READY_TICKS;
+ }
++static void update_asked(conn_t *c)
++{
++    if (clock_now == CLOCK_UNKNOWN) {
++        return;
++    }
++    if (c->asked_clock != CLOCK_UNKNOWN) {
++        const int32_t passed = (clock_now - c->asked_clock + DAY_MIN) % DAY_MIN;
++        c->asked_min = min_da(c->asked_min + passed, SUN_WAIT_LIMIT_MIN);
++    }
++    c->asked_clock = clock_now;
++}
++static void expire_sun_waits(const conn_in_t in[CONN_COUNT])
++{
++    for (int i = 0; i < CONN_COUNT; i++) {
++        conn_t *c = &conns[i];
++        update_asked(c);
++        if (c->state == ST_RESTING && !c->charged && c->asked_min >= SUN_WAIT_LIMIT_MIN &&
++            !sun_ready(in, i)) {
++            c->state = ST_PLUGGED;
++            clear_user(c);
++        }
++    }
++}
+ static bool is_ready(const conn_t *c, int32_t car)
+ {
+@@ -664,4 +697,34 @@
+     }
+ }
++static bool must_yield(const conn_in_t in[CONN_COUNT], int i, const bool charging[CONN_COUNT],
++                       const bool lacking[CONN_COUNT], const bool ready[CONN_COUNT], int32_t spare)
++{
++    const int other = CONN_COUNT - 1 - i;
++    const conn_t *o = &conns[other];
++    if (spare >= SPLIT_MIN_DA || in[i].solar || in[i].sched != SCHED_OFF ||
++        !in[other].solar || lacking[other]) {
++        return false;
++    }
++    if (o->state == ST_ORDERED) {
++        return !charging[i];
++    }
++    if (ready[other]) {
++        const bool refills = (o->refill_ticks > 0 && (charging[i] || ready[i])) ||
++                             (o->state == ST_WAITING && o->was_full && charging[i]);
++        return !refills;
++    }
++    return charging[other] || o->state == ST_JOINING;
++}
++static void yield_to_solar(conn_t *c, int32_t car, bool other_charging)
++{
++    if (c->state == ST_RESTING) {
++        c->good_ticks = 0;
++    } else if (is_active(c->state) && car == CAR_REQUEST) {
++        if (c->state == ST_WAITING && c->was_full && other_charging) {
++            c->refill_ticks = REFILL_ORDER_TICKS;
++        }
++        enter_rest(c);
++    }
++}
+ static void start_one(void)
+ {
+@@ -680,4 +743,5 @@
+     bool lacking[CONN_COUNT];
+     bool sunny[CONN_COUNT];
++    bool yields[CONN_COUNT];
+     for (int i = 0; i < CONN_COUNT; i++) {
+         conn_t *c = &conns[i];
+@@ -706,5 +770,14 @@
+         ready[i] = sunny[i] && is_ready(&conns[i], in[i].car);
+     }
++    for (int i = 0; i < CONN_COUNT; i++) {
++        yields[i] = must_yield(in, i, charging, lacking, ready, spare);
++    }
+     rest_without_sun(in, charging, lacking, sunny);
++    for (int i = 0; i < CONN_COUNT; i++) {
++        if (yields[i]) {
++            yield_to_solar(&conns[i], in[i].car, charging[CONN_COUNT - 1 - i]);
++            ready[i] = false;
++        }
++    }
+     if (ready[CONN_A] && ready[CONN_B]) {
+         if (in[CONN_A].solar && in[CONN_B].solar && sun_two_ticks <= SOLAR_READY_TICKS) {
+@@ -813,4 +886,5 @@
+     if (c->state == ST_CHARGING) {
+         c->locked = true;
++        c->charged = true;
+     }
+     if (c->fault != FAULT_NONE) {
+@@ -856,4 +930,6 @@
+           .solar = in->solar_on_b != 0 && in->sched_on_b == 0 },
+     };
++    clock_now = is_minute(in->clock_min) ? in->clock_min : CLOCK_UNKNOWN;
++    expire_sun_waits(cin);
+     update_load(in->home_load_da);
+     const int32_t spare = spare_da(in->home_limit_da);

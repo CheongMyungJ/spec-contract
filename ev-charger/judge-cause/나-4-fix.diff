@@ -1,0 +1,56 @@
+--- first
++++ fixed
+@@ -75,4 +75,5 @@
+     bool window_done;
+     bool skip_next;
++    bool awaiting_window;
+     bool pause_long;
+     uint32_t pause_age[2];
+@@ -284,4 +285,5 @@
+     if (in->sched_on && in->window != WIN_IN) {
+         c->state = ST_BOOK;
++        c->awaiting_window = in->window == WIN_OUT && !c->skip_next;
+         return false;
+     }
+@@ -313,8 +315,9 @@
+         {
+             const bool auto_start = booking && c->state != ST_WAIT;
+-            if (start || auto_start) {
++            const bool released = c->state == ST_BOOK && c->awaiting_window && !in->sched_on;
++            if (start || auto_start || released) {
+                 new_request(c, auto_start);
+                 req->accepted = true;
+-                req->fresh = pressed || auto_start;
++                req->fresh = pressed || auto_start || released;
+             } else if (c->state != ST_WAIT || c->wait_ticks > WAIT_LIMIT_TICKS) {
+                 c->state = ST_IDLE;
+@@ -434,9 +437,9 @@
+     return target_da;
+ }
+-static int32_t lamp_of(const conn_t *c, const conn_in_t *in)
++static int32_t lamp_of(const conn_t *c, int32_t car)
+ {
+     switch (c->state) {
+     case ST_BOOK:
+-        return in->window == WIN_OUT && !c->skip_next ? LAMP_WAITING : LAMP_PLUGGED;
++        return c->awaiting_window ? LAMP_WAITING : LAMP_PLUGGED;
+     case ST_CHARGE:
+         return LAMP_CHARGING;
+@@ -450,5 +453,5 @@
+     case ST_IDLE:
+     default:
+-        return car_plugged(in->car) ? LAMP_PLUGGED : LAMP_OFF;
++        return car_plugged(car) ? LAMP_PLUGGED : LAMP_OFF;
+     }
+ }
+@@ -491,7 +494,7 @@
+     out->relay_a = conns[0].state == ST_CHARGE;
+     out->offer_a_da = conns[0].last_offer_da;
+-    out->lamp_a = lamp_of(&conns[0], &cin[0]);
++    out->lamp_a = lamp_of(&conns[0], in->car_a);
+     out->relay_b = conns[1].state == ST_CHARGE;
+     out->offer_b_da = conns[1].last_offer_da;
+-    out->lamp_b = lamp_of(&conns[1], &cin[1]);
+-}
++    out->lamp_b = lamp_of(&conns[1], in->car_b);
++}

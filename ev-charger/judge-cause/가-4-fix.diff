@@ -1,0 +1,52 @@
+--- first
++++ fixed
+@@ -50,4 +50,5 @@
+     bool skip;
+     bool was_open;
++    bool sched_wait;
+ } conn_state_t;
+ typedef struct {
+@@ -66,4 +67,5 @@
+     bool closed;
+     bool start_press;
++    bool sched_off;
+     bool start_req;
+     bool over_cut;
+@@ -76,4 +78,8 @@
+     bool join_hold;
+ } conn_now_t;
++static bool starts_new(const conn_now_t *n)
++{
++    return n->start_press || n->auto_start || n->sched_off;
++}
+ typedef struct {
+     int32_t limit_da;
+@@ -162,6 +168,9 @@
+ {
+     n->start_press = n->start && !p->start_held;
+-    n->start_req = n->start && !n->stop && !n->over_cut && !n->closed &&
++    const bool btn_req = n->start && !n->stop && !n->over_cut && !n->closed &&
+                    (n->start_press || (p->stop_held && p->hold_live));
++    n->sched_off = p->sched_wait && !n->open && !n->closed && n->car == CAR_REQUEST &&
++                   !n->stop && !p->stop_held;
++    n->start_req = btn_req || n->sched_off;
+     n->pre_wait = p->paused || p->join_left_ms > 0;
+     n->rest_cancel = (p->paused && n->stop) ||
+@@ -189,6 +198,5 @@
+     const bool both_ready = n[CONN_A].ready && n[CONN_B].ready;
+     const bool join_late = both_ready && h->room_da >= JOIN_LATE_ROOM_DA && pa->paused && pb->paused;
+-    const bool join_press = both_ready && (n[CONN_A].start_press || n[CONN_A].auto_start) &&
+-                            (n[CONN_B].start_press || n[CONN_B].auto_start) &&
++    const bool join_press = both_ready && starts_new(&n[CONN_A]) && starts_new(&n[CONN_B]) &&
+                             !pa->relay && !pb->relay && !n[CONN_A].pre_wait && !n[CONN_B].pre_wait;
+     FOR_EACH_CONN(k) {
+@@ -339,6 +347,7 @@
+         remember_buttons(&p.c[k], c, &n[k]);
+         remember_skip(&p.c[k], c, &n[k]);
+-        const bool waiting = c->pending || c->paused || n[k].join_hold ||
+-                             sched_waiting(&p.c[k], c, &n[k]);
++        const bool sched_wait = sched_waiting(&p.c[k], c, &n[k]);
++        const bool waiting = c->pending || c->paused || n[k].join_hold || sched_wait;
++        c->sched_wait = sched_wait && n[k].closed;
+         c->lamp = lamp_for(n[k].car, c->relay, waiting, p.c[k].lamp);
+     }

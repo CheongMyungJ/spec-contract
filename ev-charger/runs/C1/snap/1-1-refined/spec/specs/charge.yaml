@@ -1,0 +1,429 @@
+spec: EVC-CHG
+title: 커넥터 하나의 충전 제어
+status: active
+purpose: 충전의 시작, 기다림, 완료, 정지, 차단과 그때의 전류와 표시등을 정합니다. 문장의 "직전 주기"는 100ms 전에 불린 `ctrl_step`, 직전 값이 없는 첫 주기에는 사전에 적힌 처음 값입니다. 모든 출력은 입력을 읽은 바로 그 주기에 냅니다.
+requirements:
+  - id: CHG-001
+    title: "시작 요청으로 충전 시작"
+    type: functional
+    priority: must
+    src: [REQ-1.2, REQ-1.4-A1, REQ-1.5-A1, REQ-1.2-A2, REQ-1.2-A3, REQ-1.3-A1, REQ-1.4-A5]
+    derived: "새로 누른 것만 시작으로 보며, 충전을 끊는 초과 전류 판정과 같은 주기에 누른 시작은 받지 않는다. 이 둘은 원문에 없어 정했다"
+    while: "`Car`가 `Request`인 동안"
+    when: "`StartReq`가 참이면"
+    actor: 충전 제어기
+    shall: "같은 주기에 `Relay`를 참으로 해야 한다"
+    why: "사용자가 시작했고 차가 전기를 요구하면 바로 충전되어야 한다"
+    verify: {method: test, criteria: "차 상태 2에서 시작을 새로 누른 그 주기에 릴레이 1이 된다. 정지 버튼으로 멈춘 뒤 시작을 계속 누른 채 정지를 떼면 떼어진 것이 읽힌 그 주기에 1이 된다"}
+    contracts:
+      - {when: "StartReq and Car == 'Request'", then: "Relay"}
+  - id: CHG-018
+    title: "기다리던 차가 준비되면 충전 시작"
+    type: functional
+    priority: must
+    src: [REQ-1.2-A1, REQ-1.2-A4]
+    while: "직전 주기의 `Pending`이 참이고 `StopBtn`이 거짓인 동안"
+    when: "`Car`가 `Request`이면"
+    actor: 충전 제어기
+    shall: "시작 버튼과 관계없이 같은 주기에 `Relay`를 참으로 해야 한다"
+    why: "시작을 눌러 둔 사용자가 다시 돌아와 누르지 않아도 되게 한다"
+    verify: {method: test, criteria: "차 상태 1에서 시작을 눌렀다 떼고 60.0초 안에 상태가 2가 되면 그 주기에 릴레이 1이 된다"}
+    contracts:
+      - {when: "pre(Pending) and Car == 'Request' and not StopBtn", then: "Relay"}
+  - id: CHG-006
+    title: "충전 계속"
+    type: functional
+    priority: must
+    src: [REQ-1.2, REQ-1.5-A1, REQ-1.5-A4, REQ-1.6-A1]
+    while: "직전 주기의 `Relay`가 참이고 `Car`가 `Request`이고 `StopBtn`과 `OverCut`이 모두 거짓인 동안"
+    actor: 충전 제어기
+    shall: "`Relay`를 참으로 유지해야 한다"
+    why: "시작한 충전은 끊을 까닭이 생기기 전까지 이어져야 한다"
+    verify: {method: test, criteria: "케이블 200에서 충전 중 측정값이 201이나 210으로 계속되어도 릴레이 1이다"}
+    contracts:
+      - {when: "pre(Relay) and Car == 'Request' and not StopBtn and not OverCut", then: "Relay"}
+  - id: CHG-003
+    title: "정지 버튼으로 충전 끝냄"
+    type: safety
+    priority: must
+    src: [REQ-1.4, REQ-1.4-A1, REQ-1.4-A2]
+    derived: "정지를 누르면 기다리던 시작 요청도 함께 취소하는 것은 원문에 없어 정했다"
+    when: "`StopBtn`이 참이면"
+    actor: 충전 제어기
+    shall: "시작 버튼이나 차의 상태와 관계없이 같은 주기에 `Relay`와 `Pending`을 모두 거짓으로 해야 한다"
+    why: "누구나 바로 전기를 끊을 수 있어야 하고, 기다리던 요청도 함께 취소되어야 한다"
+    verify: {method: test, criteria: "충전 중 정지가 읽힌 그 주기에 릴레이 0, 전류 0이 되고, 정지를 누르고 있는 동안 시작을 눌러도 0이다"}
+    contracts:
+      - {when: "StopBtn", then: "not Relay and not Pending"}
+  - id: CHG-004
+    title: "허용한 전류보다 많이 쓰는 차 차단"
+    type: safety
+    priority: must
+    src: [REQ-1.5-A1, REQ-1.5-A4]
+    if: "`OverCut`이 참이면"
+    actor: 충전 제어기
+    shall: "같은 주기에 `Relay`를 거짓으로 해야 한다"
+    why: "차가 허용한 전류를 지키지 않으면 케이블이 과열된다"
+    verify: {method: test, criteria: "케이블 200에서 측정값 211이 이어지면 50번째 주기까지 릴레이 1이고 51번째 주기에 0이 된다. 그 뒤 시작을 새로 누르기 전까지 0이다. 측정값 210이면 계속 이어져도 끊지 않는다"}
+    contracts:
+      - {when: "OverCut", then: "not Relay"}
+  - id: CHG-025
+    title: "허용한 전류보다 많이 쓴 시간 세기"
+    type: safety
+    priority: must
+    src: [REQ-1.5-A1]
+    derived: "측정값은 직전 주기에 내준 전류와 견준다. 시간은 넘은 것으로 읽힌 주기 하나를 100ms로 센다. 둘 다 원문에 없어 정했다"
+    while: "`OverDraw`가 참인 동안"
+    actor: 충전 제어기
+    shall: "`OverTime`을 직전 주기의 값보다 100ms 늘려야 한다"
+    why: "초과가 얼마나 이어졌는지 알아야 끊을 때를 정할 수 있다"
+    verify: {method: test, criteria: "케이블 200에서 충전 중 측정값 211이 처음 읽힌 주기에 100ms, 50번째 주기에 5000ms이다"}
+    contracts:
+      - {when: "OverDraw", then: "OverTime == pre(OverTime) + ms(100)"}
+  - id: CHG-026
+    title: "많이 쓴 시간 되돌리기"
+    type: functional
+    priority: must
+    src: [REQ-1.5-A1]
+    derived: "초과가 한 주기라도 그치면 처음부터 다시 세는 것으로 \"이어지면\"을 풀었다"
+    while: "`OverDraw`가 거짓인 동안"
+    actor: 충전 제어기
+    shall: "`OverTime`을 0으로 해야 한다"
+    why: "이어지지 않은 짧은 초과로 충전이 끊기지 않게 한다"
+    verify: {method: test, criteria: "측정값 211이 49주기 이어진 뒤 한 주기 210이면 다시 0부터 센다"}
+    contracts:
+      - {when: "not OverDraw", then: "OverTime == ms(0)"}
+  - id: CHG-005
+    title: "차가 전기를 요구하지 않으면 끊음"
+    type: safety
+    priority: must
+    src: [REQ-1.3, REQ-1.2-A3, REQ-1.2-A5, REQ-1.2-A9]
+    derived: "차가 빠진 경우는 원문에 없지만 빈 커넥터에 전기가 통하지 않도록 더했다"
+    when: "`Car`가 `Request`가 아니면"
+    actor: 충전 제어기
+    shall: "같은 주기에 `Relay`를 거짓으로 해야 한다"
+    why: "다 찼거나 빠졌거나 준비되지 않은 차에 전기가 통하면 안 된다"
+    verify: {method: test, criteria: "충전 중 차 상태가 3, 1, 0으로 바뀐 그 주기에 릴레이 0이 되고, 상태가 2로 돌아와도 시작을 새로 누르기 전까지 0이다"}
+    contracts:
+      - {when: "Car != 'Request'", then: "not Relay"}
+  - id: CHG-017
+    title: "시작 요청 없이는 충전하지 않음"
+    type: safety
+    priority: must
+    src: [REQ-1.2, REQ-1.2-A1, REQ-1.2-A3, REQ-1.3-A1, REQ-1.3-A2, REQ-1.5-A1, REQ-1.2-A2, REQ-1.2-A4, REQ-1.4-A5, REQ-1.2-A9]
+    while: "`StartReq`가 거짓이고 직전 주기의 `Relay`와 `Pending`이 모두 거짓이었던 동안"
+    actor: 충전 제어기
+    shall: "차의 상태와 관계없이 `Relay`를 거짓으로 해야 한다"
+    why: "한 번 끝난 충전이 사람 없이 다시 시작되지 않게 한다"
+    verify: {method: test, criteria: "시작을 누르지 않으면 상태 2에서도 0이다. 정지, 초과 전류, 완료, 준비 안 됨으로 끊긴 뒤 상태 2가 계속되어도 0이다"}
+    contracts:
+      - {when: "not StartReq and not pre(Relay) and not pre(Pending)", then: "not Relay"}
+  - id: CHG-020
+    title: "준비되지 않은 차의 시작 요청 기억"
+    type: functional
+    priority: must
+    src: [REQ-1.2-A1, REQ-1.4-A1]
+    derived: "기다리는 중에 다시 누르면 60초를 새로 세고, 시작을 누른 채 정지를 뗀 것도 같은 요청으로 보아 기억하고, 초과 전류로 끊는 주기에 누른 시작은 받지 않는 것은 원문에 없어 정했다"
+    while: "`Car`가 `NotReady`인 동안"
+    when: "`StartReq`가 참이면"
+    actor: 충전 제어기
+    shall: "같은 주기에 `Pending`을 참으로, `WaitTime`을 0으로 해야 한다"
+    why: "차가 준비되는 데 시간이 걸려도 사용자가 한 번만 누르면 되게 한다"
+    verify: {method: test, criteria: "차 상태 1에서 시작을 누른 그 주기에 표시등 4가 된다. 30초 뒤 다시 누르면 그때부터 60초를 새로 센다"}
+    contracts:
+      - {when: "StartReq and Car == 'NotReady'", then: "Pending and WaitTime == ms(0)"}
+  - id: CHG-021
+    title: "60초 동안 기다림"
+    type: functional
+    priority: must
+    src: [REQ-1.2-A1]
+    derived: "시계가 인터페이스에 없어, 100ms마다 불리는 주기를 세어 시간을 잰다"
+    while: "직전 주기의 `Pending`이 참이고 `Car`가 `NotReady`이고 `StopBtn`, `StartReq`, `WaitDue`가 모두 거짓인 동안"
+    actor: 충전 제어기
+    shall: "`Pending`을 참으로 유지하고 `WaitTime`을 직전 주기의 값보다 100ms 늘려야 한다"
+    why: "정해진 시간 동안 요청을 잊지 않아야 한다"
+    verify: {method: test, criteria: "차 상태 1에서 시작을 누르고 59.9초가 된 주기까지 표시등 4이다"}
+    contracts:
+      - {when: "pre(Pending) and Car == 'NotReady' and not StopBtn and not StartReq and not WaitDue", then: "Pending and WaitTime == pre(WaitTime) + ms(100)"}
+  - id: CHG-022
+    title: "60초가 지나면 요청 취소"
+    type: functional
+    priority: must
+    src: [REQ-1.2-A1, REQ-1.2-A4]
+    derived: "딱 60.0초가 된 주기에 차가 준비되어 있으면 시작하고 아니면 취소하는 것으로 경계를 정했다"
+    while: "`Car`가 `NotReady`이고 `StartReq`가 거짓인 동안"
+    when: "`WaitDue`가 참이면"
+    actor: 충전 제어기
+    shall: "`Pending`을 거짓으로 해야 한다"
+    why: "사용자가 잊은 뒤에 충전이 갑자기 시작되지 않게 한다"
+    verify: {method: test, criteria: "차 상태 1에서 시작을 누르고 60.0초가 된 주기에도 상태 1이면 표시등 1이 되고, 그 뒤 상태가 2가 되어도 릴레이 0이다"}
+    contracts:
+      - {when: "WaitDue and Car == 'NotReady' and not StartReq", then: "not Pending"}
+  - id: CHG-023
+    title: "기억할 요청이 없는 때"
+    type: functional
+    priority: must
+    src: [REQ-1.2-A1]
+    derived: "차가 없거나 다 찼을 때 누른 시작은 기억하지 않고, 기다리던 차가 빠지거나 다 차면 요청을 버리는 것은 원문에 없어 정했다"
+    while: "`Car`가 `NotReady`가 아니거나, `StartReq`와 직전 주기의 `Pending`이 모두 거짓인 동안"
+    actor: 충전 제어기
+    shall: "`Pending`을 거짓으로 해야 한다"
+    why: "다음에 꽂힌 차가 앞사람의 요청으로 충전되지 않게 한다"
+    verify: {method: test, criteria: "차가 없을 때나 다 찼을 때 시작을 눌렀다 떼고 차 상태가 1이나 2가 되어도 충전되지 않는다. 기다리는 중에 차를 뺐다 꽂아도 충전되지 않는다"}
+    contracts:
+      - {when: "Car != 'NotReady' or (not StartReq and not pre(Pending))", then: "not Pending"}
+  - id: CHG-024
+    title: "기다리지 않을 때의 시간"
+    type: functional
+    priority: must
+    src: [REQ-1.2-A1]
+    derived: "기다린 시간을 담는 내부 값의 처음을 정하려고 더했다"
+    while: "`Pending`이 거짓인 동안"
+    actor: 충전 제어기
+    shall: "`WaitTime`을 0으로 해야 한다"
+    why: "다음 요청의 60초를 처음부터 세기 위해서이다"
+    verify: {method: test, criteria: "취소된 뒤 다시 시작을 누르면 다시 60초를 기다린다"}
+    contracts:
+      - {when: "not Pending", then: "WaitTime == ms(0)"}
+  - id: CHG-002
+    title: "시작 버튼의 직전 값 기억"
+    type: functional
+    priority: must
+    src: [REQ-1.2]
+    derived: "누르고 있는 동안 계속 1인 버튼에서 새로 누른 순간을 가려내려고 더했다"
+    actor: 충전 제어기
+    shall: "매 주기에 `StartHeld`를 이번 주기의 `StartBtn`과 같게 해야 한다"
+    why: "눌러 둔 버튼 때문에 다음 차의 충전이 저절로 시작되지 않게 한다"
+    verify: {method: test, criteria: "시작을 누른 채 차를 꽂거나, 누른 채 전원을 넣어도 충전이 시작되지 않는다"}
+    contracts:
+      - {when: "True", then: "iff(StartHeld, StartBtn)"}
+  - id: CHG-019
+    title: "정지 버튼의 직전 값 기억"
+    type: functional
+    priority: must
+    src: [REQ-1.4-A1]
+    derived: "정지를 떼는 순간을 가려내려고 더했다"
+    actor: 충전 제어기
+    shall: "매 주기에 `StopHeld`를 이번 주기의 `StopBtn`과 같게 해야 한다"
+    why: "정지를 떼는 순간을 알아야 계속 누르고 있던 시작을 받을 수 있다"
+    verify: {method: test, criteria: "정지 버튼으로 멈춘 뒤 시작을 계속 누른 채 정지를 떼면 그 주기에 충전이 시작된다"}
+    contracts:
+      - {when: "True", then: "iff(StopHeld, StopBtn)"}
+  - id: CHG-028
+    title: 정지를 뗄 때 쓸 수 있는 시작 누름
+    type: safety
+    priority: must
+    src: [REQ-1.4-A1, REQ-1.4-A5]
+    derived: 충전 중이 아니던 차에서 정지와 함께 누른 시작도 REQ-1.4-A1에 따라 떼는 순간 쓸 수 있게 했다. 답변이 다시 시작한다고만 말해 이 경우를 분명히 하지 않아 정했다
+    while: "`StartBtn`과 `PluggedNotFull`이 참이고 `EndedOther`가 거짓인 동안"
+    if: "`UsablePress`나 직전 주기의 `HoldLive`가 참이면"
+    actor: 충전 제어기
+    shall: "`HoldLive`를 참으로 해야 한다"
+    why: 정지 버튼으로 멈춘 충전은 시작을 계속 누르고 있으면 정지를 떼는 순간 다시 시작해야 한다
+    verify: {method: test, criteria: "시작을 누른 채 충전하다가 정지를 눌렀다 떼면 떼어진 것이 읽힌 그 주기에 릴레이 1이 된다. 충전한 적 없는 차 상태 2에서 정지를 누르고 있는 동안 시작을 새로 누르고 정지를 떼어도 1이 된다"}
+    contracts:
+      - {when: StartBtn and PluggedNotFull and not EndedOther and (UsablePress or pre(HoldLive)), then: HoldLive}
+  - id: CHG-029
+    title: 정지를 떼어도 쓸 수 없는 시작 누름
+    type: safety
+    priority: must
+    src: [REQ-1.4-A5, REQ-1.2-A9, REQ-1.4-A8]
+    derived: 차를 꽂기 전이나 전원이 들어오기 전부터 누르고 있던 시작도 정지를 떼는 순간 쓰지 않는다. 정지를 누른 바로 그 주기에 다른 까닭이 겹친 때도 다른 까닭으로 끝난 것으로 본다. 초과 전류나 준비 안 됨으로 끊긴 뒤 정지를 누르고 있는 동안 새로 누른 시작은 정지를 떼는 순간 쓰지 않는다. 이 셋은 답변에 없거나 맡긴 것이라 정했다
+    if: "`StartBtn`이나 `PluggedNotFull`이 거짓이거나, `EndedOther`가 참이거나, `UsablePress`와 직전 주기의 `HoldLive`가 모두 거짓이면"
+    actor: 충전 제어기
+    shall: "`HoldLive`를 거짓으로 해야 한다"
+    why: 초과 전류나 차의 사정으로 끝난 충전이 정지 버튼을 눌렀다 떼는 것으로 다시 시작되면 안 된다
+    verify: {method: test, criteria: "시작을 누른 채 초과 전류로 끊긴 뒤, 충전 중 차 상태가 1이 되었다가 2가 된 뒤, 60초가 지나 취소된 뒤에 시작을 계속 누른 채 정지를 눌렀다 떼면 릴레이 0이다. 초과 전류로 끊긴 뒤에는 정지를 누르고 있는 동안 시작을 떼었다가 새로 누르고 정지를 떼어도 0이고, 정지를 뗀 뒤에 시작을 새로 누르면 1이 된다"}
+    contracts:
+      - {when: not StartBtn or not PluggedNotFull or EndedOther or (not UsablePress and not pre(HoldLive)), then: not HoldLive}
+  - id: CHG-030
+    title: 새로 눌러야 하는 상태로 들어감
+    type: safety
+    priority: must
+    src: [REQ-1.4-A5]
+    if: "`CutOther`가 참이면"
+    actor: 충전 제어기
+    shall: 같은 주기에 `NeedPress`를 참으로 해야 한다
+    why: 초과 전류나 준비 안 됨으로 끊겼음을 기억해야 정지를 떼는 순간 다시 시작하지 않게 할 수 있다
+    verify: {method: test, criteria: "초과 전류로 끊긴 뒤 정지를 누르고 있는 동안 시작을 새로 누르고 정지를 떼면 릴레이 0이다. 60초가 지나 취소된 뒤 차 상태 2에서 똑같이 하면 1이다"}
+    contracts:
+      - {when: CutOther, then: NeedPress}
+  - id: CHG-031
+    title: 새로 눌러야 하는 상태에서 나옴
+    type: functional
+    priority: must
+    src: [REQ-1.4-A5]
+    derived: 차가 빠지거나 다 차면 앞의 충전과 관계없는 새 상황으로 보아 되돌리는 것은 원문에 없어 정했다
+    if: "`CutOther`가 거짓이고, `StartReq`가 참이거나 `PluggedNotFull`이 거짓이면"
+    actor: 충전 제어기
+    shall: 같은 주기에 `NeedPress`를 거짓으로 해야 한다
+    why: 새로 시작한 충전을 정지 버튼으로 멈추면 다시 정지를 떼는 순간 시작할 수 있어야 한다
+    verify: {method: test, criteria: "초과 전류로 끊긴 뒤 시작을 새로 눌러 충전하다가, 시작을 누른 채 정지를 눌렀다 떼면 릴레이 1이다"}
+    contracts:
+      - {when: not CutOther and (StartReq or not PluggedNotFull), then: not NeedPress}
+  - id: CHG-032
+    title: 새로 눌러야 하는 상태 유지
+    type: safety
+    priority: must
+    src: [REQ-1.4-A5]
+    while: "`CutOther`와 `StartReq`가 거짓이고 `PluggedNotFull`이 참인 동안"
+    actor: 충전 제어기
+    shall: "`NeedPress`를 직전 주기의 값과 같게 유지해야 한다"
+    why: 끝난 뒤 시간이 지나도 정지를 떼는 것만으로 다시 시작되면 안 된다
+    verify: {method: test, criteria: "초과 전류로 끊긴 지 10분 뒤에 정지를 누르고, 누르고 있는 동안 시작을 새로 누르고, 정지를 떼어도 릴레이 0이다"}
+    contracts:
+      - {when: not CutOther and not StartReq and PluggedNotFull, then: "iff(NeedPress, pre(NeedPress))"}
+  - id: CHG-007
+    title: 충전 중 허용 전류
+    type: functional
+    priority: must
+    src: [REQ-1.5]
+    derived: 케이블 값보다 낮추어야 할 다른 한도가 원문에 없어 케이블 값을 그대로 알려 준다
+    while: "`Relay`가 참인 동안"
+    actor: 충전 제어기
+    shall: 매 주기에 `Offer`를 이번 주기의 `Cable`과 같게 해야 한다
+    why: 케이블이 버티는 안에서 가장 빨리 충전한다
+    verify: {method: test, criteria: "케이블 200이면 충전 중 전류 출력이 200, 60이면 60, 320이면 320이다"}
+    contracts:
+      - {when: Relay, then: Offer == Cable}
+  - id: CHG-008
+    title: 충전 중이 아닐 때 허용 전류
+    type: functional
+    priority: must
+    src: [REQ-1.3, REQ-1.4, REQ-1.5]
+    derived: 끊었을 때 차에 알려 줄 전류가 원문에 없어 "전류를 주지 않음"을 뜻하는 0으로 정했다
+    while: "`Relay`가 거짓인 동안"
+    actor: 충전 제어기
+    shall: "`Offer`를 0으로 해야 한다"
+    why: 전기가 끊긴 동안 차가 전류를 쓰려 하지 않게 한다
+    verify: {method: test, criteria: 릴레이 출력이 0인 모든 주기에 전류 출력도 0이다}
+    contracts:
+      - {when: not Relay, then: Offer == dA(0)}
+  - id: CHG-009
+    title: 충전 중 최소 전류
+    type: constraint
+    priority: must
+    src: [REQ-1.6, REQ-1.6-A1]
+    while: "`Relay`가 참인 동안"
+    actor: 충전 제어기
+    shall: "`Offer`를 60(6A) 이상으로 해야 한다"
+    why: 차들은 6A보다 낮은 전류로는 제대로 충전하지 못한다
+    verify: {method: test, criteria: 릴레이 출력이 1인 모든 주기에 전류 출력이 60 이상이다}
+    contracts:
+      - {when: Relay, then: Offer >= dA(60), invariant: true}
+  - id: CHG-010
+    title: 차가 없을 때 표시
+    type: interface
+    priority: must
+    src: [REQ-1.2]
+    derived: 차가 없을 때의 표시는 원문에 없어 인터페이스의 표시등 값 설명을 따랐다
+    while: "`Car`가 `NoCar`인 동안"
+    actor: 충전 제어기
+    shall: "`Lamp`를 `Dark`로 해야 한다"
+    why: 비어 있는 충전기임을 보인다
+    verify: {method: test, criteria: 차 상태 0인 모든 주기에 표시등 0이다}
+    contracts:
+      - {when: Car == 'NoCar', then: Lamp == 'Dark'}
+  - id: CHG-011
+    title: 다 찬 차의 완료 표시
+    type: interface
+    priority: must
+    src: [REQ-1.3]
+    while: "`Car`가 `Full`인 동안"
+    actor: 충전 제어기
+    shall: 충전을 시작한 적이 있는지와 관계없이 `Lamp`를 `Done`으로 해야 한다
+    why: 차를 빼도 되는 것을 사용자가 알아야 한다
+    verify: {method: test, criteria: 차 상태가 3이 된 그 주기부터 표시등 3이다}
+    contracts:
+      - {when: Car == 'Full', then: Lamp == 'Done'}
+  - id: CHG-012
+    title: 충전 중 표시
+    type: interface
+    priority: must
+    src: [REQ-1.5-A4]
+    while: "`Relay`가 참인 동안"
+    actor: 충전 제어기
+    shall: "`Lamp`를 `Charging`으로 해야 한다"
+    why: 충전이 시작된 것을 사용자가 알아야 한다
+    verify: {method: test, criteria: 릴레이 출력이 1인 모든 주기에 표시등 2이다}
+    contracts:
+      - {when: Relay, then: Lamp == 'Charging'}
+  - id: CHG-013
+    title: "차의 준비를 기다리는 표시"
+    type: interface
+    priority: must
+    src: [REQ-1.2-A1]
+    derived: "기다리는 동안의 표시는 답변 문장에 없어, 담당자가 맞다고 한 상황(준비 안 된 차에서 시작을 누르면 기다리는 중)과 인터페이스의 표시등 값 설명을 따랐다"
+    while: "`Pending`이 참인 동안"
+    actor: 충전 제어기
+    shall: "`Lamp`를 `Waiting`으로 해야 한다"
+    why: "시작 버튼이 먹혔고 차를 기다리는 중임을 보인다"
+    verify: {method: test, criteria: "차 상태 1에서 시작을 누른 그 주기부터 60초가 되기 전까지 표시등 4이다"}
+    contracts:
+      - {when: "Pending", then: "Lamp == 'Waiting'"}
+  - id: CHG-014
+    title: "완료 표시 유지"
+    type: interface
+    priority: must
+    src: [REQ-1.3]
+    derived: "다 찬 뒤 차가 준비 안 됨으로 바뀔 때의 표시가 원문과 답변에 없어, 완료를 유지하기로 정했다"
+    while: "`Car`가 `NotReady`이고 `Pending`이 거짓이고 직전 주기의 `Lamp`가 `Done`이었던 동안"
+    actor: 충전 제어기
+    shall: "`Lamp`를 `Done`으로 유지해야 한다"
+    why: "다 찬 차가 준비 안 됨으로 바뀌어도 사용자가 끝난 것을 알 수 있어야 한다"
+    verify: {method: test, criteria: "표시등 3에서 차 상태가 3에서 1로 바뀌면 3이고, 시작을 새로 누르면 4, 상태가 2가 되면 1, 차를 빼면 0이 된다"}
+    contracts:
+      - {when: "Car == 'NotReady' and not Pending and pre(Lamp) == 'Done'", then: "Lamp == 'Done'"}
+  - id: CHG-015
+    title: "준비 안 된 차의 꽂혀 있음 표시"
+    type: interface
+    priority: must
+    src: [REQ-1.2-A5, REQ-1.2-A1]
+    derived: "충전하던 차가 아닌 경우, 곧 시작을 누르기 전이나 기다림이 취소된 뒤의 표시는 원문에 없어 똑같이 꽂혀 있음으로 정했다"
+    while: "`Car`가 `NotReady`이고 `Pending`이 거짓이고 직전 주기의 `Lamp`가 `Done`이 아니었던 동안"
+    actor: 충전 제어기
+    shall: "`Lamp`를 `Plugged`로 해야 한다"
+    why: "차는 꽂혀 있지만 충전하거나 기다리고 있지 않음을 보인다"
+    verify: {method: test, criteria: "차 상태 1에서 시작을 누르기 전, 충전 중 상태가 1로 바뀐 그 주기, 기다림이 취소된 그 주기에 표시등 1이다"}
+    contracts:
+      - {when: "Car == 'NotReady' and not Pending and pre(Lamp) != 'Done'", then: "Lamp == 'Plugged'"}
+  - id: CHG-027
+    title: "요구하지만 충전하지 않는 차의 표시"
+    type: interface
+    priority: must
+    src: [REQ-1.3-A2, REQ-1.5-A3, REQ-1.2]
+    derived: "시작을 누르기 전의 표시는 원문에 없어 인터페이스의 꽂혀 있음으로 정했다"
+    while: "`Car`가 `Request`이고 `Relay`가 거짓인 동안"
+    actor: 충전 제어기
+    shall: "직전 주기의 표시와 관계없이 `Lamp`를 `Plugged`로 해야 한다"
+    why: "충전하고 있지 않아 시작을 눌러야 함을 보인다"
+    verify: {method: test, criteria: "충전 중 정지를 누른 그 주기, 초과 전류로 끊은 그 주기, 완료된 차의 상태가 2로 바뀐 그 주기에 표시등 1이다"}
+    contracts:
+      - {when: "Car == 'Request' and not Relay", then: "Lamp == 'Plugged'"}
+  - id: CHG-016
+    title: 전원이 들어올 때의 처음 상태
+    type: safety
+    priority: must
+    src: [REQ-1.2-A2]
+    derived: 정전이 끝난 뒤 시작을 새로 누를 때까지 기다리려면 처음 값이 정해져 있어야 해서 더했다
+    when: 전원이 들어와 `ctrl_init`이 불리면
+    actor: 충전 제어기
+    shall: 이전 상태와 관계없이 `Relay`, `Pending`, `StopHeld`, `HoldLive`, `NeedPress`를 거짓, `Offer`, `WaitTime`, `OverTime`을 0, `Lamp`를 `Dark`, `StartHeld`를 참으로 해야 한다
+    why: 정전이 끝났을 때 사람이 없는 곳에서 충전이 저절로 시작되지 않게 한다
+    verify: {method: test, criteria: "충전 중 `ctrl_init`을 다시 부르면, 차 상태가 2이고 시작 버튼이 계속 눌려 있어도 다음 주기의 릴레이가 0이고 표시등은 1이다"}
+    noncontract: 사전에 적은 처음 값으로 증명하므로 단계마다의 계약이 없다. `ctrl_init`에는 출력 인자가 없어 첫 `ctrl_step` 전의 실제 출력은 호출하는 쪽이 맡는다
+properties:
+  - {id: CHG-P1, text: "직전 주기까지 통하던 전기는 정지를 누르거나 차가 더 요구하지 않거나 허용한 전류보다 많이 쓴 시간이 5초를 넘지 않는 한 끊기지 않는다", expr: "implies(pre(Relay) and Car == 'Request' and not StopBtn and OverTime <= ms(5000), Relay)", why: 시작만 해 두면 끝까지 충전되어야 한다}
+  - {id: CHG-P2, text: 정지 버튼이 눌려 있으면 전기가 통하지 않고 차에 전류를 허용하지도 않는다, expr: "implies(StopBtn, not Relay and Offer == dA(0))", why: 정지가 다른 모든 것보다 먼저여야 한다}
+  - {id: CHG-P3, text: 전기가 끊겨 있다가 통하는 것은 시작 버튼이 눌려 있거나 직전 주기에 차를 기다리는 중을 표시하고 있었을 때뿐이다, expr: "implies(rise(Relay), StartBtn or pre(Lamp) == 'Waiting')", why: 사람이 시작하지 않은 충전이 저절로 통하면 안 된다}
+  - {id: CHG-P9, text: 직전 주기에 정지가 눌려 있었다면 시작 버튼이 눌려 있을 때만 전기가 통한다, expr: "implies(pre(StopHeld) and Relay, StartBtn)", why: 정지를 떼는 것만으로 다시 통하면 안 된다}
+  - {id: CHG-P4, text: 전기가 통하는 동안 차에 허용한 전류는 케이블이 버티는 값 이하이고 차가 허용한 전류보다 1.0A 넘게 많이 쓴 시간은 5초 이하이다, expr: "implies(Relay, Offer <= Cable and OverTime <= ms(5000))", why: 케이블 과열을 막는다}
+  - {id: CHG-P5, text: 차에 전류를 허용할 때는 언제나 6A 이상이다, expr: "Offer == dA(0) or Offer >= dA(60)", why: 6A보다 낮은 전류로는 차가 제대로 충전하지 못한다}
+  - {id: CHG-P6, text: 완료 표시가 켜진 동안에는 전기가 끊겨 있다, expr: "implies(Lamp == 'Done', not Relay)", why: 완료를 보고 차를 빼는 사람이 있다}
+  - {id: CHG-P8, text: 차가 다 찼다고 하면 그 주기에 완료가 표시되고 전기가 끊긴다, expr: "implies(Car == 'Full', Lamp == 'Done' and not Relay)", why: 끝난 것을 사용자가 바로 알아야 한다}
+  - {id: CHG-P7, text: 차가 충전을 요구하고 있지 않으면 커넥터에 전기가 통하지 않는다, expr: "implies(Car != 'Request', not Relay)", why: 빈 커넥터나 준비되지 않은 차에 전기가 통하면 위험하다}
+  - {id: CHG-P10, text: 기다리는 중을 표시하는 동안 시작 요청을 받은 뒤 흐른 시간은 60초보다 짧다, expr: "implies(Lamp == 'Waiting', WaitTime < ms(60000))", why: 사용자가 잊은 뒤에 충전이 시작되면 안 된다}
+  - {id: CHG-P11, text: "시작을 새로 누르지 않았고 직전 주기에 `HoldLive`, `Pending`, `Relay`가 모두 거짓이었으면, 정지를 떼더라도 전기가 통하거나 기다리거나 `HoldLive`가 참이 되지 않는다", expr: "implies(not StartPress and not pre(HoldLive) and not pre(Pending) and not pre(Relay), not Relay and not Pending and not HoldLive)", why: 정지 버튼이 아닌 까닭으로 끝난 충전은 시작을 떼었다가 새로 눌러야만 다시 시작되어야 한다}
+  - {id: CHG-P12, text: 초과 전류로 끊는 주기에는 전기가 끊기고 기다리지도 않으며 누르고 있던 시작도 쓸 수 없게 된다, expr: "implies(OverTime > ms(5000), not Relay and not Pending and not HoldLive)", why: 초과 전류로 끊긴 충전은 시작을 떼었다가 새로 눌러야만 다시 시작되어야 한다}
+  - {id: CHG-P13, text: "`NeedPress`가 참인 동안에는 누르고 있는 시작을 정지를 떼는 순간 쓸 수 없다", expr: "implies(NeedPress, not HoldLive)", why: 정지 버튼으로 멈춘 경우에만 정지를 떼는 순간 다시 시작해야 한다}
+  - {id: CHG-P14, text: "`NeedPress`가 참인 동안에는 `HoldLive`가 거짓이고, 직전 주기에 `NeedPress`가 참이고 정지가 눌려 있었다면 이번 주기에 시작을 새로 누른 때에만 전기가 통한다", expr: "implies(NeedPress, not HoldLive) and implies(pre(NeedPress) and pre(StopHeld) and Relay, StartPress)", why: 초과 전류나 준비 안 됨으로 끊긴 충전이 정지를 떼는 것만으로 다시 시작되면 안 된다}

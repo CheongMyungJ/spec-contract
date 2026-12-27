@@ -1,0 +1,55 @@
+--- first
++++ fixed
+@@ -136,6 +136,8 @@
+     uint8_t cause = in->leak ? FAULT_LEAK : in->temp > TEMP_FAULT_DC ? FAULT_HEAT : FAULT_NONE;
+     c->fault_prev = c->fault;
++    if (in->car == CAR_NONE)
++        c->fault_count = 0;
+     if (cause != FAULT_NONE) {
+-        if (c->fault == FAULT_NONE && ++c->fault_count >= FAULT_REPEATS)
++        if (c->fault == FAULT_NONE && in->car != CAR_NONE && ++c->fault_count >= FAULT_REPEATS)
+             c->need_reset = 1;
+         if (c->fault == FAULT_NONE || cause == FAULT_LEAK)
+@@ -148,4 +150,7 @@
+             c->need_reset = 0;
+         }
++    } else if (c->fault == FAULT_LEAK && in->car != CAR_NONE && c->plug_age == 0) {
++        c->fault = FAULT_NONE;
++        c->fault_wait = 0;
+     } else if (c->fault_wait > 0) {
+         c->fault_wait--;
+@@ -267,4 +272,5 @@
+     uint8_t card;
+     uint8_t mine = 0;
++    uint8_t replug = 0;
+     uint8_t i;
+     if (id < 1 || id > CARD_MAX)
+@@ -272,6 +278,8 @@
+     card = (uint8_t)id;
+     for (i = 0; i < CONNS; i++)
+-        if (conns[i].locked && conns[i].user == card)
++        if (conns[i].locked && conns[i].user == card) {
+             mine = 1;
++            replug |= conns[i].lost;
++        }
+     if (mine) {
+         for (i = 0; i < CONNS; i++)
+@@ -279,7 +287,8 @@
+                 release(&conns[i], &ci[i]);
+         forget_card(card);
+-        return MSG_ACCEPTED;
+-    }
+-    if (conns[0].locked && conns[1].locked)
++        if (!replug)
++            return MSG_ACCEPTED;
++    }
++    if (!mine && conns[0].locked && conns[1].locked)
+         return MSG_REJECTED;
+     forget_card(card);
+@@ -391,4 +400,6 @@
+     if (!in->sched || in->car == CAR_NONE || closing || (!c->sched_prev && !in->sched_open))
+         c->sched_used = 0;
++    if (in->car != CAR_NONE && in->sched_open && !c->open_prev && c->need_reset)
++        c->sched_used = 1;
+     if (in->car == CAR_NONE) {
+         c->session = 0;

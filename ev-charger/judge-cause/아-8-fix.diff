@@ -1,0 +1,24 @@
+--- first
++++ fixed
+@@ -304,15 +304,18 @@
+     prio_t prio;
+     bool ask[CONN_COUNT];
++    bool keep[CONN_COUNT];
+     for (int i = 0; i < CONN_COUNT; i++) {
+         const conn_in_t *me = &in[i];
+         const conn_t *p = &prev->c[i];
+         const bool asleep = (p->sched_out || p->sched_skip) && p->owner != 0 && !p->owner_stop;
+-        ask[i] = me->prio_btn && !p->prio_held && can_charge(me->car) && !stop_acts(p, me) && !card->unlock[i]
++        const bool new_wait = s.c[i].need_reset && !p->need_reset;
++        keep[i] = p->prio && !new_wait;
++        ask[i] = !new_wait && me->prio_btn && !p->prio_held && can_charge(me->car) && !stop_acts(p, me) && !card->unlock[i]
+               && (p->session || start[i].press || start[i].auto_start || asleep);
+     }
+     prio.take[A] = ask[A];
+     prio.take[B] = ask[B] && !ask[A];
+-    prio.on[A] = prio.take[A] || (prev->c[A].prio && !prio.take[B]);
+-    prio.on[B] = prio.take[B] || (prev->c[B].prio && !prio.take[A]);
++    prio.on[A] = prio.take[A] || (keep[A] && !prio.take[B]);
++    prio.on[B] = prio.take[B] || (keep[B] && !prio.take[A]);
+     return prio;
+ }

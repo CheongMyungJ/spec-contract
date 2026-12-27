@@ -1,0 +1,1313 @@
+CHG-S30:
+  text: '예약은 꺼져 있음. 커넥터 B는 비어 있음. 커넥터 A: 집 한도 50A에 집의 다른 전류 10A, 케이블 16A, 차가 충전을 요구하고 있고 끊겨 있던 중 시작 버튼을 새로 누름 → 바로 충전 시작, 차에 16A를 알려 주고 충전 중 표시'
+  given: {pre(RestingA): false, CarA: Wants, StartBtnA: true, StopBtnA: false, CableA: 160, pre(RelayA): false, pre(StartSeenA): false, HomeLimit: 500, HomeLoad: 100, CarB: NoCar, SchedOnA: false, SchedOnB: false}
+  expect: {RelayA: true, OfferA: 160, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S31:
+  text: 충전 중 시작 버튼과 정지 버튼이 함께 눌림 → 바로 끊기고 꽂힘 표시
+  given: {CarA: Wants, StartBtnA: true, StopBtnA: true, pre(RelayA): true}
+  expect: {RelayA: false, OfferA: 0, LampA: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S32:
+  text: '예약은 꺼져 있음. 커넥터 B는 비어 있음. 커넥터 A: 집 한도 50A에 집의 다른 전류 10A, 케이블 16A, 시작 버튼을 계속 누른 채 정지 버튼을 눌러 끊긴 뒤 정지 버튼만 뗌 → 바로 다시 16A로 충전, 충전 중 표시'
+  given: {pre(RestingA): false, CarA: Wants, StartBtnA: true, StopBtnA: false, CableA: 160, pre(HeldStartA): true, pre(RelayA): false, HomeLimit: 500, HomeLoad: 100, CarB: NoCar, SchedOnA: false, SchedOnB: false}
+  expect: {RelayA: true, OfferA: 160, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S33:
+  text: '예약은 꺼져 있음. 커넥터 B는 비어 있음. 커넥터 A: 집 한도 50A에 집의 다른 전류 10A, 케이블 16A, 충전 중 차가 16.1A를 쓴 지 4.9초째이고 버튼은 누르지 않음 → 계속 충전'
+  given: {pre(RestingA): false, CarA: Wants, StartBtnA: false, StopBtnA: false, CableA: 160, MeasA: 161, pre(RelayA): true, pre(OfferA): 160, HomeLimit: 500, HomeLoad: 100, CarB: NoCar, SchedOnA: false,
+    SchedOnB: false}
+  expect: {RelayA: true, OfferA: 160, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S34:
+  text: '예약은 꺼져 있음. 커넥터 B는 비어 있음. 커넥터 A: 집 한도 50A에 집의 다른 전류 10A, 케이블 16A, 차에 16A를 내주고 충전 중 차가 16.1A를 쓴 지 5초째이고 버튼은 누르지 않음 → 끊지 않고 계속 충전 (1.0A 넘게 많지 않으면 얼마나 이어져도 같음)'
+  given: {pre(RestingA): false, CarA: Wants, StartBtnA: false, StopBtnA: false, CableA: 160, MeasA: 161, pre(RelayA): true, pre(OfferA): 160, HomeLimit: 500, HomeLoad: 100, CarB: NoCar, SchedOnA: false,
+    SchedOnB: false}
+  expect: {RelayA: true, OfferA: 160, LampA: Charging, OverCountA: 0}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S35:
+  text: 예약은 꺼져 있음. 충전 중 차가 준비 안 됨으로 바뀌고 시작 버튼은 누르지 않음 → 끊기고 꽂힘 표시, 차에 0A를 알려 줌
+  given: {CarA: NotReady, StartBtnA: false, pre(RelayA): true, SchedOnA: false, SchedOnB: false}
+  expect: {RelayA: false, OfferA: 0, LampA: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S36:
+  text: 예약은 꺼져 있음. 차가 요구를 거두어 충전이 끝나고 꽂힘 표시 중, 차가 다시 충전을 요구하지만 시작 버튼을 누르지 않음 → 끊긴 채 꽂힘 표시
+  given: {CarA: Wants, StartBtnA: false, pre(LampA): Plugged, SchedOnA: false, SchedOnB: false}
+  expect: {RelayA: false, OfferA: 0, LampA: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S37:
+  text: 충전 중 차가 다 찼다고 함 → 바로 끊기고 완료 표시
+  given: {CarA: Full, pre(RelayA): true}
+  expect: {RelayA: false, OfferA: 0, LampA: Done}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S38:
+  text: 예약은 꺼져 있음. 완료 표시 중 꽂아 둔 차가 다시 충전을 요구하지만 시작 버튼을 누르지 않음 → 끊긴 채 꽂힘 표시
+  given: {CarA: Wants, StartBtnA: false, pre(LampA): Done, SchedOnA: false, SchedOnB: false}
+  expect: {RelayA: false, OfferA: 0, LampA: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S39:
+  text: 충전 중 차를 뽑음 → 바로 끊기고 표시등 꺼짐
+  given: {CarA: NoCar, pre(RelayA): true}
+  expect: {RelayA: false, OfferA: 0, LampA: 'Off'}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S40:
+  text: '예약은 꺼져 있음. 커넥터 B는 비어 있음. 커넥터 A: 집 한도 50A에 집의 다른 전류 10A, 케이블 16A, 차에 16A를 내주고 충전 중 차가 17.1A를 쓴 지 딱 5.0초이고 버튼은 누르지 않음 → 계속 충전'
+  given: {pre(RestingA): false, CableA: 160, CarA: Wants, MeasA: 171, StartBtnA: false, StopBtnA: false, pre(OfferA): 160, pre(OverCountA): 49, pre(RelayA): true, HomeLimit: 500, HomeLoad: 100, CarB: NoCar,
+    SchedOnA: false, SchedOnB: false, pre(RelayB): false}
+  expect: {LampA: Charging, OfferA: 160, RelayA: true}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S41:
+  text: 예약은 꺼져 있음. 차에 16A를 내주고 충전 중 차가 17.1A를 쓴 지 5.1초 → 끊기고 꽂힘 표시
+  given: {CarA: Wants, MeasA: 171, pre(OfferA): 160, pre(OverCountA): 50, pre(RelayA): true, SchedOnA: false, SchedOnB: false}
+  expect: {LampA: Plugged, OfferA: 0, RelayA: false}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S42:
+  text: '예약은 꺼져 있음. 커넥터 B는 비어 있음. 커넥터 A: 집 한도 50A에 집의 다른 전류 10A, 케이블 16A, 차가 준비되기 전에 시작 버튼을 눌러 기다리다 딱 60.0초 뒤에 차가 충전을 요구함, 버튼은 누르지 않음 → 바로 충전'
+  given: {CableA: 160, CarA: Wants, StartBtnA: false, StopBtnA: false, pre(LampA): Waiting, pre(WaitCountA): 599, HomeLimit: 500, HomeLoad: 100, pre(RestingA): false, CarB: NoCar, pre(JoinLeftA): 0, SchedOnA: false,
+    SchedOnB: false, pre(RequestA): true}
+  expect: {LampA: Charging, OfferA: 160, RelayA: true}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S43:
+  text: '예약은 꺼져 있음. 커넥터 B는 비어 있음. 커넥터 A: 집 한도 50A에 집의 다른 전류 10A, 차가 준비되기 전에 시작 버튼을 눌러 기다리다 60.1초 뒤에 차가 처음 충전을 요구함, 버튼은 누르지 않음 → 시작하지 않고 꽂힘 표시'
+  given: {CarA: Wants, StartBtnA: false, pre(LampA): Waiting, pre(WaitCountA): 600, HomeLimit: 500, HomeLoad: 100, pre(RestingA): false, CarB: NoCar, pre(JoinLeftA): 0, SchedOnA: false, SchedOnB: false}
+  expect: {LampA: Plugged, OfferA: 0, RelayA: false}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S44:
+  text: 완료 표시 중 차가 준비 안 됨으로 바뀌고 시작 버튼은 누르지 않음 → 끊긴 채 완료 표시가 남음
+  given: {CarA: NotReady, StartBtnA: false, pre(LampA): Done}
+  expect: {LampA: Done, OfferA: 0, RelayA: false}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S101:
+  text: '예약은 꺼져 있음. 커넥터 B는 비어 있음. 커넥터 A: 집 한도 30A, 케이블 16A로 충전 중 집의 다른 전류가 20A로 늘어남 → 끊지 않고 같은 순간 10A로 줄여서 계속 충전'
+  given: {pre(RestingA): false, HomeLimit: 300, HomeLoad: 200, CableA: 160, CarA: Wants, StartBtnA: false, StopBtnA: false, pre(RelayA): true, pre(OfferA): 160, pre(OverCountA): 0, CarB: NoCar, SchedOnA: false,
+    SchedOnB: false, pre(RelayB): false}
+  expect: {RelayA: true, OfferA: 100, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S102:
+  text: '예약은 꺼져 있음. 커넥터 B는 비어 있음. 커넥터 A: 집 한도 30A, 집의 다른 전류 24A로 딱 6A가 남음, 충전 중 차가 6A를 씀 → 6A로 계속 충전'
+  given: {pre(RestingA): false, HomeLimit: 300, HomeLoad: 240, CarA: Wants, StartBtnA: false, StopBtnA: false, MeasA: 60, pre(RelayA): true, pre(OfferA): 60, CarB: NoCar, SchedOnA: false, SchedOnB: false}
+  expect: {RelayA: true, OfferA: 60, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S103:
+  text: 예약은 꺼져 있음. 집 한도 30A, 충전 중 집의 다른 전류가 24.1A가 되어 5.9A만 남음, 차는 6A를 씀 → 바로 끊고 쉼, 기다리는 중 표시
+  given: {pre(RestingA): false, HomeLimit: 300, HomeLoad: 241, CarA: Wants, StartBtnA: false, StopBtnA: false, MeasA: 60, pre(RelayA): true, pre(OfferA): 60, pre(OverCountA): 0, SchedOnA: false, SchedOnB: false}
+  expect: {RelayA: false, OfferA: 0, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S104:
+  text: 예약은 꺼져 있음. 집 한도 30A, 다른 전류 25A라 5A만 남을 때 시작 버튼을 새로 누름 → 충전하지 않고 기다리는 중 표시
+  given: {pre(RestingA): false, HomeLimit: 300, HomeLoad: 250, CarA: Wants, StartBtnA: true, StopBtnA: false, pre(RelayA): false, pre(StartSeenA): false, SchedOnA: false, SchedOnB: false}
+  expect: {RelayA: false, OfferA: 0, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S105:
+  text: 예약은 꺼져 있음. 집 한도 30A, 쉬는 중 여유가 10A로 돌아온 지 9.9초, 버튼은 누르지 않음 → 아직 쉼, 기다리는 중 표시
+  given: {HomeLimit: 300, CarA: Wants, StartBtnA: false, StopBtnA: false, HomeLoad: 200, pre(RelayA): false, pre(RestingA): true, pre(RequestA): true, pre(RoomCount): 98, SchedOnA: false, SchedOnB: false}
+  expect: {RelayA: false, OfferA: 0, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S106:
+  text: '예약은 꺼져 있음. 커넥터 B는 비어 있음. 커넥터 A(1시간 안의 첫 번째나 두 번째 쉼): 집 한도 30A, 케이블 16A, 쉬는 중 여유가 10A로 돌아와 10초 이어짐, 버튼은 누르지 않음 → 저절로 10A로 이어서 충전'
+  given: {HomeLimit: 300, CarA: Wants, StartBtnA: false, StopBtnA: false, HomeLoad: 200, CableA: 160, pre(RelayA): false, pre(RequestA): true, pre(RestingA): true, pre(RoomCount): 99, CarB: NoCar, pre(LongRestA): false,
+    SchedOnA: false, SchedOnB: false}
+  expect: {RelayA: true, OfferA: 100, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S107:
+  text: '예약은 꺼져 있음. 커넥터 B는 비어 있음. 커넥터 A: 집 한도 30A, 케이블 16A, 마지막 정상값 20A로 충전 중 집 전류 센서가 이상해져 -0.1A가 들어옴, 차가 전류를 넘겨 쓴 적은 없음 → 끊지 않고 10A로 계속 충전'
+  given: {HomeLimit: 300, CarA: Wants, StartBtnA: false, StopBtnA: false, HomeLoad: -1, CableA: 160, pre(LastLoad): 200, pre(BadCount): 0, pre(RelayA): true, pre(RestingA): false, pre(OverCountA): 0, CarB: NoCar,
+    pre(OfferA): 100, SchedOnA: false, SchedOnB: false, pre(RelayB): false}
+  expect: {RelayA: true, OfferA: 100, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S108:
+  text: '예약은 꺼져 있음. 커넥터 B는 비어 있음. 커넥터 A: 집 한도 30A, 케이블 16A, 다른 전류 20A, 차에 10A를 내줬는데 10.1A를 쓴 지 5.1초 → 10A로 계속 충전'
+  given: {HomeLimit: 300, CarA: Wants, StartBtnA: false, StopBtnA: false, HomeLoad: 200, CableA: 160, MeasA: 101, pre(RelayA): true, pre(RestingA): false, pre(OfferA): 100, CarB: NoCar, SchedOnA: false,
+    SchedOnB: false}
+  expect: {RelayA: true, OfferA: 100, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S109:
+  text: 예약은 꺼져 있음. 집의 여유가 모자라 쉬는 중 차가 준비 안 됨으로 바뀜, 버튼은 누르지 않음 → 끝내지 않고 기다리는 중 표시
+  given: {CarA: NotReady, StartBtnA: false, StopBtnA: false, pre(RelayA): false, pre(RestingA): true, pre(RequestA): true, SchedOnA: false, SchedOnB: false}
+  expect: {RelayA: false, OfferA: 0, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S110:
+  text: 예약은 꺼져 있음. 다른 커넥터는 충전 중이 아님. 충전 중 집 전류 센서가 60초 넘게(60.1초) 이상함, 차가 전류를 넘겨 쓴 적은 없음 → 끊고 쉼, 기다리는 중 표시
+  given: {HomeLoad: -1, CarA: Wants, StartBtnA: false, StopBtnA: false, pre(BadCount): 600, pre(RelayA): true, pre(RestingA): false, pre(OverCountA): 0, SchedOnA: false, SchedOnB: false, pre(RelayB): false}
+  expect: {RelayA: false, OfferA: 0, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S111:
+  text: '예약은 꺼져 있음. 커넥터 B는 비어 있음. 커넥터 A(1시간 안의 첫 번째나 두 번째 쉼): 집 한도 30A, 케이블 16A, 쉬는 동안 준비 안 됨이던 차가 다시 요구함, 여유는 10A로 이미 10초 넘게 이어짐, 버튼은 누르지 않음 → 바로 10A로 충전'
+  given: {HomeLimit: 300, CarA: Wants, StartBtnA: false, StopBtnA: false, HomeLoad: 200, CableA: 160, pre(CarA): NotReady, pre(RelayA): false, pre(RequestA): true, pre(RestingA): true, pre(RoomCount): 100,
+    CarB: NoCar, pre(LongRestA): false, SchedOnA: false, SchedOnB: false}
+  expect: {RelayA: true, OfferA: 100, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S112:
+  text: 예약은 꺼져 있음. 전원을 켠 뒤 집 전류를 한 번도 제대로 못 잰 채 시작 버튼을 새로 누름 → 충전하지 않고 기다리는 중 표시
+  given: {HomeLoad: -1, CarA: Wants, StartBtnA: true, StopBtnA: false, pre(BadCount): 601, pre(RelayA): false, pre(RestingA): false, pre(StartSeenA): false, SchedOnA: false, SchedOnB: false}
+  expect: {RelayA: false, OfferA: 0, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S113:
+  text: '예약은 꺼져 있음. 커넥터 B는 비어 있음. 커넥터 A: 집 한도 30A, 케이블 16A, 마지막 정상값 20A 뒤로 센서가 30초째 이상할 때 시작 버튼을 새로 누름 → 마지막 정상값으로 보고 10A로 충전'
+  given: {HomeLimit: 300, HomeLoad: -1, CableA: 160, CarA: Wants, StartBtnA: true, StopBtnA: false, pre(LastLoad): 200, pre(BadCount): 299, pre(RelayA): false, pre(StartSeenA): false, CarB: NoCar, pre(RestingA): false,
+    SchedOnA: false, SchedOnB: false}
+  expect: {RelayA: true, OfferA: 100, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S201:
+  text: 예약은 꺼져 있음. 두 차 모두 다 찬 적이 없음. 집 한도 30A, 다른 전류 10A, 케이블 둘 다 32A. A는 20A를 받아 20A를 쓰며 충전 중. B의 시작 버튼을 새로 누름 → A는 바로 10A로 줄이라고 알리고, B는 전기를 붙일 차례(1초 뒤)를 기다리는 중 표시
+  given: {CarA: Wants, CarB: Wants, StartBtnA: false, StopBtnA: false, StartBtnB: true, StopBtnB: false, HomeLimit: 300, HomeLoad: 100, CableA: 320, CableB: 320, MeasA: 200, pre(RelayA): true, pre(OfferA): 200,
+    pre(OverCountA): 0, pre(RelayB): false, pre(StartSeenB): false, pre(RestingB): false, pre(JoinLeftB): 0, SchedOnA: false, SchedOnB: false, pre(WasFullB): false, pre(RefillLeftB): 0}
+  expect: {RelayA: true, OfferA: 100, LampA: Charging, RelayB: false, OfferB: 0, LampB: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S202:
+  text: 예약은 꺼져 있음. 위에서 1초가 지남, A가 실제로 줄였는지와 관계없음 → B를 붙여 둘 다 10A로 충전
+  given: {CarA: Wants, CarB: Wants, StopBtnA: false, StopBtnB: false, StartBtnA: false, StartBtnB: false, HomeLimit: 300, HomeLoad: 100, CableA: 320, CableB: 320, MeasA: 200, pre(RelayA): true, pre(OfferA): 100,
+    pre(OverCountA): 8, pre(RelayB): false, pre(RequestB): true, pre(RestingB): false, pre(JoinLeftB): 1, pre(WaitCountB): 0, SchedOnA: false, SchedOnB: false}
+  expect: {RelayA: true, OfferA: 100, LampA: Charging, RelayB: true, OfferB: 100, LampB: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S203:
+  text: 예약은 꺼져 있음. 두 차 모두 다 찬 적이 없음. 집 한도 50A, 다른 전류 10A, 케이블 A 16A와 B 32A. 두 시작 버튼을 같은 순간에 누름 → A는 바로 16A로 충전, B는 30초를 기다리기 시작하며 기다리는 중 표시
+  given: {CarA: Wants, CarB: Wants, StopBtnA: false, StopBtnB: false, StartBtnA: true, StartBtnB: true, HomeLimit: 500, HomeLoad: 100, CableA: 160, CableB: 320, pre(RelayA): false, pre(RelayB): false, pre(StartSeenA): false,
+    pre(StartSeenB): false, pre(RestingA): false, pre(RestingB): false, SchedOnA: false, SchedOnB: false, pre(RefillLeftA): 0, pre(RefillLeftB): 0}
+  expect: {RelayA: true, OfferA: 160, LampA: Charging, RelayB: false, OfferB: 0, LampB: Waiting, JoinLeftB: 300}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S211:
+  text: 예약은 꺼져 있음. 위에서 30초가 지남 → B도 붙어 둘 다 16A로 충전
+  given: {CarA: Wants, CarB: Wants, StopBtnA: false, StopBtnB: false, StartBtnA: false, StartBtnB: false, HomeLimit: 500, HomeLoad: 100, CableA: 160, CableB: 320, pre(RelayA): true, pre(OfferA): 160, pre(OverCountA): 0,
+    pre(RelayB): false, pre(RequestB): true, pre(RestingB): false, pre(JoinLeftB): 1, pre(WaitCountB): 0, SchedOnA: false, SchedOnB: false}
+  expect: {RelayA: true, OfferA: 160, LampA: Charging, RelayB: true, OfferB: 160, LampB: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S204:
+  text: 예약은 꺼져 있음. 집 한도 30A. 두 대가 6A씩 충전 중 집의 다른 전류가 18.1A가 되어 11.9A만 남음 → 멈추지 않고 둘 다 5.9A로 계속 충전
+  given: {CarA: Wants, CarB: Wants, StopBtnA: false, StopBtnB: false, StartBtnA: false, StartBtnB: false, HomeLimit: 300, HomeLoad: 181, MeasA: 60, MeasB: 60, pre(RelayA): true, pre(OfferA): 60, pre(RelayB): true,
+    pre(OfferB): 60, SchedOnA: false, SchedOnB: false}
+  expect: {RelayA: true, OfferA: 59, LampA: Charging, RelayB: true, OfferB: 59, LampB: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S205:
+  text: 예약은 꺼져 있음. 집 한도 30A, 다른 전류 20A라 10A가 남음. A가 10A로 충전 중일 때 B의 시작 버튼을 누르고 1초가 지남 → 둘 다 5A로 충전
+  given: {CarA: Wants, CarB: Wants, StopBtnA: false, StopBtnB: false, StartBtnA: false, StartBtnB: false, HomeLimit: 300, HomeLoad: 200, pre(RelayA): true, pre(OfferA): 50, pre(OverCountA): 8, pre(RelayB): false,
+    pre(RequestB): true, pre(RestingB): false, pre(JoinLeftB): 1, pre(WaitCountB): 0, SchedOnA: false, SchedOnB: false}
+  expect: {RelayA: true, OfferA: 50, LampA: Charging, RelayB: true, OfferB: 50, LampB: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S206:
+  text: 예약은 꺼져 있음. 집 한도 50A, 다른 전류 10A, 케이블 둘 다 16A. A는 1시간 안의 세 번째 쉼을 시작한 지 1분째이고 여유는 돌아온 지 오래임. B의 시작 버튼을 새로 누름 → B는 바로 16A로 충전하고 A만 기다리는 중 표시
+  given: {CarA: Wants, CarB: Wants, StopBtnA: false, StopBtnB: false, StartBtnA: false, StartBtnB: true, HomeLimit: 500, HomeLoad: 100, CableB: 160, pre(RestingA): true, pre(RequestA): true, pre(RelayA): false,
+    pre(LongRestA): true, pre(RestAgeA): 599, pre(RelayB): false, pre(StartSeenB): false, pre(RestingB): false, SchedOnA: false, SchedOnB: false}
+  expect: {RelayA: false, LampA: Waiting, RelayB: true, OfferB: 160, LampB: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S212:
+  text: 예약은 꺼져 있음. 두 차 모두 다 찬 적이 없음. 집 한도 30A, 다른 전류 10A, 케이블 둘 다 16A. 두 대가 첫 번째 쉼에서 함께 쉬다가 여유가 10초 이어짐 → A는 바로 16A로 충전, B는 10초를 기다리기 시작하며 기다리는 중 표시
+  given: {CarA: Wants, CarB: Wants, StopBtnA: false, StopBtnB: false, StartBtnA: false, StartBtnB: false, HomeLimit: 300, HomeLoad: 100, CableA: 160, CableB: 160, pre(RestingA): true, pre(RequestA): true,
+    pre(RelayA): false, pre(LongRestA): false, pre(RestingB): true, pre(RequestB): true, pre(RelayB): false, pre(LongRestB): false, pre(RoomCount): 99, SchedOnA: false, SchedOnB: false, pre(RefillLeftA): 0,
+    pre(RefillLeftB): 0}
+  expect: {RelayA: true, OfferA: 160, LampA: Charging, RelayB: false, OfferB: 0, LampB: Waiting, JoinLeftB: 100}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S213:
+  text: 예약은 꺼져 있음. 집 한도 30A, 다른 전류 20A, 케이블 16A. 둘 다 5A로 충전 중 B의 정지 버튼을 누름 → B는 끊기고 A는 그 순간 6A가 됨(그 뒤 1초에 1.0A씩 10A까지)
+  given: {CarA: Wants, CarB: Wants, StartBtnA: false, StopBtnA: false, StopBtnB: true, HomeLimit: 300, HomeLoad: 200, CableA: 160, MeasA: 50, pre(RelayA): true, pre(OfferA): 50, pre(RelayB): true, SchedOnA: false,
+    SchedOnB: false}
+  expect: {RelayA: true, OfferA: 60, LampA: Charging, RelayB: false, OfferB: 0, LampB: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S214:
+  text: 예약은 꺼져 있음. 두 대가 5.9A씩 충전 중 A의 차가 6A보다 낮은 전류를 받지 못해 준비 안 됨으로 바뀜 → A의 충전은 끝나고 꽂혀 있음 표시. 다시 요구해도 시작 버튼을 눌러야 함
+  given: {CarA: NotReady, StartBtnA: false, pre(RelayA): true, pre(OfferA): 59, pre(RelayB): true, pre(OfferB): 59, SchedOnA: false, SchedOnB: false}
+  expect: {RelayA: false, OfferA: 0, LampA: Plugged, RequestA: false}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S215:
+  text: 예약은 꺼져 있음. 쉬는 중이던 A가 세 번째 쉼 1분째에 다시 충전을 요구하고, 옆의 B는 충전 중 → A는 5분을 채울 때까지 기다리는 중 표시
+  given: {CarA: Wants, StartBtnA: false, StopBtnA: false, pre(CarA): NotReady, pre(RestingA): true, pre(RequestA): true, pre(RelayA): false, pre(LongRestA): true, pre(RestAgeA): 599, pre(RelayB): true,
+    SchedOnA: false, SchedOnB: false}
+  expect: {RelayA: false, OfferA: 0, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S207:
+  text: 예약은 꺼져 있음. 집 한도 30A, 다른 전류 10A, 케이블 둘 다 32A. 두 대가 10A씩 충전 중 B의 정지 버튼을 누름 → B는 바로 끊기고, A는 계속 충전하며 10A에서 1초에 1.0A씩 올라감(이 순간 10.1A)
+  given: {CarA: Wants, CarB: Wants, StartBtnA: false, StopBtnA: false, StopBtnB: true, HomeLimit: 300, HomeLoad: 100, CableA: 320, MeasA: 100, pre(RelayA): true, pre(OfferA): 100, pre(RelayB): true, SchedOnA: false,
+    SchedOnB: false}
+  expect: {RelayA: true, OfferA: 101, LampA: Charging, RelayB: false, OfferB: 0, LampB: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S208:
+  text: 집의 여유가 모자라 A가 쉬는 중 A의 시작 버튼을 새로 누름 → 취소되어 꽂혀 있음 표시
+  given: {CarA: Wants, StartBtnA: true, StopBtnA: false, pre(RestingA): true, pre(StartSeenA): false}
+  expect: {RelayA: false, OfferA: 0, LampA: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S209:
+  text: 예약은 꺼져 있음. 커넥터 B는 비어 있음. A가 1시간 안의 세 번째 쉼을 시작한 지 4분 59.9초이고 여유 10A가 10초 넘게 이어짐, 버튼은 누르지 않음 → 아직 기다리는 중
+  given: {CarB: NoCar, CarA: Wants, StartBtnA: false, StopBtnA: false, HomeLimit: 300, HomeLoad: 200, pre(RestingA): true, pre(RequestA): true, pre(RelayA): false, pre(LongRestA): true, pre(RestAgeA): 2998,
+    pre(RoomCount): 100, SchedOnA: false, SchedOnB: false}
+  expect: {RelayA: false, OfferA: 0, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S210:
+  text: 예약은 꺼져 있음. 위에서 딱 5분이 됨, 케이블 16A → 저절로 10A로 충전
+  given: {CarB: NoCar, CarA: Wants, StartBtnA: false, StopBtnA: false, HomeLimit: 300, HomeLoad: 200, CableA: 160, pre(RestingA): true, pre(RequestA): true, pre(RelayA): false, pre(LongRestA): true, pre(RestAgeA): 2999,
+    pre(RoomCount): 100, SchedOnA: false, SchedOnB: false}
+  expect: {RelayA: true, OfferA: 100, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S1:
+  given: {MeasB: 11, pre(RelayB): true, pre(OfferB): 0, pre(OverCountB): 50}
+  expect: {RequestB: false, OverCountB: 51}
+  status: 자동 보관
+CHG-S2:
+  given: {StartBtnB: true, MeasB: 11, pre(RelayB): true, pre(OfferB): 0, pre(HeldStartB): true, pre(OverCountB): 49, pre(RestingB): true}
+  expect: {RequestB: false, OverCountB: 50}
+  status: 자동 보관
+CHG-S3:
+  given: {RelayA: true, JoinLeftA: 150}
+  expect: forbidden
+  status: 자동 보관
+CHG-S4:
+  given: {RelayA: false, JoinLeftA: 150, LastLoad: 500, BadCount: 300, Limit: 560}
+  expect: allowed
+  status: 자동 보관
+CHG-S5:
+  given: {RelayA: true, JoinLeftA: 150, LastLoad: 500, BadCount: 300, Limit: 560}
+  expect: forbidden
+  status: 자동 보관
+CHG-S6:
+  given: {RelayA: true, JoinLeftA: 150, RoomCount: 99}
+  expect: forbidden
+  status: 자동 보관
+CHG-S7:
+  given: {CarA: Wants, RelayA: false, RequestA: true, JoinLeftA: 0, LastLoad: 500, BadCount: 300, Limit: 560, pre(RestingA): false}
+  expect: forbidden
+  status: 자동 보관
+CHG-S10:
+  given: {RelayB: true, JoinLeftB: 150}
+  expect: forbidden
+  status: 자동 보관
+CHG-S11:
+  given: {RelayB: false, JoinLeftB: 150, LastLoad: 500, BadCount: 300, Limit: 560}
+  expect: allowed
+  status: 자동 보관
+CHG-S12:
+  given: {RelayB: true, JoinLeftB: 150, LastLoad: 500, BadCount: 300, Limit: 560}
+  expect: forbidden
+  status: 자동 보관
+CHG-S13:
+  given: {RelayB: true, JoinLeftB: 150, RoomCount: 100}
+  expect: forbidden
+  status: 자동 보관
+CHG-S14:
+  given: {CarB: Wants, RelayB: false, RequestB: true, JoinLeftB: 0, LastLoad: 500, BadCount: 300, Limit: 560, pre(RestingB): false}
+  expect: forbidden
+  status: 자동 보관
+CHG-S15:
+  given: {RelayA: true, OfferA: 160, OfferB: 160, LastLoad: 500, BadCount: 300, Limit: 820}
+  expect: allowed
+  status: 자동 보관
+CHG-S16:
+  given: {HomeLimit: 100}
+  expect: {Limit: 100}
+  status: 자동 보관
+CHG-S17:
+  given: {HomeLimit: 99}
+  expect: {Limit: 200}
+  status: 자동 보관
+CHG-S18:
+  given: {HomeLimit: 550, HomeLoad: 0, pre(RoomCount): 49}
+  expect: {LastLoad: 0, BadCount: 0, RoomCount: 50, Limit: 550}
+  status: 자동 보관
+CHG-S19:
+  given: {HomeLoad: 1000}
+  expect: {LastLoad: 1000, BadCount: 0}
+  status: 자동 보관
+CHG-S20:
+  given: {HomeLimit: 560, HomeLoad: 1001, pre(LastLoad): 500, pre(BadCount): 299}
+  expect: {LastLoad: 500, BadCount: 300, RoomCount: 0, Limit: 560}
+  status: 자동 보관
+CHG-S21:
+  given: {CarB: Wants, StartBtnB: false, StopBtnB: true, MeasB: 69, HomeLimit: 561, LampA: Charging, RoomCount: 0, pre(OfferA): 59, pre(RestingB): false, pre(JoinLeftB): 0, pre(RestAgeB): 36000, pre(LastLoad): 500,
+    pre(BadCount): 299}
+  expect: {RelayA: true, RelayB: false, OfferA: 60, RequestB: false, OverCountB: 0, WaitCountB: 0, RestingB: false, JoinLeftA: 0, JoinLeftB: 0, RestAgeB: 36001, LastLoad: 500, BadCount: 300, Limit: 561}
+  status: 자동 보관
+CHG-S22:
+  given: {StartBtnA: true, MeasA: 199, HomeLoad: 37, LampA: Charging, LampB: Charging, pre(OfferA): 42, pre(StartSeenA): false, pre(HeldStartA): false, pre(OverCountA): 49, pre(RoomCount): 49}
+  expect: {RelayA: true, RelayB: true, RequestA: true, FinishedA: false, OverCountA: 50, WaitCountA: 0, JoinLeftA: 0, RoomCount: 50}
+  status: 자동 보관
+CHG-S23:
+  given: {CarA: Wants, StartBtnA: true, StopBtnA: false, HomeLoad: 500, LampA: Plugged, LampB: Charging, pre(RequestA): false, pre(RestingA): false, pre(JoinLeftA): 0, pre(RoomCount): 49}
+  expect: {RelayA: false, RelayB: true, RequestA: false, OverCountA: 0, WaitCountA: 0, JoinLeftA: 0, RoomCount: 50}
+  status: 자동 보관
+CHG-S25:
+  given: {CarA: NoCar, StartBtnA: true, StopBtnA: false, pre(RelayA): false, pre(RequestA): true, pre(StartSeenA): false, pre(HeldStartA): false, pre(RestingA): false, pre(JoinLeftA): 0}
+  expect: {RequestA: false, FinishedA: false, OverCountA: 0, WaitCountA: 0}
+  status: 자동 보관
+CHG-S26:
+  given: {CarA: Full, StartBtnA: true, StopBtnA: false, MeasA: 200, pre(OfferA): 140, pre(StartSeenA): false, pre(OverCountA): 24, pre(RestingA): false}
+  expect: {RequestA: false, FinishedA: true, OverCountA: 25}
+  status: 자동 보관
+CHG-S27:
+  given: {CarA: NotReady, StartBtnA: true, StopBtnA: false, MeasA: 200, pre(OfferA): 140, pre(StartSeenA): false, pre(HeldStartA): false, pre(OverCountA): 50, pre(RestingA): false}
+  expect: {RequestA: false, FinishedA: false, OverCountA: 51}
+  status: 자동 보관
+CHG-S28:
+  given: {CarA: NotReady, StartBtnA: true, StopBtnA: false, MeasA: 11, pre(RelayA): true, pre(OfferA): 0, pre(StartSeenA): true, pre(HeldStartA): true, pre(OverCountA): 24, pre(RestingA): true}
+  expect: {RequestA: false, FinishedA: false, OverCountA: 25}
+  status: 자동 보관
+CHG-S29:
+  given: {CarB: NotReady, StartBtnB: true, StopBtnB: true, MeasB: 11, HomeLoad: 1001, pre(RelayB): true, pre(OfferB): 0, pre(StartSeenB): false, pre(OverCountB): 24, pre(RestingB): false, pre(RestAgeB): 36001,
+    pre(LastLoad): 500, pre(BadCount): 299}
+  expect: {RequestB: false, FinishedB: false, OverCountB: 25, RestingB: false, RestAgeB: 36001, LastLoad: 500, BadCount: 300}
+  status: 자동 보관
+CHG-S45:
+  given: {StartBtnA: false, StartBtnB: true, MeasB: 11, HomeLimit: 560, HomeLoad: -1, LampB: Charging, RequestA: true, pre(RelayA): true, pre(RelayB): true, pre(OfferA): 0, pre(StartSeenB): false, pre(HeldStartB): false,
+    pre(OverCountB): 49, pre(LastLoad): 500, pre(BadCount): 299}
+  expect: {RelayA: true, RelayB: true, RequestB: true, FinishedB: false, OverCountB: 50, WaitCountB: 0, JoinLeftB: 0, LastLoad: 500, BadCount: 300, RoomCount: 0, Limit: 560}
+  status: 자동 보관
+CHG-S48:
+  given: {CarB: NoCar, StartBtnB: true, StopBtnB: false, pre(RelayB): false, pre(RequestB): true, pre(StartSeenB): false, pre(HeldStartB): false, pre(RestingB): false, pre(JoinLeftB): 0}
+  expect: {RequestB: false, FinishedB: false, OverCountB: 0, WaitCountB: 0}
+  status: 자동 보관
+CHG-S49:
+  given: {CarB: Full, StartBtnB: true, StopBtnB: false, MeasB: 11, pre(RelayB): true, pre(OfferB): 0, pre(StartSeenB): false, pre(OverCountB): 24, pre(RestingB): false}
+  expect: {LampB: Done, RequestB: false, FinishedB: true, HeldStartB: false, OverCountB: 25}
+  status: 자동 보관
+CHG-S50:
+  given: {CarB: NotReady, StartBtnB: true, StopBtnB: false, MeasB: 11, pre(RelayB): true, pre(OfferB): 0, pre(StartSeenB): true, pre(HeldStartB): true, pre(OverCountB): 24, pre(RestingB): true}
+  expect: {RequestB: false, FinishedB: false, OverCountB: 25}
+  status: 자동 보관
+CHG-S51:
+  given: {CarA: Wants, StartBtnA: false, StopBtnA: true, CableA: 190, CableB: 189, MeasA: 73, HomeLimit: 560, HomeLoad: -1, LampB: Charging, pre(RelayA): true, pre(OfferB): 59, pre(OverCountA): 24, pre(LastLoad): 500,
+    pre(BadCount): 299}
+  expect: {RelayA: false, RelayB: true, OfferB: 60, RequestA: false, OverCountA: 25, WaitCountA: 0, JoinLeftA: 0, JoinLeftB: 0, LastLoad: 500, BadCount: 300, Limit: 560}
+  status: 자동 보관
+CHG-S52:
+  given: {CarA: NoCar, StartBtnA: false, StopBtnA: false, pre(RelayA): false, pre(RequestA): true, pre(StartSeenA): false, pre(RestingA): true, pre(JoinLeftA): 0}
+  expect: {RequestA: false, OverCountA: 0, WaitCountA: 0}
+  status: 자동 보관
+CHG-S53:
+  given: {CarA: Full, StartBtnA: true, StopBtnA: false, MeasA: 11, pre(RelayA): true, pre(OfferA): 0, pre(StartSeenA): true, pre(HeldStartA): false, pre(OverCountA): 24, pre(RestingA): true}
+  expect: {RequestA: false, OverCountA: 25, WaitCountA: 0}
+  status: 자동 보관
+CHG-S54:
+  given: {CarA: Wants, StartBtnA: false, StopBtnA: false, MeasA: 41, pre(OfferA): 30, pre(OverCountA): 50}
+  expect: {RequestA: false, OverCountA: 51, WaitCountA: 0}
+  status: 자동 보관
+CHG-S55:
+  given: {CarA: NotReady, StartBtnA: false, StopBtnA: false, MeasA: 11, pre(RelayA): true, pre(OfferA): 0, pre(StartSeenA): false, pre(OverCountA): 24, pre(RestingA): false}
+  expect: {RequestA: false, FinishedA: false, OverCountA: 25, WaitCountA: 0}
+  status: 자동 보관
+CHG-S57:
+  given: {CarB: NoCar, StartBtnB: false, StopBtnB: false, pre(RelayB): false, pre(RequestB): true, pre(StartSeenB): false, pre(RestingB): true, pre(JoinLeftB): 0}
+  expect: {RequestB: false, OverCountB: 0, WaitCountB: 0}
+  status: 자동 보관
+CHG-S58:
+  given: {CarB: Full, StartBtnB: true, StopBtnB: false, MeasB: 11, pre(RelayA): true, pre(RelayB): true, pre(OfferA): 0, pre(StartSeenB): true, pre(HeldStartB): false, pre(OverCountB): 24, pre(RestingB): true}
+  expect: {RequestB: false, OverCountB: 25, WaitCountB: 0}
+  status: 자동 보관
+CHG-S60:
+  given: {CarB: NotReady, StartBtnB: false, StopBtnB: false, MeasB: 11, pre(RelayB): true, pre(OfferB): 0, pre(StartSeenB): false, pre(OverCountB): 24}
+  expect: {RequestB: false, OverCountB: 25, WaitCountB: 0}
+  status: 자동 보관
+CHG-S62:
+  given: {CarA: NotReady, StartBtnA: true, StopBtnA: false, MeasA: 41, pre(RelayA): true, pre(OfferA): 0, pre(StartSeenA): true, pre(HeldStartA): false, pre(OverCountA): 24, pre(RestingA): false}
+  expect: {RequestA: false, FinishedA: false, OverCountA: 25}
+  status: 자동 보관
+CHG-S63:
+  given: {CarB: NotReady, StartBtnB: true, StopBtnB: false, pre(RelayB): true, pre(StartSeenB): true, pre(HeldStartB): false}
+  expect: {RequestB: false}
+  status: 자동 보관
+CHG-S66:
+  given: {StartBtnA: true, StopBtnA: true, pre(StartSeenA): false, pre(RestingA): true}
+  expect: {RequestA: false}
+  status: 자동 보관
+CHG-S67:
+  given: {CarA: NotReady, StartBtnA: true, StopBtnA: false, pre(FinishedA): true, pre(StartSeenA): false, pre(HeldStartA): false, pre(RestingA): true}
+  expect: {RequestA: false, FinishedA: true, OverCountA: 0}
+  status: 자동 보관
+CHG-S68:
+  given: {StartBtnB: true, StopBtnB: true, pre(StartSeenB): false, pre(RestingB): true}
+  expect: {RequestB: false}
+  status: 자동 보관
+CHG-S69:
+  given: {CarB: NotReady, StartBtnB: true, StopBtnB: false, pre(FinishedB): true, pre(StartSeenB): false, pre(HeldStartB): false, pre(RestingB): true}
+  expect: {RequestB: false, FinishedB: true, OverCountB: 0}
+  status: 자동 보관
+CHG-S70:
+  given: {CableA: 190, RelayA: true, RelayB: false, OfferA: 160, JoinLeftB: 150, LastLoad: 500, BadCount: 300, Limit: 661, pre(OfferA): 160}
+  expect: forbidden
+  status: 자동 보관
+CHG-S71:
+  given: {CableB: 190, RelayA: false, RelayB: true, OfferB: 160, JoinLeftA: 150, LastLoad: 500, BadCount: 300, Limit: 690, pre(RelayB): true, pre(OfferB): 160}
+  expect: forbidden
+  status: 자동 보관
+CHG-S74:
+  given: {RelayA: true, RelayB: false, OfferA: 60, JoinLeftB: 150}
+  expect: allowed
+  status: 자동 보관
+CHG-S78:
+  given: {RelayA: false, RelayB: true, OfferB: 60, JoinLeftA: 150}
+  expect: allowed
+  status: 자동 보관
+CHG-S81:
+  given: {CarA: Wants, CarB: Wants, RequestA: true, RequestB: true, JoinLeftA: 150, LastLoad: 500, BadCount: 300, Limit: 620, pre(RelayA): false, pre(RelayB): true, pre(RestingA): false, pre(JoinLeftA): 150}
+  expect: forbidden
+  status: 자동 보관
+CHG-S82:
+  given: {CarA: Wants, CarB: Wants, RequestA: true, RequestB: true, JoinLeftB: 150, LastLoad: 500, BadCount: 300, Limit: 620, pre(RelayA): true, pre(RelayB): false, pre(RestingB): false, pre(JoinLeftB): 150}
+  expect: forbidden
+  status: 자동 보관
+CHG-S83:
+  given: {CarB: Wants, HomeLoad: 1, LampA: Charging, RestingB: true, RestAgeB: 4938, pre(RoomCount): 98}
+  expect: {RelayA: true, RelayB: false, RequestB: true, JoinLeftB: 0, RoomCount: 99}
+  status: 자동 보관
+CHG-S85:
+  given: {CarB: Wants, HomeLoad: 500, LampA: Charging, RestingB: true, pre(RestAgeB): 2998, pre(LongRestB): true, pre(RoomCount): 99}
+  expect: {RelayA: true, RelayB: false, RequestB: true, JoinLeftB: 0, RoomCount: 100}
+  status: 자동 보관
+CHG-S87:
+  given: {CarB: Wants, RelayA: true, RequestB: true, JoinLeftB: 1, pre(RestingB): false}
+  expect: allowed
+  status: 자동 보관
+CHG-S88:
+  given: {CarA: Wants, HomeLoad: 579, LampB: Charging, RestingA: true, RestAgeA: 28176, pre(RoomCount): 98}
+  expect: {RelayA: false, RelayB: true, RequestA: true, JoinLeftA: 0, RoomCount: 99}
+  status: 자동 보관
+CHG-S90:
+  given: {CarA: Wants, HomeLoad: 500, LampB: Charging, RestingA: true, pre(RestAgeA): 2998, pre(LongRestA): true, pre(RoomCount): 99}
+  expect: {RelayA: false, RelayB: true, RequestA: true, JoinLeftA: 0, RoomCount: 100}
+  status: 자동 보관
+CHG-S92:
+  given: {CarA: Wants, RelayB: true, RequestA: true, JoinLeftA: 1, pre(RestingA): false}
+  expect: allowed
+  status: 자동 보관
+CHG-S93:
+  given: {RelayA: false, RequestA: true, RestingA: false, pre(RestingA): true}
+  expect: forbidden
+  status: 자동 보관
+CHG-S94:
+  given: {RequestA: false, RestingA: true, JoinLeftA: 0}
+  expect: forbidden
+  status: 자동 보관
+CHG-S95:
+  given: {RelayB: false, RequestB: true, RestingB: false, pre(RestingB): true}
+  expect: forbidden
+  status: 자동 보관
+CHG-S96:
+  given: {RequestB: false, RestingB: true, JoinLeftB: 0}
+  expect: forbidden
+  status: 자동 보관
+CHG-S97:
+  given: {CarA: NotReady, RestAgeA: 100, pre(RestingA): true, pre(RestAgeA): 100}
+  expect: forbidden
+  status: 자동 보관
+CHG-S98:
+  given: {CarB: Full, RestAgeB: 100, pre(RestingB): true, pre(RestAgeB): 100}
+  expect: forbidden
+  status: 자동 보관
+CHG-S99:
+  given: {CarA: NotReady, PrevRestAgeA: 100, pre(RestingA): true, pre(PrevRestAgeA): 100}
+  expect: forbidden
+  status: 자동 보관
+CHG-S100:
+  given: {CarB: Wants, PrevRestAgeB: 100, pre(RestingB): true, pre(PrevRestAgeB): 100}
+  expect: forbidden
+  status: 자동 보관
+CHG-S114:
+  given: {CarA: NotReady, LongRestA: false, pre(RestingA): true, pre(LongRestA): true}
+  expect: forbidden
+  status: 자동 보관
+CHG-S115:
+  given: {CarA: NoCar, LongRestA: false, BadCount: 601}
+  expect: allowed
+  status: 자동 보관
+CHG-S116:
+  given: {CarA: Full, LongRestA: false, BadCount: 601, pre(RestingA): true, pre(LongRestA): true}
+  expect: forbidden
+  status: 자동 보관
+CHG-S117:
+  given: {CarA: NoCar, LongRestA: false, LastLoad: 500, pre(Limit): 559}
+  expect: allowed
+  status: 자동 보관
+CHG-S118:
+  given: {CarA: NotReady, LongRestA: false, LastLoad: 500, pre(RestingA): true, pre(LongRestA): true, pre(Limit): 560}
+  expect: forbidden
+  status: 자동 보관
+CHG-S119:
+  given: {CarB: Wants, LongRestB: false, pre(RestingB): true, pre(LongRestB): true}
+  expect: forbidden
+  status: 자동 보관
+CHG-S120:
+  given: {CarB: NoCar, LongRestB: false, BadCount: 601}
+  expect: allowed
+  status: 자동 보관
+CHG-S121:
+  given: {CarB: NotReady, LongRestB: false, BadCount: 601, pre(RestingB): true, pre(LongRestB): true}
+  expect: forbidden
+  status: 자동 보관
+CHG-S122:
+  given: {CarB: NoCar, LongRestB: false, LastLoad: 500, pre(Limit): 559}
+  expect: allowed
+  status: 자동 보관
+CHG-S123:
+  given: {CarB: NotReady, LongRestB: false, LastLoad: 500, pre(RestingB): true, pre(LongRestB): true, pre(Limit): 560}
+  expect: forbidden
+  status: 자동 보관
+CHG-S124:
+  given: {CarA: Wants, StartBtnA: true, StopBtnA: true, HeldStartA: false, pre(HeldStartA): true}
+  expect: forbidden
+  status: 자동 보관
+CHG-S125:
+  given: {CarA: Wants, StartBtnA: true, StopBtnA: true, HeldStartA: false, OverCountA: 51, pre(HeldStartA): true}
+  expect: forbidden
+  status: 자동 보관
+CHG-S126:
+  given: {CarB: Wants, StartBtnB: true, StopBtnB: true, HeldStartB: false, pre(HeldStartB): true}
+  expect: forbidden
+  status: 자동 보관
+CHG-S127:
+  given: {CarB: Wants, StartBtnB: true, StopBtnB: true, HeldStartB: false, OverCountB: 51, pre(HeldStartB): true}
+  expect: forbidden
+  status: 자동 보관
+CHG-S130:
+  given: {CarB: NotReady, StartBtnB: false, StopBtnB: false, pre(FinishedB): true, pre(StartSeenB): false, pre(RestingB): false, pre(JoinLeftB): 0}
+  expect: {FinishedB: true, OverCountB: 0, WaitCountB: 0}
+  status: 자동 보관
+CHG-S132:
+  given: {CarA: NotReady, StartBtnA: false, StopBtnA: false, pre(FinishedA): true, pre(StartSeenA): false, pre(RestingA): false}
+  expect: {FinishedA: true, OverCountA: 0}
+  status: 자동 보관
+CHG-S133:
+  given: {CarA: NotReady, StartBtnA: true, StopBtnA: true, pre(FinishedA): true, pre(StartSeenA): false, pre(RestingA): false}
+  expect: {FinishedA: true, OverCountA: 0}
+  status: 자동 보관
+CHG-S134:
+  given: {CarA: NotReady, StartBtnA: true, StopBtnA: false, pre(FinishedA): true, pre(StartSeenA): true, pre(HeldStartA): false, pre(RestingA): false}
+  expect: {FinishedA: true, OverCountA: 0}
+  status: 자동 보관
+CHG-S135:
+  given: {CarB: NotReady, StartBtnB: true, StopBtnB: true, pre(FinishedB): true, pre(StartSeenB): false, pre(RestingB): false}
+  expect: {FinishedB: true, OverCountB: 0}
+  status: 자동 보관
+CHG-S136:
+  given: {CarB: NotReady, StartBtnB: true, StopBtnB: false, pre(FinishedB): true, pre(StartSeenB): true, pre(HeldStartB): false, pre(RestingB): false}
+  expect: {FinishedB: true, OverCountB: 0}
+  status: 자동 보관
+CHG-S141:
+  given: {CarB: NotReady, StartBtnB: false, pre(FinishedB): true}
+  expect: {LampB: Done, FinishedB: true}
+  status: 자동 보관
+CHG-S301:
+  text: 예약 23:00~07:00, 커넥터 B는 비어 있음, 집 한도 30A에 집의 다른 전류 10A, 케이블 16A. 꽂아 둔 A의 차가 요구하고 있고 버튼은 누르지 않음, 23:00이 됨 → 바로 16A로 충전, 충전 중 표시
+  given: {SchedOnA: true, SchedStartA: 1380, SchedEndA: 420, Clock: 1380, CarA: Wants, StartBtnA: false, StopBtnA: false, HomeLimit: 300, HomeLoad: 100, CableA: 160, CarB: NoCar, pre(SkipA): false, pre(RelayA): false,
+    pre(RequestA): false, pre(RestingA): false}
+  expect: {RelayA: true, OfferA: 160, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S302:
+  text: 예약 23:00~07:00, 차가 덜 찬 채 충전 중에 07:00이 됨, 버튼은 누르지 않음 → 바로 끊기고 다음 날 예약을 기다리는 중 표시
+  given: {SchedOnA: true, SchedStartA: 1380, SchedEndA: 420, Clock: 420, CarA: Wants, StartBtnA: false, StopBtnA: false, pre(RelayA): true, pre(RestingA): false, pre(WindowA): true}
+  expect: {RelayA: false, OfferA: 0, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S303:
+  text: 예약 23:00~07:00, 낮 12:00에 꽂아 둔 차가 요구하고 있고 시작 버튼을 새로 누름 → 충전하지 않고 기다리는 중 표시
+  given: {SchedOnA: true, SchedStartA: 1380, SchedEndA: 420, Clock: 720, CarA: Wants, StartBtnA: true, StopBtnA: false, pre(StartSeenA): false, pre(RestingA): false}
+  expect: {RelayA: false, OfferA: 0, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S304:
+  text: 예약 23:00~07:00, 23:00이 되었는데 집 한도 30A에 집의 다른 전류가 24.1A라 5.9A만 남음, 버튼은 누르지 않음 → 충전하지 않고 기다리는 중 표시 (10분이 지나도 같음)
+  given: {SchedOnA: true, SchedStartA: 1380, SchedEndA: 420, Clock: 1380, CarA: Wants, StartBtnA: false, StopBtnA: false, HomeLimit: 300, HomeLoad: 241, pre(SkipA): false, pre(RelayA): false, pre(RequestA): false,
+    pre(RestingA): false}
+  expect: {RelayA: false, OfferA: 0, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S305:
+  text: 예약 23:00~07:00, 01:00에 충전 중 정지 버튼을 누름 → 바로 끊기고 꽂혀 있음 표시
+  given: {SchedOnA: true, SchedStartA: 1380, SchedEndA: 420, Clock: 60, CarA: Wants, StopBtnA: true, pre(RelayA): true}
+  expect: {RelayA: false, OfferA: 0, LampA: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S306:
+  text: 예약 23:00~07:00, 저녁에 정지 버튼을 눌렀다 뗐고(예약 건너뜀) 예약 시각은 바꾸지 않은 채 23:00이 됨, 차는 요구하고 버튼은 누르지 않음 → 그날 밤은 충전하지 않고 꽂혀 있음 표시
+  given: {SchedOnA: true, SchedStartA: 1380, SchedEndA: 420, Clock: 1380, CarA: Wants, StartBtnA: false, StopBtnA: false, pre(SkipA): true, pre(RequestA): false, pre(RelayA): false, pre(RestingA): false,
+    pre(SchedStartA): 1380, pre(SchedEndA): 420}
+  expect: {RelayA: false, OfferA: 0, LampA: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S307:
+  text: 예약 23:00~07:00, 예약으로 충전하던 차가 잠시 멈췄다가 02:00에 다시 요구함, 예약 시각은 그대로이고 버튼은 누르지 않음 → 그날 밤은 다시 충전하지 않고 꽂혀 있음 표시
+  given: {SchedOnA: true, SchedStartA: 1380, SchedEndA: 420, Clock: 120, CarA: Wants, pre(CarA): NotReady, StartBtnA: false, StopBtnA: false, pre(SkipA): true, pre(RequestA): false, pre(RelayA): false,
+    pre(RestingA): false, pre(SchedStartA): 1380, pre(SchedEndA): 420}
+  expect: {RelayA: false, OfferA: 0, LampA: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S308:
+  text: 시작 시각과 끝 시각을 모두 23:00으로 해 둠, 23:00이 됨, 차는 요구하고 버튼은 누르지 않음 → 충전하지 않고 꽂혀 있음 표시
+  given: {SchedOnA: true, SchedStartA: 1380, SchedEndA: 1380, Clock: 1380, CarA: Wants, StartBtnA: false, StopBtnA: false}
+  expect: {RelayA: false, OfferA: 0, LampA: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S309:
+  text: 예약 없음, 집 한도 40A에 집의 다른 전류 0A, 케이블 20A 둘. 두 대가 20A씩 충전 중 B가 25A를 쓰기 시작함 → B만 바로 끊기고 꽂혀 있음, A는 20A 그대로 충전
+  given: {SchedOnA: false, SchedOnB: false, HomeLimit: 400, HomeLoad: 0, CableA: 200, CableB: 200, CarA: Wants, CarB: Wants, StartBtnA: false, StopBtnA: false, StartBtnB: false, StopBtnB: false, MeasA: 200,
+    MeasB: 250, pre(RelayA): true, pre(RelayB): true, pre(OfferA): 200, pre(OfferB): 200, pre(ObeyedA): 200, pre(ObeyedB): 200, pre(OverCountA): 0, pre(OverCountB): 0}
+  expect: {RelayA: true, OfferA: 200, LampA: Charging, RelayB: false, OfferB: 0, LampB: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S310:
+  text: 예약 23:00~07:00, 다 찼던 A의 차가 23:00에 다시 요구하고 있고 버튼은 누르지 않음. B가 옆에서 20A 여유를 혼자 쓰며 16A로 충전 중 → A는 기다리는 중 표시로 10분 뒤에 붙고, 그동안 B는 16A 그대로
+  given: {SchedOnA: true, SchedStartA: 1380, SchedEndA: 420, Clock: 1380, SchedOnB: false, HomeLimit: 300, HomeLoad: 100, CableA: 160, CableB: 160, CarA: Wants, CarB: Wants, StartBtnA: false, StopBtnA: false,
+    StartBtnB: false, StopBtnB: false, MeasB: 160, pre(WasFullA): true, pre(SkipA): false, pre(RelayA): false, pre(RequestA): false, pre(RestingA): false, pre(JoinLeftA): 0, pre(RelayB): true, pre(OfferB): 160}
+  expect: {RelayA: false, OfferA: 0, LampA: Waiting, JoinLeftA: 6000, RelayB: true, OfferB: 160, LampB: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S143:
+  given: {CarA: NotReady, CarB: NotReady, StartBtnA: false, StartBtnB: true, StopBtnA: false, StopBtnB: true, MeasA: 200, MeasB: 200, HomeLimit: 550, HomeLoad: -1, Clock: 0, SchedOnA: true, SchedOnB: false,
+    SchedStartA: 2, SchedStartB: 100, SchedEndA: 1, SchedEndB: 100, pre(OfferB): 50, pre(FinishedA): true, pre(StartSeenA): false, pre(StartSeenB): false, pre(OverCountB): 24, pre(RestingA): false, pre(RestingB): false,
+    pre(JoinLeftB): 0, pre(RestAgeA): 36001, pre(PrevRestAgeA): 36000, pre(PrevRestAgeB): 36000, pre(LongRestA): false, pre(LongRestB): false, pre(LastLoad): 500, pre(BadCount): 299, pre(SchedStartB): 99,
+    pre(SchedEndA): 0, pre(SchedEndB): 101, pre(WindowB): false, pre(SkipB): false, pre(ObeyedB): 51, pre(WasFullA): false, pre(RefillLeftA): 2, pre(RefillLeftB): 2}
+  expect: {RequestA: false, RequestB: false, FinishedA: true, FinishedB: false, OverCountA: 0, OverCountB: 25, WaitCountA: 0, WaitCountB: 0, RestingA: false, RestingB: false, RestAgeA: 36001, LongRestA: false,
+    LongRestB: false, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: true, WindowB: false, SkipA: false, SkipB: true, ObeyedA: 0, ObeyedB: 51, WasFullA: false, WasFullB: false, RefillLeftA: 0, RefillLeftB: 0}
+  status: 자동 보관
+CHG-S144:
+  given: {CarA: NotReady, CarB: NotReady, StartBtnA: true, StartBtnB: true, StopBtnA: true, StopBtnB: false, MeasA: 200, MeasB: 200, HomeLimit: 550, HomeLoad: 1001, SchedOnA: false, SchedOnB: false, pre(RelayB): false,
+    pre(OfferA): 149, pre(RequestB): true, pre(StartSeenA): false, pre(StartSeenB): true, pre(HeldStartB): false, pre(OverCountA): 24, pre(WaitCountB): 599, pre(RestingA): false, pre(RestingB): false, pre(JoinLeftA): 0,
+    pre(JoinLeftB): 0, pre(LastLoad): 500, pre(BadCount): 299, pre(ObeyedA): 150}
+  expect: {RequestA: false, RequestB: true, FinishedA: false, FinishedB: false, OverCountA: 25, OverCountB: 0, WaitCountA: 0, WaitCountB: 600, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: false, WindowB: false,
+    SkipB: false, ObeyedA: 150, ObeyedB: 0}
+  status: 자동 보관
+CHG-S147:
+  given: {CarB: NotReady, StartBtnB: true, StopBtnB: false, HomeLimit: 550, HomeLoad: 1001, Clock: 100, SchedOnB: true, SchedStartB: 100, SchedEndB: 100, pre(FinishedB): true, pre(StartSeenB): false, pre(RestingB): false,
+    pre(LastLoad): 500, pre(BadCount): 299}
+  expect: {RequestB: false, FinishedB: true, OverCountB: 0, LastLoad: 500, BadCount: 300, Limit: 550, WindowB: false, ObeyedB: 0}
+  status: 자동 보관
+CHG-S150:
+  given: {OverCountA: 51, SchedOnA: false, SkipA: false}
+  expect: forbidden
+  status: 자동 보관
+CHG-S151:
+  given: {CarA: NoCar, StartBtnA: false, StopBtnA: false, MeasA: 200, OverCountA: 25, SkipA: false, ObeyedA: 151}
+  expect: allowed
+  status: 자동 보관
+CHG-S152:
+  given: {CarA: NotReady, StartBtnA: false, MeasA: 200, SchedOnA: false, SkipA: false, ObeyedA: 151, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+CHG-S153:
+  given: {CarA: Wants, StartBtnA: false, StopBtnA: false, MeasA: 50, OverCountA: 25, LastLoad: 500, BadCount: 300, Limit: 550, SchedOnA: false, SkipA: false, pre(OfferB): 0}
+  expect: allowed
+  status: 자동 보관
+CHG-S155:
+  given: {CarB: NotReady, StartBtnB: false, SchedOnB: false, SkipB: false, pre(RelayB): true}
+  expect: forbidden
+  status: 자동 보관
+CHG-S156:
+  given: {OverCountB: 51, SchedOnB: false, SkipB: false}
+  expect: forbidden
+  status: 자동 보관
+CHG-S157:
+  given: {CarB: NoCar, StartBtnB: false, StopBtnB: false, MeasB: 200, OverCountB: 25, SkipB: false, ObeyedB: 151}
+  expect: allowed
+  status: 자동 보관
+CHG-S158:
+  given: {CarB: NotReady, StartBtnB: false, MeasB: 200, SchedOnB: false, SkipB: false, ObeyedB: 151, pre(RelayB): true}
+  expect: forbidden
+  status: 자동 보관
+CHG-S159:
+  given: {CarB: NoCar, StartBtnB: false, StopBtnB: false, MeasB: 51, OverCountB: 25, LastLoad: 500, BadCount: 300, Limit: 550, SkipB: false, ObeyedB: 160, pre(OfferA): 0}
+  expect: allowed
+  status: 자동 보관
+CHG-S160:
+  given: {CarB: NotReady, StartBtnB: false, MeasB: 51, LastLoad: 500, BadCount: 300, Limit: 550, SchedOnB: false, SkipB: false, pre(RelayB): true, pre(OfferA): 0}
+  expect: forbidden
+  status: 자동 보관
+CHG-S161:
+  given: {CarA: NoCar, CarB: Full, StartBtnA: true, StartBtnB: true, StopBtnA: false, StopBtnB: false, MeasA: 200, HomeLimit: 550, HomeLoad: 1001, SchedOnA: false, SchedOnB: false, pre(RelayB): false, pre(OfferA): 190,
+    pre(StartSeenA): false, pre(StartSeenB): false, pre(RestingA): false, pre(RestingB): false, pre(LastLoad): 500, pre(BadCount): 299}
+  expect: {RequestA: false, RequestB: false, FinishedA: false, FinishedB: true, OverCountA: 0, OverCountB: 0, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: false, WindowB: false, ObeyedA: 190, ObeyedB: 0}
+  status: 자동 보관
+CHG-S162:
+  given: {CarA: NotReady, CarB: NotReady, StartBtnA: true, StartBtnB: true, StopBtnA: false, StopBtnB: false, MeasA: 200, MeasB: 200, HomeLimit: 550, HomeLoad: 1001, SchedOnA: false, SchedOnB: false, pre(RelayA): true,
+    pre(RelayB): true, pre(OfferB): 0, pre(StartSeenA): false, pre(StartSeenB): false, pre(OverCountA): 51, pre(OverCountB): 51, pre(RestingA): false, pre(RestingB): false, pre(LastLoad): 500, pre(BadCount): 299,
+    pre(ObeyedA): 160, pre(ObeyedB): 160}
+  expect: {RequestA: false, RequestB: false, FinishedA: false, FinishedB: false, OverCountA: 51, OverCountB: 51, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: false, WindowB: false, ObeyedA: 160, ObeyedB: 160}
+  status: 자동 보관
+CHG-S163:
+  given: {CarA: Full, CarB: Wants, StartBtnA: true, StartBtnB: false, StopBtnA: false, StopBtnB: false, MeasA: 200, MeasB: 200, HomeLimit: 550, HomeLoad: 1001, SchedOnA: false, SchedOnB: false, pre(RelayA): true,
+    pre(RelayB): true, pre(OfferB): 0, pre(StartSeenA): false, pre(OverCountA): 24, pre(OverCountB): 51, pre(RestingA): false, pre(LastLoad): 500, pre(BadCount): 299, pre(ObeyedA): 160, pre(ObeyedB): 160}
+  expect: {RequestA: false, RequestB: false, FinishedA: true, OverCountA: 25, OverCountB: 51, WaitCountB: 0, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: false, WindowB: false, SkipB: true, ObeyedA: 160,
+    ObeyedB: 160}
+  status: 자동 보관
+CHG-S164:
+  given: {CableA: 320, MeasA: 200, MeasB: 200, HomeLoad: -1, OfferA: 60, LampB: Waiting, Clock: 100, SchedOnB: false, SchedStartA: 101, SchedEndA: 100, pre(OfferB): 50, pre(RequestA): false, pre(OverCountB): 24,
+    pre(LastLoad): 500, pre(BadCount): 299, pre(ObeyedB): 150}
+  expect: {RelayB: false, RequestA: true, RequestB: true, FinishedA: false, FinishedB: false, OverCountA: 0, OverCountB: 25, LastLoad: 500, BadCount: 300, Limit: 560, WindowA: false, WindowB: false, SkipA: false,
+    ObeyedA: 0, ObeyedB: 150}
+  status: 자동 보관
+CHG-S165:
+  given: {StartBtnA: true, StartBtnB: true, MeasA: 200, MeasB: 200, HomeLimit: 560, HomeLoad: 1001, JoinLeftB: 10, Clock: 100, SchedOnA: true, SchedOnB: false, SchedEndA: 101, pre(OfferA): 142, pre(RequestB): true,
+    pre(StartSeenA): false, pre(StartSeenB): false, pre(HeldStartB): false, pre(OverCountA): 24, pre(JoinLeftB): 0, pre(LastLoad): 500, pre(BadCount): 299, pre(ObeyedA): 150}
+  expect: {RelayA: true, RequestA: true, RequestB: true, FinishedA: false, FinishedB: false, OverCountA: 25, OverCountB: 0, WaitCountB: 0, JoinLeftA: 0, LastLoad: 500, BadCount: 300, RoomCount: 0, Limit: 560,
+    WindowA: true, WindowB: false, SkipA: false, ObeyedA: 150, ObeyedB: 0}
+  status: 자동 보관
+CHG-S167:
+  given: {CarA: NotReady, CarB: NotReady, StartBtnA: true, StartBtnB: true, StopBtnA: false, StopBtnB: false, HomeLimit: 550, HomeLoad: 1001, Clock: 100, SchedOnA: true, SchedOnB: false, SchedStartA: 101,
+    SchedEndA: 100, pre(RelayA): false, pre(RequestA): true, pre(FinishedB): true, pre(StartSeenA): false, pre(StartSeenB): false, pre(HeldStartA): false, pre(RestingA): false, pre(RestingB): true, pre(JoinLeftA): 0,
+    pre(LastLoad): 500, pre(BadCount): 299}
+  expect: {LampA: Waiting, RequestA: false, RequestB: false, FinishedA: false, FinishedB: true, OverCountA: 0, OverCountB: 0, WaitCountA: 0, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: false, WindowB: false,
+    SkipA: false, ObeyedA: 0, ObeyedB: 0}
+  status: 자동 보관
+CHG-S168:
+  given: {CarA: Wants, CarB: Wants, StartBtnA: true, StartBtnB: false, StopBtnA: false, StopBtnB: true, MeasA: 200, HomeLimit: 560, HomeLoad: 500, Clock: 100, SchedOnA: true, SchedOnB: false, SchedStartA: 102,
+    SchedEndA: 101, pre(OfferA): 160, pre(RequestB): false, pre(StartSeenA): false, pre(OverCountA): 24, pre(RestingA): true, pre(RestingB): false, pre(JoinLeftB): 0, pre(RestAgeA): 36001, pre(RoomCount): 100,
+    pre(ObeyedA): 160}
+  expect: {RelayA: false, RequestA: false, RequestB: false, OverCountA: 25, OverCountB: 0, WaitCountB: 0, JoinLeftA: 0, LastLoad: 500, BadCount: 0, RoomCount: 100, Limit: 560, WindowA: true, WindowB: false,
+    SkipA: true, SkipB: true, ObeyedA: 160, ObeyedB: 0}
+  status: 자동 보관
+CHG-S169:
+  given: {CarA: Wants, CarB: NoCar, StartBtnA: false, StartBtnB: false, StopBtnA: true, StopBtnB: false, HomeLimit: 550, HomeLoad: 1001, SchedOnA: false, SchedOnB: false, pre(RelayB): false, pre(RequestA): false,
+    pre(RequestB): true, pre(RestingA): false, pre(RestingB): true, pre(JoinLeftA): 0, pre(JoinLeftB): 0, pre(LastLoad): 500, pre(BadCount): 299}
+  expect: {RequestA: false, RequestB: false, OverCountA: 0, OverCountB: 0, WaitCountA: 0, WaitCountB: 0, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: false, WindowB: false, SkipA: true, SkipB: false,
+    ObeyedA: 0, ObeyedB: 0}
+  status: 자동 보관
+CHG-S170:
+  given: {CarA: NoCar, CarB: Full, StartBtnA: false, StartBtnB: false, StopBtnA: false, StopBtnB: false, HomeLimit: 550, HomeLoad: -1, Clock: 99, SchedOnA: true, SchedOnB: false, SchedStartA: 101, SchedEndA: 100,
+    pre(RelayB): false, pre(RequestA): false, pre(RequestB): true, pre(StartSeenB): false, pre(WaitCountB): 299, pre(RestingB): false, pre(JoinLeftB): 0, pre(LastLoad): 500, pre(BadCount): 299}
+  expect: {LampA: 'Off', RequestA: false, RequestB: false, FinishedA: false, OverCountA: 0, OverCountB: 0, WaitCountA: 0, WaitCountB: 300, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: true, WindowB: false,
+    SkipA: false, SkipB: false, ObeyedA: 0, ObeyedB: 0}
+  status: 자동 보관
+CHG-S171:
+  given: {CarA: Full, CarB: Wants, StartBtnA: false, StartBtnB: false, StopBtnA: false, StopBtnB: false, MeasB: 200, HomeLimit: 550, HomeLoad: 1001, Clock: 99, SchedOnA: false, SchedOnB: true, SchedStartB: 103,
+    SchedEndB: 102, pre(RelayA): false, pre(OfferB): 149, pre(RequestA): true, pre(OverCountB): 24, pre(RestingA): true, pre(JoinLeftA): 0, pre(LastLoad): 500, pre(BadCount): 299, pre(SchedStartB): 104,
+    pre(ObeyedB): 150}
+  expect: {RequestA: false, RequestB: true, OverCountA: 0, OverCountB: 25, WaitCountA: 0, WaitCountB: 0, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: false, WindowB: true, SkipA: false, SkipB: false,
+    ObeyedA: 0, ObeyedB: 150}
+  status: 자동 보관
+CHG-S173:
+  given: {CarA: Wants, CarB: Wants, StartBtnA: false, StartBtnB: false, StopBtnA: false, StopBtnB: false, MeasA: 51, MeasB: 51, HomeLimit: 550, HomeLoad: 1001, SchedOnA: false, SchedOnB: false, pre(RelayA): true,
+    pre(RelayB): true, pre(OfferB): 0, pre(OverCountA): 24, pre(OverCountB): 24, pre(LastLoad): 500, pre(BadCount): 299, pre(ObeyedA): 1, pre(ObeyedB): 1}
+  expect: {RequestA: false, RequestB: false, OverCountA: 25, OverCountB: 25, WaitCountA: 0, WaitCountB: 0, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: false, WindowB: false, SkipA: true, SkipB: true,
+    ObeyedA: 1, ObeyedB: 1}
+  status: 자동 보관
+CHG-S174:
+  given: {CarB: Wants, StartBtnB: false, StopBtnB: false, MeasA: 200, HomeLimit: 560, HomeLoad: 500, OfferA: 60, RestAgeA: 36000, SchedOnA: true, SchedOnB: true, SchedStartA: 103, SchedStartB: 105, SchedEndA: 104,
+    SchedEndB: 102, pre(OfferA): 80, pre(RequestB): true, pre(OverCountA): 24, pre(WaitCountB): 299, pre(RestingA): true, pre(RestingB): false, pre(JoinLeftB): 0, pre(RoomCount): 98, pre(SchedStartA): 102,
+    pre(SchedStartB): 104, pre(ObeyedA): 83}
+  expect: {RelayA: true, RequestA: true, RequestB: false, OverCountA: 25, OverCountB: 0, WaitCountA: 0, WaitCountB: 300, JoinLeftA: 0, LastLoad: 500, BadCount: 0, RoomCount: 99, Limit: 560, WindowA: true,
+    WindowB: false, SkipA: false, SkipB: false, ObeyedA: 83, ObeyedB: 0}
+  status: 자동 보관
+CHG-S176:
+  given: {CarA: NotReady, CarB: Wants, StartBtnA: false, StartBtnB: false, StopBtnA: false, StopBtnB: false, HomeLimit: 550, HomeLoad: -1, SchedOnA: true, SchedOnB: false, SchedStartA: 100, SchedEndA: 100,
+    pre(RelayA): false, pre(RelayB): false, pre(RequestA): true, pre(RequestB): true, pre(WaitCountB): 600, pre(RestingA): false, pre(RestingB): false, pre(JoinLeftA): 1, pre(JoinLeftB): 0, pre(LastLoad): 500,
+    pre(BadCount): 299, pre(SkipA): false}
+  expect: {LampA: Plugged, RequestA: false, RequestB: false, FinishedA: false, OverCountA: 0, OverCountB: 0, WaitCountA: 0, WaitCountB: 601, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: false, WindowB: false,
+    SkipA: false, SkipB: false, ObeyedA: 0, ObeyedB: 0}
+  status: 자동 보관
+CHG-S177:
+  given: {CarB: Wants, StartBtnA: true, StartBtnB: false, StopBtnA: false, StopBtnB: false, MeasA: 200, HomeLimit: 550, HomeLoad: 1001, LampA: Plugged, RestingB: false, Clock: 94, SchedOnA: false, SchedOnB: true,
+    SchedStartB: 96, SchedEndB: 95, WasFullB: true, pre(OfferA): 30, pre(OverCountA): 24, pre(RestingA): false, pre(LastLoad): 500, pre(BadCount): 299, pre(ObeyedA): 160}
+  expect: {RequestA: false, RequestB: false, FinishedA: false, OverCountA: 25, OverCountB: 0, WaitCountA: 0, WaitCountB: 0, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: false, WindowB: true, SkipA: true,
+    SkipB: true, ObeyedA: 160, ObeyedB: 0}
+  status: 자동 보관
+CHG-S178:
+  given: {CarA: Wants, StartBtnA: false, StartBtnB: false, StopBtnA: false, HomeLimit: 550, HomeLoad: -1, RestingA: false, RestingB: true, SchedOnA: false, SchedStartA: 101, SchedEndA: 100, pre(RelayA): false,
+    pre(RequestA): true, pre(RequestB): false, pre(StartSeenA): false, pre(LastLoad): 500, pre(BadCount): 299}
+  expect: {LampA: Plugged, RequestA: false, RequestB: true, FinishedA: false, OverCountA: 0, OverCountB: 0, WaitCountA: 601, WaitCountB: 0, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: false, WindowB: true,
+    SkipA: false, SkipB: false, ObeyedA: 0, ObeyedB: 0}
+  status: 자동 보관
+CHG-S179:
+  given: {CarB: NotReady, StartBtnA: true, StartBtnB: false, StopBtnA: true, StopBtnB: false, HomeLimit: 560, HomeLoad: -1, Clock: 99, SchedOnA: false, SchedOnB: true, SchedStartB: 99, SchedEndB: 100, pre(RelayA): false,
+    pre(RequestA): true, pre(FinishedB): true, pre(StartSeenA): false, pre(StartSeenB): false, pre(WaitCountA): 299, pre(RestingA): false, pre(RestingB): false, pre(JoinLeftA): 0, pre(LastLoad): 500, pre(BadCount): 299,
+    pre(SchedStartB): 100}
+  expect: {RelayB: false, LampB: Done, RequestB: false, FinishedB: true, OverCountB: 0, WaitCountA: 300, WaitCountB: 0, JoinLeftB: 0, LastLoad: 500, BadCount: 300, RoomCount: 0, Limit: 560, WindowA: false,
+    WindowB: true, SkipB: false, ObeyedB: 0}
+  status: 자동 보관
+CHG-S180:
+  given: {StartBtnA: false, SchedOnA: false, pre(RelayA): false, pre(RequestA): true, pre(WaitCountA): 600, pre(RestingA): false, pre(JoinLeftA): 0}
+  expect: {RequestA: false, WaitCountA: 601}
+  status: 자동 보관
+CHG-S181:
+  given: {StartBtnB: false, Clock: 102, SchedStartB: 103, pre(RelayB): false, pre(RequestB): true, pre(WaitCountB): 600, pre(RestingB): false, pre(JoinLeftB): 0}
+  expect: {RequestB: false, WaitCountB: 601}
+  status: 자동 보관
+CHG-S182:
+  given: {StopBtnB: true, SchedOnB: false, pre(RelayB): false, pre(RequestB): true, pre(WaitCountB): 599, pre(RestingB): false, pre(JoinLeftB): 0}
+  expect: {RequestB: false, WaitCountB: 600}
+  status: 자동 보관
+CHG-S183:
+  given: {CarA: Wants, CarB: Wants, StartBtnB: false, StopBtnB: false, HomeLimit: 560, HomeLoad: 500, RequestA: true, RestingA: false, RestingB: false, JoinLeftA: 0, Clock: 99, SchedOnB: true, SchedStartB: 99,
+    SchedEndB: 100, pre(RequestB): false, pre(RestingB): true, pre(RestAgeB): 100, pre(SchedStartB): 100}
+  expect: {RelayA: true, RelayB: true, LampB: Charging, RequestB: true, FinishedB: false, JoinLeftB: 0, LastLoad: 500, BadCount: 0, RoomCount: 100, Limit: 560, WindowB: true, SkipB: false}
+  status: 자동 보관
+CHG-S184:
+  given: {CarB: Wants, StopBtnB: false, Clock: 98, SchedOnB: true, SchedStartB: 99, SchedEndB: 100, pre(RequestB): false, pre(RestingB): false, pre(SchedStartB): 100}
+  expect: {LampB: Waiting, RequestB: false, FinishedB: false, WindowB: false, SkipB: false}
+  status: 자동 보관
+CHG-S185:
+  given: {CarB: Wants, StopBtnB: true, HomeLimit: 560, HomeLoad: -1, Clock: 99, SchedOnB: true, SchedStartB: 99, SchedEndB: 100, pre(RequestB): false, pre(RestingB): false, pre(LastLoad): 500, pre(BadCount): 299}
+  expect: {RelayB: false, LampB: Plugged, RequestB: false, FinishedB: false, JoinLeftB: 0, LastLoad: 500, BadCount: 300, RoomCount: 0, Limit: 560, WindowB: true, SkipB: true}
+  status: 자동 보관
+CHG-S186:
+  given: {CarB: Wants, HomeLimit: 562, HomeLoad: 500, OfferA: 62, RestingB: true, SchedOnB: true, SchedStartB: 101, RefillLeftB: 100, pre(RelayA): false, pre(RequestB): true, pre(RestAgeB): 2999, pre(LongRestB): true,
+    pre(RoomCount): 100, pre(SchedStartB): 102}
+  expect: {RelayA: true, RelayB: false, RequestB: true, JoinLeftB: 100, LastLoad: 500, BadCount: 0, RoomCount: 100, Limit: 562, WindowB: true, SkipB: false}
+  status: 자동 보관
+CHG-S187:
+  given: {CarB: Wants, CableA: 161, CableB: 160, LampB: Waiting, LastLoad: 500, RoomCount: 100, Limit: 822, WindowB: true, pre(OfferA): 160, pre(RestingB): false, pre(JoinLeftB): 2}
+  expect: {RelayA: true, RelayB: false, OfferA: 160, JoinLeftA: 0, JoinLeftB: 1}
+  status: 자동 보관
+CHG-S188:
+  given: {CarB: Wants, CableA: 161, LampA: Charging, LastLoad: 13, Limit: 173, RefillLeftB: 11, pre(RelayA): false, pre(RestingB): false}
+  expect: {RelayA: true, RelayB: false, OfferA: 160, JoinLeftA: 0, JoinLeftB: 11}
+  status: 자동 보관
+CHG-S189:
+  given: {CarA: Wants, CableA: 319, CableB: 318, LampA: Waiting, RequestA: true, LastLoad: 41, BadCount: 600, Limit: 362, pre(OfferB): 160, pre(RestingA): false, pre(JoinLeftA): 2}
+  expect: {RelayA: false, RelayB: true, OfferB: 160, JoinLeftA: 1, JoinLeftB: 0}
+  status: 자동 보관
+CHG-S190:
+  given: {CarA: Wants, CableB: 161, LampB: Charging, LastLoad: 40, Limit: 200, RefillLeftA: 11, pre(RelayB): false, pre(RestingA): false}
+  expect: {RelayA: false, RelayB: true, OfferB: 160, JoinLeftA: 11, JoinLeftB: 0}
+  status: 자동 보관
+CHG-S191:
+  given: {CarA: Wants, CableA: 162, CableB: 161, LampB: Charging, RestingA: false, LastLoad: 500, Limit: 820, RefillLeftA: 10, pre(RelayB): false}
+  expect: {RelayA: false, RelayB: true, OfferB: 160, JoinLeftA: 10, JoinLeftB: 0}
+  status: 자동 보관
+CHG-S192:
+  given: {CarB: NotReady, StartBtnB: true, HomeLoad: 500, OfferA: 60, LampB: Waiting, SchedOnB: false, pre(RelayB): false, pre(RequestB): true, pre(StartSeenB): true, pre(HeldStartB): true, pre(JoinLeftB): 0,
+    pre(RoomCount): 49}
+  expect: {RelayA: true, RelayB: false, RequestB: true, WaitCountB: 0, JoinLeftB: 0, RoomCount: 50, WindowB: false}
+  status: 자동 보관
+CHG-S193:
+  given: {CarA: Wants, HomeLoad: 140, LampB: Charging, RestingA: true, RefillLeftA: 100, pre(RelayB): false, pre(RestAgeA): 100, pre(LongRestA): false, pre(RoomCount): 100}
+  expect: {RelayA: false, RelayB: true, RequestA: true, JoinLeftA: 100, RoomCount: 100}
+  status: 자동 보관
+CHG-S194:
+  given: {CarA: Wants, HomeLimit: 560, HomeLoad: 500, LampB: Charging, RestingA: true, SchedOnA: true, SchedEndA: 99, RefillLeftA: 100, pre(RelayB): false, pre(RestAgeA): 2999, pre(LongRestA): true, pre(RoomCount): 100,
+    pre(SchedEndA): 101}
+  expect: {RelayA: false, RelayB: true, RequestA: true, JoinLeftA: 100, LastLoad: 500, BadCount: 0, RoomCount: 100, Limit: 560, WindowA: true, SkipA: false}
+  status: 자동 보관
+CHG-S195:
+  given: {HomeLimit: 560, HomeLoad: 500, RequestB: false, RestingA: true, pre(RequestA): false, pre(RestAgeA): 2998, pre(RoomCount): 100}
+  expect: {RelayA: false, JoinLeftA: 0, LastLoad: 500, BadCount: 0, RoomCount: 100, Limit: 560, WindowA: true, SkipA: false}
+  status: 자동 보관
+CHG-S196:
+  given: {CarA: Wants, JoinLeftA: 1, LastLoad: 500, BadCount: 300, Limit: 560, WindowA: true, SkipA: false, pre(RestingA): false}
+  expect: allowed
+  status: 자동 보관
+CHG-S197:
+  given: {CarB: Wants, StartBtnB: false, StopBtnB: false, HomeLimit: 559, HomeLoad: -1, Clock: 101, SchedOnB: true, SchedStartB: 99, SchedEndB: 98, pre(RelayB): false, pre(RequestB): true, pre(RestingB): false,
+    pre(JoinLeftB): 0, pre(LastLoad): 500, pre(BadCount): 299, pre(SchedEndB): 99}
+  expect: {RelayB: false, WaitCountB: 0, JoinLeftB: 0, LastLoad: 500, BadCount: 300, RoomCount: 0, Limit: 559, WindowB: true, SkipB: false}
+  status: 자동 보관
+CHG-S198:
+  given: {CarB: Wants, StartBtnB: true, HomeLimit: 560, HomeLoad: -1, RelayA: false, LampB: Waiting, SchedOnB: true, RefillLeftB: 100, pre(StartSeenB): false, pre(LastLoad): 500, pre(BadCount): 299}
+  expect: {RelayB: false, JoinLeftB: 100, LastLoad: 500, BadCount: 300, RoomCount: 0, Limit: 560, WindowB: true, SkipB: false}
+  status: 자동 보관
+CHG-S199:
+  given: {HomeLimit: 560, HomeLoad: 500, RestingB: true, pre(RequestB): false, pre(RestAgeB): 2999, pre(RoomCount): 98}
+  expect: {RelayB: false, JoinLeftB: 0, LastLoad: 500, BadCount: 0, RoomCount: 99, Limit: 560, WindowB: true, SkipB: false}
+  status: 자동 보관
+CHG-S200:
+  given: {HomeLimit: 560, HomeLoad: 500, RequestA: false, RestingB: true, pre(RequestB): false, pre(RestAgeB): 2998, pre(RoomCount): 100}
+  expect: {RelayB: false, JoinLeftB: 0, LastLoad: 500, BadCount: 0, RoomCount: 100, Limit: 560, WindowB: true, SkipB: false}
+  status: 자동 보관
+CHG-S217:
+  given: {CarB: Wants, JoinLeftB: 1, LastLoad: 500, BadCount: 300, Limit: 560, WindowB: true, SkipB: false, pre(RestingB): false}
+  expect: allowed
+  status: 자동 보관
+CHG-S218:
+  given: {CarB: NotReady, StartBtnB: true, StopBtnB: true, HomeLimit: 550, HomeLoad: -1, Clock: 100, SchedOnB: false, SchedStartB: 101, pre(FinishedB): true, pre(StartSeenB): false, pre(RestingB): false,
+    pre(LastLoad): 500, pre(BadCount): 299}
+  expect: {FinishedB: true, OverCountB: 0, LastLoad: 500, BadCount: 300, Limit: 550, WindowB: false, ObeyedB: 0}
+  status: 자동 보관
+CHG-S219:
+  given: {RequestA: true, RequestB: true, RefillLeftA: 100, pre(RelayA): false, pre(RequestA): true, pre(RefillLeftA): 100}
+  expect: forbidden
+  status: 자동 보관
+CHG-S220:
+  given: {RequestA: true, RequestB: true, RefillLeftB: 100, pre(RelayB): false, pre(RequestB): true, pre(RefillLeftB): 100}
+  expect: forbidden
+  status: 자동 보관
+CHG-S221:
+  given: {StartBtnA: false, MeasA: 200, HeldStartA: false, ObeyedA: 151}
+  expect: allowed
+  status: 자동 보관
+CHG-S222:
+  given: {CarA: NotReady, StartBtnA: true, StopBtnA: true, MeasA: 200, HeldStartA: false, ObeyedA: 151, pre(HeldStartA): true}
+  expect: forbidden
+  status: 자동 보관
+CHG-S223:
+  given: {StartBtnA: false, MeasA: 51, HeldStartA: false, LastLoad: 500, BadCount: 300, Limit: 550, pre(OfferB): 0}
+  expect: allowed
+  status: 자동 보관
+CHG-S224:
+  given: {CarA: Wants, StartBtnA: true, StopBtnA: true, MeasA: 51, HeldStartA: false, LastLoad: 500, BadCount: 300, Limit: 550, pre(OfferB): 0, pre(HeldStartA): true}
+  expect: forbidden
+  status: 자동 보관
+CHG-S225:
+  given: {StartBtnB: false, MeasB: 200, HeldStartB: false, ObeyedB: 150}
+  expect: allowed
+  status: 자동 보관
+CHG-S226:
+  given: {CarB: Wants, StartBtnB: true, StopBtnB: true, MeasB: 200, HeldStartB: false, ObeyedB: 151, pre(HeldStartB): true}
+  expect: forbidden
+  status: 자동 보관
+CHG-S227:
+  given: {StartBtnB: false, MeasB: 50, HeldStartB: false, LastLoad: 500, BadCount: 300, Limit: 550, pre(OfferA): 0}
+  expect: allowed
+  status: 자동 보관
+CHG-S228:
+  given: {CarB: Wants, StartBtnB: true, StopBtnB: true, MeasB: 51, HeldStartB: false, LastLoad: 500, BadCount: 300, Limit: 550, pre(OfferA): 0, pre(HeldStartB): true}
+  expect: forbidden
+  status: 자동 보관
+CHG-S229:
+  given: {CarB: NotReady, StartBtnA: true, StartBtnB: true, StopBtnA: false, StopBtnB: false, HomeLimit: 550, HomeLoad: -1, SchedOnA: false, SchedOnB: false, pre(RelayA): false, pre(RequestA): true, pre(FinishedB): true,
+    pre(StartSeenA): true, pre(StartSeenB): true, pre(HeldStartA): false, pre(HeldStartB): false, pre(WaitCountA): 299, pre(RestingA): false, pre(RestingB): false, pre(JoinLeftA): 0, pre(LastLoad): 500,
+    pre(BadCount): 299}
+  expect: {FinishedB: true, OverCountB: 0, WaitCountA: 300, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: false, WindowB: false, ObeyedB: 0}
+  status: 자동 보관
+CHG-S230:
+  given: {CarB: NotReady, StartBtnA: true, StartBtnB: true, StopBtnA: false, StopBtnB: false, HomeLimit: 550, HomeLoad: -1, SchedOnA: false, SchedOnB: false, pre(RelayA): false, pre(RequestA): true, pre(FinishedB): true,
+    pre(StartSeenA): true, pre(StartSeenB): false, pre(HeldStartA): true, pre(HeldStartB): false, pre(RestingA): false, pre(RestingB): false, pre(JoinLeftA): 0, pre(LastLoad): 500, pre(BadCount): 299}
+  expect: {FinishedB: false, OverCountB: 0, WaitCountA: 0, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: false, WindowB: false, ObeyedB: 0}
+  status: 자동 보관
+CHG-S231:
+  given: {CarB: NotReady, StartBtnA: false, HomeLimit: 550, HomeLoad: -1, RequestB: true, Clock: 103, SchedOnA: true, SchedOnB: true, SchedStartA: 103, SchedEndA: 94, pre(RelayA): false, pre(RequestA): true,
+    pre(FinishedB): true, pre(StartSeenB): true, pre(RestingA): false, pre(JoinLeftA): 0, pre(LastLoad): 500, pre(BadCount): 299}
+  expect: {FinishedB: false, OverCountB: 0, WaitCountA: 0, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: true, WindowB: true, ObeyedB: 0}
+  status: 자동 보관
+CHG-S232:
+  given: {CarA: NotReady, StartBtnA: true, StartBtnB: true, StopBtnA: true, StopBtnB: true, HomeLimit: 550, HomeLoad: -1, SchedOnA: false, SchedOnB: false, pre(RelayB): false, pre(RequestB): true, pre(FinishedA): true,
+    pre(StartSeenA): false, pre(StartSeenB): false, pre(WaitCountB): 299, pre(RestingA): false, pre(RestingB): false, pre(JoinLeftB): 0, pre(LastLoad): 500, pre(BadCount): 299}
+  expect: {FinishedA: true, OverCountA: 0, WaitCountB: 300, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: false, WindowB: false, ObeyedA: 0}
+  status: 자동 보관
+CHG-S233:
+  given: {CarA: NotReady, StartBtnA: true, StopBtnA: false, HomeLimit: 550, HomeLoad: -1, Clock: 99, SchedOnA: true, SchedStartA: 101, SchedEndA: 100, pre(FinishedA): true, pre(StartSeenA): true, pre(HeldStartA): false,
+    pre(RestingA): false, pre(LastLoad): 500, pre(BadCount): 299, pre(SchedStartA): 100}
+  expect: {LampA: Done, RequestA: false, FinishedA: true, OverCountA: 0, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: true, SkipA: false, ObeyedA: 0}
+  status: 자동 보관
+CHG-S234:
+  given: {StartBtnA: true, HomeLimit: 550, HomeLoad: -1, LampA: Done, SkipA: false, WasFullA: false, pre(StartSeenA): false, pre(LastLoad): 500, pre(BadCount): 299}
+  expect: {FinishedA: true, OverCountA: 0, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: false, ObeyedA: 0}
+  status: 자동 보관
+CHG-S235:
+  given: {CarA: NotReady, StartBtnA: true, StopBtnA: false, HomeLimit: 550, HomeLoad: -1, SchedOnA: false, pre(FinishedA): true, pre(StartSeenA): false, pre(RestingA): true, pre(LastLoad): 500, pre(BadCount): 299}
+  expect: {FinishedA: true, OverCountA: 0, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: false, ObeyedA: 0}
+  status: 자동 보관
+CHG-S236:
+  given: {CarA: NotReady, StartBtnA: true, StopBtnA: false, MeasA: 200, HomeLimit: 550, HomeLoad: -1, SchedOnA: false, pre(RelayB): true, pre(FinishedA): true, pre(StartSeenA): false, pre(HeldStartA): false,
+    pre(RestingA): false, pre(LastLoad): 500, pre(BadCount): 299}
+  expect: {FinishedA: false, OverCountA: 0, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: false, ObeyedA: 0}
+  status: 자동 보관
+CHG-S237:
+  given: {CarA: NotReady, HomeLimit: 550, HomeLoad: -1, RequestA: true, SchedOnA: true, pre(FinishedA): true, pre(StartSeenA): true, pre(LastLoad): 500, pre(BadCount): 299}
+  expect: {FinishedA: false, OverCountA: 0, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: true, ObeyedA: 0}
+  status: 자동 보관
+CHG-S238:
+  given: {CarA: NotReady, CarB: NotReady, MeasA: 200, MeasB: 200, HomeLimit: 550, HomeLoad: -1, RequestA: true, RequestB: true, SchedOnA: false, SchedOnB: false, pre(OfferA): 50, pre(FinishedB): true, pre(OverCountA): 24,
+    pre(LastLoad): 500, pre(BadCount): 299, pre(ObeyedA): 150}
+  expect: {FinishedA: false, FinishedB: false, OverCountA: 25, OverCountB: 0, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: false, WindowB: false, ObeyedA: 150, ObeyedB: 0}
+  status: 자동 보관
+CHG-S240:
+  given: {CarB: NotReady, StartBtnB: true, StopBtnB: false, MeasB: 50, HomeLimit: 550, HomeLoad: -1, SchedOnB: false, pre(RelayA): true, pre(RelayB): true, pre(OfferB): 0, pre(StartSeenB): false, pre(OverCountB): 24,
+    pre(RestingB): false, pre(LastLoad): 500, pre(BadCount): 299, pre(ObeyedB): 0}
+  expect: {FinishedB: false, OverCountB: 25, LastLoad: 500, BadCount: 300, Limit: 550, WindowB: false, ObeyedB: 0}
+  status: 자동 보관
+CHG-S241:
+  given: {CarB: Wants, StartBtnB: false, StopBtnB: false, SchedOnB: false, SchedStartB: 99, SchedEndB: 100, pre(RequestB): false}
+  expect: {LampB: Plugged, RequestB: false, FinishedB: false, SkipB: false}
+  status: 자동 보관
+CHG-S242:
+  given: {CarB: Wants, StartBtnB: true, StopBtnB: false, SchedOnB: true, SchedStartB: 100, SchedEndB: 100, pre(StartSeenB): false, pre(RestingB): false}
+  expect: {LampB: Plugged, RequestB: false, FinishedB: false, SkipB: false}
+  status: 자동 보관
+CHG-S243:
+  given: {CarA: NoCar, StopBtnA: false, SchedOnA: false, pre(RelayA): false, pre(RestingA): false}
+  expect: {LampA: 'Off', RequestA: false, FinishedA: false, SkipA: false}
+  status: 자동 보관
+CHG-S311:
+  text: 예약 없음, 집 한도 40A에 집의 다른 전류 0A, 케이블 20A 둘. 두 대가 20A씩 충전 중 B의 측정값이 0.1초 동안 21.1A가 됨 → B만 바로 끊기고 꽂혀 있음, A는 20A 그대로 충전
+  given: {SchedOnA: false, SchedOnB: false, HomeLimit: 400, HomeLoad: 0, CableA: 200, CableB: 200, CarA: Wants, CarB: Wants, StartBtnA: false, StopBtnA: false, StartBtnB: false, StopBtnB: false, MeasA: 200,
+    MeasB: 211, pre(RelayA): true, pre(RelayB): true, pre(OfferA): 200, pre(OfferB): 200, pre(ObeyedA): 200, pre(ObeyedB): 200, pre(OverCountA): 0, pre(OverCountB): 0}
+  expect: {RelayA: true, OfferA: 200, LampA: Charging, RelayB: false, OfferB: 0, LampB: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S312:
+  text: 예약 없음, 집 한도 40A에 집의 다른 전류 0A, 케이블 20A 둘. 20A씩 내주는 중 A는 10A만 쓰고 B가 22A를 쓰기 시작함(실제 합은 32A) → 바로 끊지 않고 둘 다 20A 그대로 충전
+  given: {SchedOnA: false, SchedOnB: false, HomeLimit: 400, HomeLoad: 0, CableA: 200, CableB: 200, CarA: Wants, CarB: Wants, StartBtnA: false, StopBtnA: false, StartBtnB: false, StopBtnB: false, MeasA: 100,
+    MeasB: 220, pre(RelayA): true, pre(RelayB): true, pre(OfferA): 200, pre(OfferB): 200, pre(ObeyedA): 200, pre(ObeyedB): 200, pre(OverCountA): 0, pre(OverCountB): 0}
+  expect: {RelayA: true, OfferA: 200, LampA: Charging, RelayB: true, OfferB: 200, LampB: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S313:
+  text: 예약 없음, 집의 여유 8A. A 옆에 새로 붙어 처음부터 4A를 받은 B의 차가 6A를 씀, A는 4A를 씀 → B만 바로 끊기고 꽂혀 있음, A는 바로 6A로 올라감
+  given: {SchedOnA: false, SchedOnB: false, HomeLimit: 300, HomeLoad: 220, CableA: 160, CableB: 160, CarA: Wants, CarB: Wants, StartBtnA: false, StopBtnA: false, StartBtnB: false, StopBtnB: false, MeasA: 40,
+    MeasB: 60, pre(RelayA): true, pre(RelayB): true, pre(OfferA): 40, pre(OfferB): 40, pre(ObeyedA): 40, pre(ObeyedB): 40, pre(OverCountA): 0, pre(OverCountB): 0}
+  expect: {RelayA: true, OfferA: 60, LampA: Charging, RelayB: false, OfferB: 0, LampB: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S8:
+  given: {CarA: NotReady, CarB: NotReady, StartBtnA: true, StartBtnB: true, StopBtnA: false, StopBtnB: false, MeasA: 200, MeasB: 200, HomeLimit: 550, HomeLoad: -1, SchedOnA: false, SchedOnB: false, pre(RelayA): true,
+    pre(RelayB): true, pre(OfferB): 0, pre(StartSeenA): false, pre(StartSeenB): false, pre(HeldStartB): false, pre(OverCountA): 51, pre(OverCountB): 51, pre(RestingA): false, pre(RestingB): false, pre(RestAgeA): 36000,
+    pre(PrevRestAgeA): 35999, pre(PrevRestAgeB): 35999, pre(LongRestA): false, pre(LongRestB): false, pre(LastLoad): 500, pre(BadCount): 299, pre(WindowA): false, pre(WindowB): true, pre(ObeyedA): 190,
+    pre(ObeyedB): 240, pre(RefillLeftA): 1, pre(RefillLeftB): 1}
+  expect: {RequestA: false, RequestB: false, FinishedA: false, FinishedB: false, OverCountA: 51, OverCountB: 51, RestingA: false, RestingB: false, RestAgeA: 36001, LongRestA: false, LongRestB: false, LastLoad: 500,
+    BadCount: 300, Limit: 550, WindowA: false, WindowB: false, SkipA: true, SkipB: true, ObeyedA: 190, ObeyedB: 240, WasFullA: false, WasFullB: false, RefillLeftA: 0, RefillLeftB: 0}
+  status: 자동 보관
+CHG-S9:
+  given: {CarA: NotReady, CarB: NoCar, StartBtnA: true, StartBtnB: true, StopBtnA: false, StopBtnB: false, MeasA: 51, MeasB: 200, HomeLimit: 550, HomeLoad: 1001, SchedOnA: false, SchedOnB: false, pre(RelayA): true,
+    pre(RelayB): true, pre(OfferB): 0, pre(StartSeenA): false, pre(StartSeenB): false, pre(OverCountA): 24, pre(OverCountB): 24, pre(RestingA): false, pre(RestingB): false, pre(LastLoad): 500, pre(BadCount): 299,
+    pre(ObeyedA): 40, pre(ObeyedB): 190}
+  expect: {RequestA: false, RequestB: false, FinishedA: false, FinishedB: false, OverCountA: 25, OverCountB: 25, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: false, WindowB: false, ObeyedA: 40, ObeyedB: 190}
+  status: 자동 보관
+CHG-S24:
+  given: {CarA: Full, CarB: NotReady, StartBtnA: true, StartBtnB: true, StopBtnA: false, StopBtnB: false, MeasA: 200, MeasB: 51, HomeLimit: 550, HomeLoad: 1001, SchedOnA: false, SchedOnB: false, pre(RelayA): true,
+    pre(RelayB): true, pre(OfferB): 0, pre(StartSeenA): false, pre(StartSeenB): false, pre(OverCountA): 24, pre(OverCountB): 24, pre(RestingA): false, pre(RestingB): false, pre(LastLoad): 500, pre(BadCount): 299,
+    pre(ObeyedA): 190, pre(ObeyedB): 40}
+  expect: {RequestA: false, RequestB: false, FinishedA: true, FinishedB: false, OverCountA: 25, OverCountB: 25, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: false, WindowB: false, ObeyedA: 190, ObeyedB: 40}
+  status: 자동 보관
+CHG-S46:
+  given: {CarA: Wants, StartBtnA: false, StopBtnA: false, MeasA: 200, OverCountA: 25, SchedOnA: false, SkipA: false, ObeyedA: 190}
+  expect: allowed
+  status: 자동 보관
+CHG-S47:
+  given: {CarA: NotReady, StartBtnA: false, MeasA: 200, SchedOnA: false, SkipA: false, ObeyedA: 190, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+CHG-S56:
+  given: {CarB: Wants, StartBtnB: false, StopBtnB: false, MeasB: 200, OverCountB: 25, SchedOnB: false, SkipB: false, ObeyedB: 190}
+  expect: allowed
+  status: 자동 보관
+CHG-S59:
+  given: {CarB: NotReady, StartBtnB: false, MeasB: 200, SchedOnB: false, SkipB: false, ObeyedB: 190, pre(RelayB): true}
+  expect: forbidden
+  status: 자동 보관
+CHG-S61:
+  given: {StartBtnB: true, MeasA: 200, MeasB: 200, HomeLimit: 563, HomeLoad: 1001, LampA: Waiting, LampB: Charging, Clock: 99, SchedOnA: true, SchedOnB: false, SchedEndA: 100, pre(RelayA): true, pre(RelayB): true,
+    pre(OfferB): 0, pre(StartSeenB): false, pre(OverCountA): 24, pre(OverCountB): 24, pre(LastLoad): 500, pre(BadCount): 299, pre(ObeyedA): 190, pre(ObeyedB): 190}
+  expect: {RelayA: false, RelayB: true, RequestA: true, RequestB: true, FinishedA: false, FinishedB: false, OverCountA: 25, OverCountB: 25, JoinLeftA: 0, LastLoad: 500, BadCount: 300, RoomCount: 0, Limit: 563,
+    WindowA: true, WindowB: false, SkipA: false, ObeyedA: 190, ObeyedB: 190}
+  status: 자동 보관
+CHG-S64:
+  given: {CarA: Wants, CarB: Wants, StartBtnA: false, StartBtnB: false, StopBtnA: false, StopBtnB: false, MeasA: 200, MeasB: 200, HomeLimit: 550, HomeLoad: 1001, SchedOnA: false, SchedOnB: false, pre(RelayA): true,
+    pre(RelayB): true, pre(OfferB): 0, pre(OverCountA): 51, pre(OverCountB): 49, pre(LastLoad): 500, pre(BadCount): 299, pre(ObeyedA): 190, pre(ObeyedB): 190}
+  expect: {RequestA: false, RequestB: true, OverCountA: 51, OverCountB: 50, WaitCountA: 0, WaitCountB: 0, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: false, WindowB: false, SkipA: true, SkipB: false,
+    ObeyedA: 190, ObeyedB: 190}
+  status: 자동 보관
+CHG-S65:
+  given: {CarA: Wants, CarB: Wants, StartBtnA: false, StartBtnB: false, StopBtnA: false, StopBtnB: false, MeasA: 200, MeasB: 200, HomeLimit: 550, HomeLoad: 1001, SchedOnA: false, SchedOnB: false, pre(RelayA): true,
+    pre(RelayB): true, pre(OfferB): 0, pre(OverCountA): 24, pre(OverCountB): 51, pre(LastLoad): 500, pre(BadCount): 299, pre(ObeyedA): 190, pre(ObeyedB): 194}
+  expect: {RequestA: true, RequestB: false, OverCountA: 25, OverCountB: 51, WaitCountA: 0, WaitCountB: 0, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: false, WindowB: false, SkipA: false, SkipB: true,
+    ObeyedA: 190, ObeyedB: 194}
+  status: 자동 보관
+CHG-S72:
+  given: {CarA: Wants, CarB: NotReady, StartBtnA: false, StopBtnA: false, MeasA: 200, MeasB: 200, HomeLimit: 550, HomeLoad: 1001, LampA: Plugged, RequestB: true, SchedOnA: false, SchedOnB: false, pre(RelayA): true,
+    pre(OverCountA): 24, pre(OverCountB): 24, pre(LastLoad): 500, pre(BadCount): 299, pre(ObeyedA): 189, pre(ObeyedB): 190}
+  expect: {RequestA: false, FinishedB: false, OverCountA: 25, OverCountB: 25, WaitCountA: 0, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: false, WindowB: false, SkipA: true, ObeyedA: 189, ObeyedB: 190}
+  status: 자동 보관
+CHG-S73:
+  given: {StartBtnA: false, MeasA: 200, HeldStartA: false, ObeyedA: 189}
+  expect: allowed
+  status: 자동 보관
+CHG-S75:
+  given: {CarA: Wants, StartBtnA: true, StopBtnA: true, MeasA: 200, HeldStartA: false, ObeyedA: 190, pre(HeldStartA): true}
+  expect: forbidden
+  status: 자동 보관
+CHG-S76:
+  given: {StartBtnB: false, MeasB: 200, HeldStartB: false, ObeyedB: 190}
+  expect: allowed
+  status: 자동 보관
+CHG-S77:
+  given: {CarB: NotReady, StartBtnB: true, StopBtnB: true, MeasB: 200, HeldStartB: false, ObeyedB: 189, pre(HeldStartB): true}
+  expect: forbidden
+  status: 자동 보관
+CHG-S79:
+  given: {CarA: NotReady, StartBtnA: true, StopBtnA: false, MeasA: 50, HomeLimit: 550, HomeLoad: 1001, SchedOnA: false, pre(RelayA): true, pre(RelayB): true, pre(OfferB): 0, pre(StartSeenA): false, pre(OverCountA): 24,
+    pre(RestingA): false, pre(LastLoad): 500, pre(BadCount): 299, pre(ObeyedA): 1}
+  expect: {FinishedA: false, OverCountA: 25, LastLoad: 500, BadCount: 300, Limit: 550, WindowA: false, ObeyedA: 1}
+  status: 자동 보관
+CHG-S80:
+  given: {CarB: NoCar, StartBtnB: false, StopBtnB: false, SchedOnB: true, SchedStartB: 103, SchedEndB: 100, pre(RelayB): false}
+  expect: {LampB: 'Off', RequestB: false, FinishedB: false, SkipB: false}
+  status: 자동 보관
+CHG-S314:
+  text: 예약 없음, 집 한도 40A에 집의 다른 전류 0A, 케이블 20A 둘. 20A씩 내주는 중 A는 10A만 쓰고 B가 22A를 쓴 지 5초를 넘김(실제 합은 32A) → B만 끊기고 꽂혀 있음, A는 20A 그대로
+  given: {SchedOnA: false, SchedOnB: false, HomeLimit: 400, HomeLoad: 0, CableA: 200, CableB: 200, CarA: Wants, CarB: Wants, StartBtnA: false, StopBtnA: false, StartBtnB: false, StopBtnB: false, MeasA: 100,
+    MeasB: 220, pre(RelayA): true, pre(RelayB): true, pre(OfferA): 200, pre(OfferB): 200, pre(ObeyedA): 200, pre(ObeyedB): 200, pre(OverCountA): 0, pre(OverCountB): 50}
+  expect: {RelayA: true, OfferA: 200, LampA: Charging, RelayB: false, OfferB: 0, LampB: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S84:
+  given: {CarA: NotReady, CarB: NotReady, StartBtnA: true, StartBtnB: true, StopBtnA: false, StopBtnB: false, MeasA: 12, MeasB: 39, HomeLimit: 550, HomeLoad: 500, SchedOnA: false, SchedOnB: false, pre(RelayA): true,
+    pre(RelayB): true, pre(OfferA): 0, pre(StartSeenA): false, pre(StartSeenB): false, pre(OverCountA): 24, pre(OverCountB): 24, pre(RestingA): false, pre(RestingB): false, pre(ObeyedA): 1, pre(ObeyedB): 28}
+  expect: {RequestA: false, RequestB: false, FinishedA: false, FinishedB: false, OverCountA: 25, OverCountB: 25, LastLoad: 500, Limit: 550, WindowA: false, WindowB: false, ObeyedA: 1, ObeyedB: 28}
+  status: 자동 보관
+CHG-S86:
+  given: {CarA: NotReady, StartBtnB: true, MeasA: 12, MeasB: 47, HomeLimit: 559, HomeLoad: 1001, RestingB: true, SchedOnA: false, SchedOnB: false, SkipA: false, pre(RelayA): true, pre(RelayB): true, pre(OfferA): 0,
+    pre(StartSeenB): false, pre(OverCountA): 24, pre(OverCountB): 24, pre(BadCount): 299, pre(ObeyedA): 1, pre(ObeyedB): 36}
+  expect: {RelayB: false, RequestA: true, RequestB: true, FinishedA: false, FinishedB: false, OverCountA: 25, OverCountB: 25, LastLoad: 500, BadCount: 300, Limit: 559, WindowA: false, WindowB: false, ObeyedA: 1,
+    ObeyedB: 36}
+  status: 자동 보관
+CHG-S89:
+  given: {CarA: Wants, StartBtnA: false, StopBtnA: false, MeasA: 11, MeasB: 40, OverCountA: 25, LastLoad: 500, Limit: 550, SchedOnA: false, SkipA: false, ObeyedA: 160}
+  expect: allowed
+  status: 자동 보관
+CHG-S91:
+  given: {CarA: NotReady, StartBtnA: false, MeasA: 41, MeasB: 10, LastLoad: 500, Limit: 550, SchedOnA: false, SkipA: false, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+CHG-S128:
+  given: {CarB: Wants, StartBtnB: false, StopBtnB: false, MeasA: 11, MeasB: 40, OverCountB: 25, LastLoad: 500, Limit: 550, SchedOnB: false, SkipB: false, ObeyedB: 160}
+  expect: allowed
+  status: 자동 보관
+CHG-S131:
+  given: {StartBtnB: false, MeasA: 200, MeasB: 200, HomeLimit: 900, HomeLoad: 500, OfferB: 31, SchedOnA: true, SchedOnB: false, SchedStartA: 101, pre(RelayA): true, pre(RelayB): true, pre(OverCountA): 24,
+    pre(OverCountB): 24, pre(RestingA): true, pre(RestAgeA): 100, pre(LongRestA): false, pre(RoomCount): 100, pre(SchedStartA): 100, pre(ObeyedA): 160, pre(ObeyedB): 160}
+  expect: {RelayA: true, RequestA: true, RequestB: true, OverCountA: 25, OverCountB: 25, WaitCountA: 0, WaitCountB: 0, JoinLeftA: 0, LastLoad: 500, BadCount: 0, RoomCount: 100, Limit: 900, WindowA: true,
+    WindowB: false, SkipA: false, SkipB: false, ObeyedA: 160, ObeyedB: 160}
+  status: 자동 보관
+CHG-S137:
+  given: {CarA: Wants, CarB: Wants, StartBtnA: false, StartBtnB: false, StopBtnA: false, StopBtnB: false, MeasA: 12, MeasB: 39, HomeLimit: 550, HomeLoad: 1001, SchedOnA: false, SchedOnB: false, pre(RelayA): true,
+    pre(RelayB): true, pre(OfferB): 0, pre(OverCountA): 24, pre(OverCountB): 24, pre(LastLoad): 500, pre(ObeyedA): 1, pre(ObeyedB): 28}
+  expect: {RequestA: false, RequestB: false, OverCountA: 25, OverCountB: 25, WaitCountA: 0, WaitCountB: 0, LastLoad: 500, Limit: 550, WindowA: false, WindowB: false, SkipA: true, SkipB: true, ObeyedA: 1,
+    ObeyedB: 28}
+  status: 자동 보관
+CHG-S138:
+  given: {CarB: NotReady, StartBtnB: false, StopBtnB: false, MeasB: 200, HomeLimit: 550, HomeLoad: 1001, SchedOnB: false, pre(RelayA): false, pre(RelayB): true, pre(OfferB): 0, pre(OverCountB): 24, pre(LastLoad): 500,
+    pre(ObeyedB): 160}
+  expect: {RequestB: false, OverCountB: 25, WaitCountB: 0, LastLoad: 500, Limit: 550, WindowB: false, SkipB: true, ObeyedB: 160}
+  status: 자동 보관
+CHG-S139:
+  given: {StartBtnA: false, MeasA: 11, MeasB: 40, HeldStartA: false, LastLoad: 500, Limit: 550}
+  expect: allowed
+  status: 자동 보관
+CHG-S140:
+  given: {CarA: Wants, StartBtnA: true, StopBtnA: true, MeasA: 51, MeasB: 0, HeldStartA: false, LastLoad: 500, Limit: 550, pre(HeldStartA): true}
+  expect: forbidden
+  status: 자동 보관
+CHG-S142:
+  given: {StartBtnB: false, MeasA: 11, MeasB: 40, HeldStartB: false, LastLoad: 500, Limit: 550}
+  expect: allowed
+  status: 자동 보관
+CHG-S145:
+  given: {CarB: Wants, StartBtnB: true, StopBtnB: true, MeasA: 0, MeasB: 51, HeldStartB: false, LastLoad: 500, Limit: 550, pre(HeldStartB): true}
+  expect: forbidden
+  status: 자동 보관
+CHG-S148:
+  given: {CarB: NotReady, MeasB: 50, HomeLimit: 550, RequestB: true, BadCount: 601, SchedOnB: false, pre(RelayA): true, pre(RelayB): true, pre(OfferB): 0, pre(OverCountB): 24, pre(LastLoad): 500, pre(ObeyedB): 39}
+  expect: {FinishedB: false, OverCountB: 25, LastLoad: 500, Limit: 550, WindowB: false, ObeyedB: 39}
+  status: 자동 보관
+CHG-S146:
+  given: {CarB: NotReady, StartBtnB: false, MeasA: 0, MeasB: 50, LastLoad: 500, Limit: 550, SchedOnB: false, SkipB: false, pre(RelayB): true}
+  expect: forbidden
+  status: 자동 보관
+CHG-S166:
+  given: {Clock: 1, SchedStartA: 2, pre(ChargedA): true}
+  expect: {WindowA: false, ChargedA: false}
+  status: 자동 보관
+CHG-S172:
+  given: {SchedOnA: false, pre(ChargedA): false}
+  expect: {WindowA: false, ChargedA: false}
+  status: 자동 보관
+CHG-S175:
+  given: {CarA: Full, WindowA: true, ChargedA: false, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+CHG-S216:
+  given: {Clock: 1, SchedEndB: 1, pre(ChargedB): true}
+  expect: {WindowB: false, ChargedB: false}
+  status: 자동 보관
+CHG-S239:
+  given: {SchedOnB: false, pre(ChargedB): false}
+  expect: {WindowB: false, ChargedB: false}
+  status: 자동 보관
+CHG-S244:
+  given: {CarB: Wants, WindowB: true, ChargedB: false, pre(RelayB): true}
+  expect: forbidden
+  status: 자동 보관

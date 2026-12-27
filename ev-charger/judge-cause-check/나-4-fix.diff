@@ -1,0 +1,61 @@
+--- first
++++ fixed
+@@ -60,6 +60,8 @@
+     state_t state;
+     bool prev_start;
++    bool prev_stop;
+     bool restart_armed;
+     bool sched_done;
++    bool sched_skip;
+     bool requested;
+     int32_t wait_ticks;
+@@ -101,4 +103,5 @@
+         conns[i] = (conn_t){ .state = ST_EMPTY };
+         conns[i].prev_start = true;
++        conns[i].prev_stop = true;
+         clear_rest_history(&conns[i]);
+     }
+@@ -186,6 +189,14 @@
+ {
+     c->requested = false;
++    const bool released = c->state == ST_SCHEDULED && in->sched == SCHED_OFF &&
++                          !c->sched_done && !c->sched_skip;
+     if (in->sched == SCHED_OFF || in->sched == SCHED_OUTSIDE) {
+         c->sched_done = false;
++    }
++    if (in->sched == SCHED_INSIDE && c->sched_skip) {
++        c->sched_done = true;
++    }
++    if (in->sched == SCHED_OFF || in->sched == SCHED_INSIDE) {
++        c->sched_skip = false;
+     }
+     if (in->car != CAR_NOT_READY && in->car != CAR_REQUEST) {
+@@ -200,4 +211,5 @@
+             c->was_full = false;
+             c->sched_done = false;
++            c->sched_skip = false;
+             c->state = ST_EMPTY;
+             clear_rest_history(c);
+@@ -206,4 +218,7 @@
+     }
+     if (in->sched == SCHED_OUTSIDE || in->sched == SCHED_INVALID) {
++        if (in->stop && !c->prev_stop) {
++            c->sched_skip = true;
++        }
+         c->state = ST_SCHEDULED;
+         c->restart_armed = false;
+@@ -232,6 +247,6 @@
+         begin_request(c);
+     }
+-    if (c->state == ST_PLUGGED && in->sched == SCHED_INSIDE && !c->sched_done &&
+-        in->cable_da >= OFFER_MIN_DA) {
++    const bool auto_start = released || (in->sched == SCHED_INSIDE && !c->sched_done);
++    if (c->state == ST_PLUGGED && auto_start && in->cable_da >= OFFER_MIN_DA) {
+         begin_request(c);
+     }
+@@ -442,4 +457,5 @@
+         update_conn(c, &cin[i], overused);
+         c->prev_start = cin[i].start;
++        c->prev_stop = cin[i].stop;
+     }
+     if (conns[CONN_A].requested || conns[CONN_B].requested) {

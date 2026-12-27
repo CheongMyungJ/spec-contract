@@ -1,0 +1,70 @@
+--- first
++++ fixed
+@@ -22,4 +22,6 @@
+ #define JOIN_MS 1000
+ #define JOIN_LATE_MS 10000
++#define JOIN_PRESS_MS 30000
++#define REFILL_MS 600000
+ #define JOIN_LATE_ROOM_DA (2 * MIN_OFFER_DA)
+ enum { CONN_A = 0, CONN_B = 1, CONN_COUNT = 2 };
+@@ -43,4 +45,6 @@
+     int32_t prev_pause_age_ms;
+     int32_t join_left_ms;
++    bool been_full;
++    int32_t refill_left_ms;
+     int32_t lower_age_ms;
+ } conn_state_t;
+@@ -154,22 +158,36 @@
+     n->ready = n->want && room_ok && (!p->paused || resume_ok);
+     n->stay = n->ready && p->relay;
++    if (n->start_req && !n->pre_wait && p->been_full) {
++        c->refill_left_ms = REFILL_MS;
++    } else {
++        c->refill_left_ms = p->refill_left_ms > STEP_MS ? p->refill_left_ms - STEP_MS : 0;
++    }
+ }
+ static void decide_join(const state_t *p, conn_now_t n[CONN_COUNT], const home_t *h)
+ {
+-    const bool join_late = h->room_da >= JOIN_LATE_ROOM_DA &&
+-                           p->c[CONN_A].paused && p->c[CONN_B].paused &&
+-                           n[CONN_A].ready && n[CONN_B].ready;
++    const conn_state_t *pa = &p->c[CONN_A];
++    const conn_state_t *pb = &p->c[CONN_B];
++    const bool both_ready = n[CONN_A].ready && n[CONN_B].ready;
++    const bool join_late = both_ready && h->room_da >= JOIN_LATE_ROOM_DA && pa->paused && pb->paused;
++    const bool join_press = both_ready && n[CONN_A].start_press && n[CONN_B].start_press &&
++                            !pa->relay && !pb->relay && !n[CONN_A].pre_wait && !n[CONN_B].pre_wait;
+     FOR_EACH_CONN(k) {
+         const conn_state_t *pc = &p->c[k];
+         const conn_state_t *po = &p->c[!k];
+         const bool other_stays = n[!k].stay;
+-        const bool join_new = n[k].ready && !pc->relay && pc->join_left_ms == 0 && other_stays &&
+-                              (po->offer_da > h->pair_share_da || just_lowered(po));
++        const bool other_resumes = n[!k].ready && po->paused && po->been_on;
++        const bool new_here = n[k].ready && !pc->relay && pc->join_left_ms == 0;
++        const bool refill = s.c[k].refill_left_ms > 0 && (other_stays || other_resumes);
++        const bool join_new = new_here &&
++                              (refill || (other_stays && (po->offer_da > h->pair_share_da ||
++                                                          just_lowered(po))));
+         const bool join_keep = n[k].ready && pc->join_left_ms > STEP_MS && other_stays;
++        const bool after_a = k == CONN_B && !n[CONN_A].join_hold;
+         int32_t left_ms = 0;
+         if (join_new) {
+-            left_ms = JOIN_MS;
+-        } else if (k == CONN_B && join_late) {
+-            left_ms = JOIN_LATE_MS;
++            left_ms = s.c[k].refill_left_ms > JOIN_MS ? s.c[k].refill_left_ms : JOIN_MS;
++        } else if (after_a && (join_late || join_press)) {
++            left_ms = join_late ? JOIN_LATE_MS : JOIN_PRESS_MS;
++            s.c[k].refill_left_ms = 0;
+         } else if (join_keep) {
+             left_ms = pc->join_left_ms - STEP_MS;
+@@ -247,4 +265,8 @@
+         c->need_press = false;
+     }
++    c->been_full = n->car == CAR_FULL || (p->been_full && n->car != CAR_NONE && !c->relay);
++    if (!c->pending && !c->paused && !n->join_hold) {
++        c->refill_left_ms = 0;
++    }
+     c->start_held = n->start;
+     c->stop_held = n->stop;

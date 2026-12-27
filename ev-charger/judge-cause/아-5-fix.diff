@@ -1,0 +1,49 @@
+--- first
++++ fixed
+@@ -81,4 +81,5 @@
+     bool unlock[CONN_COUNT];
+     bool start[CONN_COUNT];
++    bool claim[CONN_COUNT];
+ } card_t;
+ typedef struct {
+@@ -170,12 +171,20 @@
+         card.now = prev->pend_card;
+     }
+-    bool used = false;
+     for (int i = 0; i < CONN_COUNT; i++) {
+         const conn_in_t *me = &in[i];
+         const conn_t *p = &prev->c[i];
+         const bool car_ok = can_charge(me->car) || (me->car == CAR_FULL && get_sched(me, clock_min).outside);
+-        card.start[i] = !used && card.now != 0 && me->start && !p->start_held && !stop_acts(p, me)
++        card.start[i] = card.now != 0 && me->start && !p->start_held && !stop_acts(p, me)
+                      && (p->owner == 0 || p->owner == card.now) && !p->session && !p->lock && car_ok;
+-        used = used || card.start[i];
++    }
++    bool used = card.start[A] || card.start[B];
++    for (int i = 0; i < CONN_COUNT; i++) {
++        const conn_in_t *me = &in[i];
++        const conn_t *p = &prev->c[i];
++        const bool got_ready = p->car == CAR_NOT_READY && me->car == CAR_REQUEST;
++        card.claim[i] = !used && card.now != 0 && p->owner == 0 && get_sched(me, clock_min).in_window
++                     && (!p->sched_seen || got_ready) && !p->sched_skip && !p->session
++                     && can_charge(me->car) && !stop_acts(p, me);
++        used = used || card.claim[i];
+     }
+     s.card_held = card_id;
+@@ -197,6 +206,7 @@
+     const bool start_press = me->start && !p->start_held && !stop && !unlock
+                           && (card->start[i] || p->session || p->lock);
+-    const bool auto_start = sched.in_window && p->owner != 0 && !p->sched_seen && !p->sched_skip && !p->session
+-                         && plugged && !stop && !unlock;
++    const bool auto_start = card->claim[i]
++                         || (sched.in_window && p->owner != 0 && !p->sched_seen && !p->sched_skip && !p->session
++                             && plugged && !stop && !unlock);
+     const bool release_start = p->sched_armed && !p->owner_stop && !me->sched_on
+                             && plugged && !stop && !unlock;
+@@ -220,5 +230,5 @@
+     if (me->car == CAR_NONE || (stop && p->session && !me->sched_on)) {
+         c->owner = 0;
+-    } else if (card->start[i]) {
++    } else if (card->start[i] || card->claim[i]) {
+         c->owner = card->now;
+     }

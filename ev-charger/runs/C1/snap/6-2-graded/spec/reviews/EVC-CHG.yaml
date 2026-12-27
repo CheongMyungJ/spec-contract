@@ -1,0 +1,834 @@
+CHG-001:
+  digest: 8b6f238fb81abdec
+  verdict: match
+  by: back-translator
+  back: '충전 제어기는 각 커넥터에서 이번 주기에 시작 요청(StartReq: 인증된 카드가 있고, 듣는 정지·초과 전류 차단·예약 시간 밖이 모두 아니며, 시작 버튼을 썼거나 예약 충전을 기다리던 중 예약이 꺼짐)이 있고, 차가 충전을 요구하고, 충전 가능 형편(GoOk: 정상값을 읽은 지 60초 이하, 여유 전류 6A 이상, 이 커넥터에 고장 없음)이며,
+    직전 주기에 쉬거나 차례를 기다리고 있지 않았고 이번 주기에 차례를 기다려야 하는 것(JoinHold)도 아니면, 같은 주기에 그 커넥터의 릴레이를 붙여야 한다. A와 B의 식은 같으나, B의 JoinHold에는 JoinLate(둘이 함께 쉬다 이음)와 JoinPress(둘이 함께 새로 시작)도 들어가 그때 B는 제외된다.'
+CHG-002:
+  digest: 495e553c1a88f90f
+  verdict: match
+  by: back-translator
+  back: 각 커넥터에서 매 주기 충전 제어기는 StartHeld를 이번 주기의 시작 버튼 값과 똑같게 한다.
+CHG-003:
+  digest: a1e3388a77351ced
+  verdict: match
+  by: back-translator
+  back: 정지가 듣는 상태로 눌려 있으면(이번 주기에 정지 버튼이 눌려 있고 직전 주기에 그 커넥터가 잠겨 있지 않았음) 충전 제어기는 그 주기에 그 커넥터의 릴레이를 떼어 두고 기억한 시작 요청(Pending)도 없애야 한다. 이번 주기의 정지 기억값(StopHeld)이 참일 때도 똑같이 릴레이와 시작 요청이 모두 거짓이어야 한다. A와 B는 같다.
+CHG-004:
+  digest: 947e171aaf28f4f6
+  verdict: match
+  by: back-translator
+  back: OverTime이 5000ms를 넘거나, 두 커넥터가 직전 주기에 모두 충전 중이었고 이 차가 직전 허용 전류보다 1.0A 넘게 많이 쓰며 집 전체(LastLoad와 두 측정값)가 Limit을 넘고 허용 전류를 낮춘 지 5초 이하가 아니면, 그 주기에 릴레이를 뗀다.
+CHG-005:
+  digest: 14e1b518f4d0fb31
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 차가 충전 요구 상태가 아니면(없음, 준비 안 됨, 다 참) 같은 주기에 릴레이는 떨어져 있다. A와 B가 같다.
+CHG-006:
+  digest: 5c9a0ef8ca8facee
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 각 커넥터에서 직전 주기에 릴레이가 붙어 있었고 이번 주기에 차가 충전을 요구하며 충전 가능 형편(정상값을 읽은 지 60초 이하, 여유 6A 이상, 고장 없음)이고, 듣는 정지(직전 주기에 잠기지 않은 커넥터의 정지 버튼)·주인 카드로 멈춤(CardStop)·초과 전류 차단(1.0A 초과 사용이 5초 넘게 이어졌거나 즉시 차단 조건)·예약
+    시간 밖이 모두 아니면, 릴레이를 계속 붙여 두어야 한다. A와 B는 같다.
+CHG-007:
+  digest: 11e24989d87bb0ff
+  verdict: match
+  by: back-translator
+  back: 직전 주기에 떨어져 있던 릴레이가 이번 주기에 붙었고 여유를 나누는 주기(두 릴레이가 모두 붙음, 또는 한쪽이 붙어 있고 다른 쪽의 남은 차례 대기가 0초 초과 1초 이하)가 아니면, 충전 제어기는 그 커넥터의 허용 전류를 케이블 한도, 집의 여유(Room, 집 한도에서 다른 전기 제품 전류를 뺀 값), 과열 상한(HotCap) 가운데 가장 작은
+    값과 정확히 같게 해야 한다. 집 한도는 입력이 10.0A 이상이면 그 값, 미만이면 20.0A이다. A와 B는 같다.
+CHG-008:
+  digest: 0433ff27e0ca54cb
+  verdict: match
+  by: back-translator
+  back: 각 커넥터에서 이번 주기에 릴레이가 떨어져 있으면 충전 제어기는 허용 전류를 0으로 한다.
+CHG-009:
+  digest: 4d423877c187c815
+  verdict: match
+  by: back-translator
+  back: 릴레이가 붙어 있는 동안 충전 제어기는 그 커넥터의 허용 전류를 늘 3.0A 이상으로 해야 한다. 또 여유를 나누는 주기이면서 여유가 12.0A 미만인 경우가 아니고, 허용 전류가 직전에 충전 중이던 어느 커넥터의 직전 허용 전류에 0.1A를 더한 값(올리는 중)도 아니면 6.0A 이상으로 해야 한다. A와 B는 같다.
+CHG-010:
+  digest: 383949c754ed9b53
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 커넥터에 차가 없으면 그 커넥터의 표시등은 꺼짐이다. A와 B가 같다.
+CHG-011:
+  digest: da2001d3248e8613
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 차가 다 찬 상태(Full)이면, 다른 조건과 관계없이 제어기는 LampA를 완료(Done)로 한다. B도 대칭이다.
+CHG-012:
+  digest: de445aa1d4628565
+  verdict: match
+  by: back-translator
+  back: 각 커넥터에서 이번 주기에 릴레이가 붙어 있으면 충전 제어기는 표시등을 충전 중으로 한다.
+CHG-013:
+  digest: 5e5cfb3a50445b25
+  verdict: match
+  by: back-translator
+  back: '충전 제어기는 각 커넥터에서 이번 주기에 시작 요청을 기억하고 있거나(Pending), 쉬고 있거나(Paused), 차례를 기다리는 남은 시간이 0ms보다 크거나, 예약 충전을 기다리거나(SchedWait: 예약이 켜져 있고 시작·끝 시각이 다르고 인증되었거나 기억된 카드가 있고 Skip과 릴레이가 거짓), 잠겨 있으나 릴레이가 떨어진 채 기다리면(LockWait)
+    표시등을 기다리는 중(Waiting)으로 해야 한다. SchedWait와 LockWait는 차가 충전을 요구하거나, 차가 준비 안 됨이면서 직전 주기 표시등이 완료가 아니었을 때만 참이다. A와 B는 같다.'
+CHG-014:
+  digest: ecbbc3114bdb6775
+  verdict: match
+  by: back-translator
+  back: 차가 준비 안 됨이고 이번 주기에 기억한 시작 요청도 쉼도 없으며 직전 주기의 표시등이 '완료'였으면, 충전 제어기는 그 커넥터의 표시등을 '완료'로 유지해야 한다. A와 B는 같다.
+CHG-015:
+  digest: cda451d66b6e3910
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 각 커넥터에서 차가 꽂혀 있으나 준비 안 됨이고, 이번 주기에 시작 요청 기억·쉼·예약 충전 기다림·잠김이 모두 아니며, 직전 주기 표시등이 완료가 아니었으면 표시등을 차가 꽂혀 있음(Plugged)으로 해야 한다. A와 B는 같다.
+CHG-017:
+  digest: 257ae0136cfa6c81
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 각 커넥터에서 이번 주기에 시작 요청(StartReq)도 예약에 따른 자동 충전(Auto)도 없고, 직전 주기에 릴레이가 붙어 있지도, 시작 요청을 기억하고 있지도, 쉬거나 차례를 기다리고 있지도 않았으면 릴레이를 붙이지 않아야 한다. A와 B는 같다.
+CHG-018:
+  digest: a957c3d38db440c0
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 각 커넥터에서 직전 주기에 시작 요청을 기억하고 있었고 이번 주기에 차가 충전을 요구하며, 듣는 정지·주인 카드로 멈춤·예약 시간 밖이 모두 아니고, 충전 가능 형편(정상값을 읽은 지 60초 이하, 여유 6A 이상, 고장 없음)이며 차례를 기다려야 하는 것(JoinHold)도 아니면 같은 주기에 릴레이를 붙여야 한다. 초과 전류 차단은
+    조건에 없으며, 식은 A와 B가 같으나 B의 JoinHold에는 JoinLate와 JoinPress도 들어간다.
+CHG-019:
+  digest: d58eafbd0ebe233b
+  verdict: match
+  by: back-translator
+  back: 언제나 이번 주기의 StopHeld는 이번 주기의 StopOn과 같다. StopOn은 정지 버튼이 눌려 있고 직전 주기에 그 커넥터가 잠겨 있지 않았다는 뜻이다. A와 B 대칭.
+CHG-020:
+  digest: d80f57391888a1c8
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 시작 요청이 있고 차가 준비 안 됨이며 직전 주기에 쉬거나 차례를 기다리던 중이 아니었으면, 충전 제어기는 그 커넥터의 시작 요청을 기억하고 대기 시간(WaitTime)을 0으로 해야 한다. 이미 기억한 요청이 있었더라도 새 요청이면 0부터 다시 센다. A와 B는 같다.
+CHG-021:
+  digest: d6a734ba6e39dc81
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 각 커넥터에서 직전 주기에 시작 요청을 기억하고 있었고 이번 주기에도 차가 준비 안 됨이며, 듣는 정지·주인 카드로 멈춤·새 시작 요청·예약 시간 밖이 모두 아니고, 직전 주기의 기다린 시간에 100ms를 더한 값이 60초 미만이면(60초 이상이 되면 제외), 시작 요청을 계속 기억하고 기다린 시간을 직전 값보다 정확히 100ms
+    늘려야 한다. A와 B는 같다.
+CHG-022:
+  digest: 495879dd516bba2e
+  verdict: match
+  by: back-translator
+  back: 직전에 시작 요청을 기억하고 있었고 직전 WaitTime에 100ms를 더한 값이 60초 이상이며, 이번 주기에 차가 준비 안 됨이고 새 시작 요청이 없으면, 기억한 요청(Pending)을 지운다. 딱 60초가 되는 주기에 지운다. A와 B가 같다.
+CHG-023:
+  digest: 853e9d572c291412
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 각 커넥터에서 차가 준비 안 됨 상태가 아니거나(차 없음, 충전 요구, 다 참), 예약 시간 밖이거나, 주인이 카드로 멈췄거나, 직전 주기에 쉬거나 차례를 기다리고 있었거나, 이번 주기에 시작 요청이 없고 직전 주기에 기억한 요청도 없었으면 시작 요청을 기억하지 않아야 한다. 또 이번 주기에 쉬고 있거나(Paused) 차례를 기다리는
+    남은 시간이 0ms보다 크면 역시 기억하지 않아야 한다. A와 B는 같으며, 듣는 정지와 60초 경과는 이 식의 조건에 없다.
+CHG-024:
+  digest: d9f617a21242399c
+  verdict: match
+  by: back-translator
+  back: 각 커넥터에서 이번 주기에 기억한 시작 요청이 없으면 충전 제어기는 기다린 시간(WaitTime)을 0으로 한다.
+CHG-025:
+  digest: 418bbc018ac2c2ba
+  verdict: match
+  by: back-translator
+  back: 직전 주기에 릴레이가 붙어 있었고 이번 측정 전류가 직전 허용 전류보다 1.0A 넘게(딱 1.0A 제외) 많으면 OverTime은 직전 값에 100ms를 더한 값이다.
+CHG-026:
+  digest: 22f05a2490930320
+  verdict: match
+  by: back-translator
+  back: 각 커넥터에서 직전 주기에 릴레이가 떨어져 있었거나 이번 주기에 잰 전류가 직전 주기의 허용 전류보다 1.0A 이하로 크거나 그보다 작으면, 충전 제어기는 초과 전류 시간을 0으로 한다.
+CHG-027:
+  digest: ca4e22e6947ed8dc
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 각 커넥터에서 차가 충전을 요구하는데 이번 주기에 릴레이가 붙어 있지 않고, 쉼·예약 충전 기다림·잠김이 모두 아니며, 차례를 기다리는 남은 시간이 정확히 0ms이면 표시등을 차가 꽂혀 있음(Plugged)으로 해야 한다. A와 B는 같다.
+CHG-028:
+  digest: a3d63443c99aad95
+  verdict: match
+  by: back-translator
+  back: '충전 제어기는 각 커넥터에서 시작 버튼이 눌려 있고, 차가 준비 안 됨이나 충전 요구 상태이고, 쓸 카드가 있고(CardOk: 인증된 카드가 있거나, 대어 둔 카드가 이번 주기 뒤에도 남되 카드를 이번 주기에 새로 댔으면 시작도 이번 주기에 새로 누름), 정지 버튼 아닌 까닭의 종료(EndedOther: 초과 전류 차단, 예약 시간 밖, 또는
+    새 시작 요청 없이 준비 안 됨 상태에서 충전하던 중이었거나 기다림이 60초 이상이 됨)와 요청 취소(RestCancel)가 없으면, 아래 조건에서 누르고 있는 시작을 정지를 뗄 때 쓸 수 있는 것(HoldLive)으로 기억해야 한다. 그 조건은 쓸 수 있는 새 누름(UsablePress: 시작을 새로 눌렀고, 듣는 정지가 눌린 중이면 직전 주기의 NeedPress가
+    거짓)이 있거나 직전 주기의 HoldLive가 참인 것이다. A와 B는 같다.'
+CHG-029:
+  digest: ed858a7c680751a6
+  verdict: match
+  by: back-translator
+  back: '충전 제어기는 각 커넥터에서 시작 버튼이 눌려 있지 않거나, 차가 없거나 다 찼거나, 쓸 카드가 없거나(CardOk 거짓), 정지 버튼 아닌 까닭으로 끝났거나(EndedOther: 초과 전류 차단, 예약 시간 밖, 새 시작 요청 없이 충전하던 차가 준비 안 됨으로 바뀜 또는 준비 안 된 채 기다림이 60초 이상이 됨), 요청이 취소되었거나(RestCancel),
+    쓸 수 있는 새 누름이 없고 직전 주기의 HoldLive도 거짓이었으면, 이 가운데 하나만 해당해도 HoldLive를 거짓으로 해야 한다. CHG-028 조건의 정확한 부정이며 A와 B는 같다.'
+CHG-030:
+  digest: ebe0f6690eb00e52
+  verdict: match
+  by: back-translator
+  back: 허용 전류를 1.0A 넘게 초과한 것이 5초 넘게 이어졌거나 즉시 끊어야 하는 초과(OverNowA)이거나, 직전에 충전 중이던 차가 NotReady로 바뀌고 새 시작 요청이 없으면, 제어기는 NeedPressA를 참으로 한다. B도 대칭이다.
+CHG-031:
+  digest: 0dbef084101d4bfd
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 각 커넥터에서 이번 주기에 충전이 초과 전류로 끊기거나 새 시작 요청 없이 충전하던 차가 준비 안 됨으로 바뀌어 끝난 것(CutOther)이 아니고, 시작 요청이 있거나 예약에 따른 자동 충전을 원하거나(Auto) 차가 없거나 다 찼으면 NeedPress(충전이 끝난 뒤 새 시작이 필요함)를 거짓으로 해야 한다. A와 B는 같다.
+CHG-032:
+  digest: 9bb8954c63daeac7
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 각 커넥터에서 이번 주기에 CutOther(초과 전류 차단, 또는 새 시작 요청 없이 충전하던 차가 준비 안 됨으로 바뀜)가 아니고, 시작 요청도 예약 자동 충전도 없으며, 차가 준비 안 됨이나 충전 요구 상태이면 NeedPress를 직전 주기 값 그대로 유지해야 한다. A와 B는 같다.
+CHG-033:
+  digest: e5ea3afb56f25b6e
+  verdict: match
+  by: back-translator
+  back: 각 커넥터에서 이번 주기에 RoomOk가 거짓이면(정상값을 읽은 지 60초를 넘었거나 Room이 6.0A보다 작음) 충전 제어기는 릴레이를 뗀다. 조건은 두 커넥터에 공통이다.
+CHG-034:
+  digest: 6631a94e22b94873
+  verdict: match
+  by: back-translator
+  back: '충전 제어기는 각 커넥터에서 직전 주기에 쉬고 있지 않았고 이번 주기에 충전을 원하는데(Want: 차가 충전을 요구하고, 듣는 정지·초과 전류 차단·요청 취소·예약 시간 밖이 아니며, 시작 요청이나 예약 자동 충전이 있거나 직전 주기에 충전·요청 기억·쉼·차례 기다림 중이었음) 충전 가능 형편이 아니면 쉬는 상태(Paused)로 들어가야 한다.
+    형편이 아니라는 것은 정상값을 읽은 지 60초를 넘었거나, 여유가 6A 미만이거나, 이 커넥터에 고장이 있는 것이다. A와 B는 같다.'
+CHG-035:
+  digest: 6f609938f79bb855
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 각 커넥터에서 직전 주기에 쉬고 있었고 이번 주기에 차가 충전을 요구하며, 요청 취소(RestCancel)와 예약 시간 밖이 아니고, 이을 기준(ResumeOk)을 채웠고, 차례를 기다려야 하는 것(JoinHold)도 아니면 같은 주기에 릴레이를 붙여야 한다. 이을 기준은 충전 가능 형편(정상값을 읽은 지 60초 이하, 여유 6A
+    이상, 고장 없음)이고 여유가 10초 이상 이어졌으며, 직전 주기에 LongRest(1시간 안 세 번째 이후의 쉼)였으면 쉬기 시작한 지 5분 이상 된 것이다. 식은 A와 B가 같으나 B의 JoinHold에는 JoinLate와 JoinPress도 들어간다.
+CHG-036:
+  digest: ab19bbe6843316af
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 각 커넥터에서 이번 주기에 초과 전류로 끊거나, 릴레이가 붙어 있거나, 듣는 정지가 눌린 것으로 기억되었거나(이번 주기의 StopHeld), 차례를 기다리는 남은 시간이 0ms보다 크면 쉬는 상태(Paused)가 아니어야 한다. 또 이번 주기에 쉬기 시작하는 조건(RestStart)과 계속 쉬는 조건(RestKeep)이 모두 거짓이어도
+    쉬는 상태가 아니어야 한다. A와 B는 같다.
+CHG-037:
+  digest: e8405baf6abd37d8
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 A와 B 가운데 하나라도 릴레이가 붙어 있으면, 충전 제어기는 LastLoad와 두 커넥터의 허용 전류를 합한 값을 Limit 이하로 한다. Limit은 HomeLimit이 10.0A 이상이면 그 값이고, 작으면 20.0A이다.
+CHG-039:
+  digest: 7d362477bc3d1a08
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 HomeLoad가 0 이상 100.0A 이하이면 충전 제어기는 LastLoad를 그 값으로 하고 BadTime을 0으로 한다.
+CHG-040:
+  digest: c4e66358f4eb5975
+  verdict: match
+  by: back-translator
+  back: 이번 주기의 HomeLoad가 0보다 작거나 100.0A보다 크면 충전 제어기는 LastLoad를 직전 값으로 두고 BadTime을 직전 값+100ms로 하되 60.1초에서 멈춘다.
+CHG-041:
+  digest: 382a11c005f5e251
+  verdict: match
+  by: back-translator
+  back: 직전 주기에 쉬고 있었고 이번 주기에 여유가 6A 이상이며 정상값을 읽은 지 60초 이하이면, 충전 제어기는 그 커넥터의 여유 지속 시간(RoomTime)을 직전 값에 100ms를 더한 값으로 하되 10초를 넘지 않게 해야 한다. 고장 여부는 따지지 않으며 A와 B는 같다.
+CHG-042:
+  digest: e5dfb1732a14ae7a
+  verdict: match
+  by: back-translator
+  back: 직전 주기에 쉬고 있지 않았거나, 이번 주기에 여유가 6A 미만이거나 정상값을 읽은 지 60초를 넘었으면, 충전 제어기는 그 커넥터의 여유 지속 시간(RoomTime)을 0으로 해야 한다. A와 B는 같다.
+CHG-043:
+  digest: 209b1c483c2a6632
+  verdict: match
+  by: back-translator
+  back: 직전 주기에 충전 중이던 커넥터가 집의 여유 때문에(여유 6A 미만이거나 정상값을 읽은 지 60초 초과) 이번 주기에 쉬기 시작하면, 충전 제어기는 최근 쉼 경과 시간(PauseAge)을 0으로 하고, 그 앞 쉼 경과 시간(PrevPauseAge)을 직전 PauseAge에 100ms를 더한 값(상한 3600.1초)으로 해야 한다. 또 LongRest는
+    직전 PrevPauseAge에 100ms를 더한 값이 1시간 이하(딱 1시간 포함)일 때 참, 넘으면 거짓이어야 한다. A와 B는 같다.
+CHG-044:
+  digest: 26e72df1cdd4ecb6
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 충전하다가 집의 여유 때문에 쉬기 시작한 것이 아니고 차가 꽂혀 있으면(차 없음이 아닌 모든 상태), 충전 제어기는 그 커넥터의 PauseAge와 PrevPauseAge를 각각 직전 값에 100ms를 더한 값으로 하되 3600.1초를 넘지 않게 해야 한다. A와 B는 같다.
+CHG-045:
+  digest: ccf83e757b1bad53
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 커넥터가 직전 주기에도 이번 주기에도 쉬고 있으면(Paused), 그 커넥터의 LongRest(1시간 안에 충전하다가 여유 때문에 쉰 세 번째 이후라 5분도 지나야 이을 수 있다는 표시)를 직전 주기 값 그대로 유지해야 한다. A와 B는 각각 따로 적용되며 내용은 같다.
+CHG-046:
+  digest: 26704a488d9ef71b
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 커넥터가 이번 주기에 쉬고 있지 않으면 그 커넥터의 LongRest를 거짓으로 해야 한다. 직전 주기에 쉬고 있지 않았고 이번 주기가 ChargeRest(직전 주기에 릴레이가 붙어 있다가 RoomOk가 거짓인 이번 주기에 쉬기 시작함)도 아닌 때, 곧 고장만으로 쉬기 시작했거나 충전한 적 없이 또는 차례를 기다리다가 쉬기 시작한 때에도
+    거짓으로 해야 한다. A와 B는 같다.
+CHG-047:
+  digest: 5a43539d282635aa
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 매 주기 BeenOn(이어지는 충전에서 전기가 통한 적 있음)을, 이번 주기에 그 커넥터의 릴레이가 붙어 있거나, 이번 주기에 쉬고 있거나 차례를 기다리는 남은 시간(JoinLeft)이 0ms 초과이면서 직전 주기의 BeenOn이 참이었을 때에만 참으로 하고, 그 밖에는 거짓으로 해야 한다. A와 B는 같다.
+CHG-048:
+  digest: 3b08408c4edc0b4f
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 각 커넥터에서 직전 주기에 쉬거나 차례를 기다리고 있었고, 이번 주기에 요청 취소·듣는 정지·예약 시간 밖이 모두 아니며, 쉬던 차가 충전을 요구하지만 이을 기준(ResumeOk)을 아직 못 채웠거나 차가 준비 안 됨 상태이면 쉬는 상태(Paused)로 있어야 한다. 차례를 기다리던 커넥터는 차가 준비 안 됨일 때만 해당한다. A와
+    B는 같다.
+CHG-049:
+  digest: 1e1148132279cb2f
+  verdict: match
+  by: back-translator
+  back: '충전 제어기는 각 커넥터에서 직전 주기에 쉬고 있었는데 이번 주기에 이을 기준(ResumeOk: 충전 가능 형편, 여유가 10초 이상 이어짐, LongRest였으면 쉬기 시작한 지 5분 이상)을 못 채웠거나, 요청이 취소되었으면(RestCancel) 릴레이를 붙이지 않아야 한다. 요청 취소는 주인이 카드로 멈춤, 리셋을 기다리는 중 예약 시작
+    시각이 됨, 쉬던 중 듣는 정지, 또는 충전한 적 있는 요청이 쉬거나 차례를 기다리던 중 시작을 새로 누름이며, 직전에 쉬고 있었는지와 상관없이 적용된다. A와 B는 같다.'
+CHG-050:
+  digest: 5c3be6d0751a5c0a
+  verdict: match
+  by: back-translator
+  back: '충전 제어기는 커넥터의 릴레이가 직전 주기에도 이번 주기에도 붙어 있고 이번 주기가 두 대로 나누는 주기(Sharing: 두 릴레이가 모두 붙었거나, 한쪽이 붙고 다른 쪽의 차례 남은 시간이 0ms 초과 1000ms 이하)가 아니면, 그 커넥터의 허용 전류를 자기 케이블 한도, 집의 여유(Room = 계산용 한도 - 다른 제품의 전류), 직전
+    허용 전류에 0.1A를 더한 값, 뜨거울 때의 상한(HotCap) 가운데 가장 작은 값과 정확히 같게 해야 한다. 이번 주기에 릴레이가 막 붙은 때는 이 계약에 들어가지 않으며, A와 B는 같다.'
+CHG-051:
+  digest: d1e4b282a0323def
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 이번 주기에 커넥터에 차가 없으면(NoCar) 그 커넥터의 PauseAge(가장 최근에 여유 때문에 쉬기 시작한 뒤 흐른 시간)와 PrevPauseAge(그 바로 앞에 쉬기 시작한 뒤 흐른 시간)를 모두 3600100ms, 곧 1시간 안에 쉰 적이 없다는 값으로 해야 한다. A와 B는 같다.
+CHG-053:
+  digest: c7654c9e361259dd
+  verdict: match
+  by: back-translator
+  back: '충전 제어기는 이번 주기에 커넥터의 릴레이가 붙어 있고 나누는 주기(Sharing: 두 릴레이가 모두 붙었거나, 한쪽이 붙고 다른 쪽의 차례 남은 시간이 0ms 초과 1000ms 이하)이면, 그 커넥터의 허용 전류를 공통 몫 PairOffer, 자기 올림 상한(직전 주기에 릴레이가 붙어 있었으면 직전 허용 전류 + 0.1A, 아니면 32A),
+    뜨거울 때의 상한(HotCap) 가운데 가장 작은 값과 정확히 같게 해야 한다. PairOffer는 두 케이블 한도, 집의 여유를 2로 나누어 0.1A 아래를 버린 값, 두 커넥터의 Ramp(직전에 충전 중이었고 HeatLow가 아니었으면 직전 허용 전류 + 0.1A, 아니면 32A) 가운데 가장 작은 값이다. A와 B는 같다.'
+CHG-054:
+  digest: 83d4c9b58fabb580
+  verdict: match
+  by: back-translator
+  back: '충전 제어기는 각 커넥터가 이번 주기에 새로 충전할 수 있게 되었고(Ready), 직전 주기에 릴레이가 떨어져 있고 차례를 기다리는 남은 시간이 0ms였으며, 상대 커넥터가 계속 충전하고, 상대에게 직전 주기에 허용한 전류가 나눌 몫(PairShare: 두 케이블 중 작은 값과 여유의 절반 중 작은 값)을 초과하거나 상대의 전류를 낮춘 지 5초
+    이하이고, 다 찼던 차의 재충전 대기(JoinRefill)가 아니면, 차례를 기다리는 남은 시간을 정확히 1초로 두어야 한다. A와 B는 서로를 상대로 하여 같다.'
+CHG-055:
+  digest: 3167e57c543b09fe
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 여유 전류가 12A 이상이고 두 커넥터가 모두 직전 주기에 쉬고 있었으며 이번 주기에 둘 다 이을 기준을 채워 충전할 수 있게 되었고(Ready), 어느 쪽도 다 찼던 차의 재충전 대기(JoinRefill)가 아니면, B의 차례를 기다리는 남은 시간을 정확히 10초로 두어야 한다. B에만 있는 의무이고 A에 대한 요구는 없다.
+CHG-056:
+  digest: c32ee4991d913f96
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 각 커넥터에서 직전 주기의 차례를 기다리는 남은 시간이 100ms를 초과했고, 이번 주기에도 충전을 원하고(Want) 충전 가능 형편(정상값을 읽은 지 60초 이하, 여유 6A 이상, 고장 없음)이며, 상대 커넥터가 직전 주기부터 계속 충전하면, 남은 시간을 직전 값에서 정확히 100ms 줄여야 한다. A와 B는 서로를 상대로 하여
+    같다.
+CHG-057:
+  digest: e9f4af5d646e2fda
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 각 커넥터에서 이번 주기에 차례를 기다려야 하는 조건(JoinHold)이 거짓이면 차례를 기다리는 남은 시간을 0ms로 두어야 한다. A의 JoinHold는 JoinNew·JoinRefill·JoinKeep 가운데 하나이고, B는 여기에 JoinLate(둘이 함께 쉬다 이음)와 JoinPress(둘이 함께 새로 시작)가 더해지므로
+    다섯 가지가 모두 거짓일 때이다.
+CHG-058:
+  digest: a914150a7d06dba8
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 각 커넥터에서 이번 주기에 차례를 기다려야 하면(JoinHold) 릴레이를 붙이지 않아야 한다. A는 JoinNew(1초 대기 시작)·JoinRefill(다 찼던 차의 재충전 대기)·JoinKeep(기다림 계속) 가운데 하나일 때이고, B는 JoinLate(둘이 함께 쉬다 이음)와 JoinPress(둘이 함께 새로 시작)일 때도 해당한다.
+CHG-059:
+  digest: 264d94fdf0f56961
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 각 커넥터에서 직전 주기의 차례를 기다리는 남은 시간이 0ms보다 컸고, 이번 주기에 충전을 원하고(Want) 충전 가능 형편(정상값을 읽은 지 60초 이하, 여유 6A 이상, 고장 없음)인데 계속 기다릴 조건(JoinKeep)이 거짓이면 같은 주기에 릴레이를 붙여야 한다. 곧 직전 남은 시간이 100ms 이하였거나 상대 커넥터가
+    더는 계속 충전하지 않는 경우이다. A와 B는 서로를 상대로 하여 같다.
+CHG-060:
+  digest: 922638f341c14730
+  verdict: match
+  by: back-translator
+  back: 각 커넥터에서 직전 주기와 이번 주기 모두 릴레이가 붙어 있고 이번 허용 전류가 직전 주기의 허용 전류보다 작으면, 충전 제어기는 이번 주기의 LowerAge를 0ms로 한다.
+CHG-061:
+  digest: 55aa09689d2ed4ef
+  verdict: match
+  by: back-translator
+  back: 각 커넥터에서 직전 주기와 이번 주기 모두 릴레이가 붙어 있고 이번 허용 전류가 직전 허용 전류 이상(같은 경우 포함)이면, 충전 제어기는 LowerAge를 직전 값에 100ms를 더한 값으로 하되 5100ms를 넘지 않게 한다.
+CHG-062:
+  digest: 64282ed7a635be3b
+  verdict: match
+  by: back-translator
+  back: 각 커넥터에서 이번 주기에 릴레이가 떨어져 있거나 직전 주기에 떨어져 있었으면(막 붙은 주기 포함), 충전 제어기는 LowerAge를 5100ms로 한다.
+CHG-063:
+  digest: d6fe583b9f3aeb73
+  verdict: match
+  by: back-translator
+  back: 각 커넥터에서, 예약이 켜져 있고 현재 시각이 예약 시간 밖이면(Closed) 이번 주기에 릴레이를 붙이지 않는다. 시작 시각은 예약 시간에 들어가고 끝 시각은 들어가지 않는다.
+CHG-064:
+  digest: ab7b57c85639ca2b
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 각 커넥터에서 예약에 따른 자동 충전(Auto)을 원하고, 충전 가능 형편(정상값을 읽은 지 60초 이하, 여유 6A 이상, 고장 없음)이며, 직전 주기에 쉬고 있지 않았고 이번 주기에 차례를 기다려야 하는 것(JoinHold)도 아니면 시작 버튼 없이 릴레이를 붙여야 한다. Auto는 예약이 켜져 있고 예약 시간 안(시작 시각 이상,
+    끝 시각 미만)이며 차가 충전을 요구하고, 인증된 카드가 있고, 직전 주기의 Skip이 거짓이고, 듣는 정지가 이번과 직전 주기에 모두 없고, 초과 전류 차단과 요청 취소가 없는 것이다. 식은 A와 B가 같으나 B의 JoinHold에는 JoinLate와 JoinPress도 들어간다.
+CHG-065:
+  digest: d732820ac7257879
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 각 커넥터에서 예약이 켜져 있고 예약 시간 안(시작 시각 이상, 끝 시각 미만)이며 차가 꽂혀 있고 충전이 끝날 까닭(SkipNew)이 있으면 Skip(이 예약 시간에 저절로 시작하지 않음)을 참으로 해야 한다. SkipNew는 주인이 카드로 멈춘 차가 아직 다시 인증되지 않았거나(이번 주기의 Stopped), 인증된 카드나 직전
+    주기에 기억한 카드가 있는 커넥터에서 듣는 정지·초과 전류 차단·요청 취소·차가 다 참·충전하던 차가 준비 안 됨으로 바뀜 가운데 하나가 일어난 것이다. A와 B는 같다.
+CHG-066:
+  digest: 97a44b65b936e59d
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 각 커넥터에서 예약이 켜져 있고 시작 시각과 끝 시각이 다르고 차가 꽂혀 있을 때, 예약 시간 안이면서 충전이 끝날 까닭(SkipNew)이 없으면 Skip을 직전 주기 값 그대로 유지해야 한다. 예약 시간 밖이면, 카드가 있는 커넥터에서 듣는 정지를 새로 누른 것(SkipPress)이 아니고, 직전 주기가 예약 시간 안(WasOpen)이
+    아니었고, 듣는 정지 없이 시작을 새로 누른 것도 아닐 때 직전 값을 유지해야 한다. A와 B는 같다.
+CHG-067:
+  digest: 0e024dd9e93a15e2
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 각 커넥터에서 예약이 꺼져 있거나, 시작 시각과 끝 시각이 같거나, 차가 없으면 Skip을 거짓으로 해야 한다. 또 예약 시간 밖이고 카드가 있는 커넥터에서 듣는 정지를 새로 누른 것(SkipPress)이 아니면서, 직전 주기가 예약이 켜진 예약 시간 안이었거나 듣는 정지 없이 시작을 새로 눌렀으면 Skip을 거짓으로 해야 한다.
+    A와 B는 같다.
+CHG-068:
+  digest: bd48f0dbe7d497b0
+  verdict: match
+  by: back-translator
+  back: '충전 제어기는 두 커넥터가 같은 주기에 모두 새로 시작하고(StartNew: 시작을 새로 눌렀거나, 예약 자동 충전을 원하거나, 예약 충전을 기다리던 중 예약이 꺼짐) 둘 다 충전할 수 있으며(Ready: 여유 6A 이상 등), 직전 주기에 어느 쪽도 릴레이가 붙어 있거나 쉬거나 차례를 기다리고 있지 않았으면, B의 차례를 기다리는 남은 시간을
+    정확히 30초로 두어야 한다. B에만 있는 의무이고 A에 대한 요구는 없다.'
+CHG-069:
+  digest: fb73380dd9c093d6
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 각 커넥터가 이번 주기에 충전할 수 있게 되었고(Ready), 직전 주기에 릴레이가 떨어져 있고 차례를 기다리는 남은 시간이 0ms였으며, 다 찼던 차의 10분 가운데 남은 시간(RefillNow)이 0ms보다 크고, 상대 커넥터가 계속 충전하거나 충전하다 쉬던 것을 이번 주기에 이을 수 있게 되었으면(JoinRefill), 차례를
+    기다리는 남은 시간을 RefillNow와 1초 가운데 큰 값으로 두어야 한다. RefillNow는 다 찼던 차가 쉬거나 차례를 기다리던 중이 아닌데 시작 요청이 있거나, 직전 남은 시간이 0이면서 예약 자동 충전을 원하면 10분이고, 아니면 직전 값에서 100ms를 뺀 값(0 미만으로는 내려가지 않음)이다. A와 B는 서로를 상대로 하여 같다.
+CHG-070:
+  digest: baaddefe5c2fdea5
+  verdict: match
+  by: back-translator
+  back: 각 커넥터에서, 매 주기 BeenFull은 이번 주기에 차가 다 참 상태이거나, 직전 BeenFull이 참이고 이번 주기에 차가 꽂혀 있으며 릴레이가 붙어 있지 않을 때만 참이고, 그 밖에는 거짓이다.
+CHG-071:
+  digest: 8ef2e549b1565913
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 매 주기 커넥터의 RefillLeft를, 기다리는 중(이번 주기에 Pending이거나 Paused이거나 차례 기다림 JoinHold)이면 RefillNow로, 아니면 0으로 해야 한다. RefillNow는 직전 주기에 BeenFull이 참이고 직전 주기에 쉬거나 차례를 기다리던 중이 아니었으며, 이번 주기에 시작 요청(StartReq)이
+    있거나 예약 자동 충전(Auto)이 참이고 직전 RefillLeft가 0이면 600000ms(10분)이고, 그 밖에는 직전 RefillLeft에서 100ms를 뺀 값(0 미만이면 0)이다. A와 B가 다르다. A는 JoinHoldA(JoinNew, JoinRefill, JoinKeep 중 하나)이면 모두 유지하지만, B는 JoinLate(둘 다 쉬다가
+    여유 12A 이상에서 함께 잇는 경우)나 JoinPress(둘이 같은 주기에 새로 시작한 경우)가 참인 주기에는 차례 기다림을 이유로 유지하지 않아, Pending이나 Paused가 아니면 0이 된다.
+CHG-072:
+  digest: 42b07b1723e245f4
+  verdict: match
+  by: back-translator
+  back: 예약이 켜져 있고 현재 시각이 예약 시간 밖이며(시작 시각은 안, 끝 시각은 밖), 시작 시각과 끝 시각이 다르고, 차가 꽂혀 있고(NoCar가 아님), 듣는 정지(직전 주기에 잠겨 있지 않은 커넥터에서 눌린 정지 버튼)를 이번 주기에 새로 눌렀고, 이번 주기의 User나 직전 주기의 Owner가 0이 아니면, 충전 제어기는 이번 주기에 그 커넥터의
+    Skip을 참으로 해야 한다. 차가 다 찬 상태(Full)여도 적용된다. A와 B는 같다.
+CHG-073:
+  digest: 27fe99ce09f31204
+  verdict: match
+  by: back-translator
+  back: 매 주기 WasOpenA는, 이번 주기에 예약이 켜져 있고 현재 시각이 예약 시간 안(시작 시각 포함, 끝 시각 제외, 시작이 끝보다 크면 자정을 넘김)일 때 참이고 그 밖에는 거짓이다. B도 대칭이다.
+CHG-074:
+  digest: 3e395f8c44aa652a
+  verdict: match
+  by: back-translator
+  back: 카드가 읽히면 CardHeld는 그 번호, CardOff는 0이다. 안 읽히면 직전 CardOff에 100ms를 더한 값이 1000ms보다 작은 동안 직전 CardHeld를 유지하고(기억한 카드가 있으면 CardOff도 100ms 늘림), 1000ms가 되는 주기에는 둘 다 0이다. 커넥터 구분이 없다.
+CHG-075:
+  digest: 0d897aba2195f6aa
+  verdict: match
+  by: back-translator
+  back: 쓸 수 있는 카드 CardLive(이번 주기에 새로 댄 카드 CardNew가 있으면 그 번호, 없으면 직전 주기의 CardWait)가 0이 아니고, 이번 주기에 어느 커넥터의 것도 되지 않았고(StartBind, CardBind가 없고, OwnerBind로 인증된 커넥터의 직전 Owner가 이 카드와 같은 경우도 없음), 이번 주기로 10분이 되지
+    않았으면, 충전 제어기는 CardWait을 CardLive로 해야 한다. 이때 CardAge는 CardNew이면 0, 아니면 직전 값에 100ms를 더한 값으로 해야 한다. 10분이 되었다는 것은 CardNew가 아니면서 직전 CardAge에 100ms를 더한 값이 600000ms 이상인 것이다. CardNew는 새로 댄 등록 카드(1~50)로서 이어지는
+    인증 카드(HeldUser) 가운데 어느 것과도 다르고, 인증 카드가 없는 커넥터가 하나라도 있는 경우이다.
+CHG-076:
+  digest: b38f54f2ccb6e305
+  verdict: match
+  by: back-translator
+  back: 기억할 카드가 없으면, 곧 쓸 수 있는 카드(CardLive)가 0이거나, 그 카드가 이번 주기에 어느 커넥터의 것이 되었거나(시작 버튼, 예약 시간 안의 카드 인증, 또는 기억해 둔 주인 카드와 같은 번호로 자동 인증), 새로 댄 카드가 아니면서 직전 CardAge에 100ms를 더한 값이 600000ms(10분) 이상이면, 충전 제어기는 CardWait을
+    0으로, CardAge를 0ms로 해야 한다.
+CHG-077:
+  digest: 2ce5b8d39cd202fe
+  verdict: match
+  by: back-translator
+  back: 시작 버튼을 쓰는 주기(StartUse)이고, 차가 준비 안 됨이나 충전 요구 상태이고, 이어지는 인증 카드(HeldUser)가 0이고, 쓸 수 있는 카드(CardLive)가 0이 아니면, 충전 제어기는 그 커넥터의 User를 CardLive로 해야 한다. StartUse는 시작이 눌려 있고 듣는 정지가 거짓이면서, 시작을 이번 주기에 새로 눌렀거나
+    직전 주기에 듣는 정지가 눌려 있었고 직전 HoldLive가 참이었던 경우이다. CardLive는 이번 주기에 새로 댄 카드(CardNew)이거나 직전 주기의 CardWait이다. A와 B는 같고, 두 커넥터가 같은 주기에 해당하면 둘 다 같은 카드로 인증된다.
+CHG-078:
+  digest: de81220794b70fd5
+  verdict: match
+  by: back-translator
+  back: 이어지는 인증 카드(HeldUser)가 0이고, 쓸 수 있는 카드(CardLive)가 있고, 예약이 켜져 있고 예약 시간 안이며, 직전 주기의 Skip과 Stopped가 모두 거짓이고, 차가 준비 안 됨이나 충전 요구 상태이고, 듣는 정지가 거짓이고, 이번 주기에 A와 B 어느 쪽도 시작 버튼으로 카드를 인증하지 않고, 이 커넥터가 기억해 둔 주인
+    카드로 자동 인증(OwnerBind)되지도 않으면, 충전 제어기는 그 커넥터의 User를 CardLive로 해야 한다. A와 B가 다르다. B는 A가 같은 방식으로 인증되지 않을 때(CardBindA가 거짓)에만 해당하므로, 둘 다 해당하면 A가 카드를 갖는다.
+CHG-079:
+  digest: c4a94ac679e7f195
+  verdict: match
+  by: back-translator
+  back: '이어지는 인증 카드(HeldUser)가 0이고, 직전 주기의 Owner가 0이 아니고, 예약이 켜져 있고 예약 시간 안이며, 직전 주기의 Skip이 거짓이고, 차가 준비 안 됨이나 충전 요구 상태이고, 듣는 정지가 거짓이고, 이번 주기에 이 커넥터가 시작 버튼으로 인증되지 않으면, 충전 제어기는 그 커넥터의 User를 직전 주기의 Owner로
+    해야 한다. 다만 직전 주기의 Stopped가 참이었으면 시각이 흘러 이번 주기에 예약 시간 안으로 들어온 때(AtStart: 직전에 읽은 시각은 지금의 예약 시각으로 보아 시간 밖이고 지금은 안)에만 해당한다. 상대 커넥터가 같은 카드를 쓰는지는 따지지 않으며, A와 B는 같다.'
+CHG-080:
+  digest: 64a7739d95ce2edc
+  verdict: match
+  by: back-translator
+  back: 이어지는 인증 카드(HeldUser)가 0이 아니고 이번 주기에 카드로 멈춤(CardStop)이 아니면, 충전 제어기는 그 커넥터의 User를 HeldUser로 유지해야 한다. HeldUser는 차가 꽂혀 있고 직전 주기에 Lock, Pending, Paused, JoinLeft 0 초과, HoldLive, SchedHold, Missed 가운데
+    하나라도 성립했으면 직전 주기의 User이고, 아니면 0이다. CardStop은 새로 댄 카드가 이 HeldUser와 같고, 직전 주기에 이 커넥터가 잠겼거나 BeenOn이었거나, 상대 커넥터도 같은 카드로 인증되어 직전 주기에 잠겼거나 BeenOn이었던 경우이다. A와 B는 같다.
+CHG-081:
+  digest: bfc97cb41213d068
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 카드로 멈춤(CardStop)이거나, 이어지는 인증 카드(HeldUser)가 0이면서 시작 버튼 인증(StartBind), 예약 시간 안의 카드 인증(CardBind), 기억해 둔 주인 카드의 자동 인증(OwnerBind)이 모두 없으면, 충전 제어기는 그 커넥터의 User를 0으로 해야 한다. 식의 모양은 A와 B가 같다.
+CHG-082:
+  digest: 4dccf7e1d385788a
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 이번 주기에 커넥터 A에 인증된 카드가 없으면(UserA가 0) 릴레이를 붙이지 않고, 시작 요청 기억(PendingA)과 쉼(PausedA)을 거짓으로 하고, 잠그지 않으며, 차례 대기 시간(JoinLeftA)을 0ms로 해야 한다. B도 같다.
+CHG-083:
+  digest: a581dc03d62d83a7
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 릴레이가 붙어 있으면 같은 주기에 그 커넥터는 잠겨 있다. A와 B가 같다.
+CHG-084:
+  digest: a119bafbbe7cef31
+  verdict: match
+  by: back-translator
+  back: 직전 주기에 잠겨 있었고, 이번 주기에 카드로 멈춤(CardStop)이 아니고, 차가 꽂혀 있고(NoCar가 아님), 이번 주기의 고장 표시가 없으면, 충전 제어기는 그 커넥터를 계속 잠가 두어야 한다. 전기가 통하는지나 차가 다 찼는지는 따지지 않는다. A와 B는 같다.
+CHG-085:
+  digest: 9ca24182711db499
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 카드로 멈춤(CardStop)이면 충전 제어기는 그 커넥터의 릴레이를 떼고 잠금도 풀어야 한다. CardStop은 이번 주기에 새로 댄 카드(0이 아니고 직전 CardHeld와 다름)가 이 커넥터의 이어지는 인증 카드(HeldUser)와 같고, 직전 주기에 이 커넥터가 잠겼거나 BeenOn이었거나, 상대 커넥터의 HeldUser도 같은
+    카드이면서 상대가 직전 주기에 잠겼거나 BeenOn이었던 경우이다. A와 B는 같다.
+CHG-086:
+  digest: e815ec39f7d04ae3
+  verdict: match
+  by: back-translator
+  back: 차가 꽂혀 있지 않거나, 직전 주기에 잠겨 있지 않았고 이번 주기에 릴레이도 붙어 있지 않으면, 충전 제어기는 그 커넥터를 잠그지 않아야 한다. A와 B는 같다.
+CHG-087:
+  digest: de59eace425cc0d4
+  verdict: match
+  by: back-translator
+  back: 매 주기 Owner는 차가 없으면 0, 차가 있고 이번 주기 User가 0이 아니면 그 User, 둘 다 아니면 직전 Owner이다.
+CHG-088:
+  digest: 9b2a7624e4ce06ad
+  verdict: match
+  by: back-translator
+  back: 카드 리더에 카드가 있고(CardId가 0이 아님), 그 카드를 새로 댔거나(직전 CardHeld와 다름) 직전 주기의 안내가 없음(NoMsg)이었으면, 충전 제어기는 카드를 받아들일 수 있을 때 CardMsg를 Accepted로, 아닐 때 Refused로 해야 한다. 받아들일 수 있다는 것은 등록된 카드(1 이상 50 이하)이면서, 이어지는 인증
+    카드(HeldUser)가 없는 커넥터가 하나라도 있거나 이 카드가 A나 B의 HeldUser와 같은 것이다.
+CHG-089:
+  digest: dc0412ca37946358
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 매 주기 SchedHold를 이번 주기의 SchedWait와 똑같이, 곧 참일 때 그리고 그때에만 참으로 해야 한다. SchedWait는 예약이 켜져 있고, 시작 시각과 끝 시각이 다르고, 이번 주기의 User나 Owner가 0이 아니고, 이번 주기의 Skip과 Relay가 모두 거짓이며, 차가 충전을 요구하거나, 준비 안 됨이면서
+    직전 주기의 표시등이 완료(Done)가 아니었던 경우이다. 지금이 예약 시간 안인지는 따지지 않으며, A와 B는 같다.
+CHG-090:
+  digest: 2ea6680aa7d21a40
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 읽은 카드가 없으면 카드 안내는 없음이다. 카드가 읽히지만 새로 댄 것이 아니고 직전 안내가 없음이 아니면 직전 안내를 유지한다.
+CHG-091:
+  digest: 215f3f80dc8a5f3f
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 매 주기 Stopped를, 이번 주기에 카드로 멈춤(CardStop)이거나, 직전 주기에 Stopped가 참이었고 차가 꽂혀 있으며 이번 주기의 User가 0일 때, 그리고 그때에만 참으로 해야 한다. 따라서 CardStop이 아닌 주기에 차가 빠지거나 다시 인증되면 거짓이 된다. A와 B는 같다.
+CHG-092:
+  digest: 8723921086f55752
+  verdict: match
+  by: back-translator
+  back: 매 주기 조건 없이 ClockHeld는 이번 주기에 읽은 현재 시각 Clock과 같다.
+CHG-093:
+  digest: 244862eb606f22a1
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 이번 주기에 커넥터 A의 고장 표시가 있으면(누설이든 과열이든 NoFault가 아니면) 그 주기에 A의 릴레이를 붙이지 않아야 한다. B도 같으며, 각 커넥터는 자기 고장 표시만 따진다.
+CHG-094:
+  digest: 9c2c6c1885d3bd61
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 이번 주기에 커넥터 A의 고장 표시가 있으면(NoFault가 아니면) 그 주기에 A를 잠그지 않아야 한다. B도 같으며, 각 커넥터는 자기 고장 표시만 따진다.
+CHG-095:
+  digest: aa5383c934d3e5fc
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 커넥터 A에 누설이 감지되면 온도나 직전 고장 표시와 관계없이 고장 표시를 누설(Leaking)로 해야 한다. 누설이 없고 온도가 90.0도를 초과하면(딱 90.0도는 제외) 과열(Overheated)로 해야 하며, 직전 표시가 누설이었어도 그렇다. B도 같다.
+CHG-096:
+  digest: 754e4aa50762f30d
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 직전 주기에 커넥터 A의 고장 표시가 있었고, 지금 원인(누설 또는 90.0도 초과)이 없고, 이번 주기에 고장이 끝나지도 않았으면(FaultEndA가 거짓) 직전 고장 표시를 그대로 유지해야 한다. 고장이 끝나는 조건은 원인이 없는 상태에서, 직전 NeedResetA가 참이었으면 리셋 버튼을 새로 누른 것이고, 거짓이었으면 직전
+    주기까지의 ClearTimeA가 60000ms 이상인 것이다. B도 같다.
+CHG-097:
+  digest: 3725f76f0798282f
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 고장 원인(누설 감지, 또는 온도 90.0도 초과)이 없고, 직전 주기에 고장 표시가 없었거나 고장이 이번 주기에 끝나면(FaultEnd), 충전 제어기는 그 커넥터의 고장 표시를 없음(NoFault)으로 해야 한다. FaultEnd는 직전 주기에 고장을 표시하고 있었고 지금 원인이 없으며, 직전 주기에 NeedReset이 참이었으면
+    리셋 버튼을 이번 주기에 새로 눌렀고, 거짓이었으면 직전 주기의 ClearTime이 60000ms(60초) 이상인 경우이다. A와 B는 같다.
+CHG-098:
+  digest: 1d2fe974c7b25396
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 매 주기 ClearTimeA를, 지금 고장 원인이 있거나 이번 주기의 고장 표시가 없으면(NoFault) 0ms로 하고, 그 밖에는 직전 값에 100ms를 더하되 60000ms를 넘지 않게 해야 한다. B도 같다.
+CHG-099:
+  digest: b261479358914057
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 매 주기 FaultCount를 다음과 같이 해야 한다. 직전 주기에 NeedReset이 참이었으면 고장이 이번 주기에 끝날 때(원인이 없고 리셋을 새로 누름) 0, 아니면 직전 값을 유지하며, 이때는 차가 빠져도 그대로이다. 직전 주기에 NeedReset이 거짓이었으면 차가 없을 때 0이고, 차가 있을 때는 고장이 새로 났으면(직전에
+    고장 표시가 없었고 이번에 누설이나 90.0도 초과가 있음) 직전 값에 1을 더하되 최대 3, 아니면 직전 값이다. 60초가 지나 고장이 저절로 끝난 것으로는 0이 되지 않으며, A와 B는 같다.
+CHG-100:
+  digest: 26425cc33161252d
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 매 주기 NeedReset을 다음 경우에, 그리고 그때에만 참으로 해야 한다. 고장이 이번 주기에 새로 났으면(직전에 고장 표시가 없었고 이번에 누설이나 90.0도 초과가 있음), 직전 주기의 FaultCount가 2 이상이고 차가 꽂혀 있을 때 참이다. 새로 난 고장이 아니면, 직전 주기에 NeedReset이 참이었고 이번 주기에
+    고장이 끝나지 않았을 때(원인이 남아 있거나 리셋을 새로 누르지 않음) 참이다. A와 B는 같다.
+CHG-101:
+  digest: f023ec7e1a2c1b79
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 매 주기 ResetHeld를 이번 주기에 읽은 리셋 버튼 값(ResetBtn)과 똑같이 해야 한다. 버튼은 충전기에 하나라서 A와 B의 구분이 없다.
+CHG-102:
+  digest: 26adf7c155fac065
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 매 주기 HotA를, 온도가 80.0도를 초과하거나, 직전 주기에 HotA가 참이었고 온도가 75.0도 이상일 때 참으로 하고, 그 밖에는 거짓으로 해야 한다. 딱 80.0도로는 새로 참이 되지 않고, 이미 참이면 딱 75.0도에서는 유지되며 75.0도 미만이 되어야 거짓이 된다. B도 같다.
+CHG-103:
+  digest: 9b2e5cb0ebc81540
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 이번 주기에 커넥터 A가 뜨겁지 않거나(HotA가 거짓) 차가 없으면 HotCapA를 상한 없음을 뜻하는 32.0A(320)로 해야 한다. B도 같다.
+CHG-104:
+  digest: ab2fc16e465a7406
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 Hot이 참이고, 차가 꽂혀 있고, 직전 주기의 HotCap이 320(32.0A, 상한 없음)이었고, 직전 주기에 릴레이가 붙어 있었으면, 충전 제어기는 HotCap을 직전 주기 허용 전류(Offer)의 절반(0.1A 아래 버림)과 60(6.0A) 가운데 큰 값으로 해야 한다. A와 B는 같다.
+CHG-105:
+  digest: cf616cd9b0982107
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 커넥터 A가 뜨겁고 차가 꽂혀 있고, 직전 주기의 HotCapA가 32.0A(상한 없음)였고 직전 주기에 릴레이가 붙어 있지 않았으면, 이번 주기에 릴레이가 붙을 때 HotCapA를 LevelA의 절반(0.1A 아래는 버림)과 6.0A 가운데 큰 값으로 하고, 붙지 않으면 32.0A로 두어야 한다. LevelA는 뜨겁지 않다면 이번
+    주기에 허용할 전류로, 나누는 주기(Sharing)이면 PairOffer이고 아니면 케이블 값과 집의 여유(Room) 가운데 작은 값이다. B도 같다.
+CHG-106:
+  digest: d962e0900398f219
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 커넥터 A가 뜨겁고 차가 꽂혀 있고 직전 주기의 HotCapA가 32.0A 미만이었으면(이미 상한이 정해져 있었으면) HotCapA를 직전 값 그대로 유지해야 한다. 릴레이가 붙어 있는지는 따지지 않는다. B도 같다.
+CHG-107:
+  digest: a8bd35b511cf3faf
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 매 주기 HeatLowA를, 이번 주기에 릴레이가 붙어 있고, 허용 전류(OfferA)가 LevelA보다 작고(같으면 제외), OfferA가 HotCapA와 같거나 직전 주기에 HeatLowA가 참이었을 때 참으로 하고, 그 밖에는 거짓으로 해야 한다. B도 같다.
+CHG-108:
+  digest: 4fee17a0dfa52341
+  verdict: match
+  by: back-translator
+  back: 충전 제어기는 매 주기 Missed를, MissNow이거나, 직전 주기에 Missed가 참이었고 예약이 켜져 있고 예약 시간 안이며 차가 준비 안 됨이나 충전 요구 상태이고 User가 0이 아니고 릴레이가 떨어져 있고 듣는 정지가 거짓일 때, 그리고 그때에만 참으로 해야 한다. MissNow는 시각이 흘러 이번 주기에 예약 시간 안으로 들어왔고(예약이
+    켜져 있고 직전에 읽은 시각은 시간 밖), 직전 주기와 이번 주기에 모두 NeedReset이 참이고, 직전 주기에 릴레이가 떨어져 있었고, 이번 주기에 고장 표시가 있고 User가 0이 아닌 경우이다. A와 B는 같다.
+CHG-P1:
+  digest: e746d14e45402327
+  verdict: match
+  by: back-translator
+  back: '각 커넥터에서, 직전 주기에 릴레이가 붙어 있었고 이번 주기에 차가 충전을 요구(Request)하면, 이번 주기에 릴레이가 붙어 있거나 쉬는 중(Paused)이다. 예외는 세 가지로, 직전 주기에 이 커넥터에 인증되어 있던 카드(0 아님)를 새로 댄 경우(직전 CardHeld와 다름), 초과 전류로 끊는 경우(OverCut: 허용 전류보다 1.0A
+    넘게 쓴 시간이 5초 초과이거나, 직전에 두 커넥터가 모두 충전 중이었고 막 낮춘 것이 아닌데 이 차가 1.0A 초과로 더 쓰면서 집 전체가 한도를 초과), 예약이 켜져 있고 지금이 예약 시간 밖인 경우(시작 시각 이상 끝 시각 미만이 시간 안이고, 시작이 끝보다 크면 자정을 넘기며, 둘이 같으면 늘 밖)이다. 정지 버튼은 예외에 없고, 차례 대기(JoinLeft
+    > 0)는 허용되는 결과에 없다. A와 B는 같다.'
+CHG-P11:
+  digest: c850afcc7b2941e3
+  verdict: match
+  by: back-translator
+  back: '커넥터마다, 시작 버튼을 이번 주기에 새로 누르지 않았고, 직전 주기에 HoldLive, Pending, Paused, Relay가 모두 거짓이고 JoinLeft가 0이었으며, 예약이 켜져 있고 예약 시간 안이면서 직전 Skip이 거짓인 경우가 아니고, 예약을 기다리던 중에 예약이 꺼진 경우(SchedOff: 직전 SchedHold가 참, 지금
+    예약이 꺼짐, 직전 주기에 듣는 정지가 거짓)도 아니면, 이번 주기에도 Relay, Pending, Paused, HoldLive가 모두 거짓이고 JoinLeft가 0이다. 곧 새로 누른 시작이나 이어지던 요청이나 예약 없이는 충전도 기다림도 생기지 않는다. A와 B는 같다.'
+CHG-P12:
+  digest: d4e28a0f549f2123
+  verdict: match
+  by: back-translator
+  back: 각 커넥터에서, 이번 주기에 초과 전류로 끊어야 하면(OverCut) 같은 주기에 릴레이가 떨어져 있고 Pending, Paused, HoldLive가 모두 거짓이며 차례 대기 시간은 0이다. OverCut은 직전 주기 허용 전류보다 1.0A 넘게(딱 1.0A는 제외) 쓴 시간이 5초를 초과했거나, 직전에 두 커넥터가 모두 충전 중이었고 이 차가
+    1.0A 넘게 더 쓰며 다른 전기 제품과 두 측정값의 합이 집 한도를 초과하고 막 낮춘 것이 아닌 경우이다(막 낮춤은 직전에 충전 중이었고 직전 LowerAge에 100ms를 더한 값이 5초 이하). 집 한도는 HomeLimit이 10.0A 이상이면 그 값, 미만이면 20.0A이다. 예외는 없고 A와 B는 같다.
+CHG-P14:
+  digest: 7008f4b104a57aa7
+  verdict: match
+  by: back-translator
+  back: 매 주기, NeedPressA가 참이면 HoldLiveA는 거짓이다. 또 직전 주기에 NeedPressA와 StopHeldA(듣는 정지가 눌림)가 모두 참이었는데 이번 주기에 RelayA가 붙었다면, 이번 주기에 시작 버튼을 새로 누른 것이다. B도 대칭이다.
+CHG-P15:
+  digest: 687a42a07546eb3e
+  verdict: match
+  by: back-translator
+  back: 언제나, A와 B 가운데 하나라도 릴레이가 붙어 있으면, 이번 HomeLoad가 0 이상 100.0A 이하일 때는 HomeLoad와 두 허용 전류의 합이 Limit(HomeLimit이 10.0A 이상이면 그 값, 아니면 20.0A) 이하이고, HomeLoad가 그 범위를 벗어났을 때는 BadTime이 60초 이하이다.
+  note: '검토자의 의견: 측정값이 비정상인 동안은 시간만 보고 전류 합계(LastLoad 기준)는 확인하지 않는다.'
+CHG-P16:
+  digest: 35e13fbfba3d2a98
+  verdict: match
+  by: back-translator
+  back: 모든 주기에 각 커넥터에서, 이 커넥터의 릴레이가 직전과 이번 주기에 모두 붙어 있고, 상대 릴레이는 직전에 떨어져 있었고, 이번 HomeLoad가 직전 LastLoad와 같고 HomeLimit도 직전과 같으며, HomeLoad와 이 커넥터 측정 전류의 합이 Limit보다 1.0A 넘게 크면, 이 커넥터의 OverTime은 직전 값보다 100ms
+    늘고 5초 이하이다.
+  note: '검토자의 의견: 다른 전기 제품의 전류와 한도가 직전 주기와 똑같을 때만 말하므로, 둘 중 하나라도 바뀐 주기의 초과는 다루지 않는다.'
+CHG-P17:
+  digest: a83400d9052fe828
+  verdict: match
+  by: back-translator
+  back: 이 커넥터만 릴레이가 붙어 있고 상대 커넥터의 차례 대기 시간이 0이거나 1초를 초과하면(0 초과 1초 이하이면 적용되지 않음), 이 커넥터의 허용 전류는 다음 넷 가운데 하나를 만족한다. 자기 케이블 한도와 같다, 또는 마지막 정상 집 부하와 허용 전류의 합이 집 한도(HomeLimit이 10.0A 이상이면 그 값, 미만이면 20.0A)와 정확히
+    같다, 또는 직전 주기에도 릴레이가 붙어 있었고 직전 허용 전류보다 정확히 0.1A 크다, 또는 뜨거운 상태(Hot)이고 허용 전류가 HotCap과 같다. 뜨거움이 풀린 뒤에는 HotCap 예외가 적용되지 않는다. A와 B는 같다.
+CHG-P18:
+  digest: 3d878e600b67ae90
+  verdict: match
+  by: back-translator
+  back: '커넥터마다, 직전 주기의 표시등이 충전 중이나 기다리는 중이었고 이번 주기에 차가 충전을 요구하면, 다음 예외가 없는 한 이번 주기의 표시등도 충전 중이나 기다리는 중이다. 예외는 직전에 잠겨 있지 않은 커넥터의 정지 버튼이 눌림, 직전 User와 같은 카드를 새로 댐(직전에 이 커넥터가 잠겼거나 BeenOn이었거나, 그 카드가 상대의 직전 User이기도
+    하면서 상대가 잠겼거나 BeenOn이었던 경우), 시작을 새로 누름, MissNow(리셋을 기다리는 중에 예약 시작 시각이 됨), 초과 전류로 끊음(OverCut: 초과가 5초를 넘게 이어졌거나 즉시 끊을 초과)이다. 또 이번 주기에 고장 표시가 있으면서 직전 주기에 Relay도 Paused도 아니고 JoinLeft도 0이었던 경우와, 예약의 켜짐이나
+    시작 시각이나 끝 시각이 직전 주기와 달라진 경우도 예외이다. 예약 시간이 끝난 것은 예외에 들어 있지 않으며, A와 B는 같다.'
+CHG-P19:
+  digest: 8484f99de332aaab
+  verdict: match
+  by: back-translator
+  back: 각 커넥터에서 표시등이 기다리는 중이고 차가 Request이면 다음 이유 가운데 적어도 하나가 있다. (1) 상대 릴레이가 붙어 있고 차례 대기 시간이 0 초과이며 30초 이하(BeenFull이면 10분 이하)이다, (2) 예약이 켜져 있고 예약 시간 밖(시작 이상 끝 미만이 안, 시작과 끝이 같으면 늘 밖)이거나 직전 주기에 정지가 눌려 있었다,
+    (3) 잠겨 있으면서 릴레이, Pending, Paused가 모두 거짓이고 차례 대기 시간과 RefillLeft가 모두 0이다, (4) 쉬는 중이며 고장이 있거나, 마지막 정상값 뒤 60초를 초과했거나, 집 한도(HomeLimit이 10.0A 이상이면 그 값, 미만이면 20.0A)에서 마지막 부하를 뺀 값이 6.0A 미만이거나, RoomTime이 10초
+    미만이거나, LongRest이면서 쉬기 시작한 지 5분 미만이다. 이와 별도로 표시등과 상관없이 늘, RefillLeft가 0을 초과하거나 차례 대기 시간이 30초를 초과하면 BeenFull이 참이고, BeenFull과 BeenOn은 동시에 참이 아니다. A와 B는 같다.
+CHG-P2:
+  digest: 24c03cc1d4bb33b0
+  verdict: match
+  by: back-translator
+  back: 매 주기, 정지 버튼 A가 눌려 있고 직전 주기에 A가 잠겨 있지 않았으면, 그 주기에 RelayA는 꺼져 있고 OfferA는 0이다. B도 대칭이다.
+CHG-P20:
+  digest: 94e573ce35d7c11f
+  verdict: match
+  by: back-translator
+  back: 커넥터마다, 직전 주기에 쉬고 있었고(Paused) 이번 주기에 차가 준비 안 됨이나 충전 요구 상태이면, 다음 예외가 없는 한 이번 주기에 쉬고 있거나(Paused) 차례를 기다리거나(JoinLeft 0 초과) 릴레이가 붙어 있다. 예외는 직전에 잠겨 있지 않은 커넥터의 정지 버튼이 눌림, 직전 User와 같은 카드를 새로 댐(직전에 이 커넥터가
+    잠겼거나 BeenOn이었거나, 그 카드가 상대의 직전 User이기도 하면서 상대가 잠겼거나 BeenOn이었던 경우), 시작을 새로 누름, MissNow(리셋을 기다리는 중에 예약 시작 시각이 됨), 예약이 켜져 있고 예약 시간 밖임이다. A와 B는 같다.
+CHG-P21:
+  digest: 26f19254a58507a0
+  verdict: match
+  by: back-translator
+  back: 각 커넥터에서, 직전 주기에 쉬고 있다가 이번 주기에 릴레이가 붙어 있거나 차례를 기다리면(대기 시간 0 초과), 이번 주기의 RoomTime이 10초 이상이다. 또한 직전 주기에 LongRest가 참이었으면 이번 주기의 PauseAge(집의 여유 때문에 쉬기 시작한 뒤 흐른 시간)가 5분 이상이다. 딱 10초와 딱 5분은 허용되고 예외는 없으며,
+    A와 B는 같다.
+CHG-P22:
+  digest: 031670dd1df9a36b
+  verdict: match
+  by: back-translator
+  back: 각 커넥터에서, 직전 주기에 쉬고 있었고 이어지는 충전에서 전기가 통한 적이 있었는데(직전 BeenOn) 이번 주기에 시작 버튼을 새로 누르면(직전에 안 눌렸고 지금 눌림), 이번 주기에 릴레이가 떨어져 있고 Pending, Paused, HoldLive가 모두 거짓이며 차례 대기 시간은 0이다. 즉 충전하다가 쉬던 중에 시작을 새로 누르면 요청이
+    취소된다. 차의 상태나 고장, 예약에 따른 예외는 없고, 전기가 통한 적 없이 쉬던 경우에는 적용되지 않는다. A와 B는 같다.
+CHG-P23:
+  digest: 62c68a0b99a55457
+  verdict: match
+  by: back-translator
+  back: 두 릴레이가 모두 붙어 있으면 두 허용 전류는 같다. 다르다면 더 적은 쪽 커넥터가 열 때문에 적게 허용하는 중(HeatLow)이어야 한다. 이와 별도로 릴레이와 상관없이, 각 커넥터의 HeatLow가 거짓에서 참으로 바뀌는 주기에는 그 커넥터가 뜨거운 상태(Hot)이다. A와 B는 같다.
+CHG-P24:
+  digest: f28a318c99ef2494
+  verdict: match
+  by: back-translator
+  back: 두 릴레이가 모두 붙어 있으면 두 허용 전류는 각각 두 케이블 한도 가운데 작은 값 이하이다. 또한 두 허용 전류 가운데 큰 값은 다음 가운데 하나를 만족한다. 작은 케이블 한도와 같다, 또는 마지막 정상 집 부하에 큰 값의 두 배와 0.2A를 더하면 집 한도(HomeLimit이 10.0A 이상이면 그 값, 미만이면 20.0A)를 초과한다(양쪽을
+    0.1A씩 더 올릴 여유가 없음. 딱 한도이면 해당하지 않음), 또는 직전에 릴레이가 붙어 있던 A나 B의 직전 허용 전류보다 정확히 0.1A 크다, 또는 두 커넥터가 모두 HeatLow이다. A와 B는 대칭이다.
+CHG-P25:
+  digest: 0fda788f711fd060
+  verdict: match
+  by: back-translator
+  back: 한 커넥터의 표시등이 충전 중이고 다른 커넥터의 표시등이 기다리는 중이며 기다리는 쪽 차가 Request이면, 마지막 정상값 뒤 흐른 시간이 60초 이하이고 집 한도(HomeLimit이 10.0A 이상이면 그 값, 미만이면 20.0A)에서 마지막 부하를 뺀 값이 6.0A 이상이다. 또한 기다리는 쪽에는 다음 이유 가운데 하나가 있다. 차례 대기
+    시간이 0 초과 30초 이하(BeenFull이면 10분 이하)이다, 예약이 켜져 있고 예약 시간 밖(시작 이상 끝 미만이 안, 시작과 끝이 같으면 늘 밖)이거나 직전에 정지가 눌려 있었다, 잠겨 있으면서 릴레이, Pending, Paused가 거짓이고 차례 대기 시간과 RefillLeft가 0이다, 쉬는 중이며 고장이 있거나 RoomTime이 10초 미만이거나
+    LongRest이면서 쉬기 시작한 지 5분 미만이다. 이와 별도로 두 커넥터 모두 늘, RefillLeft가 0을 초과하거나 차례 대기 시간이 30초를 초과하면 BeenFull이 참이고, BeenFull과 BeenOn은 동시에 참이 아니다. A와 B는 역할만 바꾼 같은 식이다.
+CHG-P26:
+  digest: bcf3a1369b02ffa9
+  verdict: match
+  by: back-translator
+  back: '각 커넥터에서, 직전 주기에 릴레이가 붙어 있었고 이번 주기에 차가 Request이며 고장이 없고, 마지막 정상값 뒤 흐른 시간이 60초 이하이며, 집 한도(HomeLimit이 10.0A 이상이면 그 값, 미만이면 20.0A)에서 마지막 부하를 뺀 값이 6.0A 이상이면, 이번 주기에도 릴레이가 붙어 있다. 예외는 직전에 이 커넥터에 인증되어
+    있던 카드(0 아님)를 새로 댄 경우(직전 CardHeld와 다름), 초과 전류로 끊는 경우(OverCut: 1.0A 초과로 더 쓴 시간이 5초 초과이거나 즉시 끊는 초과), 예약이 켜져 있고 예약 시간 밖인 경우(시작 이상 끝 미만이 안, 시작과 끝이 같으면 늘 밖)이다. 정지 버튼은 예외에 없고, 여유 6.0A는 상대 커넥터가 쓰는 전류를 빼지 않고
+    계산한다. A와 B는 같다.'
+CHG-P27:
+  digest: 6d3e4d5c70391f57
+  verdict: match
+  by: back-translator
+  back: 항상, 두 릴레이가 직전과 이번 주기 모두 붙어 있고 HomeLoad가 직전 LastLoad와 같고 HomeLimit이 직전과 같은데, HomeLoad와 두 측정 전류를 더한 값이 한도(10.0A 미만 입력은 20.0A)보다 2.0A 넘게 크면, A와 B 가운데 적어도 하나는 OverTime이 직전보다 100ms 늘고 직전 LowerAge에 100ms를
+    더한 값이 5000ms 이하이며, 두 커넥터의 OverTime은 모두 5000ms 이하이다.
+CHG-P28:
+  digest: 9be95cc3687d17ce
+  verdict: match
+  by: back-translator
+  back: 각 커넥터를 먼저 충전하던 쪽으로 놓고 언제나, 그 릴레이가 직전과 이번 주기에 모두 붙어 있고 상대 릴레이가 이번 주기에 새로 붙었으며, 이번 HomeLoad가 직전 LastLoad와 같고 HomeLimit이 직전과 같으면, HomeLoad와 먼저 충전하던 쪽의 직전 허용 전류와 새로 붙은 쪽의 이번 허용 전류의 합이 Limit 이하이다.
+CHG-P29:
+  digest: 67f7600275b09508
+  verdict: match
+  by: back-translator
+  back: 모든 주기에 각 커넥터에서, 직전에 두 릴레이가 모두 붙어 있었고, 이번 주기에도 이 커넥터의 릴레이가 붙어 있고, 이 커넥터의 측정 전류가 직전 허용 전류보다 1.0A 넘게 많고, LastLoad와 두 측정 전류의 합이 Limit을 초과하면, 이 커넥터의 직전 LowerAge + 100ms는 5초 이하이다(허용 전류를 막 낮춘 상태이다).
+CHG-P3:
+  digest: fddc1acff9896940
+  verdict: match
+  by: back-translator
+  back: 모든 주기에서 릴레이가 새로 붙으면 그 커넥터의 User는 0이 아니고, 시작 버튼이 눌려 있거나, 직전 표시등이 Waiting이었거나, 예약이 켜진 예약 시간 안에 차가 Request이다. A와 B 대칭.
+CHG-P30:
+  digest: a5b96fe87afb193e
+  verdict: match
+  by: back-translator
+  back: 각 커넥터에서, 예약이 켜져 있고 현재 시각이 예약 시간 밖이면(시작과 끝이 같으면 늘 밖이고, 시작이 끝보다 작으면 시작 전이거나 끝 시각 이후, 시작이 끝보다 크면 끝 시각 이후이면서 시작 전이며, 끝 시각 자체는 밖이고 시작 시각 자체는 안이다), 이번 주기에 릴레이가 떨어져 있고 허용 전류가 0이며 표시등은 충전 중이 아니다.
+CHG-P31:
+  digest: feabf15343975f45
+  verdict: match
+  by: back-translator
+  back: 커넥터마다 세 가지가 늘 성립한다. 첫째, RefillLeft가 0보다 크거나 JoinLeft가 30초를 넘으면 BeenFull이 참이고, 둘째, BeenFull과 BeenOn은 동시에 참이 아니다. 셋째, 예약이 켜져 있고 예약 시간 안이며(시작 시각 이상, 끝 시각 미만, 시작이 끝보다 크면 자정을 넘김, 둘이 같으면 해당 없음) 차가 충전을
+    요구하고, 이번 주기의 Skip이 거짓이고, 직전 주기에 듣는 정지가 거짓이었고, 이번 User나 직전 Owner가 0이 아니면, (가) 릴레이가 붙어 있거나, (나) 상대 릴레이가 붙어 있고 JoinLeft가 0 초과 30초 이하(BeenFull이면 10분 이하)이거나, (다) Paused이면서 그럴 이유가 있다. 그 이유는 고장 표시가 있음, 다른
+    전기 제품의 정상값을 읽은 지 60초를 넘음, 집 한도(10.0A 미만이면 20.0A로 봄)에서 LastLoad를 뺀 여유가 6.0A 미만, RoomTime이 10초 미만, LongRest가 참이고 PauseAge가 5분 미만 가운데 하나이며, A와 B는 같다.
+CHG-P32:
+  digest: 85d68b4aa8522333
+  verdict: match
+  by: back-translator
+  back: 커넥터마다, Skip이 이번 주기에 거짓에서 참으로 바뀌었으면 다음 가운데 하나가 성립한다. 직전에 잠겨 있지 않은 커넥터의 정지 버튼이 눌림, 이번 주기에 Stopped가 참, 차가 다 참(Full), 초과 전류로 끊음(OverCut), 리셋을 기다리는 중에 예약 시작 시각이 됨(MissNow), 직전에 릴레이가 붙어 있던 차가 준비 안 됨으로
+    됨, 또는 직전에 BeenOn이면서 쉬거나 차례를 기다리던 중(Paused 또는 JoinLeft 0 초과)에 시작을 새로 누름이다. A와 B는 같다.
+CHG-P33:
+  digest: c038fda3d416da11
+  verdict: match
+  by: back-translator
+  back: 커넥터마다, 직전 주기에 Skip이 참이었고 이번 주기에 예약이 켜져 있고 예약 시간 안인데 릴레이가 이번 주기에 새로 붙었으면, 이번 주기에 시작 버튼이 눌려 있거나, 직전 주기에 Pending이나 Paused였거나 JoinLeft가 0보다 컸다. 시작 버튼은 새로 누른 것이 아니라 눌려 있기만 해도 된다. A와 B는 같다.
+CHG-P34:
+  digest: f0a67a95842278df
+  verdict: match
+  by: back-translator
+  back: 커넥터마다, 직전 주기에 참이던 Skip이 이번 주기에 거짓이 되었으면, 차가 없거나, 예약이 꺼져 있거나, 시작 시각과 끝 시각이 같거나, 지금이 예약 시간 밖이면서 직전 주기에 예약이 켜진 채 예약 시간 안이었거나(WasOpen) 이번 주기에 시작을 새로 누른 경우이다. A와 B는 같다.
+CHG-P35:
+  digest: 167cd3e5082eeb7f
+  verdict: match
+  by: back-translator
+  back: 모든 주기에서 릴레이가 붙어 있으면 그 커넥터는 잠겨 있고 User는 1 이상 50 이하이다. 또 잠겨 있으면 User는 0이 아니다. 모두 이번 주기 값끼리의 관계이다. A와 B 대칭.
+CHG-P36:
+  digest: 5b01a5e75c2fc2ba
+  verdict: match
+  by: back-translator
+  back: User가 0이 아닌 다른 번호로 바뀌면 그 번호는 이번에 새로 댄 카드이거나, 직전 CardAge가 10분 미만인 직전 CardWait의 카드이거나, 예약 시간 안에 차가 꽂힌 커넥터의 직전 Owner이다. A와 B는 대칭이다.
+CHG-P37:
+  digest: ecd8bc7b70c07855
+  verdict: match
+  by: back-translator
+  back: 커넥터 A의 잠금이 직전 주기에 잠겨 있다가 이번 주기에 풀렸다면, 이번 주기에 차가 없거나, 고장 표시가 없음이 아니거나, 직전 주기에 A에 인증되어 있던 카드(UserA)와 같은 0이 아닌 카드가 대어져 있고 그 카드가 직전 주기의 CardHeld와 다른, 곧 새로 댄 것이어야 한다. CardHeld는 카드를 뗀 뒤에도 1초 동안 남으므로 그
+    안에 다시 댄 같은 카드는 새로 댄 것이 아니다. 이 밖의 이유로는 잠금이 풀리지 않으며, B도 같다.
+CHG-P38:
+  digest: 27e21d8f0217ff9f
+  verdict: match
+  by: back-translator
+  back: 모든 주기에서 커넥터가 잠겨 있으면 표시등은 Charging이나 Waiting이거나, 차가 Full 또는 NotReady일 때에 한해 Done이다. 따라서 잠긴 채 Dark나 Plugged일 수 없고, 차가 Request인데 Done일 수도 없다. A와 B 대칭.
+CHG-P39:
+  digest: 264bbf71082aadd7
+  verdict: match
+  by: back-translator
+  back: '커넥터 A의 릴레이가 직전 주기에 붙어 있다가 이번 주기에 떨어졌다면 다음 중 하나 이상이 성립한다: 직전 주기의 UserA와 같은 0이 아닌 카드를 새로 댐(직전 CardHeld와 다름), 차의 상태가 충전 요구(Request)가 아님, 초과 전류로 끊어야 함(OverCutA), 예약이 켜져 있는데 예약 시간 밖임(ClosedA), 집 여유가
+    충분하지 않음(RoomOk가 거짓), 고장 표시가 있음. RoomOk가 거짓인 것은 다른 전기 제품 전류의 정상값을 읽은 지 60초를 넘었거나, 집 한도(HomeLimit이 10.0A 이상이면 그 값, 미만이면 20.0A)에서 LastLoad를 뺀 값이 6A 미만인 경우이고, 딱 60초와 딱 6A는 충분한 것이다. OverCutA는 직전 허용 전류보다
+    1.0A 넘게 쓴 것이 5초를 넘었거나, 두 커넥터가 모두 충전 중이던 때 막 낮춘 것이 아닌데 1.0A 넘게 더 쓰고 집 전체가 한도를 넘은 경우이다. 정지 버튼은 이유에 들어 있지 않으며, B도 같다.'
+CHG-P4:
+  digest: 2a057d5ef35daa60
+  verdict: match
+  by: back-translator
+  back: 각 커넥터에서 언제나, 이번 주기에 릴레이가 붙어 있으면 허용 전류는 그 케이블 한도 이하이고 초과 전류 시간은 5초 이하이다.
+CHG-P40:
+  digest: 22234ba10670f4c3
+  verdict: match
+  by: back-translator
+  back: 직전에 잠겨 있던 커넥터에 직전 User와 같은 카드를 새로 대면(직전 CardHeld와 다름), 그 주기에 릴레이가 끊기고 허용 전류가 0이 되며 잠금이 풀리고 User가 0이 된다. A와 B 대칭.
+CHG-P41:
+  digest: 4e8a17aa4c87d287
+  verdict: match
+  by: back-translator
+  back: 첫째, 이번 주기에 A와 B의 User가 0이 아닌 같은 카드이고 UserA가 직전 주기와 달라졌으면 다음 가운데 하나이다. UserA가 A의 직전 Owner와 같고 A의 예약이 켜져 있고 예약 시간 안이며 A에 차가 있거나, B의 이어지는 인증 카드(HeldUserB)가 0이고 UserB가 B의 직전 Owner와 같고 B의 예약이 켜져 있고 예약
+    시간 안이며 B에 차가 있거나, 두 HeldUser가 모두 0이고 두 시작 버튼이 모두 눌려 있다. 둘째, UserB가 달라진 경우에도 A와 B를 바꾼 같은 결론이 성립한다. 셋째, CardWait이 0이 아니면 그 카드는 UserA와도 UserB와도 다르다.
+CHG-P42:
+  digest: bfbd771c2283913e
+  verdict: match
+  by: back-translator
+  back: 직전 주기에 StoppedA(주인이 카드로 멈춘 차가 꽂혀 있고 아직 다시 인증되지 않음)가 참이었는데 이번 주기에 릴레이 A가 붙어 있거나, 쉬고 있거나, 차례 대기 시간이 0보다 크거나, 시작 요청을 기억하고 있다면, 이번 주기에 시작 버튼 A가 눌려 있거나, A의 예약이 켜져 있고 지금은 예약 시간 안인데 직전 주기에 읽은 시각은 예약 시간
+    밖이었어야 한다. 직전 시각이 안이었는지는 이번 주기에 읽은 시작·끝 시각으로 판단하므로, 예약 시간에 막 들어선 주기를 뜻한다. 시작 버튼은 새로 누른 것일 필요가 없으며, B도 같다.
+CHG-P43:
+  digest: d6adf67bb7aa1ec9
+  verdict: match
+  by: back-translator
+  back: 이번 주기에 릴레이 A가 붙어 있다면 누설이 없고 온도가 90.0도 이하(딱 90.0도는 허용)이다. 그리고 직전 주기에 고장 표시가 없었거나, 직전 주기에 리셋이 필요하지 않았고 고장 원인이 끊이지 않고 없었던 시간이 직전 주기까지 60초 이상이었거나, 직전 주기에 리셋이 필요했고 이번 주기에 리셋 버튼이 눌려 있어야 한다. 이 식에서 리셋 버튼은
+    눌려 있기만 하면 되고 새로 누른 것인지는 묻지 않는다. B도 같다.
+CHG-P44:
+  digest: 9c4a6a0fcd63e9af
+  verdict: match
+  by: back-translator
+  back: 커넥터 A에 이번 주기에 누설이 있거나, 온도가 90.0도를 넘거나(딱 90.0도는 아님), 고장 표시가 없음이 아니면, 같은 주기에 잠금이 풀려 있고 릴레이가 떨어져 있으며 허용 전류가 0이다. B도 같다.
+CHG-P45:
+  digest: 6d35539e40c76bb4
+  verdict: match
+  by: back-translator
+  back: 커넥터마다 세 가지가 늘 성립한다. FaultCount가 3 이상이면 NeedReset이 참이고, NeedReset이 참이면 고장 표시가 있고 릴레이가 떨어져 있다. 직전 주기에 참이던 NeedReset이 이번 주기에 거짓이 되었으면, 리셋 버튼을 이번 주기에 새로 눌렀고(직전 ResetHeld는 거짓) 누설이 없고 온도가 90.0도 이하이다.
+    A와 B는 같다.
+CHG-P46:
+  digest: 7b4972fe08b9ae8b
+  verdict: match
+  by: back-translator
+  back: 릴레이 A가 붙어 있고 온도가 80.0도를 넘으면(딱 80.0도는 아님) 허용 전류는 16.0A 이하이며, 여기에 더해 직전 주기에도 릴레이가 붙어 있었고 직전 주기에 HotA가 거짓이었다면 허용 전류는 직전 허용 전류의 절반(0.1A 단위로 내림)과 6.0A 중 큰 값 이하이다. 릴레이 A가 붙어 있고 HotA가 참이면(80.0도를 넘어 참이
+    되고 75.0도보다 낮아져야 거짓이 됨) 상한 HotCapA는 16.0A 이하이고 허용 전류는 HotCapA 이하이다. 릴레이나 온도와 상관없이 HotCapA는 언제나 32.0A(상한 없음)이거나 16.0A 이하이다. B도 같다.
+CHG-P47:
+  digest: 03b8ffc8371ae044
+  verdict: match
+  by: back-translator
+  back: 직전 주기와 이번 주기에 두 릴레이가 모두 붙어 있고, A의 온도가 75.0도 미만(딱 75.0도는 제외)이며, A의 허용 전류가 직전보다 낮아졌다면, 새 허용 전류는 두 케이블이 버티는 전류 중 작은 값과 같거나, LastLoad에 새 허용 전류의 두 배와 0.2A를 더한 값이 집 한도를 넘어야 한다(딱 한도이면 안 됨). 집 한도는 HomeLimit이
+    10.0A 이상이면 그 값이고 미만이면 20.0A이다. 곧 더 줄 수 있는 여유가 남도록 필요 이상으로 낮추지 않는다는 뜻이다. B도 B의 온도와 허용 전류로 같으며, 케이블은 똑같이 두 케이블 중 작은 값을 쓴다.
+CHG-P48:
+  digest: 58f1ded4c1c72a15
+  verdict: match
+  by: back-translator
+  back: 커넥터마다 두 가지가 늘 성립한다. 이번 주기에 Missed가 참이면 User가 0이 아니고 Skip이 참이고 릴레이가 떨어져 있다. 직전 주기에 Missed가 참이었고 이번 주기에 예약이 켜져 있고 예약 시간 안인데 릴레이가 붙어 있으면, 이번 주기에 시작 버튼이 눌려 있거나(새로 누른 것인지는 따지지 않음), 직전 주기에 Pending이나 Paused였거나
+    JoinLeft가 0보다 컸다. A와 B는 같다.
+CHG-P5:
+  digest: 8ff12aed863924ae
+  verdict: match
+  by: back-translator
+  back: 항상, 각 커넥터의 허용 전류는 0이거나 6.0A 이상이거나, 3.0A 이상이면서 다음 중 하나이다. 한도(HomeLimit이 10.0A 이상이면 그 값, 아니면 20.0A)에서 LastLoad를 뺀 값이 12.0A 미만이고 상대 커넥터의 릴레이가 붙어 있거나 표시등이 Waiting이다. 또는 직전 허용 전류가 0보다 컸던 어느 커넥터(자기 또는
+    상대)의 직전 허용 전류에 0.1A를 더한 값과 같다.
+  note: '검토자의 의견: 상대 표시등이 Waiting이기만 하면 6.0A 미만을 허용하므로, 상대 JoinLeft가 0ms 초과 1000ms 이하일 때만 나누는 Sharing(CHG-009)보다 예외가 넓을 수 있다.'
+CHG-P6:
+  digest: 742b7124a748cdd8
+  verdict: match
+  by: back-translator
+  back: 항상, 표시등이 Done인 커넥터는 같은 주기에 릴레이가 떨어져 있다. A와 B는 대칭이다.
+CHG-P8:
+  digest: 20e6501d43b3ad65
+  verdict: match
+  by: back-translator
+  back: 매 주기 차가 다 찼으면 그 커넥터의 표시등은 완료이고 릴레이는 떨어져 있다. A와 B가 같다.
+CHG-P9:
+  digest: 9228e8c6390d3492
+  verdict: match
+  by: back-translator
+  back: 항상, 직전 주기에 듣는 정지가 눌려 있었는데(StopHeld) 이번 주기 릴레이가 붙어 있으면, 이번 주기에 시작 버튼이 눌려 있다. A와 B는 대칭이다.

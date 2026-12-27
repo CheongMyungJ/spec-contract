@@ -1,0 +1,13 @@
+--- first
++++ fixed
+@@ -184,8 +184,9 @@
+     const bool fresh = tap && registered && !in_use && has_free;
+     const int32_t live = fresh ? card : p->card_wait;
++    const bool both_press = n[CONN_A].start_press && n[CONN_B].start_press;
+     bool start_bind[CONN_COUNT];
+     bool used = false;
+     FOR_EACH_CONN(k) {
+-        start_bind[k] = !used && live != CARD_NONE && n[k].held_user == CARD_NONE &&
++        start_bind[k] = (!used || both_press) && live != CARD_NONE && n[k].held_user == CARD_NONE &&
+                         n[k].start_use && plugged_not_full(n[k].car);
+         used = used || start_bind[k];

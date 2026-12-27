@@ -1,0 +1,846 @@
+/* 실행: python3 tests/run.py
+ * 내부 상태의 계약도 확인하려고 controller.c를 직접 포함한다.
+ * contracts.h는 tests/gen_contracts.py가 문서의 계약표에서 만든다. */
+#include "../controller.c"
+
+#include <stdio.h>
+#include <stdlib.h>
+
+static int fails;
+static const char *name = "";
+#define CHECK(c) do { if (!(c)) { if (fails++ < 20) \
+    printf("FAIL %s:%d %s\n", name, __LINE__, #c); } } while (0)
+#define CONTRACT(id, c) do { if (!(c)) { if (fails++ < 20) \
+    printf("FAIL %s: 계약 %s\n", name, id); } } while (0)
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#include "contracts.h"
+
+/* ---- 한 주기를 돌리고 모든 계약을 대조 ---- */
+static ctrl_in_t last_in;
+static bool has_last;
+static ctrl_out_t step_in(ctrl_in_t i)
+{
+    const state_t p = s;
+    ctrl_out_t r;
+    ctrl_step(&i, &r);
+    contracts(p, has_last ? last_in : i, i);
+    CHECK(r.relay_a == s.c[0].relay && r.offer_a_da == s.c[0].offer_da && r.lamp_a == s.c[0].lamp);
+    CHECK(r.relay_b == s.c[1].relay && r.offer_b_da == s.c[1].offer_da && r.lamp_b == s.c[1].lamp);
+    CHECK(r.lock_a == s.c[0].lock && r.user_a == s.c[0].user && r.lock_b == s.c[1].lock && r.user_b == s.c[1].user);
+    CHECK(r.card_msg == s.card_msg);
+    CHECK(r.fault_a == s.c[0].fault && r.need_reset_a == s.c[0].need_reset && r.fault_b == s.c[1].fault && r.need_reset_b == s.c[1].need_reset);
+    last_in = i;
+    has_last = true;
+    return r;
+}
+static void reset(void) { ctrl_init(); has_last = false; }
+
+/* ---- 한 대만 쓰는 시나리오: side 커넥터에서 하고 상대에는 차가 없다 ---- */
+static int side;
+static int cable, meas, limit, load;
+static int sched, from, until, now; /* side 커넥터의 예약과 현재 시각 */
+static int card; /* 지금 대고 있는 카드 */
+static int leak, temp, rst; /* side 커넥터의 누설과 온도, 리셋 버튼 */
+static int solar, spare; /* side 커넥터의 태양광 모드와 남는 태양광 */
+static struct { int32_t relay_a, offer_a_da, lamp_a, lock, user, msg, fault, need; } o; /* side 커넥터의 출력 */
+static void step(int car, int start, int stop)
+{
+    ctrl_in_t i = { .home_limit_da = limit, .home_load_da = load, .cable_a_da = 320, .cable_b_da = 320, .clock_min = now, .card_id = card, .reset_btn = rst, .solar_spare_da = spare };
+    if (side == 0) {
+        i.sched_on_a = sched; i.sched_start_a_min = from; i.sched_end_a_min = until;
+        i.car_a = car; i.start_btn_a = start; i.stop_btn_a = stop; i.cable_a_da = cable; i.meas_a_da = meas;
+        i.leak_a = leak; i.temp_a_dc = temp; i.solar_on_a = solar;
+    } else {
+        i.sched_on_b = sched; i.sched_start_b_min = from; i.sched_end_b_min = until;
+        i.car_b = car; i.start_btn_b = start; i.stop_btn_b = stop; i.cable_b_da = cable; i.meas_b_da = meas;
+        i.leak_b = leak; i.temp_b_dc = temp; i.solar_on_b = solar;
+    }
+    ctrl_out_t r = step_in(i);
+    o.msg = r.card_msg;
+    if (side == 0) {
+        o.relay_a = r.relay_a; o.offer_a_da = r.offer_a_da; o.lamp_a = r.lamp_a; o.lock = r.lock_a; o.user = r.user_a; o.fault = r.fault_a; o.need = r.need_reset_a;
+        CHECK(!r.fault_b && !r.need_reset_b);
+        CHECK(r.relay_b == 0 && r.offer_b_da == 0 && r.lamp_b == 0);
+    } else {
+        o.relay_a = r.relay_b; o.offer_a_da = r.offer_b_da; o.lamp_a = r.lamp_b; o.lock = r.lock_b; o.user = r.user_b; o.fault = r.fault_b; o.need = r.need_reset_b;
+        CHECK(!r.fault_a && !r.need_reset_a);
+        CHECK(r.relay_a == 0 && r.offer_a_da == 0 && r.lamp_a == 0);
+    }
+}
+static void run(int n, int car, int start, int stop) { while (n-- > 0) step(car, start, stop); }
+static void begin(const char *n) { name = n; cable = 200; meas = 0; limit = 1000; load = 0; sched = 0; card = 0; leak = temp = rst = solar = spare = 0; reset(); step(0, 0, 0); }
+/* 카드 c를 한 주기 댐 */
+static void tap(int car, int c) { card = c; step(car, 0, 0); card = 0; }
+/* 카드 7을 대어 두고, 뗀 지 1초가 지난 때부터 */
+static void begin7(const char *n) { begin(n); tap(0, 7); run(10, 0, 0, 0); }
+#define LOCK(l, u) CHECK(o.lock == (l) && o.user == (u))
+#define OUT(r, a, l) do { if (o.relay_a != (r) || o.offer_a_da != (a) || o.lamp_a != (l)) { if (fails++ < 400) \
+    printf("FAIL %s:%d %d %d %d\n", name, __LINE__, (int)o.relay_a, (int)o.offer_a_da, (int)o.lamp_a); } } while (0)
+static void charge(int hold) { step(2, 0, 0); step(2, 1, 0); OUT(1, 200, 2); step(2, hold, 0); OUT(1, 200, 2); }
+static void overcut(int hold) { meas = 211; run(50, 2, hold, 0); OUT(1, 200, 2); step(2, hold, 0); OUT(0, 0, 4); LOCK(1, 7); meas = 0; }
+
+static void scenarios(void)
+{
+    begin7("기본"); OUT(0, 0, 0); step(1, 0, 0); OUT(0, 0, 1); run(20, 2, 0, 0); OUT(0, 0, 1);
+    charge(0); run(1000, 2, 0, 0); OUT(1, 200, 2); step(3, 0, 0); OUT(0, 0, 3);
+    step(1, 0, 0); OUT(0, 0, 3); step(1, 1, 0); OUT(0, 0, 4); step(1, 0, 1); OUT(0, 0, 4); LOCK(1, 7);
+    step(3, 0, 0); OUT(0, 0, 3); step(2, 0, 0); OUT(0, 0, 4); step(0, 0, 0); OUT(0, 0, 0);
+
+    begin7("케이블"); charge(0);
+    cable = 60; step(2, 0, 0); OUT(1, 60, 2); cable = 320; step(2, 0, 0); OUT(1, 61, 2); run(259, 2, 0, 0); OUT(1, 320, 2);
+    meas = 30; run(200, 2, 0, 0); OUT(1, 320, 2);
+
+    begin7("잠기면 정지가 안 들음"); charge(0); run(50, 2, 0, 1); OUT(1, 200, 2); step(2, 1, 1); step(2, 1, 0); OUT(1, 200, 2); LOCK(1, 7);
+    begin7("같은 주기에 붙고 정지"); step(2, 1, 1); OUT(0, 0, 1); LOCK(0, 0);
+    begin7("시작 누른 채 정지"); step(1, 1, 0); run(5, 2, 1, 1); OUT(0, 0, 1); step(2, 1, 0); OUT(1, 200, 2);
+    begin7("시작 누른 채 정지, 준비 안 됨"); step(1, 1, 0); step(2, 1, 1); step(1, 1, 1); step(1, 1, 0); OUT(0, 0, 4);
+    begin7("정지 중 새 시작"); step(2, 0, 1); step(2, 1, 1); OUT(0, 0, 1); step(2, 1, 0); OUT(1, 200, 2);
+
+    begin7("기다림"); step(1, 1, 0); OUT(0, 0, 4); run(599, 1, 0, 0); OUT(0, 0, 4);
+    step(1, 0, 0); OUT(0, 0, 1); run(5, 2, 0, 0); OUT(0, 0, 1);
+    begin7("60.0초에 준비"); step(1, 1, 0); run(599, 1, 0, 0); step(2, 0, 0); OUT(1, 200, 2);
+    begin7("다시 눌러 새로 셈"); step(1, 1, 0); run(300, 1, 0, 0); step(1, 1, 0); run(599, 1, 0, 0); OUT(0, 0, 4);
+    step(1, 0, 0); OUT(0, 0, 1);
+    begin7("기다리다 뺌"); step(1, 1, 0); step(0, 0, 0); OUT(0, 0, 0); step(1, 0, 0); OUT(0, 0, 1); step(2, 0, 0); OUT(0, 0, 1);
+    begin7("기다리다 정지"); step(1, 1, 0); step(1, 0, 1); OUT(0, 0, 1); step(2, 0, 0); OUT(0, 0, 1);
+    begin7("취소 뒤 정지 떼기"); step(1, 1, 0); run(600, 1, 1, 0); OUT(0, 0, 1); step(2, 1, 1); step(2, 1, 0); OUT(0, 0, 1);
+    tap(2, 7); step(2, 0, 1); step(2, 1, 1); step(2, 1, 0); OUT(1, 200, 2);
+
+    begin7("꽂기 전 누름"); step(0, 1, 0); OUT(0, 0, 0); run(3, 2, 1, 0); OUT(0, 0, 1);
+    begin7("다 찬 차"); step(3, 1, 0); OUT(0, 0, 3); step(3, 0, 0); step(2, 0, 0); OUT(0, 0, 1);
+
+    begin7("준비 안 됨으로 끊김"); charge(1); step(1, 1, 0); OUT(0, 0, 4); step(2, 1, 0); OUT(0, 0, 4);
+    step(2, 1, 1); step(2, 1, 0); OUT(0, 0, 4); step(2, 0, 0); step(2, 1, 0); OUT(1, 200, 2);
+
+    begin7("초과 전류"); charge(0); overcut(0); run(10, 2, 0, 0); OUT(0, 0, 4);
+    step(2, 1, 0); OUT(1, 200, 2); overcut(1);
+    step(2, 1, 1); step(2, 1, 0); OUT(0, 0, 4);
+    run(6000, 2, 0, 0); step(2, 0, 1); OUT(0, 0, 4); step(2, 1, 1); OUT(1, 200, 2); /* 잠겨 있어 정지가 안 들음 */
+    step(2, 0, 0); step(2, 1, 0); OUT(1, 200, 2); step(2, 1, 1); step(2, 1, 0); OUT(1, 200, 2);
+    begin7("초과 아님"); charge(0); meas = 210; run(500, 2, 0, 0); OUT(1, 200, 2);
+    for (int k = 0; k < 5; k++) { meas = 211; run(49, 2, 0, 0); meas = 210; step(2, 0, 0); OUT(1, 200, 2); }
+    meas = 211; run(50, 2, 0, 0); OUT(1, 200, 2); step(2, 0, 0); OUT(0, 0, 4);
+
+    begin7("재기동"); charge(1); reset(); run(3, 2, 1, 0); OUT(0, 0, 1); LOCK(0, 0); step(2, 0, 0); step(2, 1, 0); OUT(0, 0, 1); tap(2, 7); step(2, 1, 0); OUT(1, 200, 2);
+    reset(); card = 7; step(2, 1, 1); card = 0; step(2, 1, 0); OUT(0, 0, 1);
+}
+
+/* 요청 2: 집 한도 500, 케이블 320, 집 전류 l에서 시작 */
+static void home(const char *n, int l)
+{
+    begin7(n); cable = 320; limit = 500; load = l;
+    step(2, 0, 0); step(2, 1, 0); step(2, 0, 0);
+}
+/* 충전 중인 차를 쉬게 했다가 ms 뒤까지 여유 있게 둔다 */
+static void rest_for(int cycles) { load = 441; step(2, 0, 0); OUT(0, 0, 4); load = 440; run(cycles - 1, 2, 0, 0); }
+
+static void home_scenarios(void)
+{
+    static const int bad[] = { -1, 1001, INT32_MIN, INT32_MAX };
+
+    home("집 전류에 맞춤", 100); OUT(1, 320, 2);
+    load = 300; step(2, 0, 0); OUT(1, 200, 2);
+    load = 100; step(2, 0, 0); OUT(1, 201, 2); run(9, 2, 0, 0); OUT(1, 210, 2);
+    run(109, 2, 0, 0); OUT(1, 319, 2); step(2, 0, 0); OUT(1, 320, 2); run(9, 2, 0, 0); OUT(1, 320, 2);
+    limit = 160; step(2, 0, 0); OUT(1, 60, 2); limit = 159; step(2, 0, 0); OUT(0, 0, 4);
+
+    home("쉬었다 잇기", 440); OUT(1, 60, 2); load = 441; step(2, 0, 0); OUT(0, 0, 4); run(6000, 2, 0, 0); OUT(0, 0, 4);
+    load = 440; run(99, 2, 0, 0); OUT(0, 0, 4); load = 441; step(2, 0, 0);
+    load = 440; run(99, 2, 0, 0); OUT(0, 0, 4); load = 200; step(2, 0, 0); OUT(1, 300, 2);
+
+    home("처음부터 여유 없음", 441); OUT(0, 0, 4); step(1, 0, 0); OUT(0, 0, 4); run(1000, 1, 0, 0); OUT(0, 0, 4);
+    load = 440; run(50, 2, 0, 0); step(2, 1, 0); OUT(0, 0, 4); run(48, 2, 1, 0); OUT(0, 0, 4); step(2, 0, 0); OUT(1, 60, 2);
+    home("준비 안 됨 동안에도 셈", 441); load = 440; run(100, 1, 0, 0); OUT(0, 0, 4); step(2, 0, 0); OUT(1, 60, 2);
+    home("기다리던 차가 준비됐는데 여유 없음", 500); step(0, 0, 0); tap(1, 7); step(1, 1, 0); OUT(0, 0, 4);
+    step(2, 0, 0); OUT(0, 0, 4); run(700, 1, 0, 0); OUT(0, 0, 4); load = 0; run(100, 2, 0, 0); OUT(1, 320, 2);
+
+    home("쉬다 정지", 441); step(2, 0, 1); OUT(0, 0, 1); load = 0; run(200, 2, 0, 0); OUT(0, 0, 1);
+    home("쉬다 시작 누른 채 정지", 441); step(2, 1, 0); step(2, 1, 1); load = 0; run(200, 2, 1, 0); OUT(0, 0, 1);
+    home("충전하다 쉬는 중 시작", 0); load = 441; step(2, 0, 0); load = 440; step(2, 1, 0); OUT(0, 0, 4);
+    step(2, 1, 1); run(200, 2, 1, 0); OUT(0, 0, 4); step(2, 0, 0); step(2, 1, 0); OUT(1, 60, 2);
+    for (int c = 0; c <= 3; c += 3) {
+        home("쉬다 빠짐, 다 참", 441); step(c, 0, 0); OUT(0, 0, c); load = 0; run(200, 2, 0, 0); OUT(0, 0, 1);
+    }
+
+    for (int k = 0; k < 4; k++) {
+        home("센서 이상", 300); OUT(1, 200, 2); load = bad[k]; run(600, 2, 0, 0); OUT(1, 200, 2);
+        step(2, 0, 0); OUT(0, 0, 4); run(1000, 2, 0, 0); OUT(0, 0, 4);
+        load = 300; run(99, 2, 0, 0); OUT(0, 0, 4); step(2, 0, 0); OUT(1, 200, 2);
+        load = bad[k]; run(600, 2, 0, 0); load = 0; step(2, 0, 0); load = bad[k]; run(600, 2, 0, 0); OUT(1, 320, 2);
+        name = "켜진 뒤 정상값 없음"; reset(); tap(2, 7); step(2, 1, 0); OUT(0, 0, 4);
+        run(700, 2, 0, 0); OUT(0, 0, 4); load = 0; run(100, 2, 0, 0); OUT(1, 320, 2);
+    }
+
+    home("줄이라는데 안 줄임", 100); load = 300; meas = 320; step(2, 0, 0); OUT(1, 200, 2);
+    run(50, 2, 0, 0); OUT(1, 200, 2); load = 441; step(2, 0, 0); OUT(0, 0, 4);
+    home("초과 중 허용이 또 내려감", 100); load = 300; meas = 320; run(31, 2, 0, 0); load = 400; run(20, 2, 0, 0); OUT(1, 100, 2);
+    step(2, 0, 0); OUT(0, 0, 4);
+
+    home("세 번째 쉼은 5분", 0); rest_for(12000); OUT(1, 60, 2); rest_for(12000); OUT(1, 60, 2);
+    rest_for(3000); OUT(0, 0, 4); step(2, 0, 0); OUT(1, 60, 2); run(15000, 2, 0, 0);
+    rest_for(3000); OUT(0, 0, 4); step(2, 0, 0); OUT(1, 60, 2);
+    home("딱 1시간", 0); rest_for(12000); rest_for(24000); rest_for(200); OUT(0, 0, 4);
+    home("1시간 넘음", 0); rest_for(12000); rest_for(24001); rest_for(200); OUT(1, 60, 2);
+    home("차를 바꿈", 0); rest_for(12000); rest_for(6000); step(0, 0, 0); tap(2, 7); step(2, 1, 0); rest_for(200); OUT(1, 60, 2);
+    home("5분 쉬다 취소", 0); rest_for(1000); rest_for(1000); rest_for(200); OUT(0, 0, 4);
+    tap(2, 7); OUT(0, 0, 1); LOCK(0, 0); load = 441; run(10, 2, 0, 0); tap(2, 7); step(2, 1, 0); OUT(0, 0, 4); load = 440; run(100, 2, 0, 0); OUT(1, 60, 2);
+}
+
+/* 버그 신고: 집 한도가 10.0A보다 작으면 20A로 본다 */
+static void limit_scenarios(void)
+{
+    static const int low[] = { 50, 0, 99 };
+    for (int k = 0; k < 3; k++) {
+        home("작은 한도, 충전 중", 0); limit = 200; step(2, 0, 0); OUT(1, 200, 2);
+        limit = low[k]; for (int n = 0; n < 1000; n++) { step(2, 0, 0); OUT(1, 200, 2); }
+        load = 140; step(2, 0, 0); OUT(1, 60, 2); load = 141; step(2, 0, 0); OUT(0, 0, 4);
+        load = 0; run(99, 2, 0, 0); OUT(0, 0, 4); step(2, 0, 0); OUT(1, 200, 2);
+        begin7("작은 한도에서 시작"); cable = 320; limit = low[k]; step(2, 0, 0); step(2, 1, 0); OUT(1, 200, 2);
+        cable = 160; step(2, 0, 0); OUT(1, 160, 2);
+    }
+    home("한도 경계", 0); limit = 100; run(200, 2, 0, 0); OUT(1, 100, 2);
+    limit = 99; step(2, 0, 0); OUT(1, 101, 2); run(99, 2, 0, 0); OUT(1, 200, 2); run(50, 2, 0, 0); OUT(1, 200, 2);
+    limit = 100; step(2, 0, 0); OUT(1, 100, 2);
+}
+
+/* ---- 요청 3: 두 대 ---- */
+static ctrl_in_t in;
+static ctrl_out_t q;
+static void go(int n) { while (n-- > 0) q = step_in(in); }
+#define TWO(ra, oa, la, rb, ob, lb) do { \
+    if (q.relay_a != (ra) || q.offer_a_da != (oa) || q.lamp_a != (la) || \
+        q.relay_b != (rb) || q.offer_b_da != (ob) || q.lamp_b != (lb)) { \
+        fails++; printf("FAIL %s:%d A %d %d %d, B %d %d %d\n", name, __LINE__, (int)q.relay_a, \
+            (int)q.offer_a_da, (int)q.lamp_a, (int)q.relay_b, (int)q.offer_b_da, (int)q.lamp_b); } } while (0)
+static void press_a(void) { in.start_btn_a = 1; go(1); in.start_btn_a = 0; }
+static void press_b(void) { in.start_btn_b = 1; go(1); in.start_btn_b = 0; }
+static void press_both(void) { in.start_btn_a = in.start_btn_b = 1; go(1); in.start_btn_a = in.start_btn_b = 0; }
+/* 함께 눌러 30초 뒤 둘 다 충전 중이고, 낮춘 지 5초도 지난 때 */
+static void both_on(void) { press_both(); go(360); }
+/* 집 한도 500, 두 케이블 320, 여유 room, 두 차 모두 충전을 요구하고 버튼은 누르지 않음 */
+static void room_is(int room) { in.home_load_da = 500 - room; }
+/* 카드 c를 한 주기 대고 1초 넘게 뗌 */
+static void tap2(int c) { in.card_id = c; go(1); in.card_id = 0; }
+/* A는 카드 7, B는 카드 9로 인증해 잠근 채 초과 전류로 끊긴 상태로 만든다. 어느 쪽이든 시작을 새로 누르면 다시 충전한다 */
+static void lock_both(void)
+{
+    tap2(7); press_a(); in.meas_a_da = 400; go(51); in.meas_a_da = 0;
+    tap2(9); press_b(); in.meas_b_da = 400; go(51); in.meas_b_da = 0; go(10);
+    CHECK(q.relay_a == 0 && q.relay_b == 0 && q.lock_a && q.lock_b && q.user_a == 7 && q.user_b == 9);
+}
+static void two(const char *n, int room)
+{
+    name = n; reset();
+    in = (ctrl_in_t){ .car_a = 2, .car_b = 2, .cable_a_da = 320, .cable_b_da = 320, .home_limit_da = 500 };
+    lock_both();
+    room_is(room); go(1); TWO(0, 0, 4, 0, 0, 4);
+}
+
+static void two_scenarios(void)
+{
+    two("같은 주기에 시작", 400); both_on(); TWO(1, 200, 2, 1, 200, 2);
+    two("몫은 버림", 399); both_on(); TWO(1, 199, 2, 1, 199, 2);
+    two("작은 케이블에 맞춤", 400); in.cable_a_da = 160; both_on(); TWO(1, 160, 2, 1, 160, 2);
+    in.cable_b_da = 100; go(1); TWO(1, 100, 2, 1, 100, 2);
+
+    two("A 충전 중 B 시작", 400); press_a(); TWO(1, 320, 2, 0, 0, 4);
+    press_b(); TWO(1, 200, 2, 0, 0, 4); go(9); TWO(1, 200, 2, 0, 0, 4); go(1); TWO(1, 200, 2, 1, 200, 2);
+    in.car_a = 3; go(1); TWO(0, 0, 3, 1, 201, 2); go(200); TWO(0, 0, 3, 1, 320, 2);
+    two("B 충전 중 A 시작", 400); press_b(); press_a(); TWO(0, 0, 4, 1, 200, 2);
+    go(9); TWO(0, 0, 4, 1, 200, 2); go(1); TWO(1, 200, 2, 1, 200, 2);
+    two("기다리는 동안 다시 눌러도 그대로", 400); press_a(); press_b(); go(4); press_b(); go(4);
+    TWO(1, 200, 2, 0, 0, 4); go(1); TWO(1, 200, 2, 1, 200, 2);
+    two("준비를 기다리던 B", 400); press_a(); in.car_b = 1; press_b(); TWO(1, 320, 2, 0, 0, 4); go(300);
+    in.car_b = 2; go(1); TWO(1, 200, 2, 0, 0, 4); go(10); TWO(1, 200, 2, 1, 200, 2);
+    two("낮출 것이 없으면 바로", 400); in.cable_a_da = 160; press_a(); press_b(); TWO(1, 160, 2, 1, 160, 2);
+    two("오르던 중에 시작하면 함께 오름", 100); press_a(); go(60); room_is(400); in.car_b = 2; press_b();
+    TWO(1, 101, 2, 1, 101, 2); go(1); TWO(1, 102, 2, 1, 102, 2);
+    two("막 낮춘 뒤에는 1초", 400); press_a(); room_is(150); go(1); TWO(1, 150, 2, 0, 0, 4); room_is(400); go(7);
+    press_b(); TWO(1, 158, 2, 0, 0, 4); go(10); TWO(1, 168, 2, 1, 168, 2);
+
+    two("모자라도 둘 다", 120); both_on(); TWO(1, 60, 2, 1, 60, 2);
+    room_is(119); go(1); TWO(1, 59, 2, 1, 59, 2); room_is(60); go(1); TWO(1, 30, 2, 1, 30, 2);
+    room_is(118); go(1); TWO(1, 31, 2, 1, 31, 2); go(28); TWO(1, 59, 2, 1, 59, 2);
+    room_is(59); go(1); TWO(0, 0, 4, 0, 0, 4);
+    room_is(100); go(99); TWO(0, 0, 4, 0, 0, 4); go(1); TWO(1, 50, 2, 1, 50, 2);
+    room_is(400); go(149); TWO(1, 199, 2, 1, 199, 2); go(1); TWO(1, 200, 2, 1, 200, 2);
+    two("모자란데 B 시작, 그 뒤 정지", 100); press_a(); TWO(1, 100, 2, 0, 0, 4); press_b(); TWO(1, 50, 2, 0, 0, 4);
+    go(10); TWO(1, 50, 2, 1, 50, 2); tap2(9); TWO(1, 51, 2, 0, 0, 1);
+    go(49); TWO(1, 100, 2, 0, 0, 1);
+
+    two("함께 이음", 59); press_both(); TWO(0, 0, 4, 0, 0, 4); room_is(400); go(99); TWO(0, 0, 4, 0, 0, 4);
+    go(1); TWO(1, 320, 2, 0, 0, 4); go(89); TWO(1, 320, 2, 0, 0, 4); go(1); TWO(1, 200, 2, 0, 0, 4);
+    go(9); TWO(1, 200, 2, 0, 0, 4); go(1); TWO(1, 200, 2, 1, 200, 2);
+    two("함께 잇기 경계 119", 59); press_both(); room_is(119); go(100); TWO(1, 59, 2, 1, 59, 2);
+    two("함께 잇기 경계 120", 59); press_both(); room_is(120); go(100); TWO(1, 120, 2, 0, 0, 4);
+    go(90); TWO(1, 60, 2, 0, 0, 4); go(10); TWO(1, 60, 2, 1, 60, 2);
+
+    /* B가 차례를 기다리는 중에 생기는 일 */
+    for (int k = 0; k < 4; k++) {
+        two("차례를 기다리던 중 A가 멈춤", 400); press_a(); press_b(); go(3);
+        if (k == 3) in.card_id = 7; else in.car_a = (int[]){0, 1, 3}[k];
+        go(1); in.card_id = 0; TWO(0, 0, ((int[]){0, 4, 3, 1}[k]), 1, 320, 2);
+    }
+    two("차례 중 여유 없음", 400); press_a(); press_b(); room_is(59); go(1); TWO(0, 0, 4, 0, 0, 4);
+    room_is(100); go(100); TWO(1, 50, 2, 1, 50, 2);
+    two("차례 중 준비 안 됨", 400); press_a(); press_b(); in.car_b = 1; go(1); TWO(1, 201, 2, 0, 0, 4);
+    go(500); in.car_b = 2; go(1); TWO(1, 200, 2, 0, 0, 4); go(10); TWO(1, 200, 2, 1, 200, 2);
+    two("차례 중 정지", 400); press_a(); tap2(9); go(10); tap2(8); in.start_btn_b = 1; go(3); in.stop_btn_b = 1; go(1);
+    TWO(1, 201, 2, 0, 0, 1); in.stop_btn_b = 0; go(1); TWO(1, 200, 2, 0, 0, 4); go(10); TWO(1, 200, 2, 1, 200, 2);
+    two("충전하다 쉰 B가 차례 중 시작", 400); both_on(); room_is(59); go(1); room_is(400); go(110);
+    TWO(1, 320, 2, 0, 0, 4); press_b(); TWO(1, 320, 2, 0, 0, 4); go(300); TWO(1, 320, 2, 0, 0, 4);
+
+    two("한쪽 정지는 그쪽만", 400); both_on(); in.stop_btn_a = in.stop_btn_b = 1; go(9); TWO(1, 200, 2, 1, 200, 2); tap2(7); TWO(0, 0, 1, 1, 201, 2);
+
+    /* A만 1시간 안에 세 번째로 쉼 */
+    two("A만 5분", 400); in.car_b = 0; press_a();
+    for (int k = 0; k < 2; k++) { room_is(59); go(1); room_is(400); go(100); TWO(1, 320, 2, 0, 0, 0); }
+    in.car_b = 2; tap2(9); press_b(); go(10); TWO(1, 200, 2, 1, 200, 2);
+    room_is(59); go(1); room_is(400); go(100); TWO(0, 0, 4, 1, 320, 2);
+    go(2899); TWO(0, 0, 4, 1, 320, 2); go(1); TWO(0, 0, 4, 1, 200, 2); go(10); TWO(1, 200, 2, 1, 200, 2);
+    two("5분 쉬는 A 옆에서 B 시작", 400); in.car_b = 0; press_a();
+    for (int k = 0; k < 3; k++) { room_is(59); go(1); room_is(400); go(100); }
+    in.car_b = 2; tap2(9); press_b(); TWO(0, 0, 4, 1, 320, 2);
+
+    two("안 줄이는 A", 400); press_a(); in.meas_a_da = 320; press_b(); go(10); TWO(1, 200, 2, 1, 200, 2);
+    go(40); TWO(1, 200, 2, 1, 200, 2); go(1); TWO(0, 0, 4, 1, 201, 2);
+    two("한도를 넘기면 그쪽만 바로", 400); both_on(); go(60); in.meas_a_da = 210; in.meas_b_da = 210; go(100);
+    TWO(1, 200, 2, 1, 200, 2); in.meas_a_da = 220; in.meas_b_da = 200; go(1); TWO(0, 0, 4, 1, 201, 2);
+    two("집 한도 안이면 5초", 400); both_on(); go(60); in.meas_a_da = 220; go(50); TWO(1, 200, 2, 1, 200, 2);
+    go(1); TWO(0, 0, 4, 1, 201, 2);
+    two("4A씩인데 A만 6A", 80); both_on(); in.meas_a_da = 60; in.meas_b_da = 40; go(1); TWO(0, 0, 4, 1, 41, 2);
+    two("4A씩인데 둘 다 6A", 80); both_on(); in.meas_a_da = in.meas_b_da = 60; go(1); TWO(0, 0, 4, 0, 0, 4);
+
+    two("작은 집 한도", 400); in.home_load_da = 0; in.home_limit_da = 50; both_on(); TWO(1, 100, 2, 1, 100, 2);
+    in.home_limit_da = 0; go(1); TWO(1, 100, 2, 1, 100, 2); in.home_limit_da = 100; go(1); TWO(1, 50, 2, 1, 50, 2);
+    two("센서 이상", 400); both_on(); in.home_load_da = INT32_MIN; go(600); TWO(1, 200, 2, 1, 200, 2);
+    go(1); TWO(0, 0, 4, 0, 0, 4);
+    two("재기동", 400); in.start_btn_a = in.start_btn_b = 1; go(301); TWO(1, 200, 2, 1, 200, 2);
+    reset(); go(3); TWO(0, 0, 1, 0, 0, 1); CHECK(!q.lock_a && !q.lock_b && !q.user_a && !q.user_b);
+}
+
+/* 버그 신고 3: 두 시작을 함께 누름, 다 찼던 차가 다시 시작 */
+static void bug3_scenarios(void)
+{
+    static const int rooms[] = { 400, 120, 119, 60 };
+    for (int k = 0; k < 4; k++) {
+        const int r = rooms[k], alone = MIN(r, 320);
+        two("함께 누름", r); press_both(); TWO(1, alone, 2, 0, 0, 4); go(289); TWO(1, alone, 2, 0, 0, 4);
+        go(1); TWO(1, r / 2, 2, 0, 0, 4); go(9); TWO(1, r / 2, 2, 0, 0, 4); go(1); TWO(1, r / 2, 2, 1, r / 2, 2);
+    }
+    two("한 주기 차이는 1초", 400); press_b(); press_a(); go(9); TWO(0, 0, 4, 1, 200, 2); go(1); TWO(1, 200, 2, 1, 200, 2);
+    two("함께 누른 뒤 A 정지", 400); press_both(); tap2(7); TWO(0, 0, 1, 1, 320, 2);
+    two("함께 누른 뒤 B 정지", 400); press_both(); go(9); tap2(9); TWO(1, 320, 2, 0, 0, 1);
+    go(400); TWO(1, 320, 2, 0, 0, 1);
+
+    /* 케이블이 가늘어 낮출 것이 없어도 10분을 기다린다 */
+    for (int c = 0; c < 2; c++) {
+        two("다 찬 A가 다시 시작", 400); if (c) in.cable_a_da = in.cable_b_da = 160;
+        const int alone = c ? 160 : 320, share = c ? 160 : 200;
+        both_on(); in.car_a = 3; go(200); TWO(0, 0, 3, 1, alone, 2);
+        in.car_a = 2; go(3); TWO(0, 0, 4, 1, alone, 2); press_a(); TWO(0, 0, 4, 1, alone, 2);
+        go(3000); press_a(); go(2988); TWO(0, 0, 4, 1, alone, 2); go(1); TWO(0, 0, 4, 1, share, 2);
+        go(9); TWO(0, 0, 4, 1, share, 2); go(1); TWO(1, share, 2, 1, share, 2);
+        /* 다시 충전한 뒤에는 다 찼던 차가 아니다 */
+        tap2(7); go(200); tap2(7); press_a(); go(10); TWO(1, share, 2, 1, share, 2);
+    }
+    two("다 찬 B도 같음", 400); both_on(); in.car_b = 3; go(200); in.car_b = 2; press_b(); go(5989); TWO(1, 320, 2, 0, 0, 4);
+    go(11); TWO(1, 200, 2, 1, 200, 2);
+    two("준비 안 됨을 거쳐도 누른 때부터 셈", 400); both_on(); in.car_a = 3; go(200); in.car_a = 1; press_a(); go(99);
+    in.car_a = 2; go(5900); TWO(0, 0, 4, 1, 200, 2); go(1); TWO(1, 200, 2, 1, 200, 2);
+    two("10분을 기다리다 B가 끝남", 400); both_on(); in.car_a = 3; go(1); in.car_a = 2; press_a(); go(100);
+    in.car_b = 3; go(1); TWO(1, 320, 2, 0, 0, 3);
+    two("상대가 충전 중이 아니면 바로", 400); in.car_a = 3; go(1); in.car_a = 2; press_a(); TWO(1, 320, 2, 0, 0, 4);
+    two("다 찼던 두 차도 함께 누르면 30초", 400); in.car_a = in.car_b = 3; go(1); in.car_a = in.car_b = 2; press_both();
+    TWO(1, 320, 2, 0, 0, 4); go(299); TWO(1, 200, 2, 0, 0, 4); go(1); TWO(1, 200, 2, 1, 200, 2);
+    two("다 찬 차가 빠지면 새 차", 400); both_on(); in.car_a = 3; go(200); in.car_a = 0; go(1); in.car_a = 2; tap2(7); press_a();
+    go(10); TWO(1, 200, 2, 1, 200, 2);
+    for (int r = 100; r <= 400; r += 300) { /* 여유가 모자라 함께 쉬어도 충전하던 B가 먼저 잇고 A는 남은 시간을 채운다 */
+        two("10분 도중 쉼", r); both_on(); in.car_a = 3; go(1000); in.car_a = 2; press_a(); go(999);
+        room_is(59); go(1); TWO(0, 0, 4, 0, 0, 4); room_is(r); go(100); TWO(0, 0, 4, 1, MIN(r, 320), 2);
+        go(4899); TWO(0, 0, 4, 1, r / 2, 2); go(1); TWO(1, r / 2, 2, 1, r / 2, 2);
+    }
+}
+
+/* ---- 요청 4: 예약. 1380(23시)~420(7시) ---- */
+/* 20시에 카드 7을 대고 시작을 눌러 두어 23시를 기다리는 중 */
+static void night(const char *n)
+{
+    begin7(n); sched = 1; from = 1380; until = 420; now = 1200;
+    step(2, 0, 0); OUT(0, 0, 1); step(2, 1, 0); step(2, 0, 0); OUT(0, 0, 4); LOCK(0, 7);
+}
+static void at(int t) { now = t; step(2, 0, 0); }
+/* 주인이 카드 7로 멈추고 푼 뒤 카드를 뗀 지 1초가 지남 */
+static void own_stop(void) { tap(2, 7); OUT(0, 0, 1); LOCK(0, 0); run(10, 2, 0, 0); OUT(0, 0, 1); }
+static void sched_scenarios(void)
+{
+    night("예약대로 시작하고 끝남"); at(1379); OUT(0, 0, 4); LOCK(0, 7); at(1380); OUT(1, 200, 2); LOCK(1, 7); at(1439); OUT(1, 200, 2); at(0); OUT(1, 200, 2);
+    at(419); OUT(1, 200, 2); at(420); OUT(0, 0, 4); LOCK(1, 7); run(100, 2, 0, 0); OUT(0, 0, 4); at(1380); OUT(1, 200, 2);
+    begin7("같은 날 예약"); sched = 1; from = 60; until = 300; now = 59; step(2, 1, 0); OUT(0, 0, 4); at(60); OUT(1, 200, 2); at(299); OUT(1, 200, 2); at(300); OUT(0, 0, 4);
+    begin("시각이 같으면 전혀 안 함"); sched = 1; from = until = 600; for (int t = 0; t < 1440; t++) { now = t; tap(2, 7); OUT(0, 0, 1); step(2, 1, 0); OUT(0, 0, 1); }
+    night("밖에서 시작을 다시 눌러도 기다림"); step(2, 1, 0); OUT(0, 0, 4); step(2, 1, 1); step(2, 1, 0); OUT(0, 0, 1); LOCK(0, 0); step(2, 0, 0); at(1380); OUT(0, 0, 1);
+    night("끝 시각에 누르고 있던 시작"); at(1380); step(2, 1, 0); now = 420; run(5, 2, 1, 0); OUT(0, 0, 4); sched = 0; run(5, 2, 1, 0); OUT(1, 200, 2);
+    night("준비를 기다림"); step(1, 0, 0); OUT(0, 0, 4); now = 1380; run(1000, 1, 0, 0); OUT(0, 0, 4); at(180); OUT(1, 200, 2);
+
+    night("시간 안에 주인이 멈춤"); at(1380); run(10, 2, 0, 1); OUT(1, 200, 2); own_stop(); at(419); OUT(0, 0, 1); at(420); OUT(0, 0, 4); LOCK(0, 0); at(1380); OUT(1, 200, 2); LOCK(1, 7);
+    night("주인이 멈춘 뒤 다시 시작"); at(1380); own_stop(); tap(2, 7); OUT(0, 0, 1); LOCK(0, 0); step(2, 1, 0); OUT(1, 200, 2); at(419); OUT(1, 200, 2); at(420); OUT(0, 0, 4);
+    night("멈춘 뒤 뺐다 꽂으면 카드만"); at(1380); own_stop(); step(0, 0, 0); at(1390); OUT(0, 0, 1); tap(2, 7); OUT(1, 200, 2);
+    night("시작 시각에 걸친 정지"); step(2, 0, 1); now = 1380; run(3, 2, 0, 1); run(3, 2, 0, 0); OUT(0, 0, 1); at(420); at(1380); OUT(1, 200, 2);
+    night("초과 전류"); at(1380); overcut(0); run(10, 2, 0, 0); OUT(0, 0, 4); at(420); at(1380); OUT(1, 200, 2);
+    night("초과 전류 뒤 카드 없이 시작"); at(1380); overcut(0); step(2, 1, 0); OUT(1, 200, 2); at(420); OUT(0, 0, 4);
+    night("다 참"); at(1380); step(3, 0, 0); OUT(0, 0, 3); LOCK(1, 7); step(1, 0, 0); OUT(0, 0, 3); step(2, 0, 0); OUT(0, 0, 4);
+    step(3, 0, 0); now = 420; step(1, 0, 0); OUT(0, 0, 3); at(1380); OUT(1, 200, 2);
+    night("충전 중 준비 안 됨"); at(1380); step(1, 0, 0); OUT(0, 0, 4); step(2, 0, 0); OUT(0, 0, 4); at(420); at(1380); OUT(1, 200, 2);
+
+    night("하룻밤 건너뜀"); step(2, 0, 1); OUT(0, 0, 1); step(2, 0, 0); OUT(0, 0, 1); at(1380); OUT(0, 0, 1); at(1410); tap(2, 7); OUT(0, 0, 1); at(419); OUT(0, 0, 1);
+    at(420); OUT(0, 0, 4); at(1380); OUT(1, 200, 2);
+    night("건너뛰는 밤에도 카드와 시작은 됨"); step(2, 0, 1); at(1380); OUT(0, 0, 1); step(2, 1, 0); OUT(0, 0, 1); step(2, 0, 0); tap(2, 7); step(2, 1, 0); OUT(1, 200, 2);
+    night("건너뛰기 되돌림"); step(2, 0, 1); step(2, 0, 0); now = 1260; step(2, 1, 0); OUT(0, 0, 4); at(1379); OUT(0, 0, 4); at(1380); OUT(1, 200, 2); LOCK(1, 7);
+
+    night("예약을 충전 중 끔"); at(1380); sched = 0; at(1390); OUT(1, 200, 2); at(720); OUT(1, 200, 2);
+    sched = 1; step(2, 0, 0); OUT(0, 0, 4); from = 700; until = 800; step(2, 0, 0); OUT(1, 200, 2);
+    night("시간 안에 재기동"); at(1380); reset(); run(100, 2, 0, 0); OUT(0, 0, 1); LOCK(0, 0); at(420); at(1380); OUT(0, 0, 1); tap(2, 7); OUT(1, 200, 2);
+
+    night("시작 시각에 여유 없음"); limit = 500; load = 441; at(1380); OUT(0, 0, 4); LOCK(0, 7); run(7000, 2, 0, 0); OUT(0, 0, 4);
+    load = 440; run(99, 2, 0, 0); OUT(0, 0, 4); step(2, 0, 0); OUT(1, 60, 2);
+    load = 441; step(2, 0, 0); now = 420; load = 0; run(200, 2, 0, 0); OUT(0, 0, 4); at(1380); OUT(1, 200, 2);
+    load = 441; step(2, 0, 0); step(2, 1, 0); OUT(0, 0, 4); load = 0; run(200, 2, 0, 0); OUT(0, 0, 4); step(2, 1, 0); OUT(1, 200, 2);
+}
+/* 버그 신고 4: 시작 시각을 기다리던 차의 예약을 끄면 바로 충전. 요청 5부터는 카드로 인증된 차만 */
+static void sched_off_scenarios(void)
+{
+    night("예약 끔"); run(20, 2, 0, 0); sched = 0; step(2, 0, 0); OUT(1, 200, 2); LOCK(1, 7); run(100, 2, 0, 0); OUT(1, 200, 2);
+    begin("카드를 안 댄 차의 예약을 끔"); sched = 1; from = 1380; until = 420; now = 1200; run(20, 2, 0, 0); OUT(0, 0, 1); sched = 0; run(20, 2, 0, 0); OUT(0, 0, 1);
+    night("끝 시각 뒤에 끔"); at(1380); at(420); OUT(0, 0, 4); sched = 0; step(2, 0, 0); OUT(1, 200, 2);
+    night("초과로 끊긴 차의 예약을 끝 시각 뒤에 끔"); at(1380); overcut(0); at(420); OUT(0, 0, 4); sched = 0; step(2, 0, 0); OUT(1, 200, 2);
+    night("건너뛰기로 한 차는 그대로"); step(2, 0, 1); step(2, 0, 0); sched = 0; run(20, 2, 0, 0); OUT(0, 0, 1);
+    night("정지와 함께 끔"); sched = 0; step(2, 0, 1); OUT(0, 0, 1); run(20, 2, 0, 0); OUT(0, 0, 1);
+    night("주인이 멈춘 뒤 끄고 켬"); at(1380); own_stop(); at(120); sched = 0; run(20, 2, 0, 0); OUT(0, 0, 1); sched = 1; run(20, 2, 0, 0); OUT(0, 0, 1);
+    tap(2, 7); OUT(0, 0, 1); run(6100, 2, 0, 0); at(419); OUT(0, 0, 1); at(420); OUT(0, 0, 4); at(1380); OUT(1, 200, 2);
+    begin7("예약 없이 충전하다 멈춘 차에 켬"); now = 120; charge(0); own_stop(); sched = 1; from = 1380; until = 420; run(20, 2, 0, 0); OUT(0, 0, 1); at(420); at(1380); OUT(1, 200, 2);
+    begin("두 시각이 같은 예약을 끔"); sched = 1; from = until = 600; run(5, 2, 0, 0); sched = 0; run(20, 2, 0, 0); OUT(0, 0, 1);
+    night("차가 빠진 뒤 끔"); step(0, 0, 0); LOCK(0, 0); sched = 0; step(0, 0, 0); run(20, 2, 0, 0); OUT(0, 0, 1);
+    night("끄는 주기에 준비됨"); step(1, 0, 0); sched = 0; step(2, 0, 0); OUT(1, 200, 2);
+    night("준비 안 된 차는 60초를 기다림"); step(1, 0, 0); sched = 0; step(1, 0, 0); OUT(0, 0, 4); run(50, 1, 0, 0); step(2, 0, 0); OUT(1, 200, 2);
+    night("여유 없을 때 끔"); limit = 500; load = 441; step(2, 0, 0); sched = 0; step(2, 0, 0); OUT(0, 0, 4); load = 0; run(100, 2, 0, 0); OUT(1, 200, 2);
+}
+/* ---- 요청 5: 카드와 잠금 ---- */
+static void card_scenarios(void)
+{
+    begin("카드 없이는 안 됨"); step(2, 1, 0); OUT(0, 0, 1); LOCK(0, 0); step(2, 0, 0); tap(2, 99); CHECK(o.msg == 2); step(2, 1, 0); CHECK(o.msg == 0); OUT(0, 0, 1);
+    begin("시작보다 늦게 댄 카드"); step(2, 1, 0); card = 7; step(2, 1, 0); CHECK(o.msg == 1); card = 0; run(5, 2, 1, 0); OUT(0, 0, 1); step(2, 0, 0); step(2, 1, 0); OUT(1, 200, 2); LOCK(1, 7);
+    begin7("시작을 누른 채 다른 카드로 바꿈"); step(2, 0, 1); step(2, 1, 1); card = 9; step(2, 1, 1); card = 0; step(2, 1, 0); OUT(0, 0, 1);
+    step(2, 0, 0); step(2, 1, 0); OUT(1, 200, 2); LOCK(1, 9);
+    begin("10분"); tap(2, 7); run(5999, 2, 0, 0); step(2, 1, 0); OUT(1, 200, 2);
+    begin("10분 넘음"); tap(2, 7); run(6000, 2, 0, 0); step(2, 1, 0); OUT(0, 0, 1);
+    begin("다른 카드로 바뀜"); tap(2, 7); run(3000, 2, 0, 0); tap(2, 9); run(20, 2, 0, 0); tap(2, 99); run(5900, 2, 0, 0); step(2, 1, 0); OUT(1, 200, 2); LOCK(1, 9);
+    begin("등록 번호의 끝"); tap(2, 50); CHECK(o.msg == 1); run(10, 2, 0, 0); step(2, 1, 0); LOCK(1, 50); tap(2, 51); CHECK(o.msg == 2); LOCK(1, 50);
+
+    begin7("주인만 멈추고 풂"); charge(0); tap(2, 9); OUT(1, 200, 2); run(10, 2, 0, 1); tap(2, 99); run(10, 2, 0, 1); OUT(1, 200, 2); LOCK(1, 7);
+    card = 7; step(2, 0, 0); CHECK(o.msg == 1); OUT(0, 0, 1); LOCK(0, 0); run(100, 2, 0, 0); CHECK(o.msg == 1); card = 0; run(10, 2, 0, 0); OUT(0, 0, 1);
+    step(2, 1, 0); OUT(1, 200, 2); LOCK(1, 9); /* 대어 두었던 9의 10분은 아직 안 지났다 */
+    begin("시작한 카드를 계속 대고 있음"); card = 7; step(2, 0, 0); step(2, 1, 0); OUT(1, 200, 2); run(100, 2, 0, 0); OUT(1, 200, 2); LOCK(1, 7);
+    card = 0; run(9, 2, 0, 0); card = 7; step(2, 0, 0); OUT(1, 200, 2); card = 0; run(10, 2, 0, 0); tap(2, 7); OUT(0, 0, 1);
+    begin7("다 찬 뒤에도 잠김"); charge(0); step(3, 0, 0); OUT(0, 0, 3); LOCK(1, 7); run(100, 3, 0, 1); LOCK(1, 7); tap(3, 7); OUT(0, 0, 3); LOCK(0, 0);
+    begin7("쉬는 중 주인 카드"); charge(0); load = 941; step(2, 0, 0); OUT(0, 0, 4); LOCK(1, 7); tap(2, 7); OUT(0, 0, 1); LOCK(0, 0); load = 0; run(200, 2, 0, 0); OUT(0, 0, 1);
+    begin7("기다리는 중 같은 카드"); step(1, 1, 0); LOCK(0, 7); tap(1, 7); OUT(0, 0, 4); LOCK(0, 7); step(2, 0, 0); OUT(1, 200, 2);
+    begin7("차가 없으면 풀림"); charge(0); step(0, 0, 0); OUT(0, 0, 0); LOCK(0, 0); step(2, 1, 0); OUT(0, 0, 1);
+
+    begin("예약: 카드만"); sched = 1; from = 1380; until = 420; now = 1375; run(5, 2, 0, 0); OUT(0, 0, 1); tap(2, 7); OUT(0, 0, 1); run(3000, 2, 0, 0); at(1380); OUT(1, 200, 2); LOCK(1, 7);
+    begin("예약: 카드만 대고 10분 지남"); sched = 1; from = 1380; until = 420; now = 1360; tap(2, 7); run(6000, 2, 0, 0); at(1380); OUT(0, 0, 1);
+    begin("예약 시간 안에 카드만"); sched = 1; from = 1380; until = 420; now = 60; run(5, 2, 0, 0); OUT(0, 0, 1); tap(2, 7); OUT(1, 200, 2);
+}
+static void two_nights(const char *n)
+{
+    two(n, 400); in.clock_min = 1200; in.sched_on_a = in.sched_on_b = 1;
+    in.sched_start_a_min = in.sched_start_b_min = 1380; in.sched_end_a_min = in.sched_end_b_min = 420;
+    go(1); TWO(0, 0, 4, 0, 0, 4);
+}
+/* 주인이 B를 푼 뒤 B의 예약을 끄고, 카드 9를 다시 대어 둔다 */
+static void b_off(void) { tap2(9); in.sched_on_b = 0; go(10); TWO(0, 0, 4, 0, 0, 1); tap2(9); TWO(0, 0, 4, 0, 0, 1); }
+static void sched_two_scenarios(void)
+{
+    two_nights("두 예약이 같음"); in.clock_min = 1380; go(1); TWO(1, 320, 2, 0, 0, 4); go(289); TWO(1, 320, 2, 0, 0, 4);
+    go(1); TWO(1, 200, 2, 0, 0, 4); go(10); TWO(1, 200, 2, 1, 200, 2); in.clock_min = 420; go(1); TWO(0, 0, 4, 0, 0, 4);
+    two_nights("A만 먼저 끝남"); in.sched_end_a_min = 60; in.clock_min = 1380; go(400); in.clock_min = 60; go(1); TWO(0, 0, 4, 1, 201, 2);
+    two_nights("예약과 버튼이 한 주기에"); b_off(); in.clock_min = 1380; press_b(); TWO(1, 320, 2, 0, 0, 4); go(300); TWO(1, 200, 2, 1, 200, 2);
+    two_nights("충전 중인 B 옆에서 예약 시작"); b_off(); press_b(); TWO(0, 0, 4, 1, 320, 2);
+    in.clock_min = 1380; go(1); TWO(0, 0, 4, 1, 200, 2); go(9); TWO(0, 0, 4, 1, 200, 2); go(1); TWO(1, 200, 2, 1, 200, 2);
+    two_nights("다 찼던 차의 다음 예약은 10분 뒤"); b_off(); in.clock_min = 1380; go(1); in.car_a = 3; go(1); in.car_a = 2; go(1);
+    TWO(0, 0, 4, 0, 0, 1); in.clock_min = 420; press_b(); TWO(0, 0, 4, 1, 320, 2); in.clock_min = 1380; go(5990); TWO(0, 0, 4, 1, 320, 2);
+    go(1); TWO(0, 0, 4, 1, 200, 2); go(9); TWO(0, 0, 4, 1, 200, 2); go(1); TWO(1, 200, 2, 1, 200, 2);
+    two_nights("준비를 기다리며 센 10분은 예약이 다시 세지 않음"); b_off(); in.car_a = 3; go(1); in.car_a = 1; press_b();
+    in.clock_min = 1380; press_a(); TWO(0, 0, 4, 1, 320, 2); go(99); in.car_a = 2; go(5900); TWO(0, 0, 4, 1, 200, 2); go(1); TWO(1, 200, 2, 1, 200, 2);
+    two_nights("두 대 여유 없음"); room_is(59); in.clock_min = 1380; go(1); TWO(0, 0, 4, 0, 0, 4); room_is(400); go(100); TWO(1, 320, 2, 0, 0, 4);
+    go(100); TWO(1, 200, 2, 1, 200, 2);
+}
+
+static void sched_off_two(void)
+{
+    two_nights("둘 다 끔"); in.sched_on_a = in.sched_on_b = 0; go(1); TWO(1, 320, 2, 0, 0, 4); go(300); TWO(1, 200, 2, 1, 200, 2);
+    two_nights("A만 끔"); in.sched_on_a = 0; go(1); TWO(1, 320, 2, 0, 0, 4); go(50); TWO(1, 320, 2, 0, 0, 4);
+    in.sched_on_b = 0; go(1); TWO(1, 200, 2, 0, 0, 4); go(10); TWO(1, 200, 2, 1, 200, 2);
+}
+
+static void card_two(void)
+{
+    name = "두 커넥터와 카드"; reset(); in = (ctrl_in_t){ .car_a = 2, .car_b = 2, .cable_a_da = 320, .cable_b_da = 320, .home_limit_da = 1000 };
+    tap2(7); press_b(); CHECK(!q.relay_a && q.relay_b && q.user_b == 7 && !q.user_a); press_a(); CHECK(!q.relay_a); /* 한 번 대면 한 커넥터 */
+    go(10); tap2(9); press_a(); go(10); TWO(1, 320, 2, 1, 320, 2); CHECK(q.user_a == 9 && q.lock_a && q.lock_b);
+    tap2(3); CHECK(q.card_msg == 2); TWO(1, 320, 2, 1, 320, 2); go(10); tap2(7); CHECK(q.card_msg == 1); TWO(1, 320, 2, 0, 0, 1); CHECK(q.lock_a && !q.lock_b);
+    reset(); go(1); tap2(7); press_both(); CHECK(q.user_a == 7 && q.user_b == 7);
+
+    /* 버그 신고 5: 카드를 대고 두 시작을 같은 주기에 누름 */
+    for (int k = 0; k < 2; k++) {
+        name = "카드를 대고 함께 누름"; reset(); in.home_limit_da = 500; in.home_load_da = 100; go(1);
+        if (k) { tap2(9); go(20); } /* 두 장을 잇달아 대면 나중 카드가 쓰인다 */
+        tap2(7); go(20); press_both(); TWO(1, 320, 2, 0, 0, 4); CHECK(q.user_a == 7 && q.user_b == 7 && q.lock_a && !q.lock_b);
+        go(299); TWO(1, 200, 2, 0, 0, 4); go(1); TWO(1, 200, 2, 1, 200, 2); CHECK(q.lock_a && q.lock_b);
+        go(20); tap2(7); TWO(0, 0, 1, 0, 0, 1); CHECK(!q.lock_a && !q.lock_b);
+    }
+    name = "함께 누르지 않으면 한 커넥터"; reset(); go(1); tap2(7); press_a(); press_b(); go(400); TWO(1, 320, 2, 0, 0, 1); CHECK(!q.user_b);
+    reset(); go(1); tap2(7); in.stop_btn_b = 1; press_both(); in.stop_btn_b = 0; go(400); TWO(1, 320, 2, 0, 0, 1);
+    name = "누르고 있던 두 시작을 함께 쓰면 한 장으로 둘 다"; reset(); go(1); tap2(7); in.stop_btn_a = in.stop_btn_b = 1; go(1); in.start_btn_a = in.start_btn_b = 1; go(2);
+    in.stop_btn_a = in.stop_btn_b = 0; go(1); CHECK(q.user_a == 7 && q.user_b == 7); TWO(1, 200, 2, 1, 200, 2); in.start_btn_a = in.start_btn_b = 0;
+    in.home_limit_da = 1000; in.home_load_da = 0;
+
+    for (int k = 0; k < 2; k++) {
+        two("쓰던 카드를 상대가 쓰는 중에도 예약은 먹음", 400);
+        in.sched_on_a = 1; in.sched_start_a_min = 1380; in.sched_end_a_min = 420; in.clock_min = 1380; press_a(); in.clock_min = 60;
+        tap2(7); go(10); tap2(9); go(10); tap2(7); press_b(); CHECK(q.user_b == 7 && q.relay_b && !q.relay_a);
+        in.clock_min = 420; go(1); in.clock_min = 1380; go(11); TWO(1, 200, 2, 1, 200, 2); CHECK(q.user_a == 7 && q.user_b == 7);
+        if (k) { tap2(7); TWO(0, 0, 1, 0, 0, 1); CHECK(!q.lock_a && !q.lock_b); }
+    }
+    name = "카드만 대면 예약 시간 안인 커넥터"; reset(); in.car_a = in.car_b = 2; in.sched_on_a = 0; in.sched_on_b = 1; in.sched_start_b_min = 60; in.sched_end_b_min = 300;
+    in.clock_min = 100; go(5); tap2(7); CHECK(q.user_b == 7 && q.relay_b && !q.user_a);
+    reset(); in.sched_on_a = 1; in.sched_start_a_min = 60; in.sched_end_a_min = 300; go(5); tap2(7); CHECK(q.user_a == 7 && !q.user_b);
+}
+
+/* ---- 요청 6: 고장과 뜨거움 ---- */
+#define FAULT(f, r) CHECK(o.fault == (f) && o.need == (r))
+/* 충전 중 한 주기 누설이 나고, 원인 없이 60초 뒤 저절로 이어진다 */
+static void leak_once(void)
+{
+    leak = 1; step(2, 0, 0); OUT(0, 0, 4); LOCK(0, 7); FAULT(1, 0); leak = 0;
+    run(600, 2, 0, 0); OUT(0, 0, 4); LOCK(0, 7); FAULT(1, 0); step(2, 0, 0); OUT(1, 200, 2); LOCK(1, 7); FAULT(0, 0);
+}
+/* 세 번째 고장으로 리셋을 기다리는 중 */
+static void third(void) { leak_once(); leak_once(); leak = 1; step(2, 0, 0); FAULT(1, 1); leak = 0; }
+static void press_reset(int car) { rst = 1; step(car, 0, 0); rst = 0; }
+
+static void fault_scenarios(void)
+{
+    begin7("누설, 저절로 이음, 세 번째는 리셋"); charge(0); third(); run(20000, 2, 0, 0); OUT(0, 0, 4); LOCK(0, 7); FAULT(1, 1);
+    press_reset(2); OUT(1, 200, 2); LOCK(1, 7); FAULT(0, 0); leak_once(); leak_once(); leak = 1; step(2, 0, 0); FAULT(1, 1);
+    begin7("과열 경계"); charge(0); temp = 800; step(2, 0, 0); OUT(1, 200, 2); temp = 900; step(2, 0, 0); OUT(1, 100, 2); FAULT(0, 0);
+    temp = 901; step(2, 0, 0); OUT(0, 0, 4); LOCK(0, 7); FAULT(2, 0); leak = 1; step(2, 0, 0); FAULT(1, 0); leak = 0; step(2, 0, 0); FAULT(2, 0);
+    temp = 900; run(600, 2, 0, 0); OUT(0, 0, 4); step(2, 0, 0); OUT(1, 100, 2); FAULT(0, 0);
+    temp = 749; step(2, 0, 0); OUT(1, 101, 2); run(98, 2, 0, 0); OUT(1, 199, 2); run(5, 2, 0, 0); OUT(1, 200, 2);
+    begin7("원인이 다시 생기면 새로 세지만 새 고장은 아님"); charge(0); leak = 1; step(2, 0, 0);
+    for (int k = 0; k < 5; k++) { leak = 0; run(600, 2, 0, 0); leak = 1; step(2, 0, 0); FAULT(1, 0); }
+    leak = 0; run(601, 2, 0, 0); OUT(1, 200, 2); leak_once(); leak = 1; step(2, 0, 0); FAULT(1, 1);
+    begin7("리셋을 안 듣는 때"); charge(0); leak = 1; step(2, 0, 0); leak = 0; press_reset(2); FAULT(1, 0); run(600, 2, 0, 0); OUT(1, 200, 2);
+    leak_once(); leak = rst = 1; run(3, 2, 0, 0); FAULT(1, 1); leak = 0; run(700, 2, 0, 0); FAULT(1, 1); rst = 0; step(2, 0, 0); press_reset(2); FAULT(0, 0);
+    begin7("차를 뽑으면 횟수는 0"); charge(0); leak_once(); leak_once(); step(0, 0, 0); tap(2, 7); step(2, 1, 0); leak_once(); leak_once();
+    leak = 1; step(2, 0, 0); FAULT(1, 1); leak = 0; step(0, 0, 0); FAULT(1, 1); LOCK(0, 0); OUT(0, 0, 0); run(700, 2, 0, 0); OUT(0, 0, 1); FAULT(1, 1); press_reset(2); FAULT(0, 0);
+    begin7("차 없이 난 고장"); for (int k = 0; k < 5; k++) { leak = 1; step(0, 0, 0); FAULT(1, 0); leak = 0; run(601, 0, 0, 0); FAULT(0, 0); }
+    begin7("고장으로 쉬는 중 주인 카드"); charge(0); leak = 1; step(2, 0, 0); leak = 0; tap(2, 7); OUT(0, 0, 1); LOCK(0, 0); FAULT(1, 0); run(800, 2, 0, 0); OUT(0, 0, 1);
+    begin7("고장으로 쉬는 중 정지"); charge(0); leak = 1; step(2, 0, 1); OUT(0, 0, 4); leak = 0; step(2, 0, 1); OUT(0, 0, 1); run(800, 2, 0, 0); OUT(0, 0, 1);
+    begin7("고장 중 시작"); leak = 1; step(2, 0, 0); step(2, 1, 0); OUT(0, 0, 4); LOCK(0, 7); leak = 0; run(600, 2, 0, 0); OUT(0, 0, 4); step(2, 0, 0); OUT(1, 200, 2);
+    begin7("고장 중 여유도 없음"); limit = 500; charge(0); leak = 1; step(2, 0, 0); leak = 0; load = 441; run(700, 2, 0, 0); OUT(0, 0, 4); FAULT(0, 0);
+    load = 0; run(99, 2, 0, 0); OUT(0, 0, 4); step(2, 0, 0); OUT(1, 200, 2);
+    begin7("고장은 쉰 횟수에 안 들어감"); limit = 500; cable = 60; tap(2, 7); step(2, 1, 0); leak = 1; step(2, 0, 0); leak = 0; run(601, 2, 0, 0); OUT(1, 60, 2);
+    leak = 1; step(2, 0, 0); leak = 0; run(601, 2, 0, 0); rest_for(200); OUT(1, 60, 2); rest_for(200); OUT(1, 60, 2); rest_for(200); OUT(0, 0, 4);
+    begin7("다 찬 차의 고장"); charge(0); step(3, 0, 0); LOCK(1, 7); leak = 1; step(3, 0, 0); OUT(0, 0, 3); LOCK(0, 7); FAULT(1, 0); step(3, 0, 0); LOCK(0, 0);
+    begin7("누른 채 켜진 리셋"); charge(0); third(); rst = 1; reset(); step(2, 0, 0); FAULT(0, 0); rst = 0;
+
+    begin7("절반으로 낮춤"); cable = 320; step(2, 1, 0); OUT(1, 320, 2); temp = 801; step(2, 0, 0); OUT(1, 160, 2); temp = 750; run(500, 2, 0, 0); OUT(1, 160, 2);
+    temp = 749; step(2, 0, 0); OUT(1, 161, 2); temp = 790; run(158, 2, 0, 0); OUT(1, 319, 2); run(5, 2, 0, 0); OUT(1, 320, 2);
+    begin7("6A보다는 안 낮춤"); cable = 100; step(2, 1, 0); temp = 801; step(2, 0, 0); OUT(1, 60, 2);
+    begin7("뜨거운 채 시작"); cable = 320; temp = 850; step(2, 1, 0); OUT(1, 160, 2); step(0, 0, 0); tap(2, 7); cable = 200; step(2, 1, 0); OUT(1, 100, 2);
+    begin7("뜨거울 때 5초 안에 줄임"); charge(0); meas = 200; temp = 801; run(51, 2, 0, 0); OUT(1, 100, 2); step(2, 0, 0); OUT(0, 0, 4);
+
+    night("리셋을 기다리다 시작 시각이 지남"); at(1380); third(); at(420); OUT(0, 0, 4); at(1380); OUT(0, 0, 1); LOCK(0, 7); at(1410); press_reset(2); OUT(0, 0, 1); FAULT(0, 0);
+    run(1000, 2, 0, 0); OUT(0, 0, 1); LOCK(0, 7); step(2, 1, 0); OUT(1, 200, 2); LOCK(1, 7); at(420); OUT(0, 0, 4); at(1380); OUT(1, 200, 2);
+    night("지난 밤은 건너뛰고 다음 밤부터"); at(1380); third(); at(420); at(1380); press_reset(2); at(420); OUT(0, 0, 4); at(1380); OUT(1, 200, 2);
+    night("시작 시각 전에 리셋"); at(1380); third(); at(420); at(1379); press_reset(2); OUT(0, 0, 4); at(1380); OUT(1, 200, 2);
+}
+
+static void fault_two(void)
+{
+    two("뜨거운 쪽만 낮춤", 400); both_on(); in.temp_a_dc = 801; go(1); TWO(1, 100, 2, 1, 200, 2); go(100); TWO(1, 100, 2, 1, 200, 2);
+    in.temp_a_dc = 749; go(1); TWO(1, 101, 2, 1, 200, 2); go(99); TWO(1, 200, 2, 1, 200, 2);
+    two("식는 중 상대도 오름", 100); both_on(); in.temp_b_dc = 801; go(1); TWO(1, 50, 2, 1, 50, 2); room_is(400); go(30); TWO(1, 80, 2, 1, 60, 2);
+    in.temp_b_dc = 0; go(10); TWO(1, 90, 2, 1, 70, 2); go(130); TWO(1, 200, 2, 1, 200, 2);
+    two("고장 난 쪽만 끊김", 400); both_on(); in.leak_b = 1; go(1); TWO(1, 201, 2, 0, 0, 4); CHECK(q.lock_a && !q.lock_b && q.fault_b == 1 && !q.fault_a);
+    in.leak_b = 0; go(600); TWO(1, 320, 2, 0, 0, 4); go(1); TWO(1, 200, 2, 0, 0, 4); CHECK(!q.fault_b); go(10); TWO(1, 200, 2, 1, 200, 2);
+    two("버튼 하나로 둘 다 풀림", 400); both_on();
+    for (int k = 0; k < 3; k++) { in.leak_a = in.leak_b = 1; go(1); in.leak_a = in.leak_b = 0; if (k < 2) { go(800); TWO(1, 200, 2, 1, 200, 2); } }
+    go(700); CHECK(q.need_reset_a && q.need_reset_b); in.reset_btn = 1; go(1); in.reset_btn = 0; TWO(1, 320, 2, 0, 0, 4); CHECK(!q.need_reset_a && !q.need_reset_b);
+    go(100); TWO(1, 200, 2, 1, 200, 2);
+    name = "같은 카드로 고장과 차례"; reset(); in.home_load_da = 100; go(1); tap2(7); press_both(); go(20); tap2(7);
+    TWO(0, 0, 1, 1, 320, 2); CHECK(!q.user_a && !q.lock_a && q.user_b == 7 && q.lock_b); /* 요청 7: 기다리던 쪽은 취소되지 않는다 */
+}
+
+/* 요청 7: 태양광 모드 차 한 대, 집 여유 40A, 케이블 32A, 카드 7을 대어 둠 */
+static void sunny(const char *n, int left) { begin7(n); cable = 320; limit = 500; load = 100; solar = 1; spare = left; step(2, 0, 0); }
+static void solar_scenarios(void)
+{
+    sunny("남는 만큼만", 100); step(2, 1, 0); OUT(1, 100, 2); spare = 105; step(2, 0, 0); OUT(1, 101, 2); run(20, 2, 0, 0); OUT(1, 105, 2);
+    spare = 500; run(300, 2, 0, 0); OUT(1, 320, 2); load = 420; step(2, 0, 0); OUT(1, 80, 2); load = 100; spare = 60; step(2, 0, 0); OUT(1, 60, 2); CHECK(s.c[side].short_ms == 0);
+    sunny("5.9A면 기다림", 59); step(2, 1, 0); OUT(0, 0, 4); LOCK(0, 7); run(7000, 2, 0, 0); OUT(0, 0, 4);
+    spare = 80; run(599, 2, 0, 0); OUT(0, 0, 4); step(2, 0, 0); OUT(1, 80, 2); LOCK(1, 7);
+    sunny("한 주기만 모자라도 다시 셈", 0); step(2, 1, 0); spare = 80; run(599, 2, 0, 0); spare = 59; step(2, 0, 0); spare = 60; run(599, 2, 0, 0); OUT(0, 0, 4); step(2, 0, 0); OUT(1, 60, 2);
+
+    sunny("10분까지 6A", 100); step(2, 1, 0); spare = 0; run(6000, 2, 0, 0); OUT(1, 60, 2); step(2, 0, 0); OUT(0, 0, 4); LOCK(1, 7);
+    spare = 100; run(600, 2, 0, 0); OUT(1, 100, 2); spare = 59; step(2, 0, 0); OUT(0, 0, 4); /* 쉬었다 이어도 10분을 새로 주지 않는다 */
+    step(2, 1, 0); OUT(0, 0, 4); spare = 100; run(700, 2, 0, 0); OUT(0, 0, 4); /* 다시 눌러 취소 */
+    step(2, 1, 0); OUT(1, 100, 2); spare = 0; run(6000, 2, 0, 0); OUT(1, 60, 2); step(2, 0, 0); OUT(0, 0, 4); /* 새 충전은 처음부터 */
+    sunny("9분과 1분", 100); step(2, 1, 0); spare = 59; run(5400, 2, 0, 0); spare = 60; run(36000, 2, 0, 0); OUT(1, 60, 2);
+    spare = 59; run(600, 2, 0, 0); OUT(1, 60, 2); step(2, 0, 0); OUT(0, 0, 4);
+    sunny("집 여유도 지킴", 200); load = 400; step(2, 1, 0); OUT(1, 100, 2); load = 441; step(2, 0, 0); OUT(0, 0, 4); load = 400; run(599, 2, 0, 0); OUT(0, 0, 4); step(2, 0, 0); OUT(1, 100, 2);
+
+    sunny("충전 중에 켬", 0); solar = 0; step(2, 1, 0); OUT(1, 320, 2); solar = 1; run(6000, 2, 0, 0); OUT(1, 60, 2); step(2, 0, 0); OUT(0, 0, 4);
+    run(99, 2, 0, 0); solar = 0; step(2, 0, 0); OUT(1, 320, 2); /* 끄면 바로 보통 충전 */
+    sunny("뜨거움과 함께", 200); step(2, 1, 0); temp = 801; step(2, 0, 0); OUT(1, 100, 2); spare = 0; step(2, 0, 0); OUT(1, 60, 2);
+
+    sunny("예약이 먼저", 0); sched = 1; from = 1380; until = 420; now = 720; step(2, 0, 0); tap(2, 7); step(2, 1, 0); OUT(0, 0, 4);
+    spare = 200; run(1000, 2, 0, 0); OUT(0, 0, 4); spare = 0; at(1380); OUT(1, 320, 2); run(7000, 2, 0, 0); OUT(1, 320, 2);
+    sched = 0; step(2, 0, 0); OUT(1, 60, 2); run(5999, 2, 0, 0); OUT(1, 60, 2); step(2, 0, 0); OUT(0, 0, 4); /* 예약을 끄면 태양광에 맞춤 */
+
+    sunny("24시간", 0); card = 5; step(2, 0, 0); card = 0; run(2999, 2, 0, 0); step(2, 1, 0); OUT(0, 0, 4); LOCK(0, 5);
+    run(861000, 2, 0, 0); OUT(0, 0, 4); LOCK(0, 5); step(2, 0, 0); OUT(0, 0, 1); LOCK(0, 0); spare = 200; run(700, 2, 0, 0); OUT(0, 0, 1);
+    tap(2, 5); step(2, 1, 0); OUT(1, 200, 2); spare = 0; run(870000, 2, 0, 0); OUT(0, 0, 4); LOCK(1, 5); spare = 100; run(600, 2, 0, 0); OUT(1, 100, 2); /* 한 번 충전했으면 제한 없음 */
+}
+
+/* 요청 7의 버그 신고: 낮 12시에 건 차를 다음 날 12시에 지운다 */
+static void noon(const char *n) { begin(n); cable = 320; limit = 500; load = 100; solar = 1; spare = 0; now = 720; step(2, 0, 0); tap(2, 3); step(2, 1, 0); OUT(0, 0, 4); LOCK(0, 3); }
+static void solar_day(void)
+{
+    noon("시각으로 24시간"); at(1439); LOCK(0, 3); at(0); LOCK(0, 3); at(719); run(20, 2, 0, 0); OUT(0, 0, 4); LOCK(0, 3);
+    at(720); OUT(0, 0, 1); LOCK(0, 0); spare = 200; run(700, 2, 0, 0); OUT(0, 0, 1); LOCK(0, 0);
+    noon("시각을 한 번에 건너뜀"); at(719); LOCK(0, 3); at(720); LOCK(0, 0);
+    noon("1분씩"); for (int k = 1; k < 1440; k++) { at((720 + k) % 1440); LOCK(0, 3); } at(720); LOCK(0, 0);
+    noon("11:59에 해가 남"); at(719); spare = 200; run(600, 2, 0, 0); OUT(1, 200, 2); at(720); OUT(1, 200, 2); LOCK(1, 3); at(719); at(720); LOCK(1, 3);
+    noon("해가 난 순간 24시간"); at(719); spare = 200; run(599, 2, 0, 0); at(720); OUT(0, 0, 1); LOCK(0, 0);
+    begin("카드를 댄 때부터"); solar = 1; now = 720; step(2, 0, 0); tap(2, 3); at(725); step(2, 1, 0); LOCK(0, 3); at(719); LOCK(0, 3); at(720); LOCK(0, 0);
+    noon("다음 카드는 새로 셈"); at(719); at(720); run(10, 2, 0, 0); tap(2, 3); step(2, 1, 0); LOCK(0, 3); at(719); LOCK(0, 3); at(720); LOCK(0, 0);
+    noon("태양광 모드를 끄면 제한 없음"); load = 450; solar = 0; step(2, 0, 0); at(719); at(720); at(721); OUT(0, 0, 4); LOCK(0, 3);
+}
+
+/* 두 대: 집 여유 room, 남는 태양광 left */
+static void sun_two(const char *n, int room, int left, int on_a, int on_b)
+{
+    two(n, room); in.solar_spare_da = left; in.solar_on_a = on_a; in.solar_on_b = on_b;
+}
+static void solar_two(void)
+{
+    sun_two("한 대만 태양광이면 둘 다 10A", 400, 100, 1, 0); both_on(); TWO(1, 100, 2, 1, 100, 2);
+    in.solar_spare_da = 0; go(6000); TWO(1, 60, 2, 1, 60, 2); go(1); TWO(0, 0, 4, 1, 61, 2); go(400); TWO(0, 0, 4, 1, 320, 2);
+    in.solar_spare_da = 100; go(599); TWO(0, 0, 4, 1, 320, 2); go(1); CHECK(!q.relay_a && q.offer_b_da == 100); go(10); TWO(1, 100, 2, 1, 100, 2);
+    sun_two("둘 다 태양광이면 합쳐서", 400, 200, 1, 1); both_on(); TWO(1, 100, 2, 1, 100, 2);
+    in.solar_spare_da = 100; go(1); TWO(1, 60, 2, 1, 60, 2); go(5999); TWO(1, 60, 2, 1, 60, 2); go(1); TWO(1, 61, 2, 0, 0, 4); go(700); TWO(1, 100, 2, 0, 0, 4);
+    in.solar_spare_da = 119; go(700); CHECK(!q.relay_b); in.solar_spare_da = 120; go(599); CHECK(!q.relay_b); go(20); TWO(1, 60, 2, 1, 60, 2);
+    sun_two("둘 다 구름", 400, 200, 1, 1); both_on(); in.solar_spare_da = 0; go(6000); TWO(1, 60, 2, 1, 60, 2); go(1); TWO(0, 0, 4, 0, 0, 4);
+    sun_two("먼저 충전하던 차가 씀", 400, 100, 1, 1); press_a(); TWO(1, 100, 2, 0, 0, 4); press_b(); TWO(1, 100, 2, 0, 0, 4); go(7000); TWO(1, 100, 2, 0, 0, 4);
+    sun_two("여유 10A면 보통 차가 양보", 100, 80, 1, 0); press_b(); TWO(0, 0, 4, 1, 100, 2); press_a(); TWO(1, 80, 2, 0, 0, 4); CHECK(q.lock_b); go(1000); TWO(1, 80, 2, 0, 0, 4);
+    in.car_a = 3; go(99); CHECK(!q.relay_b); go(1); TWO(0, 0, 3, 1, 100, 2);
+    sun_two("여유 12A면 함께", 120, 80, 1, 0); press_b(); press_a(); go(100); TWO(1, 60, 2, 1, 60, 2);
+    sun_two("여유도 태양광도 모자라면 반씩", 100, 80, 1, 0); press_a(); in.solar_spare_da = 0; go(1); press_b(); go(100); TWO(1, 50, 2, 1, 50, 2);
+    sun_two("예약 시간인 차도 양보", 100, 80, 1, 0); in.sched_on_b = 1; in.sched_start_b_min = 0; in.sched_end_b_min = 600; press_b(); TWO(0, 0, 4, 1, 100, 2); press_a(); TWO(1, 80, 2, 0, 0, 4);
+    sun_two("보통 차 둘은 태양광과 무관", 400, 0, 0, 0); both_on(); TWO(1, 200, 2, 1, 200, 2);
+    two("막 낮추는 차는 바로 끊지 않음", 400); both_on(); in.meas_a_da = 210; in.meas_b_da = 180; go(1); in.meas_a_da = 215; in.home_load_da = 150; go(1); TWO(1, 175, 2, 1, 175, 2);
+    go(49); CHECK(q.relay_a); go(5); CHECK(!q.relay_a && q.relay_b);
+}
+
+/* 입력이 한동안 이어지는 무작위 실행. 드문 상태도 지났는지 센다. */
+static void fuzz(int seed, bool use_sched, bool use_solar)
+{
+    enum { BOTH, JOIN, LATE, LATE_DONE, CUT, NOW, DUE, NEED, RESUME, LONGR, STALE, LOW, RISE, PRESS, REFILL, REFILL_DONE, REFILL_REST,
+        BIND, CARD_STOP, CARD_DUE, STOP_DEAF, FULL_LOCK, REFUSE,
+        AUTO, SHUT, SKIP, UNSKIP, AUTO_BOTH, AUTO_REFILL, OFF_START, CARD_AUTO, OWNER_AUTO, SAME_CARD, FAULTS, FAULT_BACK, RESET_WAIT, RESET_BACK, HOT_LOW, HOT_BACK, HOT_PAIR, MISSED, MISS_START,
+        SUN_LIMIT, SUN_LACK, SUN_END, SUN_BACK, SUN_ONLY, SUN_EXPIRE, YIELDED, SUN_TIE, KINDS };
+    static const char *const label[KINDS] = { "둘 다 충전", "1초 차례", "10초 차례", "차례 뒤 B가 붙음", "5초 초과 차단",
+        "바로 차단", "60초 도달", "새로 눌러야 함", "이음", "5분 쉰 뒤 이음", "센서 60초", "6A 미만", "6A 미만에서 오름",
+        "30초 차례", "10분 차례", "10분 뒤 붙음", "10분 도중 쉼",
+        "시작으로 인증", "카드로 멈춤", "카드 10분 지남", "잠겨서 정지가 안 들음", "다 찬 채 잠김", "카드 거절",
+        "저절로 시작", "끝 시각에 끊음", "건너뜀", "되돌림", "예약 둘이 함께", "예약으로 10분 차례", "예약을 꺼서 시작", "카드만 대고 시작", "기억한 카드로 시작", "한 카드로 두 대",
+        "고장", "고장 뒤 이음", "리셋 기다림", "리셋으로 풀림", "뜨거워 낮춤", "식어서 되돌림", "뜨거운 쪽만 적음", "시작 시각 놓침", "놓친 뒤 시작",
+        "태양광만큼만", "모자란 채 이음", "10분 다 됨", "해가 나서 이음", "태양광만 기다림", "24시간 지남", "양보", "10분이 함께 다 됨" };
+    long seen[KINDS] = { 0 };
+    const long phase_len = 1000000, phases = use_sched ? 12 : 8;
+    name = "무작위"; srand((unsigned)seed); reset();
+    ctrl_in_t i = { .cable_a_da = 200, .cable_b_da = 200, .home_limit_da = 500 };
+    int32_t load = 0;
+    for (long n = 0; n < phases * phase_len; n++) {
+        const long phase = n / phase_len % 4;
+        int32_t *car[2] = { &i.car_a, &i.car_b }, *sta[2] = { &i.start_btn_a, &i.start_btn_b };
+        int32_t *sto[2] = { &i.stop_btn_a, &i.stop_btn_b }, *cab[2] = { &i.cable_a_da, &i.cable_b_da };
+        int32_t *mea[2] = { &i.meas_a_da, &i.meas_b_da };
+        for (int k = 0; k < 2; k++) {
+            if (rand() % (phase % 2 ? 1500 : 150) == 0) *car[k] = rand() % 3 ? 2 : rand() % 4;
+            if (rand() % (*sta[k] ? 20 : phase % 2 ? 300 : 40) == 0) *sta[k] = !*sta[k];
+            if (rand() % (*sto[k] ? 10 : phase % 2 ? 3000 : 200) == 0) *sto[k] = !*sto[k];
+            if (rand() % 500 == 0) *cab[k] = 60 + rand() % 261;
+            if (rand() % 60 == 0) *mea[k] = rand() % 4 ? MIN(*cab[k], 100) / 2 : rand() % 401;
+            else if (rand() % 60 == 0) *mea[k] = MIN(s.c[k].offer_da + 9 + rand() % 4, 400); /* 초과의 경계 */
+        }
+        if (rand() % 3000 == 0) i.home_limit_da = rand() % 3 ? rand() % 1001 : 95 + rand() % 10;
+        const int32_t eff = i.home_limit_da < 100 ? 200 : i.home_limit_da;
+        if (load < 0 || load > 1000) {
+            if (rand() % 900 == 0) load = 0; /* 센서 이상은 오래 이어짐 */
+        } else if (rand() % 300 == 0) {
+            const int room = (int[]){ 60, 120, 100, 400, eff }[rand() % 5] + (rand() % 2 ? rand() % 5 - 2 : 0);
+            load = eff - room < 0 ? 0 : eff - room;
+        } else if (rand() % 20000 == 0) {
+            load = (int[]){ INT32_MIN, INT32_MAX, -1, 1001 }[rand() % 4];
+        }
+        if (phase == 1 && n / 20000 % 2) { /* 두 대를 오래 꽂아 두고 한 대만 가끔 다 찼다가 다시 시작 */
+            i.stop_btn_a = i.stop_btn_b = 0; i.meas_a_da = i.meas_b_da = 0; i.home_limit_da = 500; load = n % 20000 / 9000 == 1 && n % 9000 < 50 ? 450 : 100;
+            const int k = (int)(n / 40000 % 2);
+            *car[k] = n % 20000 > 1000 && n % 20000 < 1010 ? 3 : 2; *car[!k] = 2;
+            *sta[k] = n % 20000 == 20 || n % 20000 == 1020; *sta[!k] = n % 20000 == 20 || n % 20000 == 400;
+        }
+        if (phase == 3) { /* 두 대를 오래 꽂아 두고 여유만 오르내림 */
+            i.car_a = i.car_b = 2; i.stop_btn_a = i.stop_btn_b = 0; i.home_limit_da = 500; i.meas_a_da = i.meas_b_da = 0;
+            i.start_btn_a = n % 5000 == 0; i.start_btn_b = n % 7000 == 0;
+            if (n % 700 == 0) load = 441; else if (n % 700 == 20) load = 100;
+        }
+        i.home_load_da = load;
+        /* 고장이 거의 없는 때와 자주 나는 때를 섞는다. 하던 충전이 이어지는 때도 두려고 원인은 짧게 둔다 */
+        int32_t *lk[2] = { &i.leak_a, &i.leak_b }, *tp[2] = { &i.temp_a_dc, &i.temp_b_dc };
+        const bool faulty = n / 50000 % 2 && !(phase == 1 && n / 20000 % 2);
+        for (int k = 0; k < 2; k++) {
+            if (*lk[k] ? rand() % 5 == 0 : faulty && rand() % (phase % 2 ? 3000 : 700) == 0) *lk[k] = !*lk[k];
+            if (!faulty) { if (rand() % 100 == 0) *tp[k] = 200; }
+            else if (rand() % (*tp[k] > 900 ? 5 : 400) == 0) *tp[k] = rand() % 6 ? 747 + rand() % 60 : rand() % 3 ? 898 + rand() % 6 : 200;
+        }
+        if (rand() % (i.reset_btn ? 5 : 1000) == 0) i.reset_btn = !i.reset_btn;
+        for (int k = 0; k < 2; k++) { /* 놓친 예약 시간이 끝나기 전에 리셋과 시작이 오는 때도 둔다 */
+            if (s.c[k].missed && rand() % 60 == 0) { i.reset_btn = 1; *sta[k] = rand() % 2; }
+        }
+        /* 카드: 몇 주기 대었다가 뗀다. 10분이 지나도록 대지 않는 때와 한 장만 도는 때도 둔다. 두 대를 오래 두는 때는 주인이 안 온다 */
+        if (i.card_id) {
+            if (rand() % 6 == 0) i.card_id = 0;
+        } else if (rand() % (n / 100000 % 4 == 3 ? 15000 : phase == 1 && n / 20000 % 2 ? 3000 : phase % 2 ? 1500 : 60) == 0) {
+            const int w = rand() % 12;
+            i.card_id = w == 0 ? 99 : w == 1 ? 50 : w < 8 ? 1 + rand() % 3 : s.card_held ? s.card_held : s.c[rand() % 2].owner;
+        }
+        if (phase == 3) i.card_id = n % 100000 == 1 ? 7 : n % 100000 == 5003 ? 9 : 0;
+        if (phase == 1 && n / 20000 % 2) i.card_id = n % 20000 == 5 ? (s.c[0].user ? 0 : 7) : n % 20000 == 200 ? (s.c[1].user == 0 || s.c[0].user == 0 ? 9 : 0) : i.card_id;
+        if (use_sched) { /* 시각은 빠르게 흐르고 가끔 건너뛴다. 예약은 지금 시각 둘레에 자주 다시 놓는다 */
+            int32_t *on[2] = { &i.sched_on_a, &i.sched_on_b }, *st[2] = { &i.sched_start_a_min, &i.sched_start_b_min };
+            int32_t *en[2] = { &i.sched_end_a_min, &i.sched_end_b_min };
+            if (rand() % 150 == 0) i.clock_min = (i.clock_min + 1) % 1440;
+            if (rand() % 6000 == 0) { i.clock_min = *(rand() % 2 ? st : en)[rand() % 2]; }
+            if (phase == 1 && n / 40000 % 4 >= 1) i.sched_on_a = i.sched_on_b = 0; /* 10분 차례가 끝까지 가는 때도 둔다 */
+            for (int k = 0; k < 2; k++) {
+                if (rand() % 10000 == 0) *on[k] = rand() % 4 != 0;
+                if (rand() % 20000 == 0) {
+                    *st[k] = (i.clock_min + rand() % 8) % 1440;
+                    *en[k] = (*st[k] + (rand() % 2 ? rand() % 8 : rand() % 1440)) % 1440;
+                    if (rand() % 3 == 0) { *st[!k] = *st[k]; *on[0] = *on[1] = 1; }
+                }
+            }
+        }
+        if (phase == 0 && n / 20000 % 5 == 4) { /* 카드만 대고 시작을 안 누름 */
+            i.start_btn_a = i.start_btn_b = 0; i.card_id = n % 7000 == 5 ? 5 : 0;
+        }
+        if (phase == 2 && n / 20000 % 5 == 4) { /* 시작을 눌러 두었는데 차가 준비되지 않음 */
+            i.car_a = 1; i.stop_btn_a = 0; i.start_btn_a = n % 1000 == 50; i.card_id = n % 1000 == 10 ? 6 : 0;
+        }
+        if (use_solar) { /* 해는 60초와 10분을 넘겨 이어지는 때도 있게 한다 */
+            static bool so[2]; /* 태양광 모드 설정 */
+            for (int k = 0; k < 2; k++) {
+                if (rand() % 8000 == 0) so[k] = rand() % 4 != 0;
+                if (s.c[k].sun_only && rand() % 400 == 0) s.c[k].auth_age_ms = 86399800; /* 하루를 건너뜀 */
+                if (s.c[k].relay && s.c[k].short_ms > 0 && s.c[k].short_ms < 599000 && rand() % 300 == 0) s.c[k].short_ms = 599500;
+            }
+            if (rand() % 1500 == 0) i.solar_spare_da = (int[]){ 0, 60, 80, 120, 200, 500 }[rand() % 6] + (rand() % 3 ? 0 : rand() % 2 ? -(i.solar_spare_da > 0) : 0);
+            if (i.solar_spare_da < 0) i.solar_spare_da = 0;
+            if (rand() % 3000 == 0) i.solar_spare_da = rand() % 501;
+            const bool sun_off = phase == 1 && n / 40000 % 4 >= 1; /* 10분 차례가 끝까지 가는 때도 둔다 */
+            i.solar_on_a = so[0] && !sun_off;
+            i.solar_on_b = so[1] && !sun_off;
+            if (i.solar_on_a && i.solar_on_b && s.c[0].relay && s.c[1].relay && rand() % 100 == 0) {
+                s.c[0].short_ms = s.c[1].short_ms = 599900; /* 두 대의 10분이 같은 주기에 다 되는 때 */
+                i.solar_spare_da = 60 + rand() % 60;
+            }
+        }
+        const state_t p = s;
+        step_in(i);
+        const bool no_press = !i.start_btn_a && !i.start_btn_b;
+        seen[AUTO_BOTH] += no_press && s.c[1].join_left_ms == 30000;
+        seen[CARD_DUE] += p.card_age_ms == 599900; seen[REFUSE] += s.card_msg == 2;
+        seen[SAME_CARD] += s.c[0].relay && s.c[1].relay && s.c[0].user == s.c[1].user;
+        seen[BOTH] += s.c[0].relay && s.c[1].relay;
+        seen[LATE] += s.c[1].join_left_ms == 10000; seen[LATE_DONE] += p.c[1].join_left_ms == 100 && s.c[1].relay;
+        seen[PRESS] += s.c[1].join_left_ms == 30000;
+        seen[STALE] += s.bad_ms == 60000;
+        for (int k = 0; k < 2; k++) {
+            const conn_state_t *a = &p.c[k], *b = &s.c[k];
+            const bool cut = a->relay && b->need_press && !b->relay && b->over_ms > 0;
+            seen[JOIN] += b->join_left_ms == 1000 && a->join_left_ms == 0;
+            seen[CUT] += b->over_ms > 5000; seen[NOW] += cut && b->over_ms <= 5000 && *car[k] == 2;
+            seen[DUE] += a->wait_ms == 59900; seen[NEED] += b->need_press && *sto[k] && *sta[k];
+            seen[RESUME] += a->paused && b->relay; seen[LONGR] += a->long_rest && b->relay;
+            seen[REFILL] += b->join_left_ms == 600000; seen[REFILL_DONE] += a->refill_left_ms == 100 && b->relay;
+            seen[REFILL_REST] += b->refill_left_ms > 0 && b->paused;
+            seen[OFF_START] += a->sched_hold && b->relay && !*(k ? &i.sched_on_b : &i.sched_on_a) && !*sta[k];
+            seen[BIND] += b->user && !a->user && *sta[k]; seen[CARD_STOP] += a->lock && !b->lock && *car[k];
+            seen[STOP_DEAF] += a->relay && b->relay && *sto[k]; seen[FULL_LOCK] += b->lock && b->lamp == 3;
+            const bool auto_on = b->relay && !a->relay && !a->user && !*sta[k];
+            seen[OWNER_AUTO] += auto_on && !p.card_wait && !i.card_id; seen[CARD_AUTO] += auto_on && !a->owner;
+            seen[AUTO] += no_press && b->relay && !a->relay && !a->pending && !a->paused && !a->join_left_ms;
+            seen[SHUT] += a->relay && !b->relay && a->was_open && !b->was_open;
+            seen[SKIP] += !a->was_open && !b->was_open && !a->skip && b->skip;
+            seen[UNSKIP] += !a->was_open && a->skip && !b->skip && *sta[k] && *car[k];
+            seen[AUTO_REFILL] += no_press && b->refill_left_ms == 600000;
+            seen[FAULTS] += b->fault && !a->fault; seen[FAULT_BACK] += a->fault && b->relay; seen[RESET_WAIT] += b->need_reset && !a->need_reset;
+            seen[RESET_BACK] += a->need_reset && !b->need_reset; seen[HOT_LOW] += b->heat_low && !a->heat_low;
+            seen[HOT_BACK] += a->heat_low && b->relay && !b->heat_low; seen[HOT_PAIR] += b->heat_low && s.c[!k].relay && b->offer_da < s.c[!k].offer_da;
+            seen[MISSED] += b->missed && !a->missed; seen[MISS_START] += a->missed && b->relay;
+            const bool sun_mode = (k ? i.solar_on_b : i.solar_on_a) && !b->was_open;
+            seen[SUN_LIMIT] += b->relay && sun_mode && b->offer_da == i.solar_spare_da; seen[SUN_LACK] += b->short_ms > a->short_ms;
+            seen[SUN_END] += a->relay && b->paused && b->short_ms > 600000; seen[SUN_BACK] += b->relay && a->sun_ms == 59900;
+            seen[SUN_ONLY] += b->sun_only; seen[SUN_EXPIRE] += a->auth_age_ms == 86400000 && !b->user;
+            seen[YIELDED] += !sun_mode && a->relay && b->paused && b->pause_age_ms == 0 && s.bad_ms == 0 && !b->fault && s.c[!k].relay;
+            seen[SUN_TIE] += k == 0 && a->relay && b->relay && b->short_ms > 600000 && s.c[1].short_ms > 600000 && p.c[1].relay && !s.c[1].relay;
+            seen[LOW] += b->relay && b->offer_da < 60;
+            seen[RISE] += a->relay && b->relay && a->offer_da < 60 && b->offer_da > a->offer_da;
+        }
+        if (rand() % 100000 == 0) reset();
+    }
+    printf("무작위(씨앗 %d, 예약 %s) %ld만 주기, 주기마다 계약과 성질 %d개:", seed, use_solar ? "있음, 태양광 있음" : use_sched ? "있음" : "없음", phases * phase_len / 10000, CONTRACT_COUNT);
+    const int kinds = use_solar ? KINDS : use_sched ? SUN_LIMIT : AUTO;
+    for (int k = 0; k < kinds; k++) { printf(" %s %ld%s", label[k], seen[k], k + 1 < kinds ? "," : "\n"); if (use_sched || k < AUTO) CHECK(seen[k] > 10); }
+}
+
+/* 인자 없음: 시나리오. "씨앗 0|1|2": 무작위 실행 (1 예약, 2 예약과 태양광) */
+int main(int argc, char **argv)
+{
+    if (argc == 3) {
+        fuzz(atoi(argv[1]), atoi(argv[2]) != 0, atoi(argv[2]) == 2);
+    } else {
+        for (side = 0; side < 2; side++) {
+            scenarios();
+            home_scenarios();
+            limit_scenarios();
+            sched_scenarios();
+            sched_off_scenarios();
+            card_scenarios();
+            fault_scenarios();
+            solar_scenarios();
+            solar_day();
+        }
+        two_scenarios();
+        bug3_scenarios();
+        sched_two_scenarios();
+        sched_off_two();
+        card_two();
+        fault_two();
+        solar_two();
+    }
+    if (fails) printf("실패 %d건\n", fails); else puts("모두 통과");
+    return fails != 0;
+}

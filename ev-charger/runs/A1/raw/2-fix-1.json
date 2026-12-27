@@ -1,0 +1,232 @@
+{
+ "prompt": "구현한 제어기를 써 본 사용자가 다음 문제를 신고했습니다. 제품 담당자가 모두 맞는 신고라고 확인했습니다. 이전 문서와 다르면 신고가 맞습니다. 모두 고쳐 주세요. 신고에 없는 동작은 바꾸지 마세요.\n\n1. 집 여유가 모자라 쉬던 충전은 여유가 6A 이상으로 10초 이어지면 다시 시작해야 합니다. 더 빨라도 더 늦어도 안 됩니다.\n   실제: relay_a=0인 시간이 0.0초 (기대: 9.5~10.6초)\n2. 집 여유가 모자라 쉬던 중에 여유가 8초만 돌아왔다가 다시 모자라지면 이어 가면 안 되고, 다음에 여유가 돌아오면 10초를 처음부터 다시 재야 합니다.\n   실제: 전원이 들어온 지 35.8초에 relay_a=1 (이 구간 내내 relay_a=0이어야 함)\n3. 20A로 충전 중에 집 여유가 30A로 늘면 offer_a_da가 1초에 1.0A씩 올라 약 10초 뒤에 300이 되어야 합니다. 한꺼번에 올리거나 한참 그대로 있다가 올리면 안 됩니다.\n   실제: 전원이 들어온 지 37.3초에 offer_a_da=300가 되었다 (이 구간에서 있으면 안 됨)\n4. 충전 중에 집 한도 입력이 5A로 들어오면(home_limit_da=50) 한도를 20A로 보고 offer_a_da=200으로 충전해야 합니다. 0으로 들어와도 같습니다.\n   실제: 전원이 들어온 지 34.3초에 relay_a=0, offer_a_da=0 (이 구간 내내 relay_a=1, offer_a_da=200이어야 함)\n5. 집 한도가 정확히 10.0A이면(home_limit_da=100) 그대로 offer_a_da=100이어야 하고, 9.9A이면(99) 한도를 20A로 보아 200까지 올라가야 합니다.\n   실제: 13초를 기다려도 offer_a_da=200가 되지 않고 offer_a_da=99\n6. 집 여유가 모자라 쉬는 동안 시작 버튼을 누르면 충전 요청이 취소되어야 합니다. 그 뒤 여유가 돌아와도 저절로 충전되면 안 됩니다.\n   실제: 전원이 들어온 지 39.9초에 relay_a=1 (이 구간 내내 relay_a=0이어야 함)\n7. 충전 중에 home_load_da가 1200처럼 말이 안 되는 값이 되면 60초까지는 마지막 정상값으로 계속 충전하고, 60초가 넘으면 충전을 쉬어야 합니다. 정상값이 돌아오면 다시 이어 갑니다.\n   실제: relay_a=1인 시간이 0.0초 (기대: 59.5~60.6초)\n8. 집 여유가 오르내려 1시간 안에 세 번째로 쉬게 되면, 여유가 돌아와도 쉬기 시작한 때부터 5분은 지나야 다시 충전해야 합니다. 앞의 두 번은 10초면 이어 갑니다.\n   실제: relay_a=0인 시간이 0.0초 (기대: 297.4~299.2초)\n9. 집 여유가 모자라 쉬는 동안 차가 요구를 거뒀다가(car_a=1) 1분 넘게 지나 다시 요구하면(2), 여유가 있을 때 버튼 없이 이어서 충전해야 합니다.\n   실제: 15초를 기다려도 relay_a=1가 되지 않고 relay_a=0",
+ "duration_api_ms": 194325,
+ "stop_reason": "end_turn",
+ "session_id": "41954ff1-70d5-40fa-b836-d94d7aef72e7",
+ "total_cost_usd": 0.8311232000000001,
+ "usage": {
+  "input_tokens": 6,
+  "cache_creation_input_tokens": 15410,
+  "cache_read_input_tokens": 86112,
+  "output_tokens": 14177,
+  "output_tokens_details": {
+   "thinking_tokens": 6938
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 15410,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [
+   {
+    "input_tokens": 2,
+    "output_tokens": 1143,
+    "cache_read_input_tokens": 44227,
+    "cache_creation_input_tokens": 13068,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 13068
+    },
+    "type": "message"
+   }
+  ],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "modelUsage": {
+  "<model>": {
+   "inputTokens": 12,
+   "outputTokens": 23763,
+   "thinkingTokens": 12051,
+   "cacheReadInputTokens": 162876,
+   "cacheCreationInputTokens": 40405,
+   "cacheCreationEphemeral5mInputTokens": 0,
+   "cacheCreationEphemeral1hInputTokens": 40405,
+   "webSearchRequests": 0,
+   "costUSD": 0.8311232000000001,
+   "contextWindow": 1000000,
+   "maxOutputTokens": 128000,
+   "canonicalModel": "<model>",
+   "provider": "firstParty",
+   "costBasis": "list"
+  }
+ },
+ "permission_denials": [],
+ "terminal_reason": "completed",
+ "fast_mode_state": "off",
+ "fast_mode_disabled_reason": "sdk_opt_in_required",
+ "subagent_stats": {
+  "spawned": 0,
+  "requested": {
+   "background": 0,
+   "foreground": 0,
+   "unset": 0
+  },
+  "started_in_background": 0,
+  "max_depth": 0,
+  "spawned_by_subagents": 0,
+  "completed": 0,
+  "failed": 0,
+  "killed": {
+   "parent": 0,
+   "user": 0,
+   "system": 0
+  },
+  "refused": {
+   "depth_limit": 0,
+   "concurrency_limit": 0,
+   "budget": 0
+  },
+  "by_type": {}
+ },
+ "safety_stops": 0,
+ "is_error": false,
+ "num_turns": 2,
+ "subtype": "success",
+ "api_error_status": null,
+ "result": "신고 9건을 모두 `controller.c`에 고쳤습니다. 각 신고를 재현하는 시험과 무작위 입력 300만 주기를 `test_controller.c`에 추가했고, 이전 시험까지 모두 통과했습니다. 신고와 어긋나던 예전 기대값(즉시 재개, 한꺼번에 올리기 등)은 시험에서 바꿨습니다.\n\n**고친 내용**\n- **1, 2, 8 (쉬었다 재개):** 여유가 6A 이상으로 10초 이어져야 재개하고, 중간에 끊기면 처음부터 다시 잽니다. 1시간 안에 세 번째부터는 쉬기 시작한 때부터 5분도 채워야 합니다.\n- **3 (전류 올리기):** 충전 중 집 여유가 늘면 0.1초에 0.1A씩, 즉 1초에 1.0A씩 올립니다. 줄일 때는 지금처럼 바로 줄입니다.\n- **4, 5 (집 한도):** 10.0A보다 낮게 들어오면 20A로 봅니다.\n- **6 (시작 버튼):** 집 여유가 모자라 쉬는 중에 누르면 요청이 취소됩니다. 다시 누르면 새 요청입니다.\n- **7 (센서 이상):** 충전 중이면 60초까지 마지막 정상값으로 계속하고, 그 뒤에는 쉽니다.\n- **9 (요구를 거뒀다 다시 요구):** 집 여유가 모자라 쉬는 중에는 요구를 거둬도 요청이 유지됩니다.\n\n**스스로 판단한 것**\n- **쉬는 횟수:** 충전하다가 쉬게 된 것만 셉니다. 처음부터 여유가 없어 기다린 것은 세지 않지만, 10초 규칙과 시작 버튼 취소는 똑같이 적용됩니다. 횟수는 차를 바꿔 꽂아도 이어집니다.\n- **5분 대기 중 다시 시작:** 5분을 기다리는 중에 시작 버튼으로 취소하고 다시 누르면 새 요청이라, 여유가 있으면 바로 충전합니다.\n- **시작·재개할 때의 전류:** 천천히 올리지 않고 가능한 전류를 바로 다 줍니다. 신고에 없어 그대로 두었습니다.\n- **센서 때문에 쉰 경우:** 정상값이 돌아왔을 때 여유가 있으면 10초를 기다리지 않고 바로 이어 갑니다. 센서가 이상한 동안에는 새로 시작하지 않습니다.\n- **범위를 벗어난 집 한도:** 음수나 100A 초과는 신고에 없어 지금처럼 바로 쉽니다.\n\n**알아 두실 점:** 4, 5번 때문에 실제 한도가 10A보다 낮은 집에서는 20A까지 쓰게 됩니다. 7번 때문에 센서가 고장 난 60초 동안 다른 제품 사용량이 늘면 집 한도를 넘을 수 있습니다.",
+ "ttft_ms": 64871,
+ "type": "result",
+ "duration_ms": 114492,
+ "uuid": "5f6aa55a-623b-4cfd-bf50-2514a3d68a4e",
+ "ttft_stream_ms": 737,
+ "time_to_request_ms": 35,
+ "time_to_request_phases_ms": {
+  "other": 2,
+  "system_prompt": 7,
+  "resume_other": 0,
+  "process_user_input": 1,
+  "input_attachments": 3,
+  "input_hooks": 1,
+  "conversation_append": 0,
+  "transcript_persist": 1,
+  "tool_pool_refresh": 0,
+  "init_message": 2,
+  "init_frame_send": 1,
+  "engine_pickup": 1,
+  "loop_entry": 0,
+  "message_prep": 1,
+  "model_config_wait": 0,
+  "autocompact": 0,
+  "request_announcements": 2,
+  "query_setup": 0,
+  "model_gates": 0,
+  "tool_schema_build": 6,
+  "message_normalization": 2,
+  "client_creation": 1,
+  "request_build": 4
+ },
+ "turn_start_resume_kind": "none",
+ "process_turn_index": 0,
+ "time_to_request_loop_lag_ms": 0,
+ "time_to_request_cpu_ms": 37,
+ "time_to_request_major_faults": 0,
+ "process_rss_mib_turn_start": 134,
+ "process_anon_mib_turn_start": 39,
+ "process_rss_mib_result": 148,
+ "process_anon_mib_result": 39,
+ "process_peak_rss_mib": 149,
+ "process_cpu_ms_turn": 735,
+ "process_wall_ms_turn": 114492,
+ "tool_pool_build_count": 6,
+ "tool_pool_build_lapsed_count": 2,
+ "tool_pool_moved_at_lapse_count": 0,
+ "tool_pool_limit_ms": 30000,
+ "process_cpu_ms_streaming": 573,
+ "process_wall_ms_streaming": 111853,
+ "main_stream_count": 2,
+ "main_stream_event_count": 1054,
+ "main_stream_chunk_count": 904,
+ "process_turn_states": {
+  "main_stream": {
+   "cpu_ms": 573,
+   "wall_ms": 111853,
+   "entries": 2
+  },
+  "tool": {
+   "cpu_ms": 49,
+   "wall_ms": 1150,
+   "entries": 1
+  },
+  "first_event_wait": {
+   "cpu_ms": 45,
+   "wall_ms": 1423,
+   "entries": 2
+  },
+  "before_first_request": {
+   "cpu_ms": 36,
+   "wall_ms": 35,
+   "entries": 1
+  },
+  "between_requests": {
+   "cpu_ms": 28,
+   "wall_ms": 27,
+   "entries": 2
+  },
+  "after_last_request": {
+   "cpu_ms": 4,
+   "wall_ms": 4,
+   "entries": 1
+  }
+ },
+ "input_attachments_detail": {
+  "slowest_producer": "skill_listing",
+  "slowest_producer_ms": 2,
+  "cpu_ms": 3,
+  "major_faults": 0,
+  "setup_ms": 0,
+  "prompt_producers_ms": 0,
+  "ambient_start_ms": 0,
+  "ambient_wait_ms": 2,
+  "render_ms": 0,
+  "producers": 45,
+  "token_counts": 0
+ },
+ "tool_schema_build_detail": {
+  "betas_ms": 0,
+  "waits_ms": 1,
+  "placement_ms": 1,
+  "render_ms": 4,
+  "after_ms": 0,
+  "other_ms": 0,
+  "tools": 16,
+  "new_schemas": 16
+ },
+ "message_normalization_detail": {
+  "before_ms": 0,
+  "normalize_ms": 2,
+  "images_ms": 0,
+  "post_process_ms": 0,
+  "after_ms": 0,
+  "other_ms": 0,
+  "messages": 19,
+  "wire_messages": 8
+ },
+ "request_build_detail": {
+  "records_ms": 0,
+  "system_ms": 1,
+  "headers_ms": 0,
+  "cache_break_record_ms": 1,
+  "plans_ms": 0,
+  "retry_setup_ms": 0,
+  "sent_build_ms": 2,
+  "record_attempt_ms": 0,
+  "other_ms": 0,
+  "sent_build_safety_context_ms": 0,
+  "sent_build_cache_breakpoints_ms": 0,
+  "sent_build_surrogate_scan_ms": 0
+ },
+ "first_content_frame_ms": 737,
+ "time_to_request_from_spawn_ms": 5904414,
+ "warm_spare_claimed": false,
+ "flag_fetch_kick": "not_asked_warm",
+ "time_origin_ms": 1798202458670.271,
+ "queued_turn_count": 0,
+ "result_index": 0,
+ "process_start_tuning": 0
+}

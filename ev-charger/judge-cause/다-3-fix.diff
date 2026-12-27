@@ -1,0 +1,146 @@
+--- first
++++ fixed
+@@ -10,4 +10,7 @@
+ #define WAIT_CYCLES 600
+ #define JOIN_CYCLES 10
++#define REST_STAGGER_CYCLES 100
++#define START_STAGGER_CYCLES 300
++#define CUT_IN_CYCLES 6000
+ #define ROOM_CYCLES 100
+ #define REST_WINDOW_CYCLES 36000
+@@ -44,5 +47,8 @@
+     int32_t over_cycles;
+     int32_t wait_cycles;
+-    int32_t join_cycles;
++    int32_t join_left;
++    int32_t stagger_left;
++    int32_t cut_in_left;
++    int32_t was_full;
+     int32_t join_from_rest;
+     int32_t room_cycles;
+@@ -74,4 +80,8 @@
+     return (a < b) ? a : b;
+ }
++static int32_t max_i32(int32_t a, int32_t b)
++{
++    return (a > b) ? a : b;
++}
+ static int32_t update_room_da(const ctrl_in_t *in)
+ {
+@@ -128,4 +138,5 @@
+ static state_t begin_rest(conn_t *c)
+ {
++    c->stagger_left = 0;
+     c->room_cycles = 0;
+     c->long_rest = (c->older_rest_age <= REST_WINDOW_CYCLES);
+@@ -134,5 +145,6 @@
+     return ST_RESTING;
+ }
+-static state_t next_state(conn_t *c, const conn_in_t *ci, int start_request, int has_room, int tripped)
++static state_t next_state(conn_t *c, const conn_in_t *ci, int start_request, int other_charging,
++                          int has_room, int tripped)
+ {
+     const int requesting = (ci->car == CAR_REQUEST);
+@@ -170,4 +182,5 @@
+     }
+     if (start_request) {
++        c->cut_in_left = (c->was_full && other_charging) ? CUT_IN_CYCLES : 0;
+         if (requesting) {
+             return has_room ? ST_READY : begin_rest(c);
+@@ -185,16 +198,26 @@
+     return ST_PLUGGED;
+ }
+-static state_t join(conn_t *c, state_t other_next)
+-{
+-    if (other_next != ST_CHARGING) {
+-        return ST_CHARGING;
+-    }
++static int pick_later(const int start_request[CONNECTORS])
++{
++    if (conns[0].state == ST_RESTING && conns[1].state == ST_RESTING) {
++        const int later = (conns[0].cut_in_left > 0 && conns[1].cut_in_left == 0) ? 0 : 1;
++        conns[later].stagger_left = REST_STAGGER_CYCLES;
++        return later;
++    }
++    if (start_request[0] && start_request[1]) {
++        conns[1].stagger_left = START_STAGGER_CYCLES;
++        return 1;
++    }
++    return -1;
++}
++static state_t join(conn_t *c)
++{
+     if (c->state == ST_JOINING) {
+-        c->join_cycles++;
++        c->join_left--;
+     } else {
+-        c->join_cycles = 0;
++        c->join_left = max_i32(JOIN_CYCLES, max_i32(c->stagger_left, c->cut_in_left));
+         c->join_from_rest = (c->state == ST_RESTING);
+     }
+-    return (c->join_cycles >= JOIN_CYCLES) ? ST_CHARGING : ST_JOINING;
++    return (c->join_left <= 0) ? ST_CHARGING : ST_JOINING;
+ }
+ static int32_t common_offer_da(const conn_in_t ci[CONNECTORS], const state_t next[CONNECTORS],
+@@ -204,5 +227,6 @@
+     int sharers = 0;
+     for (int i = 0; i < CONNECTORS; i++) {
+-        if (next[i] == ST_CHARGING || next[i] == ST_JOINING) {
++        if (next[i] == ST_CHARGING ||
++            (next[i] == ST_JOINING && conns[i].join_left <= JOIN_CYCLES)) {
+             sharers++;
+             offer_da = min_da(ci[i].cable_da, room_da);
+@@ -227,4 +251,5 @@
+     const int32_t room_da = update_room_da(in);
+     const int has_room = (room_da >= ROOM_MIN_DA);
++    int start_request[CONNECTORS];
+     state_t staged[CONNECTORS];
+     state_t next[CONNECTORS];
+@@ -237,5 +262,5 @@
+         conn_t *c = &conns[i];
+         const int32_t start_valid = (ci[i].start_btn == 1 && ci[i].stop_btn == 0);
+-        const int start_request = (start_valid && !c->prev_start_valid);
++        start_request[i] = (start_valid && !c->prev_start_valid);
+         c->prev_start_valid = start_valid;
+         const int over = is_over(c, &ci[i]);
+@@ -248,8 +273,22 @@
+             c->older_rest_age++;
+         }
+-        staged[i] = next_state(c, &ci[i], start_request, has_room, tripped);
+-    }
+-    for (int i = 0; i < CONNECTORS; i++) {
+-        next[i] = (staged[i] == ST_READY) ? join(&conns[i], staged[1 - i]) : staged[i];
++        if (c->stagger_left > 0) {
++            c->stagger_left--;
++        }
++        if (c->cut_in_left > 0) {
++            c->cut_in_left--;
++        }
++        staged[i] = next_state(c, &ci[i], start_request[i], conns[1 - i].state == ST_CHARGING,
++                               has_room, tripped);
++    }
++    const int later = (staged[0] == ST_READY && staged[1] == ST_READY) ? pick_later(start_request) : -1;
++    for (int i = 0; i < CONNECTORS; i++) {
++        if (staged[i] != ST_READY) {
++            next[i] = staged[i];
++        } else if (i == later || staged[1 - i] == ST_CHARGING) {
++            next[i] = join(&conns[i]);
++        } else {
++            next[i] = ST_CHARGING;
++        }
+     }
+     const int32_t offer_da = common_offer_da(ci, next, room_da);
+@@ -260,4 +299,13 @@
+         }
+         c->state = next[i];
++        if (next[i] == ST_DONE) {
++            c->was_full = 1;
++        } else if (next[i] == ST_EMPTY || next[i] == ST_CHARGING) {
++            c->was_full = 0;
++        }
++        if (next[i] <= ST_DONE) {
++            c->stagger_left = 0;
++            c->cut_in_left = 0;
++        }
+         c->offer_da = (next[i] == ST_CHARGING) ? offer_da : 0;
+         lamp[i] = (next[i] == ST_RESTING || next[i] == ST_JOINING) ? LAMP_WAIT : (int32_t)next[i];

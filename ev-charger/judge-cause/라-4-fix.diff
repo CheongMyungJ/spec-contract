@@ -1,0 +1,66 @@
+--- first
++++ fixed
+@@ -55,4 +55,5 @@
+     bool sched_spent;
+     bool sched_prev;
++    bool sched_waiting;
+ } conn_t;
+ typedef struct {
+@@ -112,4 +113,5 @@
+     c->sched_spent = false;
+     c->sched_prev = false;
++    c->sched_waiting = false;
+ }
+ void ctrl_init(void)
+@@ -152,4 +154,5 @@
+     judge_t j = { 0 };
+     const bool press = start_ask(x) && !c->start_seen;
++    const bool released = c->sched_waiting && !x->sched_on && !x->stop;
+     j.plugged = x->car == CAR_NOT_READY || x->car == CAR_REQUEST;
+     j.sched_open = x->sched_on && x->sched_window;
+@@ -157,5 +160,5 @@
+     j.sched_live = j.sched_open && !c->sched_spent && !x->stop;
+     j.off = x->stop || j.sched_block;
+-    j.start_sig = (press && !j.sched_block)
++    j.start_sig = (press && !j.sched_block) || released
+                   || (j.sched_live && (c->session == S_IDLE || c->session == S_DONE));
+     return j;
+@@ -294,4 +297,6 @@
+                          || (j->sched_open && finished));
+     c->sched_prev = j->sched_open;
++    c->sched_waiting = c->session == S_IDLE && j->plugged && j->sched_block && !x->sched_empty
++                       && !c->sched_spent;
+ }
+ static void track_rests(conn_t *c, int32_t car, session_t prev, bool home_known)
+@@ -337,7 +342,6 @@
+     }
+ }
+-static int32_t lamp_for(const conn_t *c, const conn_in_t *x, const judge_t *j)
+-{
+-    const bool sched_wait = j->plugged && j->sched_block && !x->sched_empty && !c->sched_spent;
++static int32_t lamp_for(const conn_t *c, int32_t car)
++{
+     switch (c->session) {
+     case S_CHARGING: return LAMP_CHARGING;
+@@ -349,8 +353,8 @@
+     case S_IDLE:
+     default:
+-        if (x->car == CAR_NONE) {
++        if (car == CAR_NONE) {
+             return LAMP_OFF;
+         }
+-        return sched_wait ? LAMP_WAITING : LAMP_PLUGGED;
++        return c->sched_waiting ? LAMP_WAITING : LAMP_PLUGGED;
+     }
+ }
+@@ -407,8 +411,8 @@
+     out->relay_a = (next_a == S_CHARGING) ? 1 : 0;
+     out->offer_a_da = conn_a.offered_da;
+-    out->lamp_a = lamp_for(&conn_a, &xa, &ja);
++    out->lamp_a = lamp_for(&conn_a, xa.car);
+     out->relay_b = (next_b == S_CHARGING) ? 1 : 0;
+     out->offer_b_da = conn_b.offered_da;
+-    out->lamp_b = lamp_for(&conn_b, &xb, &jb);
++    out->lamp_b = lamp_for(&conn_b, xb.car);
+     conn_a.start_seen = start_ask(&xa);
+     conn_b.start_seen = start_ask(&xb);

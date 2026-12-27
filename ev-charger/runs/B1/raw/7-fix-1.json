@@ -1,0 +1,232 @@
+{
+ "prompt": "구현한 제어기를 써 본 사용자가 다음 문제를 신고했습니다. 제품 담당자가 모두 맞는 신고라고 확인했습니다. 이전 문서와 다르면 신고가 맞습니다. 모두 고쳐 주세요. 신고에 없는 동작은 바꾸지 마세요.\n\n1. 낮 12시에 카드(3번)를 대고 충전을 건 태양광 모드 차가 해가 모자라 한 번도 충전하지 못했습니다. 다음 날 12시(clock_min으로 24시간)가 되면 user_a가 0이 되고, 그 뒤 해가 나도 충전되면 안 됩니다. 11:59까지는 카드가 유효합니다.\n   실제: 2초를 기다려도 user_a=0가 되지 않고 user_a=3\n2. 차 쪽 여유가 10A뿐인 집(home_load_da=300)에서 보통 차 A와, 남는 전기가 충분한 태양광 차 B를 함께 충전하면 B가 10A를 다 받고 A는 쉬어야 합니다.\n   실제: 전원이 들어온 지 147.3초에 relay_a=1, offer_a_da=50, relay_b=1, offer_b_da=50 (이 구간 내내 relay_a=0, offer_a_da=0, relay_b=1, offer_b_da=100이어야 함)",
+ "duration_api_ms": 374008,
+ "stop_reason": "end_turn",
+ "session_id": "91662a20-b31c-4875-ba86-c9c3543b0753",
+ "total_cost_usd": 2.8756844,
+ "usage": {
+  "input_tokens": 8,
+  "cache_creation_input_tokens": 22037,
+  "cache_read_input_tokens": 571716,
+  "output_tokens": 18661,
+  "output_tokens_details": {
+   "thinking_tokens": 8555
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 22037,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [
+   {
+    "input_tokens": 2,
+    "output_tokens": 1054,
+    "cache_read_input_tokens": 203629,
+    "cache_creation_input_tokens": 1658,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 1658
+    },
+    "type": "message"
+   }
+  ],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "modelUsage": {
+  "<model>": {
+   "inputTokens": 32,
+   "outputTokens": 48603,
+   "thinkingTokens": 15795,
+   "cacheReadInputTokens": 2019402,
+   "cacheCreationInputTokens": 187452,
+   "cacheCreationEphemeral5mInputTokens": 0,
+   "cacheCreationEphemeral1hInputTokens": 187452,
+   "webSearchRequests": 0,
+   "costUSD": 2.8756844,
+   "contextWindow": 1000000,
+   "maxOutputTokens": 128000,
+   "canonicalModel": "<model>",
+   "provider": "firstParty",
+   "costBasis": "list"
+  }
+ },
+ "permission_denials": [],
+ "terminal_reason": "completed",
+ "fast_mode_state": "off",
+ "fast_mode_disabled_reason": "sdk_opt_in_required",
+ "subagent_stats": {
+  "spawned": 0,
+  "requested": {
+   "background": 0,
+   "foreground": 0,
+   "unset": 0
+  },
+  "started_in_background": 0,
+  "max_depth": 0,
+  "spawned_by_subagents": 0,
+  "completed": 0,
+  "failed": 0,
+  "killed": {
+   "parent": 0,
+   "user": 0,
+   "system": 0
+  },
+  "refused": {
+   "depth_limit": 0,
+   "concurrency_limit": 0,
+   "budget": 0
+  },
+  "by_type": {}
+ },
+ "safety_stops": 0,
+ "is_error": false,
+ "num_turns": 3,
+ "subtype": "success",
+ "api_error_status": null,
+ "result": "신고 두 건을 `controller.c`에서 모두 고쳤고, 전체 시험이 통과합니다. 태양광 모드를 끈 상태에서는 요청 7 이전 구현과 출력이 같습니다(무작위 입력 2천만 번 비교).\n\n**고친 것**\n1. **24시간 만료:** 호출 횟수로 재던 24시간을 `clock_min`으로 잽니다. 12:00에 댄 카드는 다음 날 11:59까지 유효합니다. 12:00이 되면 `user_a`가 0이 되고, 그 뒤 해가 나도 충전하지 않습니다.\n2. **여유가 모자란 집의 태양광 차:** 차 쪽 여유가 6A 이상 12A 미만이고, 한 대만 태양광 모드이며 남는 태양광이 6A 이상이면 태양광 차가 다 받고 보통 차는 쉽니다. A와 B를 바꿔도 같습니다.\n\n두 신고의 상황과 경계를 `test_controller.c`에 시험으로 넣었습니다. 새 코드를 일부러 8가지로 망가뜨려 보았고, 시험이 모두 잡아냈습니다.\n\n**스스로 판단한 것**\n- **시계가 뒤로 가면** 자정을 넘긴 것으로 봅니다. 시계를 조금이라도 뒤로 맞추면 하루가 거의 지난 것으로 세어 카드가 일찍 만료될 수 있습니다.\n- **시계가 멈췄거나 범위를 벗어난 동안**에는 전처럼 호출 횟수로 24시간을 잽니다.\n- **보통 차가 다시 충전하는 때:** 태양광 차가 끝나면 바로 시작합니다. 여유가 12A 이상으로 늘거나 태양광이 6A 밑으로 떨어지면, 그 상태가 10초 이어진 뒤 시작합니다.\n- **태양광이 6A 밑이라 사 온 전기를 보태는 동안**은 신고에 없는 경우라 전처럼 반씩 나눕니다.\n- **두 대를 동시에 시작하면** 이런 집에서는 태양광 차가 바로 시작하고 보통 차는 쉽니다. 다 찼던 차가 10분 기다렸다 끼어드는 규칙은 그대로 지킵니다.\n- **예약 시간 안의 차도 보통 차로 봅니다(Q60).** 그래서 옆의 태양광 차 때문에 예약 시각이 되어도 쉴 수 있습니다. 예약의 \"10분 안에 시작\" 약속과 부딪칠 수 있으니 제품 담당자에게 확인해 보시기 바랍니다.\n\n`requirements.md`는 고치지 않았습니다. 24시간 만료(2.7)와 여유가 12A 미만일 때 반씩 나누는 규칙(Q12, 3.3)은 이번 신고에 맞게 문서도 바꿔야 합니다.",
+ "ttft_ms": 81606,
+ "type": "result",
+ "duration_ms": 187988,
+ "uuid": "f8942026-87b2-40c7-8f27-f7ba32ccc8e1",
+ "ttft_stream_ms": 532,
+ "time_to_request_ms": 33,
+ "time_to_request_phases_ms": {
+  "other": 2,
+  "system_prompt": 6,
+  "resume_other": 0,
+  "process_user_input": 1,
+  "input_attachments": 3,
+  "input_hooks": 1,
+  "conversation_append": 0,
+  "transcript_persist": 0,
+  "tool_pool_refresh": 1,
+  "init_message": 2,
+  "init_frame_send": 1,
+  "engine_pickup": 0,
+  "loop_entry": 1,
+  "message_prep": 0,
+  "model_config_wait": 1,
+  "autocompact": 0,
+  "request_announcements": 1,
+  "query_setup": 1,
+  "model_gates": 0,
+  "tool_schema_build": 5,
+  "message_normalization": 2,
+  "client_creation": 1,
+  "request_build": 4
+ },
+ "turn_start_resume_kind": "none",
+ "process_turn_index": 0,
+ "time_to_request_loop_lag_ms": 0,
+ "time_to_request_cpu_ms": 33,
+ "time_to_request_major_faults": 0,
+ "process_rss_mib_turn_start": 137,
+ "process_anon_mib_turn_start": 41,
+ "process_rss_mib_result": 149,
+ "process_anon_mib_result": 37,
+ "process_peak_rss_mib": 149,
+ "process_cpu_ms_turn": 785,
+ "process_wall_ms_turn": 187988,
+ "tool_pool_build_count": 7,
+ "tool_pool_build_lapsed_count": 3,
+ "tool_pool_moved_at_lapse_count": 0,
+ "tool_pool_limit_ms": 30000,
+ "process_cpu_ms_streaming": 583,
+ "process_wall_ms_streaming": 141397,
+ "main_stream_count": 3,
+ "main_stream_event_count": 1427,
+ "main_stream_chunk_count": 1272,
+ "process_turn_states": {
+  "main_stream": {
+   "cpu_ms": 583,
+   "wall_ms": 141397,
+   "entries": 3
+  },
+  "tool": {
+   "cpu_ms": 111,
+   "wall_ms": 38655,
+   "entries": 2
+  },
+  "first_event_wait": {
+   "cpu_ms": 32,
+   "wall_ms": 7877,
+   "entries": 3
+  },
+  "before_first_request": {
+   "cpu_ms": 33,
+   "wall_ms": 33,
+   "entries": 1
+  },
+  "between_requests": {
+   "cpu_ms": 22,
+   "wall_ms": 22,
+   "entries": 2
+  },
+  "after_last_request": {
+   "cpu_ms": 4,
+   "wall_ms": 4,
+   "entries": 1
+  }
+ },
+ "input_attachments_detail": {
+  "slowest_producer": "skill_listing",
+  "slowest_producer_ms": 2,
+  "cpu_ms": 3,
+  "major_faults": 0,
+  "setup_ms": 0,
+  "prompt_producers_ms": 0,
+  "ambient_start_ms": 0,
+  "ambient_wait_ms": 1,
+  "render_ms": 0,
+  "producers": 45,
+  "token_counts": 0
+ },
+ "tool_schema_build_detail": {
+  "betas_ms": 0,
+  "waits_ms": 1,
+  "placement_ms": 1,
+  "render_ms": 3,
+  "after_ms": 0,
+  "other_ms": 0,
+  "tools": 16,
+  "new_schemas": 16
+ },
+ "message_normalization_detail": {
+  "before_ms": 0,
+  "normalize_ms": 2,
+  "images_ms": 0,
+  "post_process_ms": 0,
+  "after_ms": 0,
+  "other_ms": 0,
+  "messages": 71,
+  "wire_messages": 31
+ },
+ "request_build_detail": {
+  "records_ms": 0,
+  "system_ms": 0,
+  "headers_ms": 0,
+  "cache_break_record_ms": 1,
+  "plans_ms": 1,
+  "retry_setup_ms": 0,
+  "sent_build_ms": 2,
+  "record_attempt_ms": 0,
+  "other_ms": 0,
+  "sent_build_safety_context_ms": 0,
+  "sent_build_cache_breakpoints_ms": 0,
+  "sent_build_surrogate_scan_ms": 0
+ },
+ "first_content_frame_ms": 532,
+ "time_to_request_from_spawn_ms": 10446092,
+ "warm_spare_claimed": false,
+ "flag_fetch_kick": "not_asked_warm",
+ "time_origin_ms": 1798207000351.8738,
+ "queued_turn_count": 0,
+ "result_index": 0,
+ "process_start_tuning": 0
+}

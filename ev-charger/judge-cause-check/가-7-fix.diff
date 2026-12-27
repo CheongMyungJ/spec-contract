@@ -1,0 +1,226 @@
+--- first
++++ fixed
+@@ -123,4 +123,6 @@
+     int32_t hot_cap_da;
+     int32_t tap_age;
++    uint32_t tap_min;
++    uint32_t retap_min;
+     int charged;
+     int expired;
+@@ -129,4 +131,7 @@
+     int boosting;
+     int32_t boost_ticks;
++    int gives_way;
++    int takes_over;
++    int32_t give_age;
+ } conn_t;
+ static conn_t s_conn[CONNECTORS];
+@@ -140,4 +145,8 @@
+ static int32_t s_pending;
+ static int32_t s_pending_age;
++static uint32_t s_pending_min;
++static uint32_t s_minutes;
++static int32_t s_prev_clock;
++static int s_clock_ok;
+ static int s_prev_reset;
+ static int32_t s_sun_alone;
+@@ -160,4 +169,6 @@
+     c->retap_age = 0;
+     c->tap_age = 0;
++    c->tap_min = 0;
++    c->retap_min = 0;
+     c->charged = 0;
+ }
+@@ -206,5 +217,12 @@
+         c->boosting = 0;
+         c->boost_ticks = 0;
+-    }
++        c->gives_way = 0;
++        c->takes_over = 0;
++        c->give_age = RESUME_COUNT;
++    }
++    s_pending_min = 0;
++    s_minutes = 0;
++    s_prev_clock = -1;
++    s_clock_ok = 0;
+     s_prev_reset = 1;
+     s_sun_alone = 0;
+@@ -373,4 +391,14 @@
+     return min >= 0 && min < DAY_MIN;
+ }
++static void update_minutes(int32_t clock_min)
++{
++    s_clock_ok = is_time(clock_min);
++    if (s_clock_ok) {
++        if (s_prev_clock >= 0) {
++            s_minutes += (uint32_t)((clock_min - s_prev_clock + DAY_MIN) % DAY_MIN);
++        }
++        s_prev_clock = clock_min;
++    }
++}
+ static int in_window(int32_t now, int32_t start, int32_t end)
+ {
+@@ -407,9 +435,14 @@
+     return sun;
+ }
++static int day_passed(const conn_t *c)
++{
++    const uint32_t minutes = s_minutes - c->tap_min;
++    return minutes >= DAY_MIN || ((!s_clock_ok || minutes == 0) && c->tap_age > EXPIRE_TICKS);
++}
+ static int is_expired(const conn_t *c, const conn_t *other)
+ {
+     const int waiting_sun = s_sun_alone < SUN_COUNT ||
+                             (other->solar && other->state == ST_CHARGE && s_sun_both < SUN_COUNT);
+-    return c->user != 0 && c->tap_age > EXPIRE_TICKS && !c->charged &&
++    return c->user != 0 && day_passed(c) && !c->charged &&
+            c->state == ST_PAUSE && c->solar && waiting_sun;
+ }
+@@ -420,7 +453,8 @@
+         c->retapped = 0;
+         c->tap_age = c->retap_age;
+-    }
+-}
+-static void authorize(conn_t *c, int32_t card, int32_t ticks)
++        c->tap_min = c->retap_min;
++    }
++}
++static void authorize(conn_t *c, int32_t card, int32_t ticks, uint32_t minutes)
+ {
+     c->user = card;
+@@ -429,4 +463,5 @@
+     c->auth_changed = 1;
+     c->tap_age = ticks;
++    c->tap_min = minutes;
+     c->charged = 0;
+ }
+@@ -436,4 +471,5 @@
+         c->auth_age = 0;
+         c->tap_age = 0;
++        c->tap_min = s_minutes;
+     } else if (c->locked || c->state != ST_NONE) {
+         c->ending = 1;
+@@ -441,4 +477,5 @@
+         c->retapped = 1;
+         c->retap_age = 0;
++        c->retap_min = s_minutes;
+     }
+ }
+@@ -463,5 +500,5 @@
+     }
+     if (vacant == 0 && temporaries == 1) {
+-        authorize(temporary, card, 0);
++        authorize(temporary, card, 0, s_minutes);
+         if (s_pending == card) {
+             s_pending = 0;
+@@ -470,4 +507,5 @@
+         s_pending = card;
+         s_pending_age = 0;
++        s_pending_min = s_minutes;
+     }
+ }
+@@ -544,5 +582,5 @@
+         conn_t *target = pending_target(in, sched);
+         if (target) {
+-            authorize(target, s_pending, s_pending_age);
++            authorize(target, s_pending, s_pending_age, s_pending_min);
+             s_pending = 0;
+         }
+@@ -736,4 +774,8 @@
+     return !s_conn[me].solar || (shared ? s_sun_both : s_sun_alone) >= SUN_COUNT;
+ }
++static int continues(const conn_t *c, state_t next)
++{
++    return next == ST_HOPE && c->state == ST_CHARGE && c->fault == FAULT_NONE && !c->sun_rest;
++}
+ static int can_attach(const conn_t *c, state_t next, int32_t spare, int32_t sun, int resume)
+ {
+@@ -750,6 +792,5 @@
+     int i;
+     for (i = 0; i < CONNECTORS; i++) {
+-        const int other_charging = (next[1 - i] == ST_HOPE && s_conn[1 - i].state == ST_CHARGE &&
+-                                    s_conn[1 - i].fault == FAULT_NONE && !s_conn[1 - i].sun_rest);
++        const int other_charging = continues(&s_conn[1 - i], next[1 - i]);
+         if (accepted[i]) {
+             s_conn[i].gap_left = 0;
+@@ -793,4 +834,32 @@
+         s_conn[ahead[0] ? 0 : 1].sun_rest = 1;
+     }
++}
++static void judge_priority(const state_t next[], const int resume[], int ahead[],
++                           int32_t spare, int32_t sun)
++{
++    const int sunny = s_conn[0].solar ? 0 : 1;
++    conn_t *c = &s_conn[sunny];
++    conn_t *other = &s_conn[1 - sunny];
++    int running;
++    c->gives_way = c->takes_over = 0;
++    other->gives_way = other->takes_over = 0;
++    if (c->solar == other->solar || spare >= CONNECTORS * SPARE_MIN_DA || sun < SUN_MIN_DA ||
++        !depends_on_sun(c, next[sunny], spare) ||
++        next[1 - sunny] != ST_HOPE || other->fault != FAULT_NONE) {
++        return;
++    }
++    if (c->state != ST_CHARGE) {
++        if (!can_attach(c, next[sunny], spare, sun, resume[sunny])) {
++            return;
++        }
++        running = continues(other, next[1 - sunny]);
++        if (c->yield_left > 0 || (running && c->gap_left > 0)) {
++            c->takes_over = running;
++            return;
++        }
++        ahead[sunny] = 0;
++    }
++    other->gives_way = 1;
++    other->give_age = 0;
+ }
+ static int32_t sun_cap(const int sharing[], int32_t sun)
+@@ -826,4 +895,7 @@
+         return ST_PAUSE;
+     }
++    if (c->gives_way) {
++        return ST_PAUSE;
++    }
+     if (c->state == ST_CHARGE) {
+         return ST_CHARGE;
+@@ -834,4 +906,7 @@
+     if (!other_ahead) {
+         return ST_CHARGE;
++    }
++    if (c->takes_over) {
++        return hold;
+     }
+     if (c->state == ST_JOIN) {
+@@ -898,5 +973,6 @@
+     }
+     if (next == ST_PAUSE && prev != ST_PAUSE) {
+-        note_pause(c, prev == ST_CHARGE && s_load_known && c->fault == FAULT_NONE && !c->sun_rest);
++        note_pause(c, prev == ST_CHARGE && s_load_known && c->fault == FAULT_NONE && !c->sun_rest &&
++                      !c->gives_way);
+         c->gap_left = 0;
+     }
+@@ -977,4 +1053,5 @@
+         age(&c->lowered_age, LOWERED_TICKS);
+         age(&c->join_ticks, JOIN_TICKS);
++        age(&c->give_age, RESUME_COUNT);
+         count_down(&c->gap_left);
+         count_down(&c->yield_left);
+@@ -988,4 +1065,5 @@
+     }
+     s_prev_reset = reset;
++    update_minutes(in->clock_min);
+     find_trips(ci, spare, trip);
+     for (i = 0; i < CONNECTORS; i++) {
+@@ -1001,7 +1079,11 @@
+     for (i = 0; i < CONNECTORS; i++) {
+         resume[i] = resume_ready(&s_conn[i], spare) && sun_ready(i, next, spare);
++        if (s_conn[i].give_age < RESUME_COUNT && continues(&s_conn[1 - i], next[1 - i])) {
++            resume[i] = 0;
++        }
+     }
+     take_turns(next, accepted, resume, spare, sun, ahead);
+     judge_attaching(next, resume, ahead, spare, sun);
++    judge_priority(next, resume, ahead, spare, sun);
+     for (i = 0; i < CONNECTORS; i++) {
+         if (next[i] == ST_HOPE) {

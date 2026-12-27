@@ -1,0 +1,71 @@
+--- first
++++ fixed
+@@ -91,4 +91,6 @@
+ static int32_t pending_card;
+ static int32_t pending_left;
++static int32_t earlier_card;
++static int32_t earlier_left;
+ static int32_t card_msg;
+ static int32_t msg_cycles;
+@@ -116,4 +118,6 @@
+     pending_card = 0;
+     pending_left = 0;
++    earlier_card = 0;
++    earlier_left = 0;
+     card_msg = MSG_NONE;
+     msg_cycles = MSG_MIN_CYCLES;
+@@ -183,4 +187,10 @@
+     if (pending_left == 0) {
+         pending_card = 0;
++    }
++    if (earlier_left > 0) {
++        earlier_left--;
++    }
++    if (earlier_left == 0) {
++        earlier_card = 0;
+     }
+     for (int i = 0; i < CONNECTORS; i++) {
+@@ -230,4 +240,8 @@
+         return MSG_REJECTED;
+     }
++    if (pending_card != card) {
++        earlier_card = pending_card;
++        earlier_left = pending_left;
++    }
+     pending_card = card;
+     pending_left = CARD_HOLD_CYCLES;
+@@ -258,4 +272,8 @@
+     return (ci->car == CAR_NOT_READY || ci->car == CAR_REQUEST) && !is_cable_bad(ci);
+ }
++static int is_claiming(const conn_t *c, const conn_in_t *ci)
++{
++    return ci->start_request && c->user == 0 && is_startable(ci);
++}
+ static int pick_card_owner(const conn_in_t ci[CONNECTORS])
+ {
+@@ -263,5 +281,5 @@
+     int targets = 0;
+     for (int i = 0; i < CONNECTORS; i++) {
+-        if (ci[i].start_request && conns[i].user == 0 && is_startable(&ci[i])) {
++        if (is_claiming(&conns[i], &ci[i])) {
+             return i;
+         }
+@@ -278,4 +296,11 @@
+ static void authorize(conn_in_t ci[CONNECTORS])
+ {
++    if (pending_card != 0 && earlier_card != 0 &&
++        is_claiming(&conns[0], &ci[0]) && is_claiming(&conns[1], &ci[1])) {
++        conns[0].user = earlier_card;
++        ci[0].authorized = 1;
++        earlier_card = 0;
++        earlier_left = 0;
++    }
+     const int owner = (pending_card != 0) ? pick_card_owner(ci) : -1;
+     if (owner >= 0) {
+@@ -284,4 +309,6 @@
+         pending_card = 0;
+         pending_left = 0;
++        earlier_card = 0;
++        earlier_left = 0;
+     }
+ }

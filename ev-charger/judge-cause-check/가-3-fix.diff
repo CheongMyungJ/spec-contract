@@ -1,0 +1,198 @@
+--- first
++++ fixed
+@@ -16,4 +16,7 @@
+ #define WAIT_MAX_TICKS 600
+ #define JOIN_TICKS 10
++#define RESUME_GAP_TICKS 100
++#define START_GAP_TICKS 300
++#define YIELD_TICKS 6000
+ #define LOWERED_TICKS 50
+ #define LIMIT_MIN_DA 100
+@@ -29,4 +32,5 @@
+     ST_NONE,
+     ST_WAIT,
++    ST_TURN,
+     ST_JOIN,
+     ST_CHARGE,
+@@ -47,4 +51,7 @@
+     int32_t wait_ticks;
+     int32_t join_ticks;
++    int32_t gap_left;
++    int was_full;
++    int32_t yield_left;
+     int32_t over_count;
+     int32_t lowered_age;
+@@ -76,4 +83,7 @@
+         c->wait_ticks = 0;
+         c->join_ticks = 0;
++        c->gap_left = 0;
++        c->was_full = 0;
++        c->yield_left = 0;
+         c->over_count = 0;
+         c->lowered_age = LOWERED_TICKS + 1;
+@@ -92,4 +102,10 @@
+ {
+     return (a < b) ? a : b;
++}
++static void count_down(int32_t *left)
++{
++    if (*left > 0) {
++        (*left)--;
++    }
+ }
+ static void age(int32_t *ticks, int32_t limit)
+@@ -174,5 +190,5 @@
+     return (in->cable_da >= CABLE_MIN_DA) ? ST_HOPE : ST_NONE;
+ }
+-static state_t decide(conn_t *c, const conn_in_t *in, int trip)
++static state_t decide(conn_t *c, const conn_in_t *in, int trip, int *accepted)
+ {
+     const int pressed = in->start && !c->prev_start;
+@@ -180,4 +196,5 @@
+     const int rearm = c->rearm && in->start && in->car == CAR_REQUEST;
+     c->rearm = 0;
++    *accepted = 0;
+     if (in->car != CAR_NOT_READY && in->car != CAR_REQUEST) {
+         return ST_NONE;
+@@ -186,5 +203,5 @@
+         return ST_NONE;
+     }
+-    if ((charging || c->state == ST_JOIN || c->state == ST_PAUSE) &&
++    if ((charging || c->state == ST_TURN || c->state == ST_JOIN || c->state == ST_PAUSE) &&
+         in->cable_da < CABLE_MIN_DA) {
+         return ST_NONE;
+@@ -206,11 +223,13 @@
+         return (in->car == CAR_REQUEST) ? ST_HOPE : ST_PAUSE;
+     }
+-    if (c->state == ST_JOIN) {
++    if (c->state == ST_TURN || c->state == ST_JOIN) {
+         c->wait_ticks = 0;
+         return (in->car == CAR_REQUEST) ? ST_HOPE : ST_WAIT;
+     }
+     if (pressed || rearm) {
++        state_t next = begin(in);
+         c->wait_ticks = 0;
+-        return begin(in);
++        *accepted = (pressed && next != ST_NONE);
++        return next;
+     }
+     if (c->state == ST_WAIT && c->wait_ticks < WAIT_MAX_TICKS) {
+@@ -228,7 +247,47 @@
+     return each;
+ }
+-static state_t settle(int me, const conn_in_t in[], int32_t spare, int resume, int other_goes_on)
++static int can_attach(const conn_t *c, state_t next, int32_t spare, int resume)
++{
++    return next == ST_HOPE && spare >= SPARE_MIN_DA && c->state != ST_CHARGE &&
++           (c->state != ST_PAUSE || resume);
++}
++static void take_turns(const state_t next[], const int accepted[], const int resume[],
++                       int32_t spare, int ahead[])
++{
++    conn_t *a = &s_conn[0];
++    conn_t *b = &s_conn[1];
++    const int a_can = can_attach(a, next[0], spare, resume[0]);
++    const int b_can = can_attach(b, next[1], spare, resume[1]);
++    int i;
++    for (i = 0; i < CONNECTORS; i++) {
++        const int other_charging = (next[1 - i] == ST_HOPE && s_conn[1 - i].state == ST_CHARGE);
++        if (accepted[i]) {
++            s_conn[i].gap_left = 0;
++            s_conn[i].yield_left = (s_conn[i].was_full && other_charging) ? YIELD_TICKS : 0;
++        }
++        ahead[i] = other_charging && spare >= SPARE_MIN_DA;
++    }
++    if (accepted[0] && accepted[1]) {
++        b->gap_left = START_GAP_TICKS;
++    }
++    if (a->state == ST_PAUSE && b->state == ST_PAUSE && a_can && b_can && a->yield_left > 0) {
++        a->gap_left = RESUME_GAP_TICKS;
++    } else if (a->state == ST_PAUSE && a_can &&
++               b->state == ST_PAUSE && (next[1] == ST_PAUSE || next[1] == ST_HOPE)) {
++        b->gap_left = RESUME_GAP_TICKS;
++    }
++    if (a_can && b_can) {
++        if (a->gap_left > 0 || a->yield_left > 0) {
++            ahead[0] = 1;
++        } else if (b->gap_left > 0 || b->yield_left > 0) {
++            ahead[1] = 1;
++        }
++    }
++}
++static state_t settle(int me, const conn_in_t in[], int32_t spare, int resume, int other_ahead)
+ {
+     const conn_t *c = &s_conn[me];
++    const int32_t left = (c->gap_left > c->yield_left) ? c->gap_left : c->yield_left;
++    const state_t hold = (c->state == ST_PAUSE) ? ST_PAUSE : ST_TURN;
+     int32_t other_offer;
+     if (spare < SPARE_MIN_DA) {
+@@ -241,5 +300,5 @@
+         return ST_PAUSE;
+     }
+-    if (!other_goes_on) {
++    if (!other_ahead) {
+         return ST_CHARGE;
+     }
+@@ -247,7 +306,13 @@
+         return (c->join_ticks >= JOIN_TICKS) ? ST_CHARGE : ST_JOIN;
+     }
++    if (left > JOIN_TICKS) {
++        return hold;
++    }
+     other_offer = min32(next_share(spare, CONNECTORS, 1),
+                         min32(OFFER_MAX_DA, min32(in[0].cable_da, in[1].cable_da)));
+-    return (other_offer < s_conn[1 - me].offer_da) ? ST_JOIN : ST_CHARGE;
++    if (other_offer < s_conn[1 - me].offer_da) {
++        return ST_JOIN;
++    }
++    return (left > 0) ? hold : ST_CHARGE;
+ }
+ static void note_pause(conn_t *c, int counted)
+@@ -293,4 +358,12 @@
+     if (next == ST_PAUSE && prev != ST_PAUSE) {
+         note_pause(c, prev == ST_CHARGE && s_load_known);
++        c->gap_left = 0;
++    }
++    if (next == ST_CHARGE || next == ST_NONE) {
++        c->gap_left = 0;
++        c->yield_left = 0;
++    }
++    if (next == ST_CHARGE) {
++        c->was_full = 0;
+     }
+     if (next == ST_JOIN && prev != ST_JOIN) {
+@@ -323,5 +396,6 @@
+     int trip[CONNECTORS];
+     int resume[CONNECTORS];
+-    int goes_on[CONNECTORS];
++    int accepted[CONNECTORS];
++    int ahead[CONNECTORS];
+     state_t next[CONNECTORS];
+     int32_t offer;
+@@ -333,6 +407,11 @@
+         age(&c->lowered_age, LOWERED_TICKS);
+         age(&c->join_ticks, JOIN_TICKS);
++        count_down(&c->gap_left);
++        count_down(&c->yield_left);
+         if (ci[i].car < CAR_NOT_READY || ci[i].car > CAR_FULL) {
+             forget_pauses(c);
++            c->was_full = 0;
++        } else if (ci[i].car == CAR_FULL) {
++            c->was_full = 1;
+         }
+     }
+@@ -340,10 +419,10 @@
+     for (i = 0; i < CONNECTORS; i++) {
+         resume[i] = resume_ready(&s_conn[i], spare);
+-        next[i] = decide(&s_conn[i], &ci[i], trip[i]);
+-        goes_on[i] = (next[i] == ST_HOPE && s_conn[i].state == ST_CHARGE && spare >= SPARE_MIN_DA);
+-    }
++        next[i] = decide(&s_conn[i], &ci[i], trip[i], &accepted[i]);
++    }
++    take_turns(next, accepted, resume, spare, ahead);
+     for (i = 0; i < CONNECTORS; i++) {
+         if (next[i] == ST_HOPE) {
+-            next[i] = settle(i, ci, spare, resume[i], goes_on[1 - i]);
++            next[i] = settle(i, ci, spare, resume[i], ahead[i]);
+         }
+     }

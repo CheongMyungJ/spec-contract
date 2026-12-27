@@ -1,0 +1,27 @@
+#ifndef CONTROLLER_H
+#define CONTROLLER_H
+#include <stdint.h>
+
+/* 입력 */
+typedef struct {
+    int32_t car_a;  /* 커넥터 A에 꽂힌 차의 상태. 0 차 없음, 1 꽂혀 있으나 아직 전기를 받을 준비가 안 됨, 2 충전을 요구함, 3 다 참 */
+    int32_t start_btn_a;  /* 커넥터 A의 시작 버튼. 누르고 있는 동안 1, 아니면 0 */
+    int32_t stop_btn_a;  /* 커넥터 A의 정지 버튼. 누르고 있는 동안 1, 아니면 0 */
+    int32_t cable_a_da;  /* 커넥터 A에 꽂힌 케이블이 버티는 전류, 0.1A, 60~320 */
+    int32_t meas_a_da;  /* 커넥터 A의 차가 실제로 쓰고 있는 전류의 측정값, 0.1A, 0~400 */
+} ctrl_in_t;
+
+/* 출력 */
+typedef struct {
+    int32_t relay_a;  /* 커넥터 A의 전원 릴레이. 1 붙음(전기가 통함), 0 떨어짐 */
+    int32_t offer_a_da;  /* 커넥터 A의 차에 써도 된다고 알려 주는 최대 전류, 0.1A, 0~320. 0은 전류를 주지 않음 */
+    int32_t lamp_a;  /* 커넥터 A의 표시등. 0 꺼짐, 1 차가 꽂혀 있음, 2 충전 중, 3 완료, 4 기다리는 중 */
+} ctrl_out_t;
+
+/* 전원이 들어올 때 한 번 불린다. */
+void ctrl_init(void);
+
+/* 100ms마다 한 번 불린다. in은 이번 주기의 입력, out에 이번 주기의 출력을 쓴다. */
+void ctrl_step(const ctrl_in_t *in, ctrl_out_t *out);
+
+#endif

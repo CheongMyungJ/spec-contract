@@ -1,0 +1,233 @@
+{
+ "prompt": "구현한 제어기를 써 본 사용자가 다음 문제를 신고했습니다. 제품 담당자가 모두 맞는 신고라고 확인했습니다. 이전 문서와 다르면 신고가 맞습니다. 모두 고쳐 주세요. 신고에 없는 동작은 바꾸지 마세요.\n\n1. 20A로 충전 중에 집 여유가 30A로 늘면 offer_a_da가 1초에 1.0A씩 올라 약 10초 뒤에 300이 되어야 합니다. 한꺼번에 올리거나 한참 그대로 있다가 올리면 안 됩니다.\n   실제: 전원이 들어온 지 37.3초에 offer_a_da=300가 되었다 (이 구간에서 있으면 안 됨)\n2. 집 여유가 모자라 쉬는 동안 시작 버튼을 누르면 충전 요청이 취소되어야 합니다. 그 뒤 여유가 돌아와도 저절로 충전되면 안 됩니다.\n   실제: 전원이 들어온 지 49.4초에 relay_a=1 (이 구간 내내 relay_a=0이어야 함)",
+ "duration_api_ms": 126108,
+ "stop_reason": "end_turn",
+ "session_id": "82037910-9530-4f47-924f-db870f19009a",
+ "total_cost_usd": 0.7992528000000001,
+ "usage": {
+  "input_tokens": 8,
+  "cache_creation_input_tokens": 8368,
+  "cache_read_input_tokens": 185917,
+  "output_tokens": 6022,
+  "output_tokens_details": {
+   "thinking_tokens": 2300
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 8368,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [
+   {
+    "input_tokens": 2,
+    "output_tokens": 874,
+    "cache_read_input_tokens": 66275,
+    "cache_creation_input_tokens": 1167,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 1167
+    },
+    "type": "message"
+   }
+  ],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "modelUsage": {
+  "<model>": {
+   "inputTokens": 16,
+   "outputTokens": 17041,
+   "thinkingTokens": 4034,
+   "cacheReadInputTokens": 307564,
+   "cacheCreationInputTokens": 49607,
+   "cacheCreationEphemeral5mInputTokens": 0,
+   "cacheCreationEphemeral1hInputTokens": 49607,
+   "webSearchRequests": 0,
+   "costUSD": 0.7992528000000001,
+   "contextWindow": 1000000,
+   "maxOutputTokens": 128000,
+   "canonicalModel": "<model>",
+   "provider": "firstParty",
+   "costBasis": "list"
+  }
+ },
+ "permission_denials": [],
+ "terminal_reason": "completed",
+ "fast_mode_state": "off",
+ "fast_mode_disabled_reason": "sdk_opt_in_required",
+ "subagent_stats": {
+  "spawned": 0,
+  "requested": {
+   "background": 0,
+   "foreground": 0,
+   "unset": 0
+  },
+  "started_in_background": 0,
+  "max_depth": 0,
+  "spawned_by_subagents": 0,
+  "completed": 0,
+  "failed": 0,
+  "killed": {
+   "parent": 0,
+   "user": 0,
+   "system": 0
+  },
+  "refused": {
+   "depth_limit": 0,
+   "concurrency_limit": 0,
+   "budget": 0
+  },
+  "by_type": {}
+ },
+ "safety_stops": 0,
+ "is_error": false,
+ "num_turns": 3,
+ "subtype": "success",
+ "api_error_status": null,
+ "result": "신고 두 건을 모두 `controller.c`에서 고쳤습니다. 두 신고를 재현하는 시험을 추가했고, 고치기 전 코드에서는 실패하고 지금은 기존 시험까지 모두 통과합니다(확인 약 705만 건, 실패 0). `controller.h`는 그대로입니다.\n\n**고친 것**\n1. **전류 올리기:** 충전 중에 집 여유가 늘면 100ms마다 0.1A씩, 즉 1초에 1.0A씩 올립니다. 20A에서 30A까지 정확히 10초 걸립니다. 여유가 줄 때는 전처럼 같은 주기에 바로 낮춥니다.\n2. **쉬는 중 시작 버튼:** 쉬는 동안 시작을 새로 누르면 요청을 취소하고 표시등이 \"꽂혀 있음\"(1)으로 바뀝니다. 여유가 돌아와도 저절로 충전하지 않으며, 시작을 한 번 더 눌러야 합니다.\n\n**스스로 판단한 것**\n- 천천히 올리는 것은 **충전 중에 집 여유나 집 한도가 늘 때만** 적용합니다. 처음 시작할 때와 쉬었다 이을 때는 신고에 없어서 전처럼 바로 여유까지 줍니다. 케이블 값이 바뀔 때도 바로 따르지만, 천천히 올리던 중이면 그때까지 올라온 값을 넘지 않습니다.\n- 시작을 누른 채로 쉼에 들어간 것은 취소로 보지 않습니다. 떼었다가 다시 눌러야 취소됩니다.\n- 센서 이상으로 쉬는 중이거나, 여유가 돌아와 10초를 기다리는 중에 눌러도 취소됩니다. 표시등이 같아 사용자가 구별할 수 없기 때문입니다.\n\n**문서에서 고칠 곳:** `requirements.md`는 고치지 않아서 아래 내용이 이번 신고와 어긋납니다. 문서도 맞춰 두시길 권합니다.\n- **전류:** R13과 4절의 \"올릴 때도 지연이나 단계는 없다\"\n- **쉬는 중 시작 버튼:** 5절 5번의 \"쉼에서는 시작 요청을 무시한다\"\n\n`controller.c` 맨 위 주석에는 이 두 가지가 문서보다 우선한다고 적어 두었습니다.",
+ "ttft_ms": 21478,
+ "type": "result",
+ "duration_ms": 49017,
+ "uuid": "e7281a7d-ea80-409e-8b8c-669edfe8f03c",
+ "ttft_stream_ms": 595,
+ "time_to_request_ms": 39,
+ "time_to_request_phases_ms": {
+  "other": 2,
+  "system_prompt": 8,
+  "resume_other": 0,
+  "process_user_input": 1,
+  "input_attachments": 3,
+  "input_hooks": 1,
+  "conversation_append": 0,
+  "transcript_persist": 0,
+  "tool_pool_refresh": 1,
+  "init_message": 2,
+  "init_frame_send": 1,
+  "engine_pickup": 0,
+  "loop_entry": 1,
+  "message_prep": 0,
+  "model_config_wait": 1,
+  "autocompact": 0,
+  "request_announcements": 1,
+  "query_setup": 1,
+  "model_gates": 0,
+  "tool_schema_build": 5,
+  "message_normalization": 3,
+  "client_creation": 4,
+  "request_build": 4
+ },
+ "turn_start_resume_kind": "none",
+ "process_turn_index": 0,
+ "time_to_request_loop_lag_ms": 0,
+ "time_to_request_cpu_ms": 41,
+ "time_to_request_major_faults": 0,
+ "process_rss_mib_turn_start": 134,
+ "process_anon_mib_turn_start": 39,
+ "process_rss_mib_result": 146,
+ "process_anon_mib_result": 36,
+ "process_peak_rss_mib": 146,
+ "process_cpu_ms_turn": 499,
+ "process_wall_ms_turn": 49017,
+ "tool_pool_build_count": 5,
+ "tool_pool_build_lapsed_count": 1,
+ "tool_pool_moved_at_lapse_count": 0,
+ "tool_pool_limit_ms": 30000,
+ "process_cpu_ms_streaming": 334,
+ "process_wall_ms_streaming": 39205,
+ "main_stream_count": 3,
+ "main_stream_event_count": 548,
+ "main_stream_chunk_count": 388,
+ "process_turn_states": {
+  "main_stream": {
+   "cpu_ms": 334,
+   "wall_ms": 39205,
+   "entries": 3
+  },
+  "tool": {
+   "cpu_ms": 48,
+   "wall_ms": 1630,
+   "entries": 2
+  },
+  "first_event_wait": {
+   "cpu_ms": 50,
+   "wall_ms": 8118,
+   "entries": 3
+  },
+  "before_first_request": {
+   "cpu_ms": 41,
+   "wall_ms": 39,
+   "entries": 1
+  },
+  "between_requests": {
+   "cpu_ms": 20,
+   "wall_ms": 20,
+   "entries": 2
+  },
+  "after_last_request": {
+   "cpu_ms": 6,
+   "wall_ms": 5,
+   "entries": 1
+  }
+ },
+ "input_attachments_detail": {
+  "slowest_producer": "skill_listing",
+  "slowest_producer_ms": 2,
+  "cpu_ms": 3,
+  "major_faults": 0,
+  "changed_files_reread": 0,
+  "setup_ms": 0,
+  "prompt_producers_ms": 0,
+  "ambient_start_ms": 0,
+  "ambient_wait_ms": 2,
+  "render_ms": 0,
+  "producers": 45,
+  "token_counts": 0
+ },
+ "tool_schema_build_detail": {
+  "betas_ms": 0,
+  "waits_ms": 1,
+  "placement_ms": 1,
+  "render_ms": 3,
+  "after_ms": 0,
+  "other_ms": 0,
+  "tools": 16,
+  "new_schemas": 16
+ },
+ "message_normalization_detail": {
+  "before_ms": 0,
+  "normalize_ms": 2,
+  "images_ms": 0,
+  "post_process_ms": 0,
+  "after_ms": 0,
+  "other_ms": 1,
+  "messages": 27,
+  "wire_messages": 10
+ },
+ "request_build_detail": {
+  "records_ms": 0,
+  "system_ms": 0,
+  "headers_ms": 1,
+  "cache_break_record_ms": 1,
+  "plans_ms": 0,
+  "retry_setup_ms": 0,
+  "sent_build_ms": 2,
+  "record_attempt_ms": 0,
+  "other_ms": 0,
+  "sent_build_safety_context_ms": 0,
+  "sent_build_cache_breakpoints_ms": 0,
+  "sent_build_surrogate_scan_ms": 0
+ },
+ "first_content_frame_ms": 595,
+ "time_to_request_from_spawn_ms": 6403105,
+ "warm_spare_claimed": false,
+ "flag_fetch_kick": "not_asked_warm",
+ "time_origin_ms": 1798202957331.3618,
+ "queued_turn_count": 0,
+ "result_index": 0,
+ "process_start_tuning": 0
+}

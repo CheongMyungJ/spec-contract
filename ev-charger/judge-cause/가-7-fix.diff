@@ -1,0 +1,67 @@
+--- first
++++ fixed
+@@ -42,4 +42,5 @@
+ #define SHORT_OVER_MS (SHORT_LIMIT_MS + STEP_MS)
+ #define AUTH_LIMIT_MS 86400000
++#define DAY_MIN 1440
+ enum { CONN_A = 0, CONN_B = 1, CONN_COUNT = 2 };
+ #define FOR_EACH_CONN(k) for (int k = CONN_A; k < CONN_COUNT; k++)
+@@ -84,4 +85,5 @@
+     bool sun_only;
+     int32_t auth_age_ms;
++    int32_t auth_age_min;
+ } conn_state_t;
+ typedef struct {
+@@ -93,4 +95,5 @@
+     int32_t card_wait;
+     int32_t card_age_ms;
++    int32_t card_age_min;
+     int32_t card_msg;
+     int32_t clock_held;
+@@ -110,4 +113,6 @@
+     bool start_bind;
+     int32_t bind_age_ms;
++    int32_t bind_age_min;
++    int32_t clock_step_min;
+     bool sun_enough;
+     int32_t short_now_ms;
+@@ -232,5 +237,7 @@
+ {
+     n->sun_mode = n->solar_on && !n->open;
+-    n->expire = p->auth_age_ms >= AUTH_LIMIT_MS && n->solar_on && !n->sched_on;
++    const bool day_over = p->auth_age_ms >= AUTH_LIMIT_MS ||
++                          (p->sun_only && p->auth_age_min + n->clock_step_min >= DAY_MIN);
++    n->expire = day_over && n->solar_on && !n->sched_on;
+     n->stop = n->stop && !p->lock;
+     n->start_press = n->start && !p->start_held;
+@@ -259,4 +266,5 @@
+                           n[k].start_use && plugged_not_full(n[k].car);
+         n[k].bind_age_ms = fresh ? 0 : p->card_age_ms + STEP_MS;
++        n[k].bind_age_min = fresh ? 0 : min_i32(p->card_age_min + n[k].clock_step_min, DAY_MIN);
+         used = used || n[k].start_bind;
+     }
+@@ -296,4 +304,5 @@
+     s.card_wait = keep ? live : CARD_NONE;
+     s.card_age_ms = keep && !fresh ? p->card_age_ms + STEP_MS : 0;
++    s.card_age_min = keep && !fresh ? min_i32(p->card_age_min + n[CONN_A].clock_step_min, DAY_MIN) : 0;
+     FOR_EACH_CONN(k) {
+         n[k].card_ok = !n[k].expire &&
+@@ -586,6 +595,9 @@
+     if (!c->sun_only) {
+         c->auth_age_ms = 0;
++        c->auth_age_min = 0;
+     } else {
+         c->auth_age_ms = n->start_bind ? n->bind_age_ms : tick(p->auth_age_ms, AUTH_LIMIT_MS);
++        c->auth_age_min = n->start_bind ? n->bind_age_min
++                                        : min_i32(p->auth_age_min + n->clock_step_min, DAY_MIN);
+     }
+ }
+@@ -610,4 +622,8 @@
+     find_window(&n[CONN_B], in->sched_on_b != 0, in->sched_start_b_min, in->sched_end_b_min,
+                 in->clock_min, p.clock_held);
++    const int32_t clock_step = in->clock_min - p.clock_held;
++    FOR_EACH_CONN(k) {
++        n[k].clock_step_min = clock_step < 0 ? clock_step + DAY_MIN : clock_step;
++    }
+     s.clock_held = in->clock_min;
+     const bool reset_press = in->reset_btn != 0 && !p.reset_held;

@@ -1,0 +1,72 @@
+--- first
++++ fixed
+@@ -17,4 +17,6 @@
+ #define LOAD_HOLD_TICKS 600u
+ #define ROOM_HOLD_TICKS 100u
++#define PAUSE_WINDOW_TICKS 36000u
++#define PAUSE_LONG_TICKS 3000u
+ typedef enum {
+     ST_IDLE,
+@@ -33,4 +35,6 @@
+ static int32_t last_offer_da;
+ static bool pause_from_charge;
++static bool pause_long;
++static uint32_t pause_age[2];
+ static uint32_t room_ticks;
+ static int32_t good_load_da;
+@@ -47,4 +51,7 @@
+     last_offer_da = 0;
+     pause_from_charge = false;
++    pause_long = false;
++    pause_age[0] = PAUSE_WINDOW_TICKS + 1u;
++    pause_age[1] = PAUSE_WINDOW_TICKS + 1u;
+     room_ticks = 0;
+     good_load_da = 0;
+@@ -107,4 +114,27 @@
+     prev_stop = stop;
+     return pressed || resumed;
++}
++static void age_pauses(void)
++{
++    for (int i = 0; i < 2; i++) {
++        if (pause_age[i] <= PAUSE_WINDOW_TICKS) {
++            pause_age[i]++;
++        }
++    }
++}
++static void begin_pause(void)
++{
++    state = ST_PAUSE;
++    pause_from_charge = true;
++    pause_long = pause_age[1] <= PAUSE_WINDOW_TICKS;
++    pause_age[1] = pause_age[0];
++    pause_age[0] = 0;
++}
++static bool pause_over(bool room_ok, bool held)
++{
++    if (!pause_from_charge) {
++        return room_ok;
++    }
++    return held && (!pause_long || pause_age[0] >= PAUSE_LONG_TICKS);
+ }
+ void ctrl_step(const ctrl_in_t *in, ctrl_out_t *out)
+@@ -124,4 +154,5 @@
+     const state_t ready_state = (car != CAR_REQUEST) ? ST_WAIT
+                               : room_ok ? ST_CHARGE : ST_PAUSE;
++    age_pauses();
+     if (state == ST_WAIT) {
+         wait_ticks++;
+@@ -137,9 +168,10 @@
+             state = ST_IDLE;
+         } else if (!room_ok) {
+-            state = ST_PAUSE;
+-            pause_from_charge = true;
++            begin_pause();
+         }
+     } else if (state == ST_PAUSE) {
+-        if (car == CAR_REQUEST && (pause_from_charge ? held : room_ok)) {
++        if (start) {
++            state = ST_IDLE;
++        } else if (car == CAR_REQUEST && pause_over(room_ok, held)) {
+             state = ST_CHARGE;
+         }

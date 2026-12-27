@@ -1,0 +1,83 @@
+--- first
++++ fixed
+@@ -46,5 +46,6 @@
+     SCHED_INSIDE,
+     SCHED_OUTSIDE,
+-    SCHED_UNKNOWN
++    SCHED_UNKNOWN,
++    SCHED_NEVER
+ } sched_t;
+ typedef struct {
+@@ -78,4 +79,6 @@
+     int sched_was_inside;
+     int sched_due;
++    int sched_ahead;
++    int sched_skip;
+ } conn_t;
+ enum { A, B, CONNS };
+@@ -119,4 +122,6 @@
+         c->sched_was_inside = 0;
+         c->sched_due = 0;
++        c->sched_ahead = 0;
++        c->sched_skip = 0;
+     }
+     load_da = 0;
+@@ -182,5 +187,5 @@
+     }
+     if (!is_minute(start) || !is_minute(end) || start == end) {
+-        return SCHED_OUTSIDE;
++        return SCHED_NEVER;
+     }
+     if (!is_minute(now)) {
+@@ -196,21 +201,40 @@
+ static int sched_request(conn_t *c, const conn_in_t *in, sched_t sched, int pressed)
+ {
++    const int no_car = in->car <= CAR_NONE || in->car > CAR_FULL;
++    const int stop = in->stop_btn != 0;
+     const int active = c->state == ST_CHARGING || is_waiting(c);
+     const int was_inside = c->sched_was_inside;
++    const int was_expecting = c->sched_ahead && !c->sched_skip && c->state == ST_PLUGGED;
+     if (sched != SCHED_UNKNOWN) {
+         c->sched_was_inside = sched == SCHED_INSIDE;
+     }
+-    if (sched == SCHED_OFF || sched == SCHED_OUTSIDE) {
++    c->sched_ahead = sched == SCHED_OUTSIDE || (sched == SCHED_UNKNOWN && !was_inside);
++    if (sched == SCHED_OFF) {
++        c->sched_due = 0;
++        c->sched_skip = 0;
++        return was_expecting && !no_car && in->car != CAR_FULL && !stop;
++    }
++    if (no_car) {
++        c->sched_skip = 0;
++    } else if (c->sched_ahead && stop && !c->prev_stop) {
++        c->sched_skip = 1;
++    }
++    if (sched == SCHED_OUTSIDE || sched == SCHED_NEVER) {
+         c->sched_due = 0;
+         return 0;
+     }
+-    if (sched == SCHED_INSIDE ? !was_inside && !active : was_inside && active) {
++    if (sched == SCHED_INSIDE && !was_inside) {
++        if (!active && !c->sched_skip) {
++            c->sched_due = 1;
++        }
++        c->sched_skip = 0;
++    } else if (sched == SCHED_UNKNOWN && was_inside && active) {
+         c->sched_due = 1;
+     }
+-    if (in->car <= CAR_NONE || in->car > CAR_FULL) {
++    if (no_car) {
+         c->sched_due = 1;
+         return 0;
+     }
+-    if (in->car == CAR_FULL || in->stop_btn != 0 || pressed) {
++    if (in->car == CAR_FULL || stop || pressed) {
+         c->sched_due = 0;
+     }
+@@ -236,5 +260,5 @@
+         return CAND_NO;
+     }
+-    if (sched == SCHED_OUTSIDE || sched == SCHED_UNKNOWN) {
++    if (sched != SCHED_OFF && sched != SCHED_INSIDE) {
+         c->state = ST_PLUGGED;
+         return CAND_NO;

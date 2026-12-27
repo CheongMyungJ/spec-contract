@@ -1,0 +1,94 @@
+--- first
++++ fixed
+@@ -111,5 +111,4 @@
+     uint8_t test_prev;
+     uint16_t test_left;
+-    uint8_t test_wait;
+     uint8_t testing;
+     uint8_t test_stop;
+@@ -877,7 +876,7 @@
+ }
+ static uint8_t update_rest(const uint8_t *ready, uint8_t any_on, uint8_t room_known, int32_t room,
+-                           uint8_t testing)
+-{
+-    uint8_t enough = room >= ROOM_MIN_DA || (any_on && testing);
++                           int32_t reserve)
++{
++    uint8_t enough = room >= ROOM_MIN_DA;
+     uint8_t hold = 0;
+     uint8_t i;
+@@ -890,6 +889,12 @@
+         if (!ready[i])
+             continue;
+-        if (room_known && !enough && !c->resting)
+-            begin_rest(c);
++        if (room_known && !enough && !c->resting) {
++            if (room + reserve >= ROOM_MIN_DA) {
++                c->resting = 1;
++                c->long_rest = 0;
++            } else {
++                begin_rest(c);
++            }
++        }
+         if (c->resting && (home.room_ticks <= RESUME_TICKS ||
+                            (c->long_rest && c->rest_age[0] < LONG_REST_TICKS)))
+@@ -908,5 +913,5 @@
+ }
+ static void share_current(const uint8_t *demand, const conn_in_t *ci,
+-                          uint8_t room_known, int32_t room, uint8_t testing,
++                          uint8_t room_known, int32_t room, int32_t reserve,
+                           uint8_t *run, int32_t *want)
+ {
+@@ -930,5 +935,5 @@
+         if (ready[i] && conns[i].on)
+             any_on = 1;
+-    if (update_rest(ready, any_on, room_known, room, testing)) {
++    if (update_rest(ready, any_on, room_known, room, reserve)) {
+         if (any_on) {
+             for (i = 0; i < CONNS; i++)
+@@ -1022,8 +1027,6 @@
+         if (!service || c->fault)
+             c->test_left = 0;
+-        else if (ci[i].test_pressed && c->test_left == 0 && !c->on) {
++        else if (ci[i].test_pressed && c->test_left == 0 && !c->on)
+             c->test_left = TEST_TICKS;
+-            c->test_wait = recent_offer(&conns[1 - i]) + TEST_DA > room ? YIELD_TICKS : 0;
+-        }
+     }
+     first = conns[1].test_left > 0 && conns[1].test_left < conns[0].test_left;
+@@ -1040,12 +1043,8 @@
+             left -= TEST_DA;
+             reserve += TEST_DA;
+-            if (c->test_wait > 0) {
+-                c->test_wait--;
+-            } else {
+-                c->testing = 1;
+-                c->test_left--;
+-                if (was && ci[i].meas > TEST_DA + OVER_MARGIN_DA)
+-                    reserve += ci[i].meas - TEST_DA;
+-            }
++            c->testing = 1;
++            c->test_left--;
++            if (was && ci[i].meas > TEST_DA + OVER_MARGIN_DA)
++                reserve += ci[i].meas - TEST_DA;
+         }
+         if (c->testing) {
+@@ -1146,10 +1145,8 @@
+     reserve = update_test(ci, service, room);
+     car_room = room - reserve;
+-    if (reserve > 0 && car_room < 0)
+-        car_room = 0;
+     for (i = 0; i < CONNS; i++) {
+         conn_t *c = &conns[i];
+         demand[i] = c->session && !c->fault && ci[i].car == CAR_CHARGE && ci[i].cable >= CABLE_MIN_DA;
+-        if (conns[i].test_left > 0 || conns[i].testing || conns[i].test_rest > 0 || conns[i].test_stop)
++        if (conns[i].testing || conns[i].test_rest > 0 || conns[i].test_stop)
+             demand[i] = 0;
+         demand[i] = !wait_for_power(c) && demand[i] && !wait_for_sun(c);
+@@ -1164,5 +1161,5 @@
+     if (minute_ok(in->clock_min))
+         clock_prev = in->clock_min;
+-    share_current(demand, ci, room_known, car_room, reserve > 0, run, want);
++    share_current(demand, ci, room_known, car_room, reserve, run, want);
+     first = conns[1].prio;
+     for (n = 0; n < CONNS; n++) {

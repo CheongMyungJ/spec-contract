@@ -1,0 +1,225 @@
+CHG-S30:
+  text: 케이블 16A, 차가 충전을 요구하고 있고 끊겨 있던 중 시작 버튼을 새로 누름 → 바로 충전 시작, 차에 16A를 알려 주고 충전 중 표시
+  given: {Car: Wants, StartBtn: true, StopBtn: false, Cable: 160, pre(Relay): false, pre(StartSeen): false}
+  expect: {Relay: true, Offer: 160, Lamp: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S31:
+  text: 충전 중 시작 버튼과 정지 버튼이 함께 눌림 → 바로 끊기고 꽂힘 표시
+  given: {Car: Wants, StartBtn: true, StopBtn: true, pre(Relay): true}
+  expect: {Relay: false, Offer: 0, Lamp: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S32:
+  text: 케이블 16A, 시작 버튼을 계속 누른 채 정지 버튼을 눌러 끊긴 뒤 정지 버튼만 뗌 → 바로 다시 16A로 충전, 충전 중 표시
+  given: {Car: Wants, StartBtn: true, StopBtn: false, Cable: 160, pre(HeldStart): true, pre(Relay): false}
+  expect: {Relay: true, Offer: 160, Lamp: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S33:
+  text: 케이블 16A, 충전 중 차가 16.1A를 쓴 지 4.9초째이고 버튼은 누르지 않음 → 계속 충전
+  given: {Car: Wants, StartBtn: false, StopBtn: false, Cable: 160, Meas: 161, pre(Relay): true, pre(Offer): 160}
+  expect: {Relay: true, Offer: 160, Lamp: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S34:
+  text: 케이블 16A, 차에 16A를 내주고 충전 중 차가 16.1A를 쓴 지 5초째이고 버튼은 누르지 않음 → 끊지 않고 계속 충전 (1.0A 넘게 많지 않으면 얼마나 이어져도 같음)
+  given: {Car: Wants, StartBtn: false, StopBtn: false, Cable: 160, Meas: 161, pre(Relay): true, pre(Offer): 160}
+  expect: {Relay: true, Offer: 160, Lamp: Charging, OverCount: 0}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S35:
+  text: 충전 중 차가 준비 안 됨으로 바뀌고 시작 버튼은 누르지 않음 → 끊기고 꽂힘 표시, 차에 0A를 알려 줌
+  given: {Car: NotReady, StartBtn: false, pre(Relay): true}
+  expect: {Relay: false, Offer: 0, Lamp: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S36:
+  text: 차가 요구를 거두어 충전이 끝나고 꽂힘 표시 중, 차가 다시 충전을 요구하지만 시작 버튼을 누르지 않음 → 끊긴 채 꽂힘 표시
+  given: {Car: Wants, StartBtn: false, pre(Lamp): Plugged}
+  expect: {Relay: false, Offer: 0, Lamp: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S37:
+  text: 충전 중 차가 다 찼다고 함 → 바로 끊기고 완료 표시
+  given: {Car: Full, pre(Relay): true}
+  expect: {Relay: false, Offer: 0, Lamp: Done}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S38:
+  text: 완료 표시 중 꽂아 둔 차가 다시 충전을 요구하지만 시작 버튼을 누르지 않음 → 끊긴 채 꽂힘 표시
+  given: {Car: Wants, StartBtn: false, pre(Lamp): Done}
+  expect: {Relay: false, Offer: 0, Lamp: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S39:
+  text: 충전 중 차를 뽑음 → 바로 끊기고 표시등 꺼짐
+  given: {Car: NoCar, pre(Relay): true}
+  expect: {Relay: false, Offer: 0, Lamp: 'Off'}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S1:
+  given: {Car: Wants, Relay: false, Request: true}
+  expect: forbidden
+  status: 자동 보관
+CHG-S2:
+  given: {Cable: 190, Meas: 200, pre(Relay): false}
+  expect: {OverCount: 0}
+  status: 자동 보관
+CHG-S3:
+  given: {Car: NotReady, StartBtn: false, StopBtn: false, pre(Finished): true, pre(StartSeen): false}
+  expect: {Request: false, Finished: true, OverCount: 0}
+  status: 자동 보관
+CHG-S6:
+  given: {Car: NotReady, StartBtn: true, StopBtn: true, pre(Finished): true, pre(StartSeen): false}
+  expect: {Request: false, Finished: true, OverCount: 0}
+  status: 자동 보관
+CHG-S13:
+  given: {Relay: true, Offer: 60}
+  expect: allowed
+  status: 자동 보관
+CHG-S15:
+  given: {Car: Wants, StartBtn: true, StopBtn: false, pre(Finished): true, pre(StartSeen): false}
+  expect: {Finished: false, OverCount: 0}
+  status: 자동 보관
+CHG-S40:
+  text: 케이블 16A, 차에 16A를 내주고 충전 중 차가 17.1A를 쓴 지 딱 5.0초이고 버튼은 누르지 않음 → 계속 충전
+  given: {Cable: 160, Car: Wants, Meas: 171, StartBtn: false, StopBtn: false, pre(Offer): 160, pre(OverCount): 49, pre(Relay): true}
+  expect: {Lamp: Charging, Offer: 160, Relay: true}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S41:
+  text: 차에 16A를 내주고 충전 중 차가 17.1A를 쓴 지 5.1초 → 끊기고 꽂힘 표시
+  given: {Car: Wants, Meas: 171, pre(Offer): 160, pre(OverCount): 50, pre(Relay): true}
+  expect: {Lamp: Plugged, Offer: 0, Relay: false}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S42:
+  text: 케이블 16A, 차가 준비되기 전에 시작 버튼을 눌러 기다리다 딱 60.0초 뒤에 차가 충전을 요구함, 버튼은 누르지 않음 → 바로 충전
+  given: {Cable: 160, Car: Wants, StartBtn: false, StopBtn: false, pre(Lamp): Waiting, pre(WaitCount): 599}
+  expect: {Lamp: Charging, Offer: 160, Relay: true}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S43:
+  text: 차가 준비되기 전에 시작 버튼을 눌러 기다리다 60.1초 뒤에 차가 처음 충전을 요구함, 버튼은 누르지 않음 → 시작하지 않고 꽂힘 표시
+  given: {Car: Wants, StartBtn: false, pre(Lamp): Waiting, pre(WaitCount): 600}
+  expect: {Lamp: Plugged, Offer: 0, Relay: false}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S44:
+  text: 완료 표시 중 차가 준비 안 됨으로 바뀌고 시작 버튼은 누르지 않음 → 끊긴 채 완료 표시가 남음
+  given: {Car: NotReady, StartBtn: false, pre(Lamp): Done}
+  expect: {Lamp: Done, Offer: 0, Relay: false}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-S16:
+  given: {Car: Wants, StartBtn: false, StopBtn: true, Meas: 200, pre(Offer): 190}
+  expect: {Request: false, OverCount: 0, WaitCount: 0}
+  status: 자동 보관
+CHG-S18:
+  given: {Car: NoCar, StartBtn: true, StopBtn: false, Meas: 200, pre(Offer): 60, pre(StartSeen): false, pre(OverCount): 24}
+  expect: {Request: false, Finished: false, OverCount: 25}
+  status: 자동 보관
+CHG-S19:
+  given: {Car: Full, StartBtn: true, StopBtn: false, Meas: 200, pre(Offer): 60, pre(StartSeen): false, pre(OverCount): 24}
+  expect: {Request: false, Finished: true, OverCount: 25}
+  status: 자동 보관
+CHG-S20:
+  given: {Car: NotReady, StartBtn: true, StopBtn: false, Meas: 200, pre(Offer): 60, pre(StartSeen): false, pre(OverCount): 49}
+  expect: {Request: true, Finished: false, OverCount: 50}
+  status: 자동 보관
+CHG-S21:
+  given: {Car: NotReady, StartBtn: true, StopBtn: false, Meas: 200, pre(Cable): 60, pre(Relay): true, pre(StartSeen): false, pre(OverCount): 50}
+  expect: {Request: false, Finished: false, OverCount: 51}
+  status: 자동 보관
+CHG-S22:
+  given: {Car: NoCar, StartBtn: false, StopBtn: false, pre(Relay): false, pre(Request): true, pre(StartSeen): false, pre(WaitCount): 299}
+  expect: {Request: false, OverCount: 0, WaitCount: 300}
+  status: 자동 보관
+CHG-S23:
+  given: {Car: Full, StartBtn: false, StopBtn: false, Meas: 200, pre(Offer): 60, pre(OverCount): 24}
+  expect: {Request: false, OverCount: 25, WaitCount: 0}
+  status: 자동 보관
+CHG-S24:
+  given: {Car: Wants, StartBtn: false, StopBtn: false, Meas: 200, pre(Cable): 60, pre(Relay): true, pre(OverCount): 50}
+  expect: {Request: false, OverCount: 51, WaitCount: 0}
+  status: 자동 보관
+CHG-S25:
+  given: {Car: NotReady, StartBtn: false, StopBtn: false, Meas: 200, pre(Cable): 60, pre(Relay): true, pre(StartSeen): false, pre(OverCount): 24}
+  expect: {Request: false, OverCount: 25, WaitCount: 0}
+  status: 자동 보관
+CHG-S26:
+  given: {Car: NotReady, StartBtn: false, StopBtn: false, pre(Relay): false, pre(Request): true, pre(WaitCount): 600}
+  expect: {Request: false, OverCount: 0, WaitCount: 601}
+  status: 자동 보관
+CHG-S27:
+  given: {Car: NotReady, StartBtn: true, StopBtn: true, pre(Relay): true, pre(StartSeen): false}
+  expect: {Request: false}
+  status: 자동 보관
+CHG-S29:
+  given: {StartBtn: true, StopBtn: true, pre(Relay): false, pre(Request): true, pre(StartSeen): false, pre(WaitCount): 299}
+  expect: {WaitCount: 300}
+  status: 자동 보관
+CHG-S47:
+  given: {Car: NotReady, StartBtn: true, StopBtn: false, pre(Lamp): Done, pre(StartSeen): false}
+  expect: {Finished: false, OverCount: 0}
+  status: 자동 보관
+CHG-S4:
+  given: {Car: NotReady, StartBtn: true, StopBtn: false, pre(Relay): false, pre(Request): true, pre(StartSeen): false, pre(HeldStart): false}
+  expect: {Request: true, Finished: false, OverCount: 0, WaitCount: 0}
+  status: 자동 보관
+CHG-S5:
+  given: {Car: NotReady, StartBtn: true, StopBtn: false, pre(Relay): false, pre(Request): true, pre(StartSeen): true, pre(HeldStart): true}
+  expect: {Request: true, Finished: false, OverCount: 0, WaitCount: 0}
+  status: 자동 보관
+CHG-S7:
+  given: {Car: NotReady, StartBtn: true, StopBtn: false, Meas: 71, pre(Offer): 60, pre(StartSeen): true, pre(HeldStart): false, pre(OverCount): 24}
+  expect: {Request: false, Finished: false, OverCount: 25}
+  status: 자동 보관
+CHG-S8:
+  given: {Car: NotReady, StartBtn: true, StopBtn: false, Meas: 71, pre(Offer): 60, pre(StartSeen): false, pre(HeldStart): false, pre(OverCount): 50}
+  expect: {Request: false}
+  status: 자동 보관
+CHG-S9:
+  given: {Car: NotReady, StartBtn: true, StopBtn: false, Meas: 71, pre(Offer): 60, pre(StartSeen): true, pre(HeldStart): true, pre(OverCount): 50}
+  expect: {Request: false}
+  status: 자동 보관
+CHG-S10:
+  given: {StartBtn: true, StopBtn: false, pre(Relay): false, pre(Request): true, pre(StartSeen): true, pre(HeldStart): false, pre(WaitCount): 299}
+  expect: {WaitCount: 300}
+  status: 자동 보관
+CHG-S11:
+  given: {Car: NotReady, StartBtn: true, StopBtn: false, pre(Finished): true, pre(StartSeen): true, pre(HeldStart): false}
+  expect: {Finished: true, OverCount: 0}
+  status: 자동 보관
+CHG-S12:
+  given: {Car: NotReady, StartBtn: true, StopBtn: false, pre(Finished): true, pre(StartSeen): false, pre(HeldStart): false}
+  expect: {Finished: false, OverCount: 0}
+  status: 자동 보관
+CHG-S14:
+  given: {Car: NotReady, StartBtn: true, StopBtn: false, pre(Finished): true, pre(StartSeen): true, pre(HeldStart): true}
+  expect: {Finished: false, OverCount: 0}
+  status: 자동 보관
+CHG-S17:
+  given: {Car: Wants, StartBtn: true, StopBtn: true, HeldStart: false, pre(HeldStart): true}
+  expect: forbidden
+  status: 자동 보관
+CHG-S28:
+  given: {Car: Wants, StartBtn: true, StopBtn: true, HeldStart: false, OverCount: 51, pre(HeldStart): true}
+  expect: forbidden
+  status: 자동 보관

@@ -1,0 +1,124 @@
+--- first
++++ fixed
+@@ -105,4 +105,5 @@
+     uint8_t resumed;
+     uint16_t power_hold;
++    uint8_t hold_user;
+     int16_t extend_end;
+ } conn_t;
+@@ -117,4 +118,5 @@
+     uint8_t msg_ticks;
+     pending_t pending[CONNS];
++    uint8_t last;
+ } reader_t;
+ typedef struct {
+@@ -325,11 +327,15 @@
+     return start < end ? t >= start && t < end : t >= start || t < end;
+ }
++static uint8_t in_schedule(const conn_in_t *in, int32_t now)
++{
++    return in->sched_armed && minute_ok(now) && in_window(in->sched_start, in->sched_end, now);
++}
+ static void read_schedule(conn_in_t *in, int32_t on, int32_t start, int32_t end, int32_t now)
+ {
+     in->sched = on != 0;
+     in->sched_armed = on != 0 && minute_ok(start) && minute_ok(end) && start != end;
+-    in->sched_open = in->sched_armed && minute_ok(now) && in_window(start, end, now);
+     in->sched_start = start;
+     in->sched_end = end;
++    in->sched_open = in_schedule(in, now);
+ }
+ static void extend_schedule(conn_t *c, conn_in_t *in, int32_t now)
+@@ -337,8 +343,15 @@
+     if (c->extend_end < 0)
+         return;
+-    if (!in->sched_armed || in->car == CAR_NONE || !c->session || clock_passed(c->extend_end, now))
++    if (!in->sched_armed || in->car == CAR_NONE || (!c->session && c->hold_user == 0) ||
++        clock_passed(c->extend_end, now))
+         c->extend_end = -1;
+     else if (minute_ok(now))
+         in->sched_open = 1;
++}
++static int32_t sched_left(const conn_t *c, const conn_in_t *in, int32_t now)
++{
++    int32_t left = in_schedule(in, now) ? (in->sched_end - now + DAY_MIN) % DAY_MIN : 0;
++    int32_t extended = c->extend_end >= 0 ? (c->extend_end - now + DAY_MIN) % DAY_MIN : 0;
++    return extended > left ? extended : left;
+ }
+ static void begin_session(conn_t *c, uint8_t by_sched)
+@@ -354,5 +367,8 @@
+     c->begun_min = -1;
+     c->refill_wait = c->was_full ? REFILL_TICKS : 0;
+-    if (!by_sched) {
++    if (c->power_hold > 0 && c->user == c->hold_user) {
++        c->started = 1;
++        c->interrupted = 1;
++    } else if (!by_sched) {
+         c->resumed = 0;
+         c->power_hold = 0;
+@@ -450,4 +466,5 @@
+ static void release(conn_t *c, const conn_in_t *in)
+ {
++    c->hold_user = c->session && c->power_hold > 0 ? c->user : 0;
+     c->resume_user = c->session && (in->sched_open || c->open_prev) ? c->user : 0;
+     c->session = 0;
+@@ -510,4 +527,6 @@
+     if (id != 0 && id != reader.card_prev) {
+         reader.msg = tap_card(id, ci);
++        if (reader.msg == MSG_ACCEPTED)
++            reader.last = (uint8_t)id;
+         reader.msg_ticks = CARD_MSG_TICKS;
+     } else if (reader.msg_ticks > 0) {
+@@ -531,4 +550,9 @@
+     for (i = 0; i < CONNS; i++) {
+         want[i] = wants_card(&conns[i], &ci[i]);
++        if (want[i] && conns[i].hold_user != 0 &&
++            (reader.pending[0].card == 0 || reader.last == conns[i].hold_user)) {
++            conns[i].user = conns[i].hold_user;
++            want[i] = 0;
++        }
+         if ((ci[i].pressed || ci[i].prio_pressed) && conns[i].user != 0) {
+             conns[i].movable = 0;
+@@ -559,4 +583,12 @@
+         }
+     }
++}
++static void end_hold_user(conn_t *c, conn_in_t *in, int32_t now)
++{
++    if (c->hold_user == 0 || c->user == 0 || c->user == c->hold_user)
++        return;
++    c->hold_user = 0;
++    c->extend_end = -1;
++    in->sched_open = in_schedule(in, now);
+ }
+ static void assign_by_schedule(const conn_in_t *ci)
+@@ -691,5 +723,7 @@
+     if (!c->session && !c->locked && !c->held_stop && !in->sched)
+         c->user = 0;
+-    if (c->user == 0 || (!c->session && c->power_hold == 0)) {
++    if (in->car == CAR_NONE || c->power_hold == 0)
++        c->hold_user = 0;
++    if ((c->user == 0 && c->hold_user == 0) || (!c->session && c->power_hold == 0)) {
+         c->resumed = 0;
+         c->power_hold = 0;
+@@ -1011,4 +1045,6 @@
+     assign_by_schedule(ci);
+     for (i = 0; i < CONNS; i++)
++        end_hold_user(&conns[i], &ci[i], in->clock_min);
++    for (i = 0; i < CONNS; i++)
+         if (conns[1 - i].user != 0 || ci[1 - i].car == CAR_NONE)
+             conns[i].choose_wait = 0;
+@@ -1035,6 +1071,11 @@
+         demand[i] = !wait_for_power(c) && demand[i] && !wait_for_sun(c);
+     }
+-    if (demand[0] && demand[1] && conns[0].resumed && conns[1].resumed && any_prio())
+-        demand[conns[0].prio ? 1 : 0] = 0;
++    if (demand[0] && demand[1] && conns[0].resumed && conns[1].resumed) {
++        if (any_prio())
++            demand[conns[0].prio ? 1 : 0] = 0;
++        else if (ci[0].sched_open && ci[1].sched_open &&
++                 sched_left(&conns[1], &ci[1], in->clock_min) < sched_left(&conns[0], &ci[0], in->clock_min))
++            demand[0] = 0;
++    }
+     if (minute_ok(in->clock_min))
+         clock_prev = in->clock_min;

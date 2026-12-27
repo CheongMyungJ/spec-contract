@@ -1,0 +1,502 @@
+spec: CHG-A
+title: 커넥터 A 충전 제어
+status: active
+purpose: |
+  커넥터 A의 시작, 완료, 정지, 알리는 전류, 집 전류가 모자랄 때의 쉼, 표시를 정한다. 두 커넥터가 전류를 나누는 방법, 계산 순서, controller.h와의 대응, 제어기 밖에서 보장한다고 본 것, 다루지 않는 것은 CHG-AB에 있다. 커넥터 B는 CHG-B가 똑같이 정한다.
+  한 단계는 `ctrl_step` 한 번(100ms)이다. "직전"은 바로 전 호출이 끝났을 때의 저장값이고, 첫 호출에서는 `ctrl_init`이 정한 초기값이다.
+requirements:
+- id: CHG-001
+  title: 시작 신호로 충전 시작 (커넥터 A)
+  type: functional
+  priority: must
+  src: [REQ-17-A4, REQ-2, REQ-2-A6, REQ-4-A1, REQ-5-A5, REQ-2-A5, REQ-4-A4, REQ-5-A1, REQ-4-A5, REQ-12, REQ-8-A10]
+  when: "직전 `session_a`가 `Paused`가 아니고 `power_ok_a`이고 `clear_a`이고 `overcut_a`가 아닌 주기에 `car_a`가 `Request`이고 `start_press_a`가 생기면"
+  actor: 충전 제어기
+  shall: "`session_a`를 `Charging`으로 해야 한다"
+  why: "꽂고 시작 버튼을 누르면 충전한다. 시작을 누른 채 정지를 떼도 그 순간 다시 충전한다."
+  derived: "과전류로 끊기는 주기의 시작 신호는 CHG-002가, 남는 전류가 모자랄 때의 시작 신호는 CHG-026이, 커넥터 B가 충전 중일 때의 시작 신호는 CHG-043이 정한다. 커넥터 B가 쉬는 중이어도 남는 전류가 6A 이상이면 기다리지 않고 바로 시작한다(D-071). 쉬는 중의 시작 신호는 요청을 취소한다(CHG-036). 취소한 뒤 다시 누른 시작은 5분을 채우지 않아도 받는다(D-059). 집 전류 센서가 이상한 동안에는 새로 시작하지 않는다(D-054). 단, 커넥터 B가 충전 중이면 60초까지는 마지막 정상값으로 시작한다(D-076). 충전 중에 시작을 다시 눌러도 충전이 이어진다. 정지가 눌려 있으면 start_press_a가 생기지 않는다. 정지를 떼는 순간 시작이 눌려 있으면, 시작을 언제부터 눌렀는지와 그 전에 충전 중이었는지에 관계없이 시작 신호로 본다(D-030). 완료, 정지, 과전류로 끝난 뒤에도 시간 제한 없이 바로 시작한다."
+  verify: {method: test, criteria: "home_limit_da=1000, home_load_da=0, car_b=0, car_a=2에서 start_btn_a를 0에서 1로 바꾼 주기에 relay_a=1, lamp_a=2이다. start_btn_a=1, stop_btn_a=1에서 stop_btn_a만 0이 된 주기에도 같다. 커넥터 B가 1시간 안에 세 번째 쉼으로 쉬는 중이어도 남는 전류가 6A 이상이면 시작을 누른 주기에 relay_a=1이다"}
+  contracts: [{when: "pre(session_a) != 'Paused' and start_press_a and car_a == 'Request' and power_ok_a and clear_a and not overcut_a", then: "session_a == 'Charging'"}]
+- id: CHG-002
+  title: 바로 충전할 수 없을 때의 시작 예약 (커넥터 A)
+  type: functional
+  priority: must
+  src: [REQ-2, REQ-2-A3, REQ-2-A6, REQ-2-A7, REQ-11-A10, REQ-8-A17]
+  when: "직전 `session_a`가 `Paused`가 아니고, `car_a`가 `NotReady`이거나 `car_a`가 `Request`이고 `overcut_a`인 주기에 `start_press_a`가 생기면"
+  actor: 충전 제어기
+  shall: "`session_a`를 `Waiting`으로 해야 한다"
+  why: "버튼을 누른 사람이 60초 안에 차가 준비되면 다시 누르지 않아도 되게 한다."
+  derived: "쉬는 중의 시작 신호는 요청을 취소한다(CHG-036). 여기서 정한, 차가 준비되기를 기다리는 중의 시작 신호는 60초를 다시 세는 것으로 그대로 둔다(D-060). 시작을 누른 채 정지를 뗀 경우도 똑같이 기다리게 정했다(D-031). 충전 중 차가 준비 안 됨으로 바뀐 바로 그 주기에 시작 신호가 생기면 새 시작으로 보고 기다린다(D-035). 과전류로 끊기는 바로 그 주기에 시작 신호가 생겨도 전기는 끊고 새 시작으로 본다(D-035). 집에서 많이 써서 내준 전류를 줄인 뒤의 과전류도 같다(D-046). 이때 차가 다음 주기에도 요구하고 있고 남는 전류가 충분하면 다음 주기에 충전을 시작하고(CHG-003), 커넥터 B가 충전 중이면 다음 주기부터 1초를 기다렸다가 붙는다(CHG-043). 과전류 시간은 0부터 다시 센다. 남는 전류가 모자라면 CHG-027에 따라 쉰다."
+  verify: {method: test, criteria: "car_a=1에서 시작을 누르면 relay_a=0, offer_a_da=0, lamp_a=4이다. 과전류 51번째 주기에 시작을 새로 눌러도 그 주기는 relay_a=0, lamp_a=4이다"}
+  contracts: [{when: "pre(session_a) != 'Paused' and start_press_a and (car_a == 'NotReady' or (car_a == 'Request' and overcut_a))", then: "session_a == 'Waiting'"}]
+- id: CHG-003
+  title: 기다리던 차의 충전 시작 (커넥터 A)
+  type: functional
+  priority: must
+  src: [REQ-2-A3, REQ-2-A6, REQ-2-A8, REQ-12, REQ-8-A10, REQ-8-A17]
+  when: "직전 `session_a`가 `Waiting`이고 `stop_btn_a`가 거짓이고 `wait_over_a`가 아니고 `power_ok_a`이고 `clear_a`인 주기에 `car_a`가 `Request`이면"
+  actor: 충전 제어기
+  shall: "`session_a`를 `Charging`으로 해야 한다"
+  why: "시작을 누른 지 60초 안에 차가 준비되면 충전한다."
+  derived: "정확히 60.0초(600주기)째에 준비된 차는 시작한다(D-027). 남는 전류가 모자라거나 이번 주기의 집 전류 측정값이 이상하면 CHG-027이 정한다(D-054). 커넥터 B가 충전 중이면 CHG-043이 정한다(D-069)."
+  verify: {method: test, criteria: "home_limit_da=1000, home_load_da=0, car_b=0으로 car_a=1에서 시작을 누른 주기로부터 600주기째에 car_a가 2가 되면 relay_a=1이고, 601주기째이면 relay_a=0이다"}
+  contracts: [{when: "pre(session_a) == 'Waiting' and car_a == 'Request' and not stop_btn_a and not wait_over_a and power_ok_a and clear_a", then: "session_a == 'Charging'"}]
+- id: CHG-004
+  title: 60초 동안 기다림 (커넥터 A)
+  type: functional
+  priority: must
+  src: [REQ-2-A3, REQ-2-A6, REQ-2-A7, REQ-2-A8]
+  while: "직전 `session_a`가 `Waiting`이고 `car_a`가 `NotReady`이고 `stop_btn_a`가 거짓이고 `wait_over_a`가 아닌 동안"
+  actor: 충전 제어기
+  shall: "`session_a`를 `Waiting`으로 해야 한다"
+  why: "누른 시작을 60초 동안 기억한다."
+  derived: "정확히 60.0초(600주기)째까지 기다린다(D-027)."
+  verify: {method: test, criteria: "car_a=1에서 시작을 누른 주기로부터 600주기째까지 lamp_a=4이다"}
+  contracts: [{when: "pre(session_a) == 'Waiting' and car_a == 'NotReady' and not stop_btn_a and not wait_over_a", then: "session_a == 'Waiting'"}]
+- id: CHG-005
+  title: 다 찬 차의 완료 처리 (커넥터 A)
+  type: functional
+  priority: must
+  src: [REQ-3, REQ-3-A1, REQ-3-A2, REQ-4-A4, REQ-3-A3, REQ-2-A7, REQ-2-A8, REQ-11-A11]
+  while: "`car_a`가 `Full`인 동안"
+  actor: 충전 제어기
+  shall: "`session_a`를 `Done`으로 해야 한다"
+  why: 차가 다 찼다고 하면 전기를 끊고 완료를 알린다.
+  derived: 시작하지 않은 차가 처음부터 다 찼다고 하는 경우와 정지 버튼이 함께 눌린 경우에도 똑같이 완료로 정했다(D-016, D-017). 기다리던 차가 다 찼다고 하면 기억한 시작도 끝난다(D-033). 쉬는 중에 다 찼다고 해도 요청을 끝낸다(D-064). 다 찬 바로 그 주기에 시작을 새로 눌러도 그 시작은 기억하지 않는다. REQ-2-A7의 10번과 REQ-3-A1이 겹치는 경우인데, REQ-3-A1이 다 찬 차만을 두고 정한 더 구체적인 답이라 따랐다. 그 답은 다 찬 동안 완료 표시를 유지하고 완료된 차가 다시 요구해도 저절로 충전하지 않는다고 정했으므로, 시작을 기억했다가 나중에 충전하면 어긋난다(D-036). 어느 경우나 전기는 통하지 않는다.
+  verify: {method: test, criteria: "car_a가 3이 된 주기에 버튼과 이전 상태에 관계없이 relay_a=0, offer_a_da=0, lamp_a=3이다"}
+  contracts: [{when: "car_a == 'Full'", then: "session_a == 'Done'"}]
+- id: CHG-006
+  title: 정지 버튼 (커넥터 A)
+  type: safety
+  priority: must
+  src: [REQ-4, REQ-4-A1, REQ-2-A6, REQ-4-A4, REQ-2-A8, REQ-14-A1]
+  while: "`plugged_a`이고 `stop_btn_a`가 참인 동안"
+  actor: 충전 제어기
+  shall: "`session_a`를 `Idle`로 해야 한다"
+  why: "누가 누르든, 누가 시작했든 확인 절차 없이 같은 주기에 전기를 끊는다. 시작과 함께 눌려도 정지가 이긴다."
+  derived: "기다리는 중에 정지를 누르면 기억한 시작도 취소한다(D-034). 차가 없을 때와 다 찼을 때는 CHG-007과 CHG-005가 정하며 그때도 전기는 통하지 않는다. 커넥터 B의 충전은 이 버튼으로 끊기지 않는다(D-074). 100ms보다 짧은 누름은 제어기 밖에서 붙잡아 준다고 보았다(D-012)."
+  verify: {method: test, criteria: "충전 중 stop_btn_a=1인 첫 주기에 relay_a=0, offer_a_da=0, lamp_a=1이고, 시작이 눌려 있지 않으면 정지를 놓은 뒤에도 시작 신호 전까지 relay_a=0이다"}
+  contracts: [{when: "plugged_a and stop_btn_a", then: "session_a == 'Idle'"}]
+- id: CHG-007
+  title: 차를 뽑으면 끝남 (커넥터 A)
+  type: safety
+  priority: must
+  src: [REQ-2, REQ-2-A4, REQ-4-A4]
+  while: "`car_a`가 `NoCar`인 동안"
+  actor: 충전 제어기
+  shall: "`session_a`를 `Idle`로 해야 한다"
+  why: 빈 커넥터에 전기가 통하지 않게 하고, 다음 차가 앞 사람의 시작이나 완료 표시를 물려받지 않게 한다.
+  verify: {method: test, criteria: "충전 중 car_a가 0이 된 주기에 relay_a=0, offer_a_da=0, lamp_a=0이고, 다시 car_a=2가 되어도 시작 신호 전까지 relay_a=0이다"}
+  contracts: [{when: "car_a == 'NoCar'", then: "session_a == 'Idle'"}]
+- id: CHG-008
+  title: 과전류 차단 (커넥터 A)
+  type: safety
+  priority: must
+  src: [REQ-5, REQ-5-A1, REQ-5-A2, REQ-5-A4, REQ-5-A7, REQ-4-A4, REQ-5-A8, REQ-8-A4, REQ-8, REQ-8-A11, REQ-8-A12, REQ-11-A5, REQ-8-A15, REQ-8-A18, REQ-8-A19, REQ-15-A3, REQ-17-A9]
+  if: "`car_a`가 `Request`이고 `overcut_a`이고 `start_press_a`가 없으면"
+  actor: 충전 제어기
+  shall: "`session_a`를 `Idle`로 해야 한다"
+  why: "차가 내준 전류를 무시하고 더 쓰면 케이블이 과열되거나 집 차단기가 떨어질 수 있다. 끊은 뒤에는 저절로 잇지 않고 시작 신호가 있어야 다시 충전한다."
+  derived: "집에서 전기를 많이 써서 내준 전류를 줄였는데 차가 5초 넘게 따라 줄이지 않은 경우도 쉬지 않고 끝낸다(D-038). 넘은 크기와 관계없이 5초이다(D-049). 커넥터 B가 함께 충전하게 되어 내준 전류를 줄인 경우도 같다(D-090). 이 기준은 커넥터마다 따로 쓰므로, 두 대가 모두 1.0A까지 더 쓰면 집 전체는 한도를 2.0A까지 넘을 수 있다(D-088). 두 대가 나누느라 6A보다 낮게 알린 때도 기준은 같다. 예를 들어 4.0A를 알렸는데 차가 5.0A 넘게 계속 쓰면 끝낸다(D-098). 차가 내준 전류보다 1.0A까지 더 쓰는 것은 그 때문에 집 전체 전류가 한도를 넘더라도 끊지 않는다(D-065). 정확히 5.0초(50주기)까지는 끊지 않고 51번째 주기에 끊는다(D-026). 같은 주기에 시작 신호가 생기면 CHG-002에 따라 그 주기는 끊고 새 시작으로 본다. 차가 준비 안 됨이면 CHG-002와 CHG-023이, 차가 없거나 다 찼으면 CHG-007과 CHG-005가 정하며 그때도 전기는 끊긴다. 합선처럼 아주 큰 전류도 똑같이 다루며, 더 빨리 끊는 일은 제어기 밖의 차단기가 맡는다고 보았다(D-024)."
+  verify: {method: test, criteria: "car_b=0, home_limit_da=1000, home_load_da=0, cable_a_da=160으로 충전 중 meas_a_da=171이 이어지면 51번째 주기에 relay_a=0, lamp_a=1이고, 50번째 주기까지는 relay_a=1이다. 170은 계속 이어져도, 집 전체 전류가 한도를 넘더라도 끊기지 않는다. car_b=0, cable_a_da=320, home_limit_da=400, meas_a_da=320으로 충전 중 home_load_da가 80에서 200으로 바뀌면 그 주기에 offer_a_da=200이고, 바뀐 주기를 1번째로 세어 51번째 주기까지 relay_a=1, 52번째 주기에 relay_a=0, lamp_a=1이며(측정 전류를 직전 주기에 내준 전류와 비교하므로 2번째 주기부터 과전류로 센다), meas_a_da가 0이 되어도 시작 신호 전까지 relay_a=0이다"}
+  contracts: [{when: "car_a == 'Request' and overcut_a and not start_press_a", then: "session_a == 'Idle'"}]
+- id: CHG-009
+  title: 시작 신호가 없으면 쉬는 상태 (커넥터 A)
+  type: functional
+  priority: must
+  src: [REQ-2, REQ-2-A2, REQ-3-A1, REQ-2-A6, REQ-4-A1, REQ-2-A1, REQ-2-A3, REQ-2-A4, REQ-4-A4, REQ-5-A1, REQ-2-A7, REQ-2-A8, REQ-8-A4, REQ-11-A4, REQ-8-A11, REQ-11-A5, REQ-15-A3, REQ-17-A9, REQ-17-A10]
+  while: "직전 `session_a`가 `Idle`이거나 `Done`이고 `plugged_a`이고 `start_press_a`가 없는 동안"
+  actor: 충전 제어기
+  shall: "`session_a`를 `Idle`로 해야 한다"
+  why: "시작 신호 없이 충전하지 않는다. 완료된 차가 다시 요구해도 저절로 충전하지 않고, 완료 표시는 차가 다 찬 동안만 한다."
+  verify: {method: test, criteria: "car_a=2이고 시작을 누르지 않으면 relay_a=0, lamp_a=1이 유지되고, car_a가 3에서 2나 1로 바뀐 주기에 relay_a=0, lamp_a=1이다. ctrl_init 뒤에도 시작 신호 전까지 relay_a=0이다"}
+  contracts: [{when: "pre(session_a) in {'Idle', 'Done'} and plugged_a and not start_press_a", then: "session_a == 'Idle'"}]
+- id: CHG-010
+  title: 충전 중에만 릴레이 붙임 (커넥터 A)
+  type: safety
+  priority: must
+  src: [REQ-2, REQ-3, REQ-4, REQ-11, REQ-2-A1, REQ-2-A4, REQ-2-A5, REQ-4-A4, REQ-2-A6, REQ-2-A7, REQ-2-A8, REQ-8-A9, REQ-8-A17, REQ-8-A18]
+  actor: 충전 제어기
+  shall: "`relay_a`를 같은 주기의 `session_a`가 `Charging`이면 참으로, 아니면 거짓으로 해야 한다"
+  why: 시작하면 전기가 통하고 완료, 정지, 뽑힘에서는 같은 주기에 끊긴다.
+  verify: {method: test, criteria: "쉬는 중과 1초를 기다리는 중을 포함한 모든 주기에서 lamp_a=2일 때만 relay_a=1이다"}
+  contracts: [{then: "iff(relay_a, session_a == 'Charging')"}]
+- id: CHG-011
+  title: 차에 알려 주는 전류 (커넥터 A)
+  type: functional
+  priority: must
+  src: [REQ-5, REQ-5-A3, REQ-2-A6, REQ-3-A2, REQ-8, REQ-9, REQ-10, REQ-8-A4, REQ-8-A9, REQ-8-A10, REQ-11-A11, REQ-11-A12, REQ-12, REQ-8-A18, REQ-8-A17, REQ-15, REQ-16, REQ-16-A1, REQ-15-A1, REQ-15-A2, REQ-17-A1, REQ-17-A2, REQ-17-A12, REQ-17-A11]
+  actor: 충전 제어기
+  shall: "`offer_a_da`를 같은 주기의 `session_a`가 `Charging`이면 같은 주기의 `cable_use_a_da`와 `home_share_da` 중 작은 값으로, 아니면 0으로 해야 한다"
+  why: "케이블과 집 한도가 허락하는 만큼 다 써서 가장 빨리 충전하고, 집에서 다른 것을 많이 쓰면 그만큼 줄인다. 두 대가 함께 충전하면 둘 중 작은 케이블에 맞춘다. 충전 중이 아니면 전류를 주지 않는다."
+  derived: "충전 중이 아니면 0으로 정했다. 충전기 자체의 용량 한도는 요청문과 인터페이스에 없어 두지 않았다(D-002). 한도 아래로 남겨 두는 몫은 없다(D-043). 집 여유에 따라 줄이고 올리는 빠르기와 두 대에 나누는 방법은 CHG-037이 정한다. 작은 케이블에 맞추고 남은 전류를 굵은 케이블 쪽에 더 주지 않고, 한쪽 차가 내준 전류보다 적게 쓰더라도 남은 몫을 상대에게 넘기지 않는다(D-075). 커넥터 B가 붙기 전 1초를 기다리는 중(`Joining`)일 때도 이미 함께 충전하는 것처럼 작은 케이블과 나눈 몫에 맞춘다. 먼저 낮추고 1초 뒤에 B를 붙이기 때문이다(D-069). 충전 중에 케이블 값이 커지면 REQ-3-A2대로 바로 따르고 1초에 1.0A 제한은 적용하지 않는다(D-062)."
+  verify: {method: test, criteria: "home_limit_da=1000, home_load_da=0, car_b=0에서 cable_a_da=60, 160, 320으로 충전하면 offer_a_da가 각각 60, 160, 320이다. cable_a_da=320, home_limit_da=400으로 충전하면서 home_load_da를 50, 100, 340으로 바꾸면 바꾼 주기에 offer_a_da가 각각 320, 300, 60이다. 커넥터 B가 충전 중이 아닐 때 시작하거나 쉬다가 이어서 한 첫 주기에는 1.0A씩 올리지 않고 바로 남는 만큼 알린다. 충전 중 cable_a_da가 바뀌면 같은 주기에 따라 바뀌며, 충전 중이 아니면 0이다. 커넥터 B도 충전 중이고 cable_a_da=320, cable_b_da=160, home_limit_da=600, home_load_da=0이면 offer_a_da와 offer_b_da가 모두 160이다"}
+  contracts: [{then: "offer_a_da == (min(cable_use_a_da, home_share_da) if session_a == 'Charging' else dA(0))"}]
+- id: CHG-012
+  title: 케이블 한계 (커넥터 A)
+  type: safety
+  priority: must
+  src: [REQ-5, REQ-4-A4]
+  actor: 충전 제어기
+  shall: "`offer_a_da`를 같은 주기의 `cable_a_da`보다 크게 하지 않아야 한다"
+  why: 케이블이 과열되지 않게 한다. 나중에 전류 계산이 바뀌어도 지켜야 하는 한계이다.
+  verify: {method: test, criteria: "모든 주기에서 offer_a_da <= cable_a_da이다"}
+  contracts: [{then: "offer_a_da <= cable_a_da", invariant: true}]
+- id: CHG-013
+  title: 충전 중 최소 전류 (커넥터 A)
+  type: constraint
+  priority: must
+  src: [REQ-6, REQ-4-A4, REQ-17-A1, REQ-17-A2, REQ-15-A5]
+  while: "`relay_a`가 참인 동안"
+  actor: 충전 제어기
+  shall: "`offer_a_da`를, `keep_any`이면 60(6.0A)과 `share_max_da`와 `share_base_da`에 1(0.1A)을 더한 값 가운데 가장 작은 값 이상으로, 아니면 60과 `share_max_da` 중 작은 값 이상으로 해야 한다"
+  derived: "controller.h가 `cable_a_da`를 60~320으로 정하므로 6A보다 약한 케이블은 들어오지 않는다고 보았다(D-014). 혼자 충전할 때 `share_max_da`는 집에 남는 전류 전부라 언제나 60 이상이고, 60보다 작으면 CHG-028이 충전을 쉬게 한다. 6A 미만은 담당자가 두 대가 나눌 때(D-067)와 거기서 다시 올라가는 동안(D-094)에만 허용했다. 가장 낮은 값은 3.0A이다."
+  why: "차들은 6A 밑으로는 제대로 충전하지 못하므로 6A보다 낮게 주지 않는다. 두 대가 나눠 쓰는데 집에 남는 전류가 6A 이상 12A 미만일 때만, 둘 다 세우지 않으려고 절반씩 6A보다 낮게 준다. 그렇게 낮아진 전류를 1초에 1.0A씩 올리는 동안에도 6A보다 낮을 수 있다. 나중에 전류 계산이 바뀌어도 지켜야 하는 한계이다."
+  verify: {method: test, criteria: "relay_a=1인 모든 주기에서, 커넥터 B가 충전 중이거나 1초를 기다리는 중이고 남는 전류가 120보다 작으면 offer_a_da는 남는 전류의 절반(0.1A 아래 버림)이거나 직전보다 1 커지는 중이다. 6A보다 낮아진 전류가 다시 오르는 동안에는 매 주기 1씩 커지고, 60에 이른 뒤에는 나눈 몫이 60보다 작아지지 않는 한 60보다 낮아지지 않는다"}
+  contracts: [{when: "relay_a", then: "offer_a_da >= (min(dA(60), min(share_max_da, share_base_da + dA(1))) if keep_any else min(dA(60), share_max_da))", invariant: true}]
+- id: CHG-014
+  title: 완료 표시 (커넥터 A)
+  type: interface
+  priority: must
+  src: [REQ-3, REQ-3-A1, REQ-3-A2, REQ-4-A4, REQ-3-A3]
+  while: "같은 주기의 `session_a`가 `Done`인 동안"
+  actor: 충전 제어기
+  shall: "`lamp_a`를 `LampDone`으로 해야 한다"
+  why: 사용자가 충전이 끝났음을 안다.
+  verify: {method: test, criteria: "car_a=3이 된 주기부터 lamp_a=3이다"}
+  contracts: [{when: "session_a == 'Done'", then: "lamp_a == 'LampDone'"}]
+- id: CHG-015
+  title: 충전 중 표시 (커넥터 A)
+  type: interface
+  priority: must
+  src: [REQ-3-A2, REQ-2-A6, REQ-8-A18]
+  while: "같은 주기의 `session_a`가 `Charging`인 동안"
+  actor: 충전 제어기
+  shall: "`lamp_a`를 `LampCharging`으로 해야 한다"
+  why: 전기가 통하고 있음을 알린다.
+  verify: {method: test, criteria: "relay_a=1인 모든 주기에서 lamp_a=2이다"}
+  contracts: [{when: "session_a == 'Charging'", then: "lamp_a == 'LampCharging'"}]
+- id: CHG-016
+  title: 기다림 표시 (커넥터 A)
+  type: interface
+  priority: must
+  src: [REQ-3-A2, REQ-2-A6, REQ-2-A7]
+  while: "같은 주기의 `session_a`가 `Waiting`인 동안"
+  actor: 충전 제어기
+  shall: "`lamp_a`를 `LampWaiting`으로 해야 한다"
+  why: 시작은 받았고 차를 기다린다는 것을 알린다.
+  verify: {method: test, criteria: "car_a=1에서 시작을 누른 주기부터 lamp_a=4이다"}
+  contracts: [{when: "session_a == 'Waiting'", then: "lamp_a == 'LampWaiting'"}]
+- id: CHG-017
+  title: 꽂힘 표시 (커넥터 A)
+  type: interface
+  priority: must
+  src: [REQ-3-A2, REQ-3-A1, REQ-2-A6, REQ-5-A7, REQ-2-A7, REQ-11-A12, REQ-8-A18, REQ-17-A10]
+  while: "같은 주기의 `session_a`가 `Idle`이고 `car_a`가 `NoCar`가 아닌 동안"
+  actor: 충전 제어기
+  shall: "`lamp_a`를 `LampPlugged`로 해야 한다"
+  why: 꽂혔지만 충전 중이 아님을 알린다.
+  verify: {method: test, criteria: "시작 전, 정지 뒤, 과전류 차단 뒤, 60초 만료 뒤, 완료된 차가 다시 요구할 때 car_a가 1 또는 2이면 lamp_a=1이다"}
+  contracts: [{when: "session_a == 'Idle' and car_a != 'NoCar'", then: "lamp_a == 'LampPlugged'"}]
+- id: CHG-018
+  title: 차 없음 표시 (커넥터 A)
+  type: interface
+  priority: must
+  src: [REQ-3-A2]
+  while: "`car_a`가 `NoCar`인 동안"
+  actor: 충전 제어기
+  shall: "`lamp_a`를 `LampOff`로 해야 한다"
+  why: 비어 있는 커넥터임을 알린다.
+  verify: {method: test, criteria: "car_a=0인 모든 주기에서 lamp_a=0이다"}
+  contracts: [{when: "car_a == 'NoCar'", then: "lamp_a == 'LampOff'"}]
+- id: CHG-019
+  title: 시작 요청 저장 (커넥터 A)
+  type: functional
+  priority: must
+  src: [REQ-2, REQ-2-A2, REQ-4-A1, REQ-2-A4, REQ-2-A7, REQ-4-A5, REQ-8-A4]
+  actor: 충전 제어기
+  shall: "`start_seen_a`를 같은 주기에 `start_ask_a`이면 참으로, 아니면 거짓으로 해야 한다"
+  why: "시작 신호가 생긴 순간을 가려낸다. 정지가 눌린 동안은 거짓으로 저장하므로 시작을 누른 채 정지를 떼면 시작 신호가 된다."
+  derived: "차가 없는 주기에도 저장하므로 누른 채 차를 꽂은 것은 시작이 아니다(D-011). 초기값이 참이라 전원이 들어올 때 이미 눌려 있던 버튼도 시작이 아니다(D-028). 단, 그 뒤 정지를 눌렀다 떼면 시작 신호가 된다(D-032)."
+  verify: {method: test, criteria: "car_b=0, 남는 전류가 60 이상, car_a=2에서 stop_btn_a=1, start_btn_a=1이다가 stop_btn_a만 0이 된 주기에 relay_a=1이다. ctrl_init 직후 첫 주기부터 start_btn_a=1, stop_btn_a=0이면 시작을 놓았다가 다시 누르거나 정지를 눌렀다 떼기 전까지 relay_a=0이다. car_a=0에서 누른 채 차를 꽂아도 relay_a=0이다"}
+  contracts: [{then: "iff(start_seen_a, start_ask_a)"}]
+- id: CHG-020
+  title: 과전류 지속 시간 세기 (커넥터 A)
+  type: safety
+  priority: must
+  src: [REQ-5-A2, REQ-5-A4, REQ-5-A7, REQ-5-A8, REQ-2-A8, REQ-8-A4, REQ-8-A11, REQ-8-A15, REQ-8-A16, REQ-8-A18, REQ-8-A12, REQ-8]
+  actor: 충전 제어기
+  shall: "`over_cnt_a`를 직전 `session_a`가 `Charging`이고 같은 주기에 `over_a`이면 직전 `over_cnt_a`에 1을 더한 값(최대 51)으로, 아니면 0으로 해야 한다"
+  why: "내준 전류보다 1.0A 넘게 쓰는 상태가 5초 넘게 이어졌는지 가려낸다."
+  derived: "한 주기라도 1.0A 이하로 내려가면 0부터 다시 센다(D-022). 세는 동안 내준 전류를 또 줄였어도 1.0A 넘게 더 쓰는 상태가 끊기지 않으면 이어서 센다(D-053). 측정 전류는 직전 주기에 내준 전류와 비교한다(D-029). 최대 51은 세는 값이 끝없이 커지지 않게 둔 상한이다. 50을 넘었는지만 보므로 동작에는 영향이 없다."
+  verify: {method: test, criteria: "cable_a_da=160으로 충전 중 meas_a_da=171을 50주기, 170을 1주기, 171을 50주기 주어도 끊기지 않는다"}
+  contracts: [{then: "over_cnt_a == (min(pre(over_cnt_a) + cycle(1), cycle(51)) if pre(session_a) == 'Charging' and over_a else cycle(0))"}]
+- id: CHG-022
+  title: 충전의 유지 (커넥터 A)
+  type: functional
+  priority: must
+  src: [REQ-2, REQ-10, REQ-8-A1, REQ-8-A9, REQ-8-A10, REQ-8-A11, REQ-11-A11, REQ-8-A15, REQ-8-A18, REQ-17, REQ-17-A1, REQ-17-A2, REQ-17-A5, REQ-17-A8, REQ-8-A19, REQ-14-A1, REQ-17-A9]
+  while: "직전 `session_a`가 `Charging`이고 `car_a`가 `Request`이고 `stop_btn_a`가 거짓이고 `power_ok_a`이고 `overcut_a`가 아닌 동안"
+  actor: 충전 제어기
+  shall: "`session_a`를 `Charging`으로 해야 한다"
+  why: "시작 버튼에서 손을 떼도, 집에서 다른 것을 많이 써도, 커넥터 B가 함께 쓰게 되어도 집에 남는 전류가 6A 이상이면 충전이 이어진다."
+  derived: "6A는 두 대를 합친 기준이다. 두 대가 나누면 한 대에 6A보다 낮아도 이어 간다(D-067, D-068). 남는 전류가 6A 이상이어도 차가 내준 전류보다 1.0A 넘게 더 쓰는 상태가 5초를 넘으면 이어 가지 않고 CHG-008에 따라 끝낸다(D-038). 1.0A까지 더 쓰는 것은 집 전체 전류가 한도를 넘더라도 이어 간다(D-065). 집 전류 측정값이 이상해도 정확히 60.0초(600주기)까지는 이어 간다(D-063)."
+  verify: {method: test, criteria: "시작 후 버튼을 놓아도 relay_a=1, lamp_a=2가 유지된다. car_b=0, home_limit_da=400에서 home_load_da가 0에서 340이 되어도(meas_a_da는 60 이하) relay_a=1, offer_a_da=60이다. home_load_da=100으로 충전 중 -1이 되면 600주기 동안 100일 때와 똑같이 충전한다. 두 대가 함께 충전 중이고 home_limit_da=400일 때 home_load_da가 290이 되면 그 주기에 relay_a=1, relay_b=1, offer_a_da=55, offer_b_da=55이다"}
+  contracts: [{when: "pre(session_a) == 'Charging' and car_a == 'Request' and not stop_btn_a and power_ok_a and not overcut_a", then: "session_a == 'Charging'"}]
+- id: CHG-023
+  title: 차가 요구를 멈추면 충전 끝 (커넥터 A)
+  type: safety
+  priority: must
+  src: [REQ-2-A1, REQ-2-A6, REQ-17-A10]
+  while: "직전 `session_a`가 `Charging`이고 `car_a`가 `NotReady`이고 `start_press_a`가 없는 동안"
+  actor: 충전 제어기
+  shall: "`session_a`를 `Idle`로 해야 한다"
+  why: "준비가 안 된 차에 전기를 보내지 않고, 차가 다시 요구해도 저절로 충전하지 않는다."
+  derived: "두 대가 나누느라 6A보다 낮게 받은 차가 스스로 멈춘 경우도 똑같이 끝낸다(D-097)."
+  verify: {method: test, criteria: "충전 중 car_a가 2에서 1로 바뀐 주기에 relay_a=0, offer_a_da=0, lamp_a=1이고, 다시 2가 되어도 시작 신호 전까지 relay_a=0이다"}
+  contracts: [{when: "pre(session_a) == 'Charging' and car_a == 'NotReady' and not start_press_a", then: "session_a == 'Idle'"}]
+- id: CHG-024
+  title: 60초가 지난 시작 취소 (커넥터 A)
+  type: functional
+  priority: must
+  src: [REQ-2-A3, REQ-2-A6]
+  while: "직전 `session_a`가 `Waiting`이고 `plugged_a`이고 `wait_over_a`인 동안"
+  actor: 충전 제어기
+  shall: "`session_a`를 `Idle`로 해야 한다"
+  why: "사람이 떠난 뒤 한참 지나 저절로 충전하지 않는다."
+  verify: {method: test, criteria: "car_a=1에서 시작을 누른 주기로부터 601주기째에 lamp_a=1이고, 그 뒤 car_a=2가 되어도 시작 신호 전까지 relay_a=0이다"}
+  contracts: [{when: "pre(session_a) == 'Waiting' and plugged_a and wait_over_a", then: "session_a == 'Idle'"}]
+- id: CHG-025
+  title: 기다린 시간 세기 (커넥터 A)
+  type: functional
+  priority: must
+  src: [REQ-2-A3, REQ-2-A7, REQ-2-A8, REQ-11-A10]
+  actor: 충전 제어기
+  shall: "`wait_cnt_a`를 직전 `session_a`가 `Waiting`이고 같은 주기에 `start_press_a`가 없으면 직전 `wait_cnt_a`에 1을 더한 값(최대 601)으로, 아니면 0으로 해야 한다"
+  why: "60초를 센다."
+  derived: "기다리는 중에 시작 신호가 다시 생기면 60초를 처음부터 세게 정했다(D-025). 최대 601은 세는 값이 끝없이 커지지 않게 둔 상한이다. 600을 넘었는지만 보므로 동작에는 영향이 없다."
+  verify: {method: test, criteria: "car_a=1에서 시작을 누르고 300주기 뒤 놓았다가 다시 누르면, 다시 누른 주기로부터 600주기째까지 lamp_a=4이다"}
+  contracts: [{then: "wait_cnt_a == (min(pre(wait_cnt_a) + cycle(1), cycle(601)) if pre(session_a) == 'Waiting' and not start_press_a else cycle(0))"}]
+- id: CHG-026
+  title: 집 사정으로 바로 충전할 수 없을 때의 시작 (커넥터 A)
+  type: functional
+  priority: must
+  src: [REQ-12, REQ-11, REQ-8, REQ-8-A9, REQ-11-A12, REQ-14-A2, REQ-14-A5]
+  when: "직전 `session_a`가 `Paused`가 아니고 `power_ok_a`도 `overcut_a`도 아닌 주기에 `car_a`가 `Request`이고 `start_press_a`가 생기면"
+  actor: 충전 제어기
+  shall: "`session_a`를 `Paused`로 해야 한다"
+  why: "처음 시작할 때 남는 전류가 6A도 안 되면 시작을 받아 두고, 여유가 생기면 다시 누르지 않아도 충전한다."
+  derived: "이번 주기의 집 전류 측정값이 이상하면 60초 안에 정상값이 있었어도 시작하지 않고 쉰다(D-054). 단, 커넥터 B가 충전 중이면 60초까지는 마지막 정상값으로 판단한다(D-076)."
+  verify: {method: test, criteria: "car_b=0, home_limit_da=400, home_load_da=341, car_a=2에서 시작을 누르면 relay_a=0, offer_a_da=0, lamp_a=4이고, 340이면 relay_a=1, offer_a_da=60, lamp_a=2이다"}
+  contracts: [{when: "pre(session_a) != 'Paused' and start_press_a and car_a == 'Request' and not overcut_a and not power_ok_a", then: "session_a == 'Paused'"}]
+- id: CHG-027
+  title: 기다리던 차가 준비됐지만 집 사정이 안 됨 (커넥터 A)
+  type: functional
+  priority: must
+  src: [REQ-12, REQ-11, REQ-2-A3, REQ-8-A4, REQ-8]
+  when: "직전 `session_a`가 `Waiting`이고 `stop_btn_a`가 거짓이고 `wait_over_a`도 `power_ok_a`도 아닌 주기에 `car_a`가 `Request`이면"
+  actor: 충전 제어기
+  shall: "`session_a`를 `Paused`로 해야 한다"
+  why: "60초 안에 준비된 차의 시작은 유효하므로 여유가 생기면 이어서 충전한다."
+  derived: "60초 제한은 차가 준비되기를 기다리는 시간에만 쓰고, 전류 여유를 기다리는 시간에는 쓰지 않는다(D-041). 이번 주기의 집 전류 측정값이 이상하면 여유가 없는 것과 같이 다룬다(D-054). 단, 커넥터 B가 충전 중이면 60초까지는 마지막 정상값으로 판단한다(D-076)."
+  verify: {method: test, criteria: "home_limit_da=400, home_load_da=400, car_a=1에서 시작을 누르고 100주기 뒤 car_a가 2가 되면 relay_a=0, lamp_a=4이고, 그대로 10000주기가 지나도 lamp_a=4이다"}
+  contracts: [{when: "pre(session_a) == 'Waiting' and car_a == 'Request' and not stop_btn_a and not wait_over_a and not power_ok_a", then: "session_a == 'Paused'"}]
+- id: CHG-028
+  title: 충전 중 집 사정이 안 되면 쉼 (커넥터 A)
+  type: safety
+  priority: must
+  src: [REQ-8, REQ-11, REQ-8-A1, REQ-8-A9, REQ-11-A12, REQ-17-A1]
+  if: "직전 `session_a`가 `Charging`이고 `car_a`가 `Request`이고 `stop_btn_a`가 거짓이고 `overcut_a`가 아닌 주기에 `power_ok_a`가 아니면"
+  actor: 충전 제어기
+  shall: "`session_a`를 `Paused`로 해야 한다"
+  why: "차는 6A보다 적게는 충전하지 못하므로 같은 주기에 끊어 집 전체 전류가 한도를 넘지 않게 한다. 정상인 집 전류 측정값이 60초 넘게 없어도 쉰다. 두 대가 함께 충전 중이면 두 커넥터의 조건이 같으므로 같은 주기에 둘 다 쉰다."
+  verify: {method: test, criteria: "car_b=0, home_limit_da=400으로 충전 중 home_load_da가 341이 된 주기에 relay_a=0, offer_a_da=0, lamp_a=4이다. home_load_da가 100이다가 -1이나 1001이 되어 이어지면 600번째 주기까지 relay_a=1이고 601번째 주기에 relay_a=0, lamp_a=4이다. 두 대가 함께 충전 중이고 home_limit_da=400일 때 home_load_da가 340이면 둘 다 30으로 계속 충전하고, 341이 된 주기에 relay_a=0, relay_b=0, lamp_a=4, lamp_b=4이다"}
+  contracts: [{when: "pre(session_a) == 'Charging' and car_a == 'Request' and not stop_btn_a and not overcut_a and not power_ok_a", then: "session_a == 'Paused'"}]
+- id: CHG-029
+  title: 여유가 생길 때까지 쉼 (커넥터 A)
+  type: functional
+  priority: must
+  src: [REQ-11, REQ-8, REQ-11-A1, REQ-8-A4, REQ-8-A9, REQ-11-A12, REQ-12, REQ-17-A3, REQ-17-A6]
+  while: "직전 `session_a`가 `Paused`이고 `car_a`가 `Request`이고 `stop_btn_a`가 거짓이고 `start_press_a`가 없고 `resume_ok_a`가 아닌 동안"
+  actor: 충전 제어기
+  shall: "`session_a`를 `Paused`로 해야 한다"
+  why: "시작을 기억한 채 여유를 기다린다. 쉬는 시간에는 제한이 없다."
+  verify: {method: test, criteria: "쉬는 중 home_load_da를 99주기 동안 충분하게 했다가 1주기 모자라게 하고 다시 99주기 충분하게 해도 relay_a=0, lamp_a=4이다"}
+  contracts: [{when: "pre(session_a) == 'Paused' and car_a == 'Request' and not stop_btn_a and not start_press_a and not resume_ok_a", then: "session_a == 'Paused'"}]
+- id: CHG-030
+  title: 여유가 생기면 이어서 충전 (커넥터 A)
+  type: functional
+  priority: must
+  src: [REQ-11, REQ-12, REQ-11-A1, REQ-8-A1, REQ-11-A3, REQ-8-A9, REQ-11-A11, REQ-11-A12, REQ-17-A1, REQ-17-A3, REQ-17-A5, REQ-17-A6, REQ-17-A4, REQ-14-A3, REQ-17-A12]
+  when: "직전 `session_a`가 `Paused`이고 `car_a`가 `Request`이고 `stop_btn_a`가 거짓이고 `start_press_a`가 없는 주기에 `resume_ok_a`이고 `clear_a`이면"
+  actor: 충전 제어기
+  shall: "`session_a`를 `Charging`으로 해야 한다"
+  why: "사람이 다시 누르지 않아도 이어서 충전하되, 릴레이가 자주 붙었다 떨어졌다 하지 않게 한다."
+  derived: "남는 전류가 모자라 쉬고 잇기를 되풀이하는 횟수에는 제한이 없다(D-050). 커넥터마다 자기 조건만 본다. 함께 쉬던 두 대 중 한쪽만 5분을 채워야 하면 다른 쪽이 먼저 잇고, 커넥터 B가 충전 중이어도 A가 세 번째 쉼이면 5분을 채운다(D-070, D-078). 커넥터 B가 충전 중이면 CHG-043이 정한다(D-069). 쉬기 시작한 때부터 정확히 5분이 된 주기부터 붙인다(D-063). 차가 준비 안 됨인 동안 여유가 이미 10초 이어졌으면 차가 다시 요구한 주기에 바로 붙인다."
+  verify: {method: test, criteria: "car_b=0, home_limit_da=400, home_load_da=400으로 시작을 누르고 쉬던 중 home_load_da를 200으로 낮춘 주기를 1번째로 세면 99번째 주기까지 relay_a=0이고, 100번째 주기에 버튼 없이 relay_a=1, lamp_a=2, offer_a_da=min(cable_a_da, 200)이다. 충전 중 home_load_da를 400으로 올려 쉬게 하고 200으로 낮춰 잇기를 되풀이하면, 세 번째로 쉬기 시작한 주기로부터 2999주기째까지 relay_a=0이고 3000주기째에 relay_a=1이다. 두 대가 함께 쉬던 중 home_load_da를 340으로 낮춘 주기를 1번째로 세면 100번째 주기에 relay_a=1, relay_b=1, offer_a_da=30, offer_b_da=30이다"}
+  contracts: [{when: "pre(session_a) == 'Paused' and car_a == 'Request' and not stop_btn_a and not start_press_a and resume_ok_a and clear_a", then: "session_a == 'Charging'"}]
+- id: CHG-031
+  title: 쉬는 중 차가 요구를 멈춰도 요청 유지 (커넥터 A)
+  type: functional
+  priority: must
+  src: [REQ-11-A3, REQ-8-A9, REQ-17-A5]
+  while: "직전 `session_a`가 `Paused`이고 `car_a`가 `NotReady`이고 `stop_btn_a`가 거짓이고 `start_press_a`가 없는 동안"
+  actor: 충전 제어기
+  shall: "`session_a`를 `Paused`로 해야 한다"
+  why: "쉬는 동안 차가 준비 안 됨으로 바뀌어도 요청을 시간 제한 없이 유지한다."
+  derived: "그동안 커넥터 B는 혼자 쓰는 것처럼 충전한다. 차가 다시 요구하면 남는 전류가 6A 이상일 때 반씩 나눠 충전한다(D-077)."
+  verify: {method: test, criteria: "car_b=0이고 1시간 안에 세 번째 쉼이 아닐 때, 쉬는 중 car_a가 2에서 1로 바뀌어 10000주기가 지나도 relay_a=0, lamp_a=4이다. 그동안 여유가 100주기 이상 이어졌으면 car_a가 다시 2가 된 주기에 버튼 없이 relay_a=1이다. 같은 조건에서 커넥터 B가 충전 중이면, car_a가 다시 2가 된 주기를 0번째로 세어 10번째 주기에 relay_a=1이고 offer_a_da와 offer_b_da가 같다"}
+  contracts: [{when: "pre(session_a) == 'Paused' and car_a == 'NotReady' and not stop_btn_a and not start_press_a", then: "session_a == 'Paused'"}]
+- id: CHG-033
+  title: 여유가 이어진 시간 세기 (커넥터 A)
+  type: functional
+  priority: must
+  src: [REQ-11, REQ-11-A1, REQ-8-A1, REQ-8-A4, REQ-8-A9, REQ-17-A1, REQ-17-A6, REQ-14-A3, REQ-14-A6]
+  actor: 충전 제어기
+  shall: "`resume_cnt_a`를 직전 `session_a`가 `Paused`이고 같은 주기에 `home_load_ok`이고 `enough`이면 직전 `resume_cnt_a`에 1을 더한 값(최대 100)으로, 아니면 0으로 해야 한다"
+  why: "여유가 잠깐 생긴 것인지 이어지는 것인지 가려낸다."
+  derived: "쉬는 중에는 집 전류 측정값이 한 주기만 이상해도 0부터 다시 센다(D-054). 쉬기 시작한 주기는 세지 않는다. 차가 준비 안 됨인 동안에도 센다. 기준은 커넥터 B가 함께 쓰는지와 관계없이 남는 전류 6A이다(D-067, D-078). 커넥터 B가 마지막 정상값으로 충전 중일 때도, 쉬는 A의 10초는 정상 측정값이 들어온 주기만 센다(D-099). 최대 100은 동작에 영향이 없다."
+  verify: {method: test, criteria: "CHG-029, CHG-030, CHG-031의 시험으로 확인한다"}
+  contracts: [{then: "resume_cnt_a == (min(pre(resume_cnt_a) + cycle(1), cycle(100)) if pre(session_a) == 'Paused' and home_load_ok and enough else cycle(0))"}]
+- id: CHG-035
+  title: 쉬는 중 표시 (커넥터 A)
+  type: interface
+  priority: must
+  src: [REQ-3-A2, REQ-8-A4, REQ-8-A6, REQ-8-A9, REQ-11-A12, REQ-14-A5]
+  while: "같은 주기의 `session_a`가 `Paused`인 동안"
+  actor: 충전 제어기
+  shall: "`lamp_a`를 `LampWaiting`으로 해야 한다"
+  why: "충전이 끝난 것이 아니라 여유를 기다리는 중임을 알린다. 센서 이상으로 쉬는 동안에도 같다."
+  verify: {method: test, criteria: "집 사정으로 쉬는 모든 주기에서 lamp_a=4이다"}
+  contracts: [{when: "session_a == 'Paused'", then: "lamp_a == 'LampWaiting'"}]
+- id: CHG-036
+  title: 쉬는 중에 누른 시작은 취소 (커넥터 A)
+  type: functional
+  priority: must
+  src: [REQ-11-A4, REQ-11-A10, REQ-11-A11, REQ-11-A12, REQ-14-A3]
+  when: "직전 `session_a`가 `Paused`이고 `plugged_a`인 주기에 `start_press_a`가 생기면"
+  actor: 충전 제어기
+  shall: "`session_a`를 `Idle`로 해야 한다"
+  why: "쉬는 중에 시작을 새로 누르면 충전 요청을 취소한다. 여유가 돌아와도 저절로 시작하지 않는다."
+  derived: "다시 붙이려는 바로 그 주기에 눌러도 취소한다(D-061). 표시등은 꽂혀 있음이 된다. 취소한 뒤 충전하려면 시작을 놓았다가 다시 누른다. 차가 준비되기를 기다리는 중(`Waiting`)의 시작 신호는 취소가 아니다(D-060). 붙기 전 1초를 기다리는 중(`Joining`)의 시작 신호도 취소가 아니다(D-084). 두 대가 함께 쉴 때도 누른 쪽의 요청만 취소한다(D-091)."
+  verify: {method: test, criteria: "car_b=0, home_limit_da=400, home_load_da=400으로 쉬던 중 시작을 놓았다가 누른 주기에 relay_a=0, lamp_a=1이고, home_load_da가 0이 되어 1000주기가 지나도 relay_a=0이다. 시작을 놓았다가 다시 누르면 relay_a=1이다. car_a=1에서도 취소된다"}
+  contracts: [{when: "pre(session_a) == 'Paused' and plugged_a and start_press_a", then: "session_a == 'Idle'"}]
+- id: CHG-040
+  title: 가장 최근 쉼부터 지난 시간 (커넥터 A)
+  type: functional
+  priority: must
+  src: [REQ-11-A1, REQ-11-A6, REQ-11-A8, REQ-8-A17, REQ-17-A7]
+  actor: 충전 제어기
+  shall: "`rest_age1_a`를 같은 주기의 `car_a`가 `NoCar`이면 36001로, `home_rest_a`이면 0으로, 둘 다 아니면 직전 `rest_age1_a`에 1을 더한 값(최대 36001)으로 해야 한다"
+  why: "쉬기 시작한 때부터 5분이 지났는지와, 1시간 안에 몇 번 쉬었는지를 가려낸다."
+  derived: "충전하다가 집에 남는 전류가 6A가 안 되어 쉰 것만 센다. 커넥터 B와 나누는 것만으로는 쉬지 않으므로 셀 일도 없다(D-079). 커넥터마다 따로 센다. 5초를 넘겨 끝난 것, 센서 이상으로 쉰 것, 처음부터 여유가 없어 시작하지 못한 것은 세지 않는다(D-055). 시작을 새로 눌러도 이어서 세고, 차를 뽑으면 처음부터 센다(D-058). 같은 차를 뽑았다가 다시 꽂아도 제어기는 구별할 수 없으므로 처음부터 센다(D-066). 최대 36001은 1시간(36000주기)을 넘었는지만 보기 위한 상한이다."
+  verify: {method: test, criteria: "CHG-030과 CHG-042의 시험과, 두 번 쉰 뒤 car_a가 한 주기 0이 되고 나서 다시 시작해 쉬면 여유가 100주기 이어지면 끝나는 것으로 확인한다"}
+  contracts: [{then: "rest_age1_a == (cycle(36001) if car_a == 'NoCar' else cycle(0) if home_rest_a else min(pre(rest_age1_a) + cycle(1), cycle(36001)))"}]
+- id: CHG-041
+  title: 두 번째로 최근 쉼부터 지난 시간 (커넥터 A)
+  type: functional
+  priority: must
+  src: [REQ-11-A1, REQ-11-A6, REQ-11-A8, REQ-8-A17, REQ-17-A7]
+  actor: 충전 제어기
+  shall: "`rest_age2_a`를 같은 주기의 `car_a`가 `NoCar`이면 36001로, `home_rest_a`이면 직전 `rest_age1_a`에 1을 더한 값(최대 36001)으로, 둘 다 아니면 직전 `rest_age2_a`에 1을 더한 값(최대 36001)으로 해야 한다"
+  why: "새로 쉬기 시작한 것이 1시간 안에 세 번째인지 가려낸다."
+  derived: "세는 쉼과 처음부터 세는 때는 CHG-040과 같다(D-055, D-058, D-066, D-079)."
+  verify: {method: test, criteria: "CHG-042의 시험으로 확인한다"}
+  contracts: [{then: "rest_age2_a == (cycle(36001) if car_a == 'NoCar' else min(pre(rest_age1_a) + cycle(1), cycle(36001)) if home_rest_a else min(pre(rest_age2_a) + cycle(1), cycle(36001)))"}]
+- id: CHG-042
+  title: 1시간 안에 세 번째 쉼 (커넥터 A)
+  type: functional
+  priority: must
+  src: [REQ-11-A1, REQ-11-A6, REQ-11-A7, REQ-11-A8, REQ-11-A11, REQ-11-A12, REQ-17-A7]
+  actor: 충전 제어기
+  shall: "`long_rest_a`를 같은 주기에 `home_rest_a`이면 직전 `rest_age2_a`에 1을 더한 값이 36000(1시간) 이하일 때 참으로, 그보다 크면 거짓으로 하고, `home_rest_a`가 아니면 같은 주기의 `session_a`가 `Paused`이고 직전 `long_rest_a`가 참일 때만 참으로 해야 한다"
+  why: "집에서 많이 써서 쉰 것이 1시간 안에 세 번째면 그때부터는 5분도 지나야 다시 붙인다."
+  derived: "쉬기 시작할 때마다 그것까지 넣어 지난 1시간 안에 세 번 이상인지 새로 따진다. 네 번째도 1시간 안에 세 번 이상이면 5분이고, 아니면 10초로 돌아간다(D-056). 충전하다가 집 사정으로 끊긴 것만 센다(D-055). 정확히 1시간도 1시간 안으로 본다(D-063)."
+  verify: {method: test, criteria: "car_b=0일 때, 첫 번째 쉼과 세 번째 쉼이 시작된 주기의 차이가 36000이면 세 번째 쉼은 여유가 있어도 3000주기를 채워야 끝나고, 36001이면 여유가 100주기 이어지면 끝난다"}
+  contracts: [{then: "iff(long_rest_a, pre(rest_age2_a) + cycle(1) <= cycle(36000) if home_rest_a else (session_a == 'Paused' and pre(long_rest_a)))"}]
+- id: CHG-043
+  title: 상대에게 먼저 낮추라고 하고 1초를 기다림 (커넥터 A)
+  type: safety
+  priority: must
+  src: [REQ-15-A1, REQ-15-A2, REQ-17-A2, REQ-14-A2, REQ-11, REQ-12, REQ-17-A3, REQ-17-A4, REQ-17-A5, REQ-17-A6, REQ-15-A7, REQ-17-A11]
+  when: "`enter_a`이고 `clear_a`가 아니면"
+  actor: 충전 제어기
+  shall: "`session_a`를 `Joining`으로 해야 한다"
+  why: "커넥터 B가 충전 중이면 B에 내주는 전류를 먼저 낮추고 1초 뒤에 A를 붙인다. 기다리는 동안 A에는 전기가 통하지 않는다."
+  derived: "B의 차가 실제로 줄였는지는 보지 않는다(D-069). B의 차가 조금만 쓰고 있어도(D-089), B에 내주던 전류가 이미 낮아 더 낮출 것이 없어도(D-093) 똑같이 1초를 기다린다. 쉬던 A가 이어서 충전할 때도 같다(D-095). 기다리는 동안 B에 알리는 전류는 이미 둘로 나눈 값이다(CHG-037, CHG-111)."
+  verify: {method: test, criteria: "home_limit_da=400, home_load_da=320, 두 케이블이 320이고 커넥터 B가 혼자 80으로 충전 중일 때 car_a=2에서 시작을 누른 주기를 0번째로 세면, 0~9번째 주기에 relay_a=0, offer_a_da=0, lamp_a=4, relay_b=1, offer_b_da=40이고, 10번째 주기에 relay_a=1, offer_a_da=40, offer_b_da=40이다. meas_b_da가 0이거나 80이어도 같다"}
+  contracts: [{when: "enter_a and not clear_a", then: "session_a == 'Joining'"}]
+- id: CHG-044
+  title: 1초 뒤에 붙임 (커넥터 A)
+  type: functional
+  priority: must
+  src: [REQ-15-A1, REQ-15-A2, REQ-17-A2, REQ-14-A2, REQ-11, REQ-12, REQ-17-A4, REQ-17-A5, REQ-15-A7, REQ-17-A11]
+  when: "직전 `session_a`가 `Joining`이고 `car_a`가 `Request`이고 `stop_btn_a`가 거짓이고 `power_ok_a`인 주기에 `clear_a`이면"
+  actor: 충전 제어기
+  shall: "`session_a`를 `Charging`으로 해야 한다"
+  why: "B를 낮춘 지 1초가 되면 붙인다."
+  derived: "기다리는 중에 시작을 다시 눌러도 취소하지 않고 1초를 새로 세지도 않는다(D-084). 기다리는 사이 커넥터 B의 충전이 끝나거나 멈추면 낮출 상대가 없으므로 그 주기에 바로 붙는다(D-096)."
+  verify: {method: test, criteria: "CHG-043의 시험으로 확인한다. 기다리는 중 stop_btn_b=1이 되면 그 주기에 relay_b=0, relay_a=1, offer_a_da=80이다"}
+  contracts: [{when: "pre(session_a) == 'Joining' and car_a == 'Request' and not stop_btn_a and power_ok_a and clear_a", then: "session_a == 'Charging'"}]
+- id: CHG-045
+  title: 1초를 기다리다 집 사정이 안 됨 (커넥터 A)
+  type: functional
+  priority: must
+  src: [REQ-8, REQ-11, REQ-12]
+  if: "직전 `session_a`가 `Joining`이고 `car_a`가 `Request`이고 `stop_btn_a`가 거짓인 주기에 `power_ok_a`가 아니면"
+  actor: 충전 제어기
+  shall: "`session_a`를 `Paused`로 해야 한다"
+  why: "그사이 남는 전류가 6A보다 작아지면 새로 시작할 때와 같이 쉰다."
+  derived: "붙기 전 1초를 기다리는 중에도 새로 시작할 때(CHG-026)와 똑같이 다룬다(D-085)."
+  verify: {method: test, criteria: "CHG-043의 시험에서 기다리는 중 home_load_da가 341이 되면 그 주기에 relay_a=0, relay_b=0, lamp_a=4, lamp_b=4이다"}
+  contracts: [{when: "pre(session_a) == 'Joining' and car_a == 'Request' and not stop_btn_a and not power_ok_a", then: "session_a == 'Paused'"}]
+- id: CHG-046
+  title: 1초를 기다리다 차가 준비 안 됨으로 바뀜 (커넥터 A)
+  type: functional
+  priority: must
+  src: [REQ-11-A3]
+  while: "직전 `session_a`가 `Joining`이고 `car_a`가 `NotReady`이고 `stop_btn_a`가 거짓이고 `start_press_a`가 없는 동안"
+  actor: 충전 제어기
+  shall: "`session_a`를 `Paused`로 해야 한다"
+  why: "차가 아니라 전류를 기다리던 중이므로, 전류 여유를 기다리며 쉬는 중에 차가 준비 안 됨으로 바뀐 때와 같이 요청을 시간 제한 없이 유지한다."
+  derived: "쉬는 중에 대한 답(REQ-11-A3)을 붙기 전 1초에도 똑같이 적용했다(D-086). 차가 다시 요구하면 여유가 10초 이어진 뒤 붙는다(CHG-030, CHG-043). 바로 그 주기에 시작 신호가 생기면 CHG-002가 정한다."
+  verify: {method: test, criteria: "CHG-043의 시험에서 기다리는 중 car_a가 1이 되면 relay_a=0, lamp_a=4이고, 10000주기가 지나도 lamp_a=4이다"}
+  contracts: [{when: "pre(session_a) == 'Joining' and car_a == 'NotReady' and not stop_btn_a and not start_press_a", then: "session_a == 'Paused'"}]
+- id: CHG-047
+  title: 1초를 기다리는 중 표시 (커넥터 A)
+  type: interface
+  priority: must
+  src: [REQ-3-A2]
+  while: "같은 주기의 `session_a`가 `Joining`인 동안"
+  actor: 충전 제어기
+  shall: "`lamp_a`를 `LampWaiting`으로 해야 한다"
+  why: "시작은 받았고 곧 충전한다는 것을 알린다."
+  derived: "새로 생긴 기다림도 다른 기다림과 같은 표시로 정했다(D-087)."
+  verify: {method: test, criteria: "CHG-043의 시험으로 확인한다"}
+  contracts: [{when: "session_a == 'Joining'", then: "lamp_a == 'LampWaiting'"}]
+- id: CHG-048
+  title: 붙기 전에 기다린 시간 세기 (커넥터 A)
+  type: functional
+  priority: must
+  src: [REQ-15-A1, REQ-15-A2, REQ-17-A2]
+  actor: 충전 제어기
+  shall: "`join_cnt_a`를 직전 `session_a`가 `Joining`이면 직전 `join_cnt_a`에 1을 더한 값(최대 10)으로, 아니면 0으로 해야 한다"
+  why: "커넥터 B를 낮춘 지 1초(10주기)가 되었는지 가려낸다."
+  derived: "`Joining`이 된 주기가 B를 낮춘 주기이고 그때 0이다. 최대 10은 동작에 영향이 없는 상한이다(D-069)."
+  verify: {method: test, criteria: "CHG-043의 시험으로 확인한다"}
+  contracts: [{then: "join_cnt_a == (min(pre(join_cnt_a) + cycle(1), cycle(10)) if pre(session_a) == 'Joining' else cycle(0))"}]
+
+properties:
+- {id: CHG-P1, text: 전기를 요구하는 차가 커넥터 A에 꽂혀 있지 않으면 A에 전기가 통하지 않고 전류를 주겠다고 알리지도 않는다, expr: "implies(car_a != 'Request', not relay_a and offer_a_da == dA(0))", why: 빈 커넥터나 준비 안 된 차에 전기가 통하면 사람이 다칠 수 있다}
+- {id: CHG-P2, text: "커넥터 A에서 전기는 직전에 이미 충전 중이나 기다리는 중으로 표시하고 있었거나, 정지가 눌리지 않은 채 시작 버튼이 눌려 있고 직전 주기에는 시작이 눌리지 않았거나 정지가 눌려 있던 때에만 통한다", expr: "implies(relay_a, pre(lamp_a) in {'LampCharging', 'LampWaiting'} or (start_btn_a and not stop_btn_a and (not pre(start_btn_a) or pre(stop_btn_a))))", why: 사람이 시작하지 않은 충전이 없어야 한다}
+- {id: CHG-P3, text: "커넥터 A에서 완료 표시는 차가 다 찬 동안에만, 그리고 그동안 늘 켜져 있고 그동안 전기가 통하지 않는다", expr: "iff(lamp_a == 'LampDone', car_a == 'Full') and implies(car_a == 'Full', not relay_a)", why: 다 찬 차에 전기를 보내지 않고 사용자가 끝난 것을 알아야 한다}
+- {id: CHG-P4, text: 커넥터 A에서 정지 버튼이 눌린 주기에는 다른 입력과 관계없이 전기가 통하지 않고 전류를 주겠다고 알리지도 않는다, expr: "implies(stop_btn_a, not relay_a and offer_a_da == dA(0))", why: 급할 때 누구나 전기를 끊을 수 있어야 한다}
+- {id: CHG-P5, text: "커넥터 A에서 직전에 전기가 끊겨 있고 기다리는 중 표시도 아니었으면, 시작 버튼이 눌려 있지 않거나 직전 주기부터 정지 없이 계속 눌려 있기만 한 때에는 전기가 통하지 않는다", expr: "implies(not pre(relay_a) and pre(lamp_a) != 'LampWaiting' and (not start_btn_a or (pre(start_btn_a) and not pre(stop_btn_a))), not relay_a)", why: "끊은 전기가 저절로 다시 붙으면 안 된다. 시작을 누른 채 정지를 뗀 경우만 예외이다"}
+- {id: CHG-P6, text: "커넥터 A에서 차에 알려 주는 전류는 언제나 케이블이 버티는 값 이하이고, 내준 전류보다 1.0A 넘게 더 쓰는 상태가 50주기를 넘겨 이어진 주기에는 전기가 끊겨 있다", expr: "offer_a_da <= cable_a_da and implies(over_cnt_a > cycle(50), not relay_a)", why: 케이블 과열을 막는다}
+- {id: CHG-P7, text: "커넥터 A에서 전기가 통하는 동안 알려 주는 전류는 다음 두 경우가 아니면 6A 이상이다. 첫째, 커넥터 B도 충전 중이거나 붙기 전 1초를 기다리는 중이고 집 한도(10.0A보다 작게 들어오면 20.0A)에서 마지막 정상값을 뺀 값이 12A보다 작으며, 알려 주는 전류가 그 절반(0.1A 아래 버림) 이상이다. 둘째, 직전에 충전 중인 커넥터가 있었고 그때 내준 전류보다 0.1A 이상 올라가는 중이다. 전기가 통하지 않으면 0이다", expr: "(offer_a_da == dA(0) if not relay_a else (offer_a_da >= dA(60) or (session_b in {'Charging', 'Joining'} and (dA(200) if home_limit_da < dA(100) else home_limit_da) - home_last_da < dA(120) and offer_a_da >= ((dA(200) if home_limit_da < dA(100) else home_limit_da) - home_last_da) // 2) or ((pre(relay_a) or pre(relay_b)) and offer_a_da >= max(pre(offer_a_da), pre(offer_b_da)) + dA(1))))", why: "차가 충전하지 못하는 전류를 주지 않는다. 담당자가 정한 예외는 두 대를 모두 세우지 않으려고 나눌 때와, 거기서 다시 올라가는 동안뿐이다"}
+- {id: CHG-P8, text: "커넥터 A에서 기다린 시간이 600주기를 넘은 주기에는 전기가 통하지 않고 기다리는 중 표시도 아니다", expr: "implies(wait_cnt_a > cycle(600), not relay_a and lamp_a != 'LampWaiting')", why: 사람이 떠난 뒤 한참 지나 저절로 충전하지 않는다}
+- {id: CHG-P10, text: "커넥터 A에 전기가 통하는 동안 A에 알려 주는 전류는 다음 중 하나이다. A의 케이블이 버티는 값과 같다. B가 함께 전류를 나눠 쓰는 중(충전 중이거나 붙기 전 1초를 기다리는 중)이고 B의 케이블이 버티는 값과 같다. 나눠 쓰는 커넥터 수를 곱하고 집의 다른 전류(마지막 정상값)를 더하면 집 한도(10.0A보다 작게 들어오면 20.0A)와 같거나 그보다 0.1A 작다. 직전에 충전 중인 커넥터가 있었고 그때 내준 전류보다 0.1A 이상 크다", expr: "implies(relay_a, offer_a_da == cable_a_da or (session_b in {'Charging', 'Joining'} and offer_a_da == cable_b_da) or ((2 * offer_a_da if session_b in {'Charging', 'Joining'} else offer_a_da) + home_last_da >= (dA(200) if home_limit_da < dA(100) else home_limit_da) - (dA(1) if session_b in {'Charging', 'Joining'} else dA(0))) or ((pre(relay_a) or pre(relay_b)) and offer_a_da >= max(pre(offer_a_da), pre(offer_b_da)) + dA(1)))", why: "여유를 다 쓰고 있거나 다 쓸 때까지 오르고 있어야 빨리 찬다"}
+- {id: CHG-P11, text: "커넥터 A에서 직전에 전기가 통했고 차가 계속 요구하고 정지가 눌리지 않았고, 지난 600주기 안에 정상인 집 전류 측정값이 있었고, 한도(10.0A보다 작게 들어오면 20.0A)에서 그 마지막 정상값을 뺀 값이 6A 이상이면, 과전류가 50주기를 넘긴 때가 아닌 한 전기가 계속 통한다", expr: "implies(pre(relay_a) and car_a == 'Request' and not stop_btn_a and home_bad_cnt <= cycle(600) and (dA(200) if home_limit_da < dA(100) else home_limit_da) - home_last_da >= dA(60) and over_cnt_a <= cycle(50), relay_a)", why: 6A라도 남으면 세우지 않고 줄여서 충전해야 한다}
+- {id: CHG-P12, text: "A가 기다리는 중 표시였고 차가 꽂혀 있고 다 차지 않았고 정지가 눌리지 않았고 시작 신호가 없고 차를 기다린 시간이 600주기를 넘지 않았으면, 전기가 통하거나 계속 기다리는 중 표시이다. 그 가운데 차가 요구하고, 쉬는 동안 여유가 100주기 이어졌고, 가장 최근에 집 사정으로 쉬기 시작한 때부터 3000주기 이상 지난 주기에는 전기가 통하거나 붙기 전 1초를 기다리는 중이다. 붙기 전에 기다린 시간이 10주기가 되고 차가 요구하고 집에 남는 전류가 6A 이상이고 지난 600주기 안에 정상인 집 전류 측정값이 있었으면 전기가 통한다", expr: "implies(pre(lamp_a) == 'LampWaiting' and plugged_a and not stop_btn_a and not start_press_a and wait_cnt_a <= cycle(600), (relay_a or lamp_a == 'LampWaiting') and implies(car_a == 'Request' and resume_cnt_a >= cycle(100) and pre(rest_age1_a) + cycle(1) >= cycle(3000), relay_a or session_a == 'Joining') and implies(car_a == 'Request' and join_cnt_a >= cycle(10) and home_room_da >= dA(60) and home_bad_cnt <= cycle(600), relay_a))", why: "쉬던 충전을 잊지 않고 여유가 생기면 저절로 이어야 한다"}
+- {id: CHG-P14, text: "A에 전기가 통하는데 B의 차가 충전을 요구하면서 기다리는 중 표시이면 다음 중 하나이다. B가 붙기 전 1초(10주기)를 아직 채우지 않았다. B가 쉬는 중이고 여유가 100주기 이어지지 않았거나, 1시간 안에 세 번째 쉼이라 3000주기를 아직 채우지 않았다. B가 과전류로 끊긴 바로 그 주기이다", expr: "implies(relay_a and car_b == 'Request' and lamp_b == 'LampWaiting', (session_b == 'Joining' and join_cnt_b < cycle(10)) or (session_b == 'Paused' and (resume_cnt_b < cycle(100) or (pre(long_rest_b) and pre(rest_age1_b) + cycle(1) < cycle(3000)))) or over_cnt_b > cycle(50))", why: "전류가 모자란다고 한쪽만 멈춰 있으면 고장으로 안다"}
+- {id: CHG-P15, text: "B에 전기가 통하는 중에 A가 새로 붙는 것은 A가 붙기 전에 10주기를 기다린 뒤뿐이고, A가 기다리는 동안 B에 알려 주는 전류의 두 배와 집의 다른 전류(마지막 정상값)를 더한 값은 집 한도(10.0A보다 작게 들어오면 20.0A) 이하이다", expr: "implies(pre(relay_b) and relay_b and not pre(relay_a) and relay_a, join_cnt_a >= cycle(10)) and implies(session_a == 'Joining' and relay_b, 2 * offer_b_da + home_last_da <= (dA(200) if home_limit_da < dA(100) else home_limit_da))", why: "B에 먼저 줄이라고 알리지 않고 A를 붙이면 두 대가 함께 차단기를 떨어뜨릴 수 있다"}

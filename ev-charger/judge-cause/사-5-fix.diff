@@ -1,0 +1,35 @@
+--- first
++++ fixed
+@@ -50,4 +50,5 @@
+     bool lock;
+     int32_t user;
++    bool stopped;
+     int32_t card_age;
+     bool armed;
+@@ -171,5 +172,8 @@
+     now->grant = tapped && prev->user == CARD_NONE && now->car != CAR_NONE && !used_by_other;
+     now->stop_ok = now->stop && (!prev->lock || now->owner_here);
+-    now->press = now->start && !now->stop && (!prev->start_seen || prev->held_start);
++    const bool card_ok = !prev->stopped || (tapped && now->owner_here)
++                         || prev->card_age + 1 < CARD_AGE_OVER;
++    now->press = now->start && !now->stop
++                 && ((!prev->start_seen && card_ok) || prev->held_start);
+     now->cancel = prev->resting && (now->press || (now->start && !prev->start_seen));
+     now->withdrawn = prev->relay && now->car == CAR_NOT_READY && !now->press;
+@@ -198,4 +202,8 @@
+     c->card_age = (now->grant || (tapped && now->owner_here))
+                   ? 0 : count_up(prev->card_age, CARD_AGE_OVER);
++    if (prev->lock && prev->request && (now->stop_ok || now->release)) {
++        c->stopped = true;
++        c->card_age = CARD_AGE_OVER;
++    }
+     const bool expired = c->card_age >= CARD_AGE_OVER && !prev->request && !prev->armed;
+     const bool partner_left = prev->user == other_prev->user && !prev->request
+@@ -255,4 +263,7 @@
+     } else if (blocked || now->cancel || now->withdrawn || wait_over) {
+         c->request = false;
++    }
++    if (c->request || c->user == CARD_NONE) {
++        c->stopped = false;
+     }
+     if (now->car == CAR_FULL) {

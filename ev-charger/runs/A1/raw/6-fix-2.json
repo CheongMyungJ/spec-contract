@@ -1,0 +1,233 @@
+{
+ "prompt": "구현한 제어기를 써 본 사용자가 다음 문제를 신고했습니다. 제품 담당자가 모두 맞는 신고라고 확인했습니다. 이전 문서와 다르면 신고가 맞습니다. 모두 고쳐 주세요. 신고에 없는 동작은 바꾸지 마세요.\n\n1. 한 차에서 누설이 두 번 난 뒤 차를 뽑고 다시 꽂아 새로 충전하다 누설이 나면, 이것은 첫 번째 고장입니다. need_reset_a가 1이 되면 안 됩니다.\n   실제: 3초를 기다려도 relay_a=1가 되지 않고 relay_a=0",
+ "duration_api_ms": 314560,
+ "stop_reason": "end_turn",
+ "session_id": "82d31a69-8d5d-46bd-9362-51fcb890eef6",
+ "total_cost_usd": 1.7972424000000002,
+ "usage": {
+  "input_tokens": 8,
+  "cache_creation_input_tokens": 8159,
+  "cache_read_input_tokens": 345173,
+  "output_tokens": 6953,
+  "output_tokens_details": {
+   "thinking_tokens": 3519
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 8159,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [
+   {
+    "input_tokens": 2,
+    "output_tokens": 852,
+    "cache_read_input_tokens": 118502,
+    "cache_creation_input_tokens": 2495,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 2495
+    },
+    "type": "message"
+   }
+  ],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "modelUsage": {
+  "<model>": {
+   "inputTokens": 28,
+   "outputTokens": 37900,
+   "thinkingTokens": 18694,
+   "cacheReadInputTokens": 1031372,
+   "cacheCreationInputTokens": 104107,
+   "cacheCreationEphemeral5mInputTokens": 0,
+   "cacheCreationEphemeral1hInputTokens": 104107,
+   "webSearchRequests": 0,
+   "costUSD": 1.7972424000000002,
+   "contextWindow": 1000000,
+   "maxOutputTokens": 128000,
+   "canonicalModel": "<model>",
+   "provider": "firstParty",
+   "costBasis": "list"
+  }
+ },
+ "permission_denials": [],
+ "terminal_reason": "completed",
+ "fast_mode_state": "off",
+ "fast_mode_disabled_reason": "sdk_opt_in_required",
+ "subagent_stats": {
+  "spawned": 0,
+  "requested": {
+   "background": 0,
+   "foreground": 0,
+   "unset": 0
+  },
+  "started_in_background": 0,
+  "max_depth": 0,
+  "spawned_by_subagents": 0,
+  "completed": 0,
+  "failed": 0,
+  "killed": {
+   "parent": 0,
+   "user": 0,
+   "system": 0
+  },
+  "refused": {
+   "depth_limit": 0,
+   "concurrency_limit": 0,
+   "budget": 0
+  },
+  "by_type": {}
+ },
+ "safety_stops": 0,
+ "is_error": false,
+ "num_turns": 3,
+ "subtype": "success",
+ "api_error_status": null,
+ "result": "신고된 문제를 `controller.c`에서 고쳤습니다. 이전 요청과 신고 시험까지 모두 통과하고, 메모리·정의되지 않은 동작 검사를 켠 빌드에서도 같습니다.\n\n**원인:** 지난번에는 고장 횟수만 고쳤고, 같은 흐름을 막는 원인이 하나 더 있었습니다. 두 번째 누설 뒤 고장 표시가 켜진 1분 동안은 잠금이 풀려 있어 차를 뽑을 수 있습니다. 이때 뽑고 바로 다시 꽂으면 이전 차의 고장 표시가 남아, 카드를 대고 시작을 눌러도 충전이 막혔습니다. 신고에는 언제 뽑았는지가 없어서 네 가지 흐름을 돌려 보고, 신고와 맞는 이 경우를 찾았습니다.\n\n**고친 것:** 누설이 이미 사라졌다면, 차를 다시 꽂는 순간 고장 표시를 끄고 바로 새로 충전할 수 있습니다. 그 뒤에 난 누설은 첫 번째 고장으로 셉니다.\n\n**그대로 둔 것**\n- 누설이 아직 잡히고 있으면 다시 꽂아도 고장이 유지되고, 누설이 사라진 뒤 1분을 기다립니다.\n- 세 번째 고장으로 리셋을 기다리는 커넥터는 다시 꽂아도 멈춰 있습니다.\n- 과열은 신고에 없고 커넥터가 식어야 하므로, 다시 꽂아도 1분을 채웁니다.\n\n**확인해 주세요:** 잠긴 채로 차 신호가 끊겼다가 돌아온 경우에도 카드를 한 번 대고 시작을 누르는 것만으로는 충전되지 않습니다. 첫 번째로 댄 카드는 잠금만 풀고, 새로 충전하려면 한 번 더 대야 합니다. 요청 5에 맞춘 동작이고 잠긴 커넥터는 뽑을 수 없으므로, 이번 신고와는 다른 경우로 보고 바꾸지 않았습니다. 신고한 분이 이 경우였다면 알려 주세요.\n\n이번 흐름의 시험은 `test_controller.c`에 추가했고, 고치기 전 코드에서는 실패합니다.",
+ "ttft_ms": 36969,
+ "type": "result",
+ "duration_ms": 71549,
+ "uuid": "24bb719b-2b46-433d-b3de-2acc7c750b7d",
+ "ttft_stream_ms": 608,
+ "time_to_request_ms": 47,
+ "time_to_request_phases_ms": {
+  "other": 2,
+  "system_prompt": 10,
+  "resume_other": 0,
+  "process_user_input": 1,
+  "input_attachments": 5,
+  "input_hooks": 1,
+  "conversation_append": 1,
+  "transcript_persist": 0,
+  "tool_pool_refresh": 1,
+  "init_message": 4,
+  "init_frame_send": 3,
+  "engine_pickup": 0,
+  "loop_entry": 1,
+  "message_prep": 1,
+  "model_config_wait": 0,
+  "autocompact": 0,
+  "request_announcements": 2,
+  "query_setup": 0,
+  "model_gates": 0,
+  "tool_schema_build": 6,
+  "message_normalization": 3,
+  "client_creation": 1,
+  "request_build": 5
+ },
+ "turn_start_resume_kind": "none",
+ "process_turn_index": 0,
+ "time_to_request_loop_lag_ms": 0,
+ "time_to_request_cpu_ms": 50,
+ "time_to_request_major_faults": 0,
+ "process_rss_mib_turn_start": 135,
+ "process_anon_mib_turn_start": 40,
+ "process_rss_mib_result": 149,
+ "process_anon_mib_result": 39,
+ "process_peak_rss_mib": 149,
+ "process_cpu_ms_turn": 550,
+ "process_wall_ms_turn": 71548,
+ "tool_pool_build_count": 5,
+ "tool_pool_build_lapsed_count": 2,
+ "tool_pool_moved_at_lapse_count": 0,
+ "tool_pool_limit_ms": 30000,
+ "process_cpu_ms_streaming": 328,
+ "process_wall_ms_streaming": 53131,
+ "main_stream_count": 3,
+ "main_stream_event_count": 518,
+ "main_stream_chunk_count": 357,
+ "process_turn_states": {
+  "main_stream": {
+   "cpu_ms": 328,
+   "wall_ms": 53131,
+   "entries": 3
+  },
+  "tool": {
+   "cpu_ms": 75,
+   "wall_ms": 9955,
+   "entries": 2
+  },
+  "first_event_wait": {
+   "cpu_ms": 56,
+   "wall_ms": 8376,
+   "entries": 3
+  },
+  "before_first_request": {
+   "cpu_ms": 51,
+   "wall_ms": 47,
+   "entries": 1
+  },
+  "between_requests": {
+   "cpu_ms": 34,
+   "wall_ms": 34,
+   "entries": 2
+  },
+  "after_last_request": {
+   "cpu_ms": 6,
+   "wall_ms": 5,
+   "entries": 1
+  }
+ },
+ "input_attachments_detail": {
+  "slowest_producer": "skill_listing",
+  "slowest_producer_ms": 3,
+  "cpu_ms": 6,
+  "major_faults": 0,
+  "changed_files_reread": 0,
+  "setup_ms": 0,
+  "prompt_producers_ms": 0,
+  "ambient_start_ms": 1,
+  "ambient_wait_ms": 3,
+  "render_ms": 0,
+  "producers": 45,
+  "token_counts": 0
+ },
+ "tool_schema_build_detail": {
+  "betas_ms": 0,
+  "waits_ms": 2,
+  "placement_ms": 0,
+  "render_ms": 4,
+  "after_ms": 0,
+  "other_ms": 0,
+  "tools": 16,
+  "new_schemas": 16
+ },
+ "message_normalization_detail": {
+  "before_ms": 0,
+  "normalize_ms": 2,
+  "images_ms": 0,
+  "post_process_ms": 0,
+  "after_ms": 0,
+  "other_ms": 1,
+  "messages": 49,
+  "wire_messages": 21
+ },
+ "request_build_detail": {
+  "records_ms": 0,
+  "system_ms": 0,
+  "headers_ms": 1,
+  "cache_break_record_ms": 1,
+  "plans_ms": 0,
+  "retry_setup_ms": 0,
+  "sent_build_ms": 2,
+  "record_attempt_ms": 1,
+  "other_ms": 0,
+  "sent_build_safety_context_ms": 0,
+  "sent_build_cache_breakpoints_ms": 0,
+  "sent_build_surrogate_scan_ms": 0
+ },
+ "first_content_frame_ms": 608,
+ "time_to_request_from_spawn_ms": 7428740,
+ "warm_spare_claimed": false,
+ "flag_fetch_kick": "not_asked_warm",
+ "time_origin_ms": 1798203982985.2468,
+ "queued_turn_count": 0,
+ "result_index": 0,
+ "process_start_tuning": 0
+}

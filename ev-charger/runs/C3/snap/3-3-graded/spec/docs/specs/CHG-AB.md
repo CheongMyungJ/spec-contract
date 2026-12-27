@@ -1,0 +1,147 @@
+<!-- specc가 생성한 문서입니다. 직접 고치지 말고 specs/, dictionary/의 YAML을 고치세요. -->
+
+# CHG-AB 두 커넥터가 함께 쓰는 집 전류와 나누기
+
+커넥터 A와 B가 집 전체 전류 한도를 함께 지키고 전류를 똑같이 나누는 방법을 정한다. 커넥터마다의 시작, 완료, 정지, 쉼, 표시는 CHG-A와 CHG-B에 있다. 두 Spec은 커넥터 이름만 다르고 내용이 같다.
+한 단계는 `ctrl_step` 한 번(100ms)이다. "직전"은 바로 전 호출이 끝났을 때의 저장값이고, 첫 호출에서는 `ctrl_init`이 정한 초기값이다.
+출력은 모두 그 주기의 입력을 반영한 결과여야 하며 다음 주기로 미루지 않는다.
+한 주기 안의 계산 순서: `start_press_a`, `start_press_b` → `home_last_da`, `home_bad_cnt` → `over_cnt_a`, `over_cnt_b`, `wait_cnt_a`, `wait_cnt_b`, `resume_cnt_a`, `resume_cnt_b`, `join_cnt_a`, `join_cnt_b` → `stay_a`, `stay_b` → `power_ok_a`, `power_ok_b`, `resume_ok_a`, `resume_ok_b`, `clear_a`, `clear_b`, `enter_a`, `enter_b` → `session_a`, `session_b` → `long_rest_a`, `long_rest_b` → `rest_age2_a`, `rest_age2_b` → `rest_age1_a`, `rest_age1_b` → `home_share_da` → `relay_a`, `offer_a_da`, `lamp_a`, `relay_b`, `offer_b_da`, `lamp_b` → `start_seen_a`, `start_seen_b` 저장. 두 커넥터의 `session_a`와 `session_b`는 모두 상대의 직전 값과 이번 입력만 보고 정하므로, 어느 쪽을 먼저 계산해도 결과가 같다. 직전 값(`pre`로 쓰는 `session_a`, `session_b`, `offer_a_da`, `offer_b_da`, `home_share_da`, `rest_age1_a`, `rest_age1_b` 등)은 그 뒤의 계산에도 쓰이므로, 그 주기의 계산이 모두 끝날 때까지 따로 남겨 둔다.
+controller.h와의 대응: 버튼과 릴레이의 참은 1, 거짓은 0이다. `NoCar`~`Full`은 0~3, `LampOff`~`LampWaiting`은 0~4이다. 출력은 `ctrl_step`이 처음 불릴 때부터 쓴다.
+제어기 밖에서 보장한다고 본 것: `home_load_da`를 뺀 입력은 controller.h에 적힌 범위 안에 있다. `home_load_da`에는 충전기가 쓰는 전류가 들어 있지 않다. 100ms보다 짧은 정지 누름은 입력 쪽이 다음 호출까지 붙잡아 준다. `ctrl_step` 호출이 멈추면 감시 장치가 릴레이를 뗀다. 합선처럼 아주 큰 전류는 차단기가 끊는다. 배선은 케이블이 버티는 전류(최대 32A)를 견딘다.
+다루지 않는 것: 릴레이를 뗐는데도 전류가 흐르는 고장(접점이 붙음)의 감지. 정상 범위 안에서 틀린 값을 내는 집 전류 센서의 감지. 센서 이상으로 마지막 정상값을 쓰는 60초 동안 집에서 더 쓴 전류. 차가 줄어든 전류를 따라오기 전 5초까지의 초과와, 차가 내준 전류보다 1.0A까지 더 써서 집 한도를 넘는 경우(담당자가 허용함. 두 대가 모두 더 쓰면 2.0A까지 넘을 수 있고 이것도 담당자가 허용함). 두 번째 차를 붙인 뒤 첫 번째 차가 아직 줄이지 않아 생기는 초과(담당자가 실제로 줄었는지 기다리지 말라고 정함). 충전기가 전기를 끊어도 다른 전기 제품만으로 한도를 넘는 경우.
+
+상태: active · 요구사항 8개 · 계약이 있는 요구사항 7개
+
+## 요구사항
+
+### CHG-021 커넥터 두 개
+
+충전 제어기는 커넥터 A와 커넥터 B 두 개를 제어해야 한다
+
+- **분류:** 제약 · 필수 · EARS 상시
+- **근거:** 커넥터가 둘인 충전기를 만든다. 요청 1의 "우선 커넥터 하나"를 이번 요청이 바꾼다.
+- **검증:** 검사: controller.h에 있는 커넥터 A와 B의 입력과 출력을 모두 쓴다
+- **출처:** REQ-13
+
+**계약 없음 (증명 대상 아님):** 만들 범위를 정하는 문장이라 신호 사이의 식이 없다. 사전에 커넥터 A와 B의 신호를 두어 지킨다.
+
+### CHG-034 집 전체 전류 한도
+
+**While** `relay_a`나 `relay_b`가 참이거나, `offer_a_da`나 `offer_b_da`가 0보다 큰 동안, 충전 제어기는 `home_known`이고 `offer_a_da`와 `offer_b_da`와 같은 주기의 `home_last_da`를 모두 더한 값이 `home_limit_use_da` 이하이게 해야 한다
+
+- **분류:** 안전 · 필수 · EARS 상태
+- **근거:** 차단기가 떨어지지 않게 한다. 나중에 전류 계산이 바뀌어도 지켜야 하는 한계이다.
+- **검증:** 시험: home_load_da가 정상이고 relay_a=1이거나 relay_b=1인 모든 주기에서 offer_a_da + offer_b_da + home_load_da <= home_limit_da이다(home_limit_da가 100보다 작으면 200과 비교한다)
+- **출처:** REQ-8, REQ-8-A1, REQ-8-A4, REQ-8-A5, REQ-8-A13, REQ-8-A15, REQ-8-A19
+
+| 계약 | 조건 | 보장 | 판정 |
+|---|---|---|---|
+| C1 | `relay_a or relay_b or offer_a_da > dA(0) or offer_b_da > dA(0)` | `home_known and offer_a_da + offer_b_da + home_last_da <= home_limit_use_da` | 증명됨 |
+
+### CHG-037 집 여유를 따라 줄이고 올리고 똑같이 나누기
+
+충전 제어기는 `home_share_da`를 `session_a`와 `session_b` 가운데 어느 것도 `Charging`이 아니면 0으로, 하나라도 `Charging`이고 `keep_any`가 아니면 `share_max_da`로, `keep_any`이면 `share_max_da`와 `share_base_da`에 1(0.1A)을 더한 값 중 작은 값으로 해야 한다
+
+- **분류:** 기능 · 필수 · EARS 상시
+- **근거:** 집에서 많이 쓰면 바로 줄이고, 다른 커넥터가 함께 쓰게 되면 남는 전류의 절반을 넘지 않게 바로 낮춘다. 충전 중에 여유가 늘면 1초에 1.0A씩 올린다. 두 커넥터가 값 하나를 함께 쓰므로 늘 똑같다.
+- **검증:** 시험: car_b=0, cable_a_da=320, home_limit_da=400, home_load_da=250으로 충전하면 offer_a_da=150이고, home_load_da가 100이 되면 그 주기에 151, 10번째 주기에 160, 150번째 주기에 300이고 그 뒤 300을 유지한다. 오르는 중에 home_load_da가 300이 되면 그 주기에 100이다. home_limit_da=99이면 200으로 보고, 100이면 100 그대로 쓴다. 두 케이블이 320이고 home_limit_da=400, home_load_da=0으로 함께 충전하면 offer_a_da와 offer_b_da가 모두 200이고, home_load_da가 99가 되면 그 주기에 모두 150이다. home_load_da=0에서 200씩 쓰던 중 커넥터 B가 끝나면 그 주기에 offer_a_da=201, 120번째 주기에 320이다. 두 대가 home_load_da=320에서 40씩 쓰던 중 커넥터 B가 끝나면 그 주기를 1번째로 세어 1번째 주기에 offer_a_da=41, 20번째 주기에 60, 40번째 주기에 80이고 그 뒤 80을 유지한다. home_load_da=320에서 40씩 쓰던 중 home_load_da가 0이 되면 그 주기에 모두 41, 다음 주기에 모두 42이다. 두 케이블이 320, home_limit_da=400이고 A가 100까지 오르던 중 home_load_da=0에서 커넥터 B가 붙으면, 바로 200이 되지 않고 둘이 같은 값에서 매 주기 1씩 함께 오른다
+- **출처:** REQ-9-A1, REQ-8, REQ-9, REQ-10, REQ-8-A5, REQ-8-A9, REQ-8-A13, REQ-11-A7, REQ-11-A12, REQ-12, REQ-8-A18, REQ-8-A1, REQ-15, REQ-17-A1, REQ-17-A2, REQ-15-A4, REQ-15-A1, REQ-15-A2, REQ-17-A5, REQ-15-A5, REQ-15-A6, REQ-17-A12, REQ-17-A11
+
+| 계약 | 조건 | 보장 | 판정 |
+|---|---|---|---|
+| C1 | 항상 | `home_share_da == (dA(0) if session_a != 'Charging' and session_b != 'Charging' else (share_max_da if not keep_any else min(share_max_da, share_base_da + dA(1))))` | 증명됨 |
+
+### CHG-038 마지막 정상값 저장
+
+충전 제어기는 `home_last_da`를 같은 주기에 `home_load_ok`이면 `home_load_da`로, 아니면 직전 `home_last_da`로 해야 한다
+
+- **분류:** 기능 · 필수 · EARS 상시
+- **근거:** 센서가 이상한 동안 마지막 정상값으로 계속 충전한다.
+- **검증:** 시험: car_b=0, home_limit_da=400, cable_a_da=320, home_load_da=250으로 충전 중 home_load_da가 2147483647이나 -2147483648이 되어도 600주기 동안 offer_a_da=150이다
+- **출처:** REQ-8-A1, REQ-8-A9
+
+| 계약 | 조건 | 보장 | 판정 |
+|---|---|---|---|
+| C1 | 항상 | `home_last_da == (home_load_da if home_load_ok else pre(home_last_da))` | 증명됨 |
+
+### CHG-039 정상값이 없는 시간 세기
+
+충전 제어기는 `home_bad_cnt`를 같은 주기에 `home_load_ok`이면 0으로, 아니면 직전 `home_bad_cnt`에 1을 더한 값(최대 601)으로 해야 한다
+
+- **분류:** 안전 · 필수 · EARS 상시
+- **근거:** 정상값이 60초 넘게 없었는지 가려낸다.
+- **검증:** 시험: CHG-028의 시험과, 이상값 600주기, 정상값 1주기, 이상값 600주기 동안 충전이 이어지는 것으로 확인한다
+- **출처:** REQ-8-A1, REQ-11-A11, REQ-11-A12, REQ-8-A9
+
+| 계약 | 조건 | 보장 | 판정 |
+|---|---|---|---|
+| C1 | 항상 | `home_bad_cnt == (cycle(0) if home_load_ok else min(pre(home_bad_cnt) + cycle(1), cycle(601)))` | 증명됨 |
+
+### CHG-050 두 대에 똑같은 전류
+
+**While** `session_a`와 `session_b`가 모두 `Charging`인 동안, 충전 제어기는 `offer_a_da`와 `offer_b_da`를 서로 같고, `cable_a_da`와 `cable_b_da` 중 작은 값 이하이게 해야 한다
+
+- **분류:** 제약 · 필수 · EARS 상태
+- **근거:** 한쪽만 손해 봤다는 말이 나오지 않게 한다. 나중에 전류 계산이 바뀌어도 지켜야 하는 한계이다.
+- **검증:** 시험: relay_a=1이고 relay_b=1인 모든 주기에서 offer_a_da == offer_b_da이고, 그 값이 cable_a_da와 cable_b_da 이하이다
+- **출처:** REQ-15, REQ-16
+
+| 계약 | 조건 | 보장 | 판정 |
+|---|---|---|---|
+| C1 | `session_a == 'Charging' and session_b == 'Charging'` | `offer_a_da == offer_b_da and offer_a_da <= min(cable_a_da, cable_b_da)` | 증명됨 |
+
+### CHG-051 전류 때문에 A만 끊지 않음
+
+**While** `stay_a`이고 `power_ok_b`인 동안, 충전 제어기는 `session_a`를 `Charging`으로 해야 한다
+
+- **분류:** 제약 · 필수 · EARS 상태
+- **근거:** 전류가 모자라 한쪽만 멈춰 있으면 고장으로 알고 전화가 온다. 나중에 나누는 방법이 바뀌어도 지켜야 하는 한계이다.
+- **검증:** 시험: 두 대가 함께 충전하는 중에 home_load_da를 바꾸면, 차 상태와 정지와 과전류가 그대로인 한 둘 다 계속 충전하거나 같은 주기에 둘 다 쉰다. 쉰 뒤에 다시 잇는 때는 커넥터마다 다를 수 있다(CHG-030)
+- **출처:** REQ-17, REQ-17-A1, REQ-17-A7
+
+| 계약 | 조건 | 보장 | 판정 |
+|---|---|---|---|
+| C1 | `stay_a and power_ok_b` | `session_a == 'Charging'` | 증명됨 |
+
+### CHG-052 전류 때문에 B만 끊지 않음
+
+**While** `stay_b`이고 `power_ok_a`인 동안, 충전 제어기는 `session_b`를 `Charging`으로 해야 한다
+
+- **분류:** 제약 · 필수 · EARS 상태
+- **근거:** CHG-051과 같은 까닭이다.
+- **검증:** 시험: CHG-051의 시험으로 확인한다
+- **출처:** REQ-17, REQ-17-A1, REQ-17-A7
+
+| 계약 | 조건 | 보장 | 판정 |
+|---|---|---|---|
+| C1 | `stay_b and power_ok_a` | `session_b == 'Charging'` | 증명됨 |
+
+## 증명된 성질
+
+| ID | 성질 | 식 | 판정 |
+|---|---|---|---|
+| CHG-P9 | 집 전류 측정값이 정상(0~100.0A)인 주기에 어느 커넥터든 전기가 통하면, 두 차에 써도 된다고 알린 전류와 집의 다른 전기 제품이 쓰는 전류를 모두 더한 값이 집 한도(10.0A보다 작게 들어오면 20.0A) 이하이다. 정상값이 600주기를 넘게 없었으면 두 커넥터 모두, 차가 내준 전류보다 1.0A 넘게 더 쓰는 상태가 50주기를 넘긴 주기에는 그 커넥터에 전기가 끊겨 있다 | `implies((relay_a or relay_b) and home_load_da >= dA(0) and home_load_da <= dA(1000), offer_a_da + offer_b_da + home_load_da <= (dA(200) if home_limit_da < dA(100) else home_limit_da)) and implies(home_bad_cnt > cycle(600), not relay_a and not relay_b) and implies(over_cnt_a > cycle(50), not relay_a) and implies(over_cnt_b > cycle(50), not relay_b)` | 증명됨 (1단계 귀납) |
+| CHG-P13 | 두 커넥터에 모두 전기가 통하면 두 차에 알려 주는 전류가 똑같다 | `implies(relay_a and relay_b, offer_a_da == offer_b_da)` | 증명됨 (1단계 귀납) |
+| CHG-P16 | 어느 커넥터든 전기가 통하는 동안 알려 주는 전류와 집에서 커넥터 하나가 쓰기로 한 전류는 3.0A 이상이다 | `implies(relay_a, offer_a_da >= dA(30)) and implies(relay_b, offer_b_da >= dA(30)) and implies(relay_a or relay_b, home_share_da >= dA(30))` | 증명됨 (2단계 귀납) |
+
+## 상황 예
+
+솔버가 조건마다 경계의 안팎에서 고른 예이고, 마지막 칸은 사람이 확인했는지입니다. 빌드할 때마다 계약이 지금도 같은 결과를 내는지 다시 증명합니다.
+
+| ID | 상황 | 결과 | 사람 확인 |
+|---|---|---|---|
+| CHG-AB-S101 | 집 한도 40A, 집에서 다른 전기는 안 씀, 두 케이블 32A. A가 32A를 받아 실제로는 10A만 쓰는 중에 B에서 시작을 새로 누름 → A를 20A로 먼저 낮추고 B는 1초 동안 전기 없이 기다리는 중 표시 (`car_a`=Request, `car_b`=Request, `start_btn_a`=거짓, `start_btn_b`=참, `pre(start_seen_b)`=거짓, `stop_btn_a`=거짓, `stop_btn_b`=거짓, `cable_a_da`=320, `cable_b_da`=320, `meas_a_da`=100, `home_limit_da`=400, `home_load_da`=0, `pre(session_a)`=Charging, `pre(session_b)`=Idle, `pre(offer_a_da)`=320, `pre(home_share_da)`=400) | `relay_a`=참, `offer_a_da`=200, `lamp_a`=LampCharging, `relay_b`=거짓, `offer_b_da`=0, `lamp_b`=LampWaiting | 승인 · 담당자 · 2026-12-26 |
+| CHG-AB-S102 | 위와 같은데 A의 차가 실제로 32A를 쓰는 중 → 똑같이 A를 20A로 먼저 낮추고 B는 1초 동안 전기 없이 기다리는 중 표시 (`car_a`=Request, `car_b`=Request, `start_btn_a`=거짓, `start_btn_b`=참, `pre(start_seen_b)`=거짓, `stop_btn_a`=거짓, `stop_btn_b`=거짓, `cable_a_da`=320, `cable_b_da`=320, `meas_a_da`=320, `home_limit_da`=400, `home_load_da`=0, `pre(session_a)`=Charging, `pre(session_b)`=Idle, `pre(offer_a_da)`=320, `pre(home_share_da)`=400) | `relay_a`=참, `offer_a_da`=200, `lamp_a`=LampCharging, `relay_b`=거짓, `offer_b_da`=0, `lamp_b`=LampWaiting | 승인 · 담당자 · 2026-12-26 |
+| CHG-AB-S103 | 집 한도 60A, 집에서 다른 전기는 안 씀, A 케이블 32A, B 케이블 16A, 두 대가 함께 충전 중 → 둘 다 16A. 남는 28A는 쓰지 않음 (`car_a`=Request, `car_b`=Request, `start_btn_a`=거짓, `start_btn_b`=거짓, `stop_btn_a`=거짓, `stop_btn_b`=거짓, `cable_a_da`=320, `cable_b_da`=160, `meas_a_da`=160, `meas_b_da`=160, `home_limit_da`=600, `home_load_da`=0, `pre(session_a)`=Charging, `pre(session_b)`=Charging, `pre(offer_a_da)`=160, `pre(offer_b_da)`=160, `pre(home_share_da)`=300) | `relay_a`=참, `offer_a_da`=160, `relay_b`=참, `offer_b_da`=160 | 승인 · 담당자 · 2026-12-26 |
+| CHG-AB-S105 | 집 한도 40A, 두 대가 함께 충전 중 집에서 29A를 쓰게 됨(11A 남음) → 끊지 않고 둘 다 5.5A로 계속 충전 (`car_a`=Request, `car_b`=Request, `start_btn_a`=거짓, `start_btn_b`=거짓, `stop_btn_a`=거짓, `stop_btn_b`=거짓, `home_limit_da`=400, `home_load_da`=290, `meas_a_da`=60, `meas_b_da`=60, `pre(session_a)`=Charging, `pre(session_b)`=Charging, `pre(offer_a_da)`=100, `pre(offer_b_da)`=100, `cable_a_da`=320, `cable_b_da`=320, `pre(home_share_da)`=100) | `relay_a`=참, `offer_a_da`=55, `lamp_a`=LampCharging, `relay_b`=참, `offer_b_da`=55, `lamp_b`=LampCharging | 승인 · 담당자 · 2026-12-26 |
+| CHG-AB-S106 | 집 한도 40A, 집에서 32A 사용. A가 혼자 8A로 충전 중에 B에서 시작을 새로 누름 → A를 끊지 않고 4A로 낮추고, B는 1초 동안 기다리는 중 표시 (`car_a`=Request, `car_b`=Request, `start_btn_a`=거짓, `start_btn_b`=참, `pre(start_seen_b)`=거짓, `stop_btn_a`=거짓, `stop_btn_b`=거짓, `home_limit_da`=400, `home_load_da`=320, `meas_a_da`=80, `pre(session_a)`=Charging, `pre(session_b)`=Idle, `pre(offer_a_da)`=80, `pre(home_share_da)`=80) | `relay_a`=참, `offer_a_da`=40, `lamp_a`=LampCharging, `relay_b`=거짓, `offer_b_da`=0, `lamp_b`=LampWaiting | 승인 · 담당자 · 2026-12-26 |
+| CHG-AB-S107 | 집 한도 40A, 두 케이블 32A. 두 대가 함께 쉬던 중 집에서 34A를 쓰는 상태(6A 남음)가 10초째 이어짐, 둘 다 1시간 안에 세 번째 쉼은 아님 → 버튼 없이 둘 다 3A로 충전 (`car_a`=Request, `car_b`=Request, `start_btn_a`=거짓, `start_btn_b`=거짓, `stop_btn_a`=거짓, `stop_btn_b`=거짓, `cable_a_da`=320, `cable_b_da`=320, `home_limit_da`=400, `home_load_da`=340, `pre(session_a)`=Paused, `pre(session_b)`=Paused, `pre(resume_cnt_a)`=99, `pre(resume_cnt_b)`=99, `pre(long_rest_a)`=거짓, `pre(long_rest_b)`=거짓) | `relay_a`=참, `offer_a_da`=30, `relay_b`=참, `offer_b_da`=30 | 승인 · 담당자 · 2026-12-26 |
+| CHG-AB-S108 | 집 한도 40A, 두 대가 함께 쉬던 중 집에서 10A만 쓰는 상태가 10초째 이어짐. A만 1시간 안에 세 번째 쉼이고 쉰 지 2분째 → B는 바로 30A로 충전하고, A는 5분을 채울 때까지 기다리는 중 표시 (`car_a`=Request, `car_b`=Request, `start_btn_a`=거짓, `start_btn_b`=거짓, `stop_btn_a`=거짓, `stop_btn_b`=거짓, `home_limit_da`=400, `home_load_da`=100, `pre(session_a)`=Paused, `pre(session_b)`=Paused, `pre(resume_cnt_a)`=99, `pre(resume_cnt_b)`=99, `pre(long_rest_a)`=참, `pre(rest_age1_a)`=1199, `pre(long_rest_b)`=거짓, `cable_b_da`=320) | `relay_a`=거짓, `lamp_a`=LampWaiting, `relay_b`=참, `offer_b_da`=300, `lamp_b`=LampCharging | 승인 · 담당자 · 2026-12-26 |
+| CHG-AB-S109 | 집 한도 40A, 집에서 다른 전기는 안 씀, 두 케이블 32A. 둘 다 20A로 충전하던 중 A의 정지를 누름 → A만 끊기고 꽂힘 표시, B는 계속 충전하며 20.1A부터 1초에 1.0A씩 오름 (`car_a`=Request, `car_b`=Request, `start_btn_a`=거짓, `start_btn_b`=거짓, `stop_btn_a`=참, `stop_btn_b`=거짓, `cable_a_da`=320, `cable_b_da`=320, `meas_a_da`=200, `meas_b_da`=200, `home_limit_da`=400, `home_load_da`=0, `pre(session_a)`=Charging, `pre(session_b)`=Charging, `pre(offer_a_da)`=200, `pre(offer_b_da)`=200, `pre(home_share_da)`=200) | `relay_a`=거짓, `offer_a_da`=0, `lamp_a`=LampPlugged, `relay_b`=참, `offer_b_da`=201, `lamp_b`=LampCharging | 승인 · 담당자 · 2026-12-26 |
+| CHG-AB-S110 | 집 전류 센서가 이상한 지 10초째(마지막 정상값 10A, 집 한도 40A), A가 30A로 충전 중인데 B에서 시작을 새로 누름 → 마지막 정상값으로 계산해 A를 15A로 낮추고, B는 1초 동안 기다리는 중 표시(그 뒤 둘 다 15A) (`car_a`=Request, `car_b`=Request, `start_btn_a`=거짓, `start_btn_b`=참, `pre(start_seen_b)`=거짓, `stop_btn_a`=거짓, `stop_btn_b`=거짓, `meas_a_da`=60, `home_limit_da`=400, `home_load_da`=-1, `pre(home_last_da)`=100, `pre(home_bad_cnt)`=99, `pre(session_a)`=Charging, `pre(session_b)`=Idle, `pre(offer_a_da)`=300, `cable_a_da`=320, `cable_b_da`=320, `pre(home_share_da)`=300) | `relay_a`=참, `offer_a_da`=150, `lamp_a`=LampCharging, `relay_b`=거짓, `offer_b_da`=0, `lamp_b`=LampWaiting | 승인 · 담당자 · 2026-12-26 |
+| CHG-AB-S111 | 집 한도 40A, 집에서 32A 사용. B의 시작을 받고 A를 8A에서 4A로 낮춘 지 1초(10주기)가 됨 → B를 붙여 둘 다 4A로 충전 (`car_a`=Request, `car_b`=Request, `start_btn_a`=거짓, `start_btn_b`=거짓, `stop_btn_a`=거짓, `stop_btn_b`=거짓, `home_limit_da`=400, `home_load_da`=320, `meas_a_da`=40, `pre(session_a)`=Charging, `pre(session_b)`=Joining, `pre(offer_a_da)`=40, `pre(home_share_da)`=40, `pre(join_cnt_b)`=9) | `relay_a`=참, `offer_a_da`=40, `lamp_a`=LampCharging, `relay_b`=참, `offer_b_da`=40, `lamp_b`=LampCharging | 승인 · 담당자 · 2026-12-26 |
+| CHG-AB-S112 | 집 한도 40A, 집에서 32A 사용. 둘 다 4A로 충전하던 중 B가 다 참 → A는 4.1A가 되고 1초에 1.0A씩 8A까지 오름 (`car_a`=Request, `car_b`=Full, `start_btn_a`=거짓, `stop_btn_a`=거짓, `stop_btn_b`=거짓, `cable_a_da`=320, `cable_b_da`=320, `meas_a_da`=40, `home_limit_da`=400, `home_load_da`=320, `pre(session_a)`=Charging, `pre(session_b)`=Charging, `pre(offer_a_da)`=40, `pre(offer_b_da)`=40, `pre(home_share_da)`=40) | `relay_a`=참, `offer_a_da`=41, `lamp_a`=LampCharging, `relay_b`=거짓, `lamp_b`=LampDone | 승인 · 담당자 · 2026-12-26 |
+| CHG-AB-S113 | 둘 다 4A로 충전하던 중 A의 차가 전류가 낮아 스스로 멈춤(준비 안 됨으로 바뀜) → A의 충전은 끝나고 꽂힘 표시. 차가 다시 요구해도 시작을 다시 눌러야 함 (`car_a`=NotReady, `car_b`=Request, `start_btn_a`=거짓, `start_btn_b`=거짓, `stop_btn_a`=거짓, `stop_btn_b`=거짓, `pre(session_a)`=Charging, `pre(offer_a_da)`=40) | `relay_a`=거짓, `offer_a_da`=0, `lamp_a`=LampPlugged | 승인 · 담당자 · 2026-12-26 |
+| CHG-AB-S114 | 집 한도 40A, 집에서 32A 사용. 둘 다 4A를 알렸는데 두 차가 6A를 계속 쓴 지 5초를 넘김 → 둘 다 충전이 끝나고 꽂힘 표시. 시작을 다시 눌러야 함 (`car_a`=Request, `car_b`=Request, `start_btn_a`=거짓, `start_btn_b`=거짓, `stop_btn_a`=거짓, `stop_btn_b`=거짓, `meas_a_da`=60, `meas_b_da`=60, `pre(session_a)`=Charging, `pre(session_b)`=Charging, `pre(offer_a_da)`=40, `pre(offer_b_da)`=40, `pre(over_cnt_a)`=50, `pre(over_cnt_b)`=50) | `relay_a`=거짓, `lamp_a`=LampPlugged, `relay_b`=거짓, `lamp_b`=LampPlugged | 승인 · 담당자 · 2026-12-26 |
+
+사람이 보지 않고 자동 보관한 상황 5개는 `situations/CHG-AB.yaml`에 있습니다. 결과가 바뀌면 빌드가 알려 줍니다.

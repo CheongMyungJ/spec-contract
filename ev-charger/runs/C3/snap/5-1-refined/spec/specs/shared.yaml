@@ -1,0 +1,213 @@
+spec: CHG-AB
+title: 두 커넥터가 함께 쓰는 집 전류와 나누기
+status: active
+purpose: |
+  커넥터 A와 B가 집 전체 전류 한도를 함께 지키고 전류를 똑같이 나누는 방법을 정한다. 커넥터마다의 시작, 완료, 정지, 쉼, 표시는 CHG-A와 CHG-B에 있다. 두 Spec은 커넥터 이름만 다르고 내용이 같다.
+  한 단계는 `ctrl_step` 한 번(100ms)이다. "직전"은 바로 전 호출이 끝났을 때의 저장값이고, 첫 호출에서는 `ctrl_init`이 정한 초기값이다.
+  출력은 모두 그 주기의 입력을 반영한 결과여야 하며 다음 주기로 미루지 않는다.
+  한 주기 안의 계산 순서: `card_tap`, `auth_held_a`, `auth_held_b` → `card_new`, `pend_age`, `pend_now` → `stop_a`, `stop_b`, `release_a`, `release_b` → `start_ask_a`, `start_ask_b`, `press_a`, `press_b` → `sched_live_a`, `sched_live_b`, `sched_due_a`, `sched_due_b`, `off_a`, `off_b` → `auth_age_a`, `auth_age_b`, `own_stop_a`, `own_stop_b` → `tap_age_a`, `tap_age_b` → `recard_ok_a`, `recard_ok_b` → `auth_live_a`, `auth_live_b`, `need_card_a`, `need_card_b` → `auth_swap_a`, `auth_swap_b`, `auth_keep_a`, `auth_keep_b` → `bind_a`, `bind_b` → `user_a`, `user_b`, `auth_cnt_a`, `auth_cnt_b`, `pend_card`, `pend_cnt` → `start_sig_a`, `start_sig_b` → `home_last_da`, `home_bad_cnt` → `follow_a_da`, `follow_b_da` → `burst_a`, `burst_b` → `over_cnt_a`, `over_cnt_b`, `wait_cnt_a`, `wait_cnt_b`, `resume_cnt_a`, `resume_cnt_b`, `join_cnt_a`, `join_cnt_b` → `stay_a`, `stay_b` → `power_ok_a`, `power_ok_b`, `resume_ok_a`, `resume_ok_b`, `enter_a`, `enter_b` → `hold_left_a`, `hold_left_b` → `both_enter`, `turn_gap`, `both_low`, `due_a`, `due_b`, `later_a`, `later_b` → `clear_a`, `clear_b` → `turn_a`, `turn_b` → `session_a`, `session_b` → `lock_a`, `lock_b`, `booked_a`, `booked_b`, `self_stop_a`, `self_stop_b` → `hold_cnt_a`, `hold_cnt_b`, `was_full_a`, `was_full_b`, `sched_spent_a`, `sched_spent_b`, `sched_prev_a`, `sched_prev_b`, `sched_ready_a`, `sched_ready_b` → `long_rest_a`, `long_rest_b` → `rest_age2_a`, `rest_age2_b` → `rest_age1_a`, `rest_age1_b` → `home_share_da` → `relay_a`, `offer_a_da`, `lamp_a`, `relay_b`, `offer_b_da`, `lamp_b`, `msg_cnt`, `card_msg` → `start_seen_a`, `start_seen_b`, `card_seen` 저장. 두 커넥터의 `session_a`와 `session_b`는 모두 상대의 이번 `session` 값이 아니라 직전 값과 이번 입력만 보고 정하므로, 위의 정의식(`clear_a`, `turn_b` 등)을 모두 먼저 계산해 두면 어느 쪽을 먼저 정해도 결과가 같다. 직전 값(`pre`로 쓰는 `session_a`, `session_b`, `offer_a_da`, `offer_b_da`, `home_share_da`, `rest_age1_a`, `rest_age1_b`, `hold_cnt_a`, `hold_cnt_b`, `sched_spent_a`, `sched_spent_b`, `sched_prev_a`, `sched_prev_b`, `sched_ready_a`, `sched_ready_b`, `user_a`, `user_b`, `lock_a`, `lock_b`, `booked_a`, `booked_b`, `auth_cnt_a`, `auth_cnt_b`, `self_stop_a`, `self_stop_b`, `tap_age_a`, `tap_age_b`, `pend_card`, `pend_cnt`, `card_seen`, `card_msg` 등)은 그 뒤의 계산에도 쓰이므로, 그 주기의 계산이 모두 끝날 때까지 따로 남겨 둔다.
+  controller.h와의 대응: 버튼과 릴레이와 잠금과 예약 설정의 참은 1, 거짓은 0이다. `SessionState`는 제어기 안에서만 쓰므로 값을 자유롭게 정한다. `NoCar`~`Full`은 0~3, `LampOff`~`LampWaiting`은 0~4, `NoMsg`~`Rejected`는 0~2이다. `card_id`, `user_a`, `user_b`는 카드 번호를 그대로 쓴다. 출력은 `ctrl_step`이 처음 불릴 때부터 쓴다.
+  제어기 밖에서 보장한다고 본 것: `home_load_da`를 뺀 입력은 controller.h에 적힌 범위 안에 있다. `home_load_da`에는 충전기가 쓰는 전류가 들어 있지 않다. 100ms보다 짧은 정지 누름은 입력 쪽이 다음 호출까지 붙잡아 준다. `ctrl_step` 호출이 멈추면 감시 장치가 릴레이를 뗀다. 합선처럼 아주 큰 전류는 차단기가 끊는다. 배선은 케이블이 버티는 전류(최대 32A)를 견딘다. `clock_min`은 정전 뒤에도 맞는 현재 시각이다(틀리면 예약 시간도 그만큼 틀린다). 예약 설정과 시작 시각, 끝 시각은 제어기 밖에서 저장해 두고 매 주기 넣어 준다. 카드 리더는 카드를 대고 있는 동안 `card_id`를 끊김 없이 준다(한 주기라도 0이 되었다가 돌아오면 다시 댄 것으로 본다). 잠금 장치는 `lock_a`, `lock_b`를 따라 바로 움직이고, 전원이 없거나 감시 장치가 릴레이를 떼면 저절로 풀린다. `car_a`, `car_b`는 잠깐 튀는 값을 걸러 낸 것이다(차가 꽂혀 있는데 한 주기라도 0이 들어오면 전기를 끊고 잠금과 인증을 지운다). 급할 때는 차단기를 내리도록 제품 밖에서 안내한다.
+  다루지 않는 것: 카드의 등록과 삭제. 잠금 장치가 움직이지 않는 고장의 감지. 카드를 잃어버린 사람의 커넥터를 푸는 방법(전원을 껐다 켜면 풀린다). 릴레이를 뗐는데도 전류가 흐르는 고장(접점이 붙음)의 감지. 정상 범위 안에서 틀린 값을 내는 집 전류 센서의 감지. 센서 이상으로 마지막 정상값을 쓰는 60초 동안 집에서 더 쓴 전류. 차가 줄어든 전류를 따라오기 전 5초까지의 초과와, 혼자 충전하는 차가 스스로 더 써서 집 한도를 넘는 5초까지의 초과와, 차가 내준 전류보다 1.0A까지 더 써서 집 한도를 넘는 경우(담당자가 허용함. 두 대가 모두 더 쓰면 2.0A까지 넘을 수 있고 이것도 담당자가 허용함). 두 번째 차를 붙인 뒤 첫 번째 차가 아직 줄이지 않아 생기는 초과(담당자가 실제로 줄었는지 기다리지 말라고 정함). 충전기가 전기를 끊어도 다른 전기 제품만으로 한도를 넘는 경우.
+  예약이 켜져 있으면 시작 버튼으로 시작한 충전에도 예약 시간이 적용된다. 예약은 켜져 있는 동안 매일 되풀이한다. 예약으로 충전하려면 차를 꽂고 카드를 대고 시작 버튼까지 눌러 두어야 하고, 한 번 걸어 두면 차를 뽑을 때까지 유효하다(CHG-072, CHG-172). 예약 설정을 바꾸면 바꾼 주기부터 새 값을 따른다.
+requirements:
+- id: CHG-021
+  title: 커넥터 두 개
+  type: constraint
+  priority: must
+  src: [REQ-13]
+  actor: 충전 제어기
+  shall: 커넥터 A와 커넥터 B 두 개를 제어해야 한다
+  why: 커넥터가 둘인 충전기를 만든다. 요청 1의 "우선 커넥터 하나"를 이번 요청이 바꾼다.
+  verify: {method: inspection, criteria: "controller.h에 있는 커넥터 A와 B의 입력과 출력을 모두 쓴다"}
+  noncontract: 만들 범위를 정하는 문장이라 신호 사이의 식이 없다. 사전에 커넥터 A와 B의 신호를 두어 지킨다.
+- id: CHG-034
+  title: 집 전체 전류 한도
+  type: safety
+  priority: must
+  src: [REQ-8, REQ-8-A1, REQ-8-A4, REQ-8-A5, REQ-8-A13, REQ-8-A15, REQ-8-A19]
+  while: "`relay_a`나 `relay_b`가 참이거나, `offer_a_da`나 `offer_b_da`가 0보다 큰 동안"
+  actor: 충전 제어기
+  shall: "`home_known`이고 `offer_a_da`와 `offer_b_da`와 같은 주기의 `home_last_da`를 모두 더한 값이 `home_limit_use_da` 이하이게 해야 한다"
+  why: "차단기가 떨어지지 않게 한다. 나중에 전류 계산이 바뀌어도 지켜야 하는 한계이다."
+  derived: "차가 실제로 쓰는 전류가 아니라 차에 써도 된다고 알린 전류로 따진다. 차가 그보다 1.0A까지 더 쓰는 것은 허용하고(D-065), 두 대가 모두 그러면 합쳐서 2.0A까지 넘을 수 있다(D-088). 1.0A 넘게 더 쓰면 CHG-008과 CHG-108이 5초를 넘긴 때 끝낸다(D-038). 두 대가 함께 충전하는 중에 한 대가 스스로 제 몫을 넘겨 써서 집 전체 전류가 실제로 한도를 넘으면 바로 끝낸다(D-102)."
+  verify: {method: test, criteria: "home_load_da가 정상이고 relay_a=1이거나 relay_b=1인 모든 주기에서 offer_a_da + offer_b_da + home_load_da <= home_limit_da이다(home_limit_da가 100보다 작으면 200과 비교한다)"}
+  contracts: [{when: "relay_a or relay_b or offer_a_da > dA(0) or offer_b_da > dA(0)", then: "home_known and offer_a_da + offer_b_da + home_last_da <= home_limit_use_da", invariant: true}]
+- id: CHG-037
+  title: 집 여유를 따라 줄이고 올리고 똑같이 나누기
+  type: functional
+  priority: must
+  src: [REQ-8-A20, REQ-17-A14, REQ-17-A15, REQ-19-A8, REQ-19-A11, REQ-9-A1, REQ-8, REQ-9, REQ-10, REQ-8-A5, REQ-8-A9, REQ-8-A13, REQ-11-A7, REQ-11-A12, REQ-12, REQ-8-A18, REQ-8-A1, REQ-15, REQ-17-A1, REQ-17-A2, REQ-15-A4, REQ-15-A1, REQ-15-A2, REQ-17-A5, REQ-15-A5, REQ-15-A6, REQ-17-A12, REQ-17-A11]
+  actor: 충전 제어기
+  shall: "`home_share_da`를 `session_a`와 `session_b` 가운데 어느 것도 `Charging`이 아니면 0으로, 하나라도 `Charging`이고 `keep_any`가 아니면 `share_max_da`로, `keep_any`이면 `share_max_da`와 `share_base_da`에 1(0.1A)을 더한 값 중 작은 값으로 해야 한다"
+  why: "집에서 많이 쓰면 바로 줄이고, 다른 커넥터가 함께 쓰게 되면 남는 전류의 절반을 넘지 않게 바로 낮춘다. 충전 중에 여유가 늘면 1초에 1.0A씩 올린다. 두 커넥터가 값 하나를 함께 쓰므로 늘 똑같다."
+  derived: "1초에 1.0A를 0.1초마다 0.1A로 고르게 나눠 올린다(D-057). 시작하거나 쉬다가 이어서 한 첫 주기에는 REQ-8-A9의 26번 답대로 남는 만큼 바로 알린다. 충전하던 커넥터가 있으면 새로 붙는 커넥터도 그쪽과 같은 값에서 시작해 함께 오른다(D-073). 함께 쓰던 커넥터가 끝나 여유가 늘어도 그때까지 내주던 전류에서 1초에 1.0A씩 올린다(D-072). 둘로 나누느라 6A보다 낮게 주던 차도 그 값에서 1초에 1.0A씩 올린다. 올라가는 동안 6A보다 낮은 것은 괜찮다(D-094). 둘로 나눠 0.1A가 남으면 쓰지 않는다(D-081)."
+  verify: {method: test, criteria: "car_b=0, cable_a_da=320, home_limit_da=400, home_load_da=250으로 충전하면 offer_a_da=150이고, home_load_da가 100이 되면 그 주기에 151, 10번째 주기에 160, 150번째 주기에 300이고 그 뒤 300을 유지한다. 오르는 중에 home_load_da가 300이 되면 그 주기에 100이다. home_limit_da=99이면 200으로 보고, 100이면 100 그대로 쓴다. 두 케이블이 320이고 home_limit_da=400, home_load_da=0으로 함께 충전하면 offer_a_da와 offer_b_da가 모두 200이고, home_load_da가 99가 되면 그 주기에 모두 150이다. home_load_da=0에서 200씩 쓰던 중 커넥터 B가 끝나면 그 주기에 offer_a_da=201, 120번째 주기에 320이다. 두 대가 home_load_da=320에서 40씩 쓰던 중 커넥터 B가 끝나면 그 주기를 1번째로 세어 1번째 주기에 offer_a_da=41, 20번째 주기에 60, 40번째 주기에 80이고 그 뒤 80을 유지한다. home_load_da=320에서 40씩 쓰던 중 home_load_da가 0이 되면 그 주기에 모두 41, 다음 주기에 모두 42이다. 두 케이블이 320, home_limit_da=400이고 A가 100까지 오르던 중 home_load_da=0에서 커넥터 B가 붙으면, 바로 200이 되지 않고 둘이 같은 값에서 매 주기 1씩 함께 오른다"}
+  contracts: [{then: "home_share_da == (dA(0) if session_a != 'Charging' and session_b != 'Charging' else (share_max_da if not keep_any else min(share_max_da, share_base_da + dA(1))))"}]
+- id: CHG-038
+  title: 마지막 정상값 저장
+  type: functional
+  priority: must
+  src: [REQ-8-A1, REQ-8-A9]
+  actor: 충전 제어기
+  shall: "`home_last_da`를 같은 주기에 `home_load_ok`이면 `home_load_da`로, 아니면 직전 `home_last_da`로 해야 한다"
+  why: "센서가 이상한 동안 마지막 정상값으로 계속 충전한다."
+  derived: "충전 중이 아닐 때에도 매 주기 저장한다. 언제나 0~1000이라 한도에서 빼는 계산이 넘치지 않는다(D-037)."
+  verify: {method: test, criteria: "car_b=0, home_limit_da=400, cable_a_da=320, home_load_da=250으로 충전 중 home_load_da가 2147483647이나 -2147483648이 되어도 600주기 동안 offer_a_da=150이다"}
+  contracts: [{then: "home_last_da == (home_load_da if home_load_ok else pre(home_last_da))"}]
+- id: CHG-039
+  title: 정상값이 없는 시간 세기
+  type: safety
+  priority: must
+  src: [REQ-8-A1, REQ-11-A11, REQ-11-A12, REQ-8-A9]
+  actor: 충전 제어기
+  shall: "`home_bad_cnt`를 같은 주기에 `home_load_ok`이면 0으로, 아니면 직전 `home_bad_cnt`에 1을 더한 값(최대 601)으로 해야 한다"
+  why: "정상값이 60초 넘게 없었는지 가려낸다."
+  derived: "정확히 60.0초(600주기)까지는 마지막 정상값을 쓴다(D-063). 정상값이 한 번이라도 들어오면 0부터 다시 센다(D-037). 초기값이 601이라 전원이 들어온 뒤 정상값을 한 번도 받지 못했으면 집 전류를 모르는 것으로 본다."
+  verify: {method: test, criteria: "CHG-028의 시험과, 이상값 600주기, 정상값 1주기, 이상값 600주기 동안 충전이 이어지는 것으로 확인한다"}
+  contracts: [{then: "home_bad_cnt == (cycle(0) if home_load_ok else min(pre(home_bad_cnt) + cycle(1), cycle(601)))"}]
+- id: CHG-050
+  title: 두 대에 똑같은 전류
+  type: constraint
+  priority: must
+  src: [REQ-15, REQ-16]
+  while: "`session_a`와 `session_b`가 모두 `Charging`인 동안"
+  actor: 충전 제어기
+  shall: "`offer_a_da`와 `offer_b_da`를 서로 같고, `cable_a_da`와 `cable_b_da` 중 작은 값 이하이게 해야 한다"
+  why: "한쪽만 손해 봤다는 말이 나오지 않게 한다. 나중에 전류 계산이 바뀌어도 지켜야 하는 한계이다."
+  derived: "똑같이 주는 것은 차에 써도 된다고 알려 주는 전류이다. 차가 실제로 쓰는 전류는 차마다 다를 수 있다(D-075)."
+  verify: {method: test, criteria: "relay_a=1이고 relay_b=1인 모든 주기에서 offer_a_da == offer_b_da이고, 그 값이 cable_a_da와 cable_b_da 이하이다"}
+  contracts: [{when: "session_a == 'Charging' and session_b == 'Charging'", then: "offer_a_da == offer_b_da and offer_a_da <= min(cable_a_da, cable_b_da)", invariant: true}]
+- id: CHG-051
+  title: 전류 때문에 A만 끊지 않음
+  type: constraint
+  priority: must
+  src: [REQ-17, REQ-17-A1, REQ-17-A7, REQ-8-A20, REQ-8-A23, REQ-14-A7]
+  while: "`stay_a`이고 `power_ok_b`인 동안"
+  actor: 충전 제어기
+  shall: "`session_a`를 `Charging`으로 해야 한다"
+  why: "전류가 모자라 한쪽만 멈춰 있으면 고장으로 알고 전화가 온다. 나중에 나누는 방법이 바뀌어도 지켜야 하는 한계이다."
+  derived: "커넥터 B가 충전해도 될 만큼 집 사정이 되는데 A만 끊는 일이 없다는 뜻이다. 전류 때문에 쉴 때는 언제나 둘이 함께 쉰다(D-067). 함께 쉰 뒤 세 번째 쉼인 쪽만 5분을 채우느라 늦게 잇는 것(D-070)과, 한 대씩 붙이느라 차례를 기다리는 것(D-100, D-101, D-103)은 담당자가 정한 예외이다. 예약 시간이 끝난 쪽만 끊는 것은 전류 때문이 아니다."
+  verify: {method: test, criteria: "두 대가 함께 충전하는 중에 home_load_da를 바꾸면, 차 상태와 정지와 과전류가 그대로인 한 둘 다 계속 충전하거나 같은 주기에 둘 다 쉰다. 쉰 뒤에 다시 잇는 때는 커넥터마다 다르다(CHG-030, CHG-065)"}
+  contracts: [{when: "stay_a and power_ok_b", then: "session_a == 'Charging'", invariant: true}]
+- id: CHG-052
+  title: 전류 때문에 B만 끊지 않음
+  type: constraint
+  priority: must
+  src: [REQ-17, REQ-17-A1, REQ-17-A7, REQ-8-A20, REQ-8-A23, REQ-14-A7]
+  while: "`stay_b`이고 `power_ok_a`인 동안"
+  actor: 충전 제어기
+  shall: "`session_b`를 `Charging`으로 해야 한다"
+  why: "CHG-051과 같은 까닭이다."
+  derived: "CHG-051과 같다(D-067, D-070)."
+  verify: {method: test, criteria: "CHG-051의 시험으로 확인한다"}
+  contracts: [{when: "stay_b and power_ok_a", then: "session_b == 'Charging'", invariant: true}]
+- id: CHG-064
+  title: 두 시작이 겹치면 A 먼저, 30초 뒤 B
+  type: functional
+  priority: must
+  src: [REQ-15-A8, REQ-19-A8, REQ-15-A9]
+  when: "`both_enter`이고 `later_a`가 아닌 주기에 `start_sig_a`와 `start_sig_b`가 함께 생기면"
+  actor: 충전 제어기
+  shall: "`session_a`를 `Charging`으로, `session_b`를 `Queued`로, `hold_cnt_b`를 `hold_left_b`와 300(30초) 중 큰 값으로 해야 한다"
+  why: "두 차를 같은 순간에 붙이지 않고 A를 먼저 붙인 뒤 30초 뒤에 B를 붙인다."
+  derived: "두 시작이 바로 같은 주기(0.1초)에 생긴 때만이다. 한 주기라도 다르면 지금까지처럼 먼저 누른 쪽이 바로 시작하고 다른 쪽은 1초 뒤에 붙는다. 두 커넥터의 예약 시작 시각이 같아 함께 시작할 때도 A가 먼저이고 B가 30초 뒤이다(D-123). 30초는 B가 붙는 때까지이고, A를 낮추고 기다리는 1초가 들어 있다. B가 다 찼던 차라 10분 가운데 남은 차례가 30초보다 길면 그 차례를 지킨다(D-103). 두 차가 아직 준비 안 됨일 때 함께 눌렀으면 차가 요구하는 때에 저마다 시작하고, 우연히 같은 주기에 요구하면 간격 없이 함께 붙는다(D-135). 다 찼던 차라 A에만 남은 차례가 있으면(`later_a`) B가 먼저이다. 두 커넥터에 저마다 카드가 인증되어 있을 때의 일이다(요청 5, CHG-001). 카드가 없는 쪽은 버튼이나 예약 시각에도 시작하지 않고, 카드 한 장으로 두 시작을 함께 누르면 A만 시작한다(D-158)."
+  verify: {method: test, criteria: "두 케이블 320, home_limit_da=400, home_load_da=0, car_a=2, car_b=2에서 두 시작을 함께 누른 주기를 0번째로 세면, 0~289번째 주기에 relay_a=1, offer_a_da=320, relay_b=0, lamp_b=4이고, 290~299번째 주기에 offer_a_da=200, relay_b=0이고, 300번째 주기에 relay_b=1, offer_a_da=200, offer_b_da=200이다. 100번째 주기에 A를 정지하면 그 주기에 relay_b=1이다. 두 커넥터의 예약 시작 시각이 같고 두 차를 꽂아 두었으면 시작 시각이 된 주기를 0번째로 세어 같다"}
+  contracts: [{when: "both_enter and start_sig_a and start_sig_b and not later_a", then: "session_a == 'Charging' and session_b == 'Queued' and hold_cnt_b == max(hold_left_b, cycle(300))", invariant: true}]
+- id: CHG-065
+  title: 함께 쉬던 두 대에 넉넉히 남으면 A 먼저, 10초 뒤 B
+  type: functional
+  priority: must
+  src: [REQ-17-A13, REQ-17-A15]
+  when: "직전 `session_a`와 `session_b`가 모두 `Paused`이고 `later_a`가 아니고 `home_room_da`가 120(12.0A) 이상인 주기에 `both_enter`이면"
+  actor: 충전 제어기
+  shall: "`session_a`를 `Charging`으로, `session_b`를 `Paused`로, `hold_cnt_b`를 `hold_left_b`와 100(10초) 중 큰 값으로 해야 한다"
+  why: "집에 전류가 넉넉히 돌아왔을 때 함께 쉬던 두 차를 한꺼번에 붙이지 않는다."
+  derived: "충전을 시작한 순서와 관계없이 A가 먼저이다(D-104). 10초는 B가 붙는 때까지이고, A를 낮추고 기다리는 1초가 들어 있다. B에 이미 정해진 차례(다 찼던 차의 10분이나, 두 시작이 겹쳤을 때의 30초)가 10초보다 길게 남았으면 그 차례를 지킨다(D-103, D-108). A의 차가 준비 안 됨이거나 5분을 채우는 중이면 함께 붙으려는 것이 아니므로 B가 바로 잇는다(D-070, D-077). 다 찼던 차라 A에만 남은 차례가 있으면(`later_a`) B가 먼저이다. 30A가 남으면 A 먼저라는 신고 1과, 6A가 남으면 둘 다 바로 3A라는 답(REQ-17-A12, REQ-17-A14)을 함께 지키도록 둘에 6A씩 줄 수 있는 12.0A를 경계로 나누었다(D-140). B가 기다리는 10초 사이에 남는 전류가 12A보다 작아져도 10초는 마저 기다린다(D-145)."
+  verify: {method: test, criteria: "두 케이블 320, home_limit_da=400. B, A 순서로 시작한 두 대가 home_load_da=400으로 함께 쉬던 중 100으로 낮춘 주기를 1번째로 세면, 99번째 주기까지 relay_a=0, relay_b=0이고, 100~189번째 주기에 relay_a=1, offer_a_da=300, relay_b=0, lamp_b=4이고, 190~199번째 주기에 offer_a_da=150, relay_b=0이고, 200번째 주기에 relay_b=1, offer_a_da=150, offer_b_da=150이다. 280으로 낮추면(12A 남음) 100번째 주기에 relay_a=1, offer_a_da=120, relay_b=0이다"}
+  contracts: [{when: "both_enter and pre(session_a) == 'Paused' and pre(session_b) == 'Paused' and home_room_da >= dA(120) and not later_a", then: "session_a == 'Charging' and session_b == 'Paused' and hold_cnt_b == max(hold_left_b, cycle(100))", invariant: true}]
+- id: CHG-066
+  title: 함께 쉬던 두 대에 조금만 남으면 함께 이음
+  type: functional
+  priority: must
+  src: [REQ-17-A14, REQ-17-A12, REQ-17-A15]
+  when: "직전 `session_a`와 `session_b`가 모두 `Paused`이고 `home_room_da`가 120(12.0A)보다 작고, 커넥터 A와 B가 저마다 남은 차례가 없거나(`hold_left_a`, `hold_left_b`가 0) 다 찼던 차가 아닌(직전 `was_full_a`, `was_full_b`가 거짓) 주기에 `both_enter`이면"
+  actor: 충전 제어기
+  shall: "`session_a`와 `session_b`를 모두 `Charging`으로 해야 한다"
+  why: "전류가 모자랄 때 한쪽만 세워 두지 않고 둘 다 바로 똑같이 나눠 충전한다."
+  derived: "남는 전류가 6A이면 둘 다 바로 3A씩이다. 6A보다 작으면 둘 다 계속 쉰다. 12.0A 이상일 때 A가 먼저인 것은 CHG-065가 정한다(D-140). 두 시작이 겹쳐 B가 30초를 기다리던 중(CHG-064)에 둘 다 쉬게 된 때도, 남은 시간을 기다리지 않고 함께 붙는다. 다 찼던 차의 10분만은 지킨다(D-103)."
+  verify: {method: test, criteria: "두 케이블 320, home_limit_da=400. 두 대가 home_load_da=400으로 함께 쉬던 중 340으로 낮춘 주기를 1번째로 세면, 99번째 주기까지 relay_a=0, relay_b=0이고, 100번째 주기에 relay_a=1, relay_b=1, offer_a_da=30, offer_b_da=30이다. 281로 낮추면(11.9A 남음) 100번째 주기에 둘 다 59이다. 두 시작을 함께 누른 지 20주기 뒤 home_load_da=400으로 둘 다 쉬게 하고 바로 340으로 낮춰도 100번째 주기에 둘 다 30이다"}
+  contracts: [{when: "both_enter and pre(session_a) == 'Paused' and pre(session_b) == 'Paused' and home_room_da < dA(120) and (hold_left_a == cycle(0) or not pre(was_full_a)) and (hold_left_b == cycle(0) or not pre(was_full_b))", then: "session_a == 'Charging' and session_b == 'Charging'", invariant: true}]
+- id: CHG-080
+  title: 리더에 있던 카드 저장
+  type: functional
+  priority: must
+  src: [REQ-25, REQ-28]
+  actor: 충전 제어기
+  shall: "`card_seen`을 같은 주기의 `card_id`로 해야 한다"
+  why: "카드를 새로 댄 순간과 계속 대고 있는 것을 가려낸다."
+  derived: "초기값이 0이라 전원이 들어올 때 이미 리더에 있던 카드는 첫 주기에 댄 것으로 본다(D-164)."
+  verify: {method: test, criteria: "CHG-067의 시험으로 확인한다"}
+  contracts: [{then: "card_seen == card_id"}]
+- id: CHG-081
+  title: 커넥터가 정해지지 않은 카드 저장
+  type: functional
+  priority: must
+  src: [REQ-25-A2, REQ-26, REQ-25-A7, REQ-28-A4]
+  actor: 충전 제어기
+  shall: "`pend_card`를 같은 주기에 `bind_a`나 `bind_b`이면 0으로, 아니면 `pend_now`로 해야 한다"
+  why: "카드를 기다리는 차가 두 대이거나 아직 차를 꽂기 전이면, 어느 커넥터 것인지 정해질 때까지 카드를 받아 둔다."
+  derived: "차를 꽂기 전에 댄 카드도 10분 동안 받아 두고, 차를 꽂으면 그 차 것이 된다(D-165). 여러 장을 이어서 대면 받아 둔 카드는 마지막 것만 남는다(D-160). 꽂기 전에 댄 카드는 이미 꽂혀 카드를 기다리는 다른 차가 있으면 그 차 것이 된다(D-174). 커넥터에 이미 인증된 카드를 댄 것은 그 커넥터의 일로만 보므로, 카드 한 장으로 두 커넥터를 함께 쓸 수 없다(D-146)."
+  verify: {method: test, criteria: "car_a=2, car_b=2이고 둘 다 카드가 없을 때 card_id=5를 댔다 떼고 card_id=6을 댔다 뗀 뒤 A의 시작을 누르면 user_a=6이고, 이어서 B의 시작을 눌러도 user_b=0, relay_b=0이다. car_a=0, car_b=0에서 카드를 대고 100주기 뒤 car_a=2가 되면 그 주기에 user_a가 그 카드이고, 시작을 누르면 충전한다"}
+  contracts: [{then: "pend_card == (0 if bind_a or bind_b else pend_now)"}]
+- id: CHG-082
+  title: 커넥터가 정해지지 않은 카드의 10분 세기
+  type: functional
+  priority: must
+  src: [REQ-26, REQ-25-A2, REQ-25-A5]
+  actor: 충전 제어기
+  shall: "`pend_cnt`를 같은 주기의 `pend_card`가 0이면 0으로, 아니면 `pend_age`로 해야 한다"
+  why: "카드를 대고 10분이 지나면 없던 것으로 한다."
+  derived: "정확히 10.0분(6000주기)째까지 받는다(D-162)."
+  verify: {method: test, criteria: "두 대가 카드를 기다릴 때 카드를 댄 주기를 0번째로 세어, 6000번째 주기에 A의 시작을 누르면 충전하고 6001번째이면 relay_a=0, user_a=0이다"}
+  contracts: [{then: "pend_cnt == (cycle(0) if pend_card == 0 else pend_age)"}]
+- id: CHG-083
+  title: 카드 리더의 안내
+  type: interface
+  priority: must
+  src: [REQ-25, REQ-25-A5]
+  actor: 충전 제어기
+  shall: "`card_msg`를, 같은 주기에 `card_tap`이면 `card_new`이거나 `card_id`가 직전 `user_a`나 직전 `user_b`와 같을 때 `Accepted`로 그 밖에는 `Rejected`로 하고, `card_tap`이 아니면 `card_id`가 0이 아니거나 `msg_cnt`가 30보다 작을 때 직전 `card_msg`로 그 밖에는 `NoMsg`로 해야 한다"
+  why: "카드를 댄 사람이 받아들여졌는지 안다. 카드를 댄 때부터 3초 동안, 3초가 지나도 카드를 대고 있는 동안은 계속 보여 준다."
+  derived: "등록되지 않은 카드는 거절한다. 두 커넥터에 모두 다른 카드가 인증되어 있으면, 한쪽만 아직 걸기 전이라 그 카드를 바꾸는 때가 아닌 한 등록된 카드도 거절한다(D-166). 한 커넥터가 남의 카드로 잠겨 있어도 다른 커넥터를 쓸 수 있으면 받아들임으로 안내한다."
+  verify: {method: test, criteria: "card_id=5를 댄 주기에 card_msg=1이고 바로 떼면 댄 주기를 0번째로 세어 29번째 주기까지 1, 30번째 주기에 0이다. 100주기 동안 대고 있으면 그동안 1이고 뗀 주기에 0이다. card_id=99이면 1 대신 2이다. 5와 6으로 두 대가 충전 중일 때 7을 대면 2이고 5를 대면 1이다"}
+  contracts: [{then: "((card_msg == 'Accepted' if card_new or card_id == pre(user_a) or card_id == pre(user_b) else card_msg == 'Rejected') if card_tap else (card_msg == pre(card_msg) if card_id != 0 or msg_cnt < cycle(30) else card_msg == 'NoMsg'))"}]
+- id: CHG-085
+  title: 카드 한 장은 한 커넥터에만
+  type: security
+  priority: must
+  src: [REQ-25-A6]
+  while: "직전 `user_a`, `user_b`, `pend_card` 가운데 0이 아닌 것들이 서로 다른 동안"
+  actor: 충전 제어기
+  shall: "`user_a`, `user_b`, `pend_card` 가운데 0이 아닌 것들을 서로 다르게 해야 한다"
+  why: "카드를 다시 댔을 때 어느 커넥터를 멈출지 언제나 하나로 정해져야 한다."
+  derived: "한 커넥터에 이미 인증된 카드를 다시 대면 그 커넥터의 일로만 보고, 다른 커넥터에는 인증하지 않는다(D-146). 카드가 한 장인 집은 두 대를 함께 충전하지 못한다. 셋 모두 0에서 시작하므로 조건은 언제나 참이고, 같은 카드가 두 커넥터에 인증되는 일은 없다."
+  verify: {method: test, criteria: "user_a=5로 충전 중 car_b=2에서 5를 다시 대면 relay_a=0이 되고 user_b=0이다. 모든 주기에서 user_a와 user_b가 같으면 둘 다 0이다"}
+  contracts: [{when: "(pre(user_a) == 0 or (pre(user_a) != pre(user_b) and pre(user_a) != pre(pend_card))) and (pre(user_b) == 0 or pre(user_b) != pre(pend_card))", then: "(user_a == 0 or (user_a != user_b and user_a != pend_card)) and (user_b == 0 or user_b != pend_card)", invariant: true}]
+- id: CHG-084
+  title: 카드를 댄 뒤 지난 시간 세기
+  type: functional
+  priority: must
+  src: [REQ-25-A5]
+  actor: 충전 제어기
+  shall: "`msg_cnt`를 같은 주기에 `card_tap`이면 0으로, 아니면 직전 `msg_cnt`에 1을 더한 값(최대 30)으로 해야 한다"
+  why: "카드 안내를 보여 줄 3초를 센다."
+  derived: "최대 30은 세는 값이 끝없이 커지지 않게 둔 상한이다. 30보다 작은지만 보므로 동작에는 영향이 없다."
+  verify: {method: test, criteria: "CHG-083의 시험으로 확인한다"}
+  contracts: [{then: "msg_cnt == (cycle(0) if card_tap else min(pre(msg_cnt) + cycle(1), cycle(30)))"}]
+
+properties:
+- {id: CHG-P9, text: "집 전류 측정값이 정상(0~100.0A)인 주기에 어느 커넥터든 전기가 통하면, 두 차에 써도 된다고 알린 전류와 집의 다른 전기 제품이 쓰는 전류를 모두 더한 값이 집 한도(10.0A보다 작게 들어오면 20.0A) 이하이다. 정상값이 600주기를 넘게 없었으면 두 커넥터 모두, 차가 내준 전류보다 1.0A 넘게 더 쓰는 상태가 50주기를 넘긴 주기에는 그 커넥터에 전기가 끊겨 있다", expr: "implies((relay_a or relay_b) and home_load_da >= dA(0) and home_load_da <= dA(1000), offer_a_da + offer_b_da + home_load_da <= (dA(200) if home_limit_da < dA(100) else home_limit_da)) and implies(home_bad_cnt > cycle(600), not relay_a and not relay_b) and implies(over_cnt_a > cycle(50), not relay_a) and implies(over_cnt_b > cycle(50), not relay_b)", why: "집 차단기가 떨어지지 않아야 한다"}
+- {id: CHG-P13, text: "두 커넥터에 모두 전기가 통하면 두 차에 알려 주는 전류가 똑같다", expr: "implies(relay_a and relay_b, offer_a_da == offer_b_da)", why: "한쪽만 손해 봤다는 말이 나오지 않아야 한다"}
+- {id: CHG-P16, text: "어느 커넥터든 전기가 통하는 동안 알려 주는 전류와 집에서 커넥터 하나가 쓰기로 한 전류는 3.0A 이상이다", expr: "implies(relay_a, offer_a_da >= dA(30)) and implies(relay_b, offer_b_da >= dA(30)) and implies(relay_a or relay_b, home_share_da >= dA(30))", why: "나누거나 다시 올라가는 동안에도 6A의 절반보다 낮아지지 않는다"}
+- {id: CHG-P23, text: "두 커넥터에 같은 카드가 함께 인증되는 일이 없고, 아직 커넥터가 정해지지 않은 카드도 두 커넥터에 인증된 카드와 다르다", expr: "implies(user_a != 0, user_a != user_b) and implies(pend_card != 0, pend_card != user_a and pend_card != user_b)", why: "카드를 다시 댔을 때 어느 커넥터를 멈출지 언제나 하나로 정해져야 한다"}

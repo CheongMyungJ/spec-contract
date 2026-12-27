@@ -1,0 +1,180 @@
+<!-- specc가 생성한 문서입니다. 직접 고치지 말고 specs/, dictionary/의 YAML을 고치세요. -->
+
+# 신호 사전
+
+계약에 쓰이는 이름은 모두 여기서 한 번만 정의합니다.
+
+값은 한 단계(레지스터 접근 하나, 명령 하나의 처리, 리셋 같은 사건 하나)가 끝났을 때의 값이고 `pre(x)`는 직전 단계의 값입니다. '대상 …'이나 '살펴보는 …'은 임의로 고른 하나를 뜻하며 단계가 지나도 같은 것을 가리킵니다. 그래서 그렇게 쓴 계약은 모든 대상에서 성립합니다.
+
+## 소유자: input
+
+| 이름 | 형 | 설명 | 출처 |
+|---|---|---|---|
+| `cable_a_da` | 60..320 dA | 커넥터 A에 꽂힌 케이블이 버티는 전류. 단위 0.1A. controller.h가 정한 범위는 60~320(6.0A~32.0A) |  |
+| `cable_b_da` | 60..320 dA | 커넥터 B에 꽂힌 케이블이 버티는 전류. 단위 0.1A. controller.h가 정한 범위는 60~320(6.0A~32.0A) |  |
+| `car_a` | CarState | 커넥터 A에 꽂힌 차의 상태 |  |
+| `car_b` | CarState | 커넥터 B에 꽂힌 차의 상태 |  |
+| `clock_min` | 0..1439 minute | 현재 시각. 자정부터 지난 분 |  |
+| `home_limit_da` | 0..1000 dA | 집 전체(다른 전기 제품과 충전기를 합친 것)에 허용된 전류 한도. 단위 0.1A. 100(10.0A)보다 작은 값은 그대로 쓰지 않고 home_limit_use_da로 바꿔 쓴다 |  |
+| `home_load_da` | -2147483648..2147483647 dA | 충전기를 뺀 집 안의 다른 전기 제품이 쓰는 전류의 합. 단위 0.1A. 정상 범위는 0~1000이고, 센서가 이상하면 이 범위를 벗어난 아무 값이나 들어올 수 있다 |  |
+| `meas_a_da` | 0..400 dA | 커넥터 A의 차가 실제로 쓰고 있는 전류의 측정값. 단위 0.1A |  |
+| `meas_b_da` | 0..400 dA | 커넥터 B의 차가 실제로 쓰고 있는 전류의 측정값. 단위 0.1A |  |
+| `sched_end_a_min` | 0..1439 minute | 커넥터 A의 예약 끝 시각. 자정부터 지난 분. 시작 시각보다 작으면 다음 날의 시각이다 |  |
+| `sched_end_b_min` | 0..1439 minute | 커넥터 B의 예약 끝 시각. 자정부터 지난 분. 시작 시각보다 작으면 다음 날의 시각이다 |  |
+| `sched_on_a` | bool | 커넥터 A의 예약 설정. 켜짐이면 참(1), 꺼짐이면 거짓(0) |  |
+| `sched_on_b` | bool | 커넥터 B의 예약 설정. 켜짐이면 참(1), 꺼짐이면 거짓(0) |  |
+| `sched_start_a_min` | 0..1439 minute | 커넥터 A의 예약 시작 시각. 자정부터 지난 분 |  |
+| `sched_start_b_min` | 0..1439 minute | 커넥터 B의 예약 시작 시각. 자정부터 지난 분 |  |
+| `start_btn_a` | bool | 커넥터 A의 시작 버튼. 누르고 있는 동안 참(1), 아니면 거짓(0) |  |
+| `start_btn_b` | bool | 커넥터 B의 시작 버튼. 누르고 있는 동안 참(1), 아니면 거짓(0) |  |
+| `stop_btn_a` | bool | 커넥터 A의 정지 버튼. 누르고 있는 동안 참(1), 아니면 거짓(0) |  |
+| `stop_btn_b` | bool | 커넥터 B의 정지 버튼. 누르고 있는 동안 참(1), 아니면 거짓(0) |  |
+
+## 소유자: system
+
+| 이름 | 형 | 설명 | 출처 | 언급이 없을 때 |
+|---|---|---|---|---|
+| `follow_a_da` | 0..320 dA | 커넥터 A의 차가 마지막으로 지킨 전류. 줄이라고 알린 전류를 차가 아직 따라오지 않은 동안에는 줄이기 전의 값이 남는다. 단위 0.1A. 제어기 안에 저장하는 값이고 ctrl_init이 0으로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+| `follow_b_da` | 0..320 dA | 커넥터 B의 차가 마지막으로 지킨 전류. 줄이라고 알린 전류를 차가 아직 따라오지 않은 동안에는 줄이기 전의 값이 남는다. 단위 0.1A. 제어기 안에 저장하는 값이고 ctrl_init이 0으로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+| `hold_cnt_a` | 0..6000 cycle | 커넥터 A가 다른 커넥터 때문에 붙지 않고 더 기다려야 하는 주기 수. 0이면 기다릴 차례가 없다. 제어기 안에 저장하는 값이고 ctrl_init이 0으로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+| `hold_cnt_b` | 0..6000 cycle | 커넥터 B가 다른 커넥터 때문에 붙지 않고 더 기다려야 하는 주기 수. 0이면 기다릴 차례가 없다. 제어기 안에 저장하는 값이고 ctrl_init이 0으로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+| `home_bad_cnt` | 0..601 cycle | home_load_da가 정상 범위를 벗어난 채 끊김 없이 이어진 주기 수. 601에서 더 늘지 않는다. 제어기 안에 저장하는 값이고 ctrl_init이 601로 되돌린다(아직 정상값을 받은 적이 없음) |  | 없음 (항상 결정됨을 증명) |
+| `home_last_da` | 0..1000 dA | 가장 최근에 들어온 정상 범위의 home_load_da. 이번 주기 값이 정상이면 이번 주기 값이다. 제어기 안에 저장하는 값이고 ctrl_init이 0으로 되돌린다. home_known이 아닐 때는 믿을 수 없다 |  | 없음 (항상 결정됨을 증명) |
+| `home_share_da` | 0..1000 dA | 충전하는 커넥터 하나가 집에서 쓰기로 한 전류. 두 커넥터가 이 값 하나를 함께 쓴다. 충전 중에 여유가 늘면 1초에 1.0A씩 따라 오르고 여유가 줄면 바로 따라 내린다. 케이블 한계는 들어 있지 않다. 제어기 안에 저장하는 값이고 ctrl_init이 0으로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+| `join_cnt_a` | 0..10 cycle | 커넥터 A에서 붙기 전 1초를 기다린 주기 수. Joining이 된 주기에 0이고 10에서 더 늘지 않는다. 제어기 안에 저장하는 값이고 ctrl_init이 0으로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+| `join_cnt_b` | 0..10 cycle | 커넥터 B에서 붙기 전 1초를 기다린 주기 수. Joining이 된 주기에 0이고 10에서 더 늘지 않는다. 제어기 안에 저장하는 값이고 ctrl_init이 0으로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+| `lamp_a` | LampState | 커넥터 A의 표시등 |  | 없음 (항상 결정됨을 증명) |
+| `lamp_b` | LampState | 커넥터 B의 표시등 |  | 없음 (항상 결정됨을 증명) |
+| `long_rest_a` | bool | 커넥터 A에서 지금 쉬는 것이 1시간 안에 세 번째 이상이라 5분을 채워야 하는지. 제어기 안에 저장하는 값이고 ctrl_init이 거짓으로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+| `long_rest_b` | bool | 커넥터 B에서 지금 쉬는 것이 1시간 안에 세 번째 이상이라 5분을 채워야 하는지. 제어기 안에 저장하는 값이고 ctrl_init이 거짓으로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+| `offer_a_da` | 0..320 dA | 커넥터 A의 차에 써도 된다고 알려 주는 최대 전류. 단위 0.1A. 0은 전류를 주지 않음 |  | 없음 (항상 결정됨을 증명) |
+| `offer_b_da` | 0..320 dA | 커넥터 B의 차에 써도 된다고 알려 주는 최대 전류. 단위 0.1A. 0은 전류를 주지 않음 |  | 없음 (항상 결정됨을 증명) |
+| `over_cnt_a` | 0..51 cycle | 커넥터 A에서 과전류가 끊김 없이 이어진 주기 수. 51에서 더 늘지 않는다. 혼자 제 몫을 넘겨 써서 바로 끊을 때(burst_a)는 바로 51이 된다. 제어기 안에 저장하는 값이고 ctrl_init이 0으로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+| `over_cnt_b` | 0..51 cycle | 커넥터 B에서 과전류가 끊김 없이 이어진 주기 수. 51에서 더 늘지 않는다. 혼자 제 몫을 넘겨 써서 바로 끊을 때(burst_b)는 바로 51이 된다. 제어기 안에 저장하는 값이고 ctrl_init이 0으로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+| `relay_a` | bool | 커넥터 A의 전원 릴레이. 참(1)이면 붙어서 전기가 통하고 거짓(0)이면 떨어짐 |  | 없음 (항상 결정됨을 증명) |
+| `relay_b` | bool | 커넥터 B의 전원 릴레이. 참(1)이면 붙어서 전기가 통하고 거짓(0)이면 떨어짐 |  | 없음 (항상 결정됨을 증명) |
+| `rest_age1_a` | 0..36001 cycle | 커넥터 A에서 집 사정으로 쉬기 시작한 일 가운데 가장 최근 것부터 지난 주기 수. 쉬기 시작한 주기에 0이고, 차를 뽑으면 36001이 되고, 36001에서 더 늘지 않는다. 제어기 안에 저장하는 값이고 ctrl_init이 36001로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+| `rest_age1_b` | 0..36001 cycle | 커넥터 B에서 집 사정으로 쉬기 시작한 일 가운데 가장 최근 것부터 지난 주기 수. 쉬기 시작한 주기에 0이고, 차를 뽑으면 36001이 되고, 36001에서 더 늘지 않는다. 제어기 안에 저장하는 값이고 ctrl_init이 36001로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+| `rest_age2_a` | 0..36001 cycle | 커넥터 A에서 집 사정으로 쉬기 시작한 일 가운데 두 번째로 최근 것부터 지난 주기 수. 차를 뽑으면 36001이 되고, 36001에서 더 늘지 않는다. 제어기 안에 저장하는 값이고 ctrl_init이 36001로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+| `rest_age2_b` | 0..36001 cycle | 커넥터 B에서 집 사정으로 쉬기 시작한 일 가운데 두 번째로 최근 것부터 지난 주기 수. 차를 뽑으면 36001이 되고, 36001에서 더 늘지 않는다. 제어기 안에 저장하는 값이고 ctrl_init이 36001로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+| `resume_cnt_a` | 0..100 cycle | 쉬는 동안 집 전류 측정값이 정상이고 남는 전류가 6A 이상인 상태가 끊김 없이 이어진 주기 수. 100에서 더 늘지 않는다. 제어기 안에 저장하는 값이고 ctrl_init이 0으로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+| `resume_cnt_b` | 0..100 cycle | 쉬는 동안 집 전류 측정값이 정상이고 남는 전류가 6A 이상인 상태가 끊김 없이 이어진 주기 수. 100에서 더 늘지 않는다. 제어기 안에 저장하는 값이고 ctrl_init이 0으로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+| `sched_prev_a` | bool | 커넥터 A에서 가장 최근 주기가 켜 둔 예약의 시간 안이었는지. 예약 시간이 막 끝난 주기를 가려낸다. 제어기 안에 저장하는 값이고 ctrl_init이 거짓으로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+| `sched_prev_b` | bool | 커넥터 B에서 가장 최근 주기가 켜 둔 예약의 시간 안이었는지. 예약 시간이 막 끝난 주기를 가려낸다. 제어기 안에 저장하는 값이고 ctrl_init이 거짓으로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+| `sched_spent_a` | bool | 커넥터 A에서 예약으로 저절로 시작하지 않기로 했는지. 예약 시간 안에 참이면 그 예약 시간이 끝날 때까지, 예약 시간 밖에서 참이면 다가오는 예약 시간 한 번이 끝날 때까지 저절로 시작하지 않는다. 예약 시간이 끝나거나, 차를 뽑거나, 예약을 끄면 거짓으로 돌아간다. 제어기 안에 저장하는 값이고 ctrl_init이 거짓으로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+| `sched_spent_b` | bool | 커넥터 B에서 예약으로 저절로 시작하지 않기로 했는지. 예약 시간 안에 참이면 그 예약 시간이 끝날 때까지, 예약 시간 밖에서 참이면 다가오는 예약 시간 한 번이 끝날 때까지 저절로 시작하지 않는다. 예약 시간이 끝나거나, 차를 뽑거나, 예약을 끄면 거짓으로 돌아간다. 제어기 안에 저장하는 값이고 ctrl_init이 거짓으로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+| `session_a` | SessionState | 커넥터 A의 충전 진행 상태. 제어기 안에 저장하는 값이고 ctrl_out_t에는 없다. ctrl_init이 Idle로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+| `session_b` | SessionState | 커넥터 B의 충전 진행 상태. 제어기 안에 저장하는 값이고 ctrl_out_t에는 없다. ctrl_init이 Idle로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+| `start_seen_a` | bool | 커넥터 A에서 가장 최근 주기에 시작 요청(start_ask_a)이 있었는지. 제어기 안에 저장하는 값이고 ctrl_init이 참으로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+| `start_seen_b` | bool | 커넥터 B에서 가장 최근 주기에 시작 요청(start_ask_b)이 있었는지. 제어기 안에 저장하는 값이고 ctrl_init이 참으로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+| `wait_cnt_a` | 0..601 cycle | 커넥터 A에서 기다리는 동안 마지막 시작 신호가 생긴 주기부터 지난 주기 수. 시작 신호가 생긴 주기에 0이고 601에서 더 늘지 않는다. 제어기 안에 저장하는 값이고 ctrl_init이 0으로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+| `wait_cnt_b` | 0..601 cycle | 커넥터 B에서 기다리는 동안 마지막 시작 신호가 생긴 주기부터 지난 주기 수. 시작 신호가 생긴 주기에 0이고 601에서 더 늘지 않는다. 제어기 안에 저장하는 값이고 ctrl_init이 0으로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+| `was_full_a` | bool | 커넥터 A의 차가 다 찼다고 한 뒤로 뽑히지도 다시 충전하지도 않았는지. 제어기 안에 저장하는 값이고 ctrl_init이 거짓으로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+| `was_full_b` | bool | 커넥터 B의 차가 다 찼다고 한 뒤로 뽑히지도 다시 충전하지도 않았는지. 제어기 안에 저장하는 값이고 ctrl_init이 거짓으로 되돌린다 |  | 없음 (항상 결정됨을 증명) |
+
+## 정의식
+
+| 이름 | 식 | 설명 |
+|---|---|---|
+| `both_enter` | `enter_a and enter_b` | 두 커넥터가 같은 주기에 함께 붙으려 하는 것. 둘 다 직전에 충전 중이 아니었다 |
+| `both_low` | `pre(session_a) == 'Paused' and pre(session_b) == 'Paused' and home_room_da < dA(120)` | 직전에 두 커넥터가 모두 쉬는 중(Paused)이었고 집에 남는 전류가 12.0A보다 작은 것 |
+| `burst_a` | `pre(session_a) == 'Charging' and pre(session_b) == 'Charging' and car_b == 'Request' and not off_b and meas_a_da > follow_a_da + dA(10) and meas_a_da + meas_b_da > home_room_da` | 커넥터 A가 혼자 제 몫을 넘겨 써서 바로 끊어야 하는 것. 다음이 모두 맞다. 직전에 두 커넥터가 모두 충전 중이었다. B의 차가 여전히 요구하고 B가 충전 금지(off_b)가 아니다. A의 측정 전류가 follow_a_da보다 1.0A 넘게 크다. 두 커넥터의 측정 전류를 더하면 집에 남는 전류보다 크다. 곧 집 전체 전류가 실제로 한도를 넘었다. 줄이라고 알린 전류를 아직 따라오는 중인 차는 줄이기 전의 값이 follow_a_da에 남아 있어 해당하지 않는다 |
+| `burst_b` | `pre(session_b) == 'Charging' and pre(session_a) == 'Charging' and car_a == 'Request' and not off_a and meas_b_da > follow_b_da + dA(10) and meas_b_da + meas_a_da > home_room_da` | 커넥터 B가 혼자 제 몫을 넘겨 써서 바로 끊어야 하는 것. 다음이 모두 맞다. 직전에 두 커넥터가 모두 충전 중이었다. A의 차가 여전히 요구하고 A가 충전 금지(off_a)가 아니다. B의 측정 전류가 follow_b_da보다 1.0A 넘게 크다. 두 커넥터의 측정 전류를 더하면 집에 남는 전류보다 크다. 곧 집 전체 전류가 실제로 한도를 넘었다. 줄이라고 알린 전류를 아직 따라오는 중인 차는 줄이기 전의 값이 follow_b_da에 남아 있어 해당하지 않는다 |
+| `cable_use_a_da` | `min(cable_a_da, cable_b_da) if session_b in {'Charging', 'Joining'} else cable_a_da` | 커넥터 A에 적용할 케이블 한계. 같은 주기의 session_b가 Charging이나 Joining이면 두 케이블 가운데 작은 값, 아니면 A의 케이블 값 |
+| `cable_use_b_da` | `min(cable_b_da, cable_a_da) if session_a in {'Charging', 'Joining'} else cable_b_da` | 커넥터 B에 적용할 케이블 한계. 같은 주기의 session_a가 Charging이나 Joining이면 두 케이블 가운데 작은 값, 아니면 B의 케이블 값 |
+| `clear_a` | `pre(session_a) == 'Charging' or ((not stay_b or join_cnt_a >= cycle(10)) and not later_a)` | 커넥터 A를 지금 붙여도 되는 것. A가 직전에 이미 충전 중이었다. 또는, 계속 충전하려는 커넥터 B가 없거나(stay_b가 거짓) B를 낮추고 기다린 지 1초(10주기)가 되었고, 둘이 함께 붙으려 할 때 뒤로 미뤄지는 쪽이 아니다(later_a가 거짓) |
+| `clear_b` | `pre(session_b) == 'Charging' or ((not stay_a or join_cnt_b >= cycle(10)) and not later_b)` | 커넥터 B를 지금 붙여도 되는 것. B가 직전에 이미 충전 중이었다. 또는, 계속 충전하려는 커넥터 A가 없거나(stay_a가 거짓) A를 낮추고 기다린 지 1초(10주기)가 되었고, 둘이 함께 붙으려 할 때 뒤로 미뤄지는 쪽이 아니다(later_b가 거짓) |
+| `due_a` | `hold_left_a > cycle(0) and (pre(was_full_a) or not both_low)` | 두 커넥터가 함께 붙으려 할 때 A가 지켜야 하는 남은 차례가 있는 것. 남은 차례가 있고, 다 찼던 차(직전 was_full_a가 참)이거나 both_low가 아니다. 곧 함께 쉬던 두 대에 12.0A보다 적게 남았으면 다 찼던 차의 차례만 지킨다 |
+| `due_b` | `hold_left_b > cycle(0) and (pre(was_full_b) or not both_low)` | 두 커넥터가 함께 붙으려 할 때 B가 지켜야 하는 남은 차례가 있는 것. 남은 차례가 있고, 다 찼던 차(직전 was_full_b가 참)이거나 both_low가 아니다 |
+| `enough` | `home_room_da >= dA(60)` | 집에 남는 전류가 6.0A 이상인 것. 정확히 6.0A도 충분하다. 두 대가 함께 써도 기준은 합쳐서 6.0A이다 |
+| `enter_a` | `car_a == 'Request' and not off_a and not overcut_a and pre(session_a) != 'Charging' and ((resume_ok_a and not start_sig_a) if pre(session_a) == 'Paused' else (power_ok_a and (start_sig_a or pre(session_a) in {'Joining', 'Queued'} or (pre(session_a) == 'Waiting' and not wait_over_a))))` | 커넥터 A를 새로 붙이거나 이을 차례인 것. 차가 요구하고 충전 금지(off_a)가 아니고 과전류 차단이 아니고 직전에 충전 중이 아니었다. 그리고 직전이 Paused였으면 재개 가능(resume_ok_a)하고 시작 신호가 없다. 직전이 Paused가 아니었으면 집 사정이 충전해도 되고(power_ok_a), 시작 신호가 생겼거나 직전이 Joining이나 Queued였거나 직전이 Waiting이고 기다림 만료가 아니다 |
+| `enter_b` | `car_b == 'Request' and not off_b and not overcut_b and pre(session_b) != 'Charging' and ((resume_ok_b and not start_sig_b) if pre(session_b) == 'Paused' else (power_ok_b and (start_sig_b or pre(session_b) in {'Joining', 'Queued'} or (pre(session_b) == 'Waiting' and not wait_over_b))))` | 커넥터 B를 새로 붙이거나 이을 차례인 것. 차가 요구하고 충전 금지(off_b)가 아니고 과전류 차단이 아니고 직전에 충전 중이 아니었다. 그리고 직전이 Paused였으면 재개 가능(resume_ok_b)하고 시작 신호가 없다. 직전이 Paused가 아니었으면 집 사정이 충전해도 되고(power_ok_b), 시작 신호가 생겼거나 직전이 Joining이나 Queued였거나 직전이 Waiting이고 기다림 만료가 아니다 |
+| `hold_left_a` | `cycle(6000) if refill_a else max(pre(hold_cnt_a) - cycle(1), cycle(0))` | 이번 주기에 커넥터 A의 차례까지 남은 주기 수. refill_a이면 6000(10분), 아니면 직전 hold_cnt_a에서 1을 뺀 값(0보다 작아지지 않음) |
+| `hold_left_b` | `cycle(6000) if refill_b else max(pre(hold_cnt_b) - cycle(1), cycle(0))` | 이번 주기에 커넥터 B의 차례까지 남은 주기 수. refill_b이면 6000(10분), 아니면 직전 hold_cnt_b에서 1을 뺀 값(0보다 작아지지 않음) |
+| `home_known` | `home_bad_cnt <= cycle(600)` | 집 전류를 아는 것. 이번 주기까지 센 home_bad_cnt가 600(60초) 이하이다. 곧 이번 주기나 지난 60초 안에 정상값이 있었다 |
+| `home_limit_use_da` | `dA(200) if home_limit_da < dA(100) else home_limit_da` | 실제로 쓰는 집 한도. home_limit_da가 100(10.0A)보다 작으면 200(20.0A)이고, 아니면 home_limit_da 그대로이다 |
+| `home_load_ok` | `home_load_da >= dA(0) and home_load_da <= dA(1000)` | 이번 주기의 집 전류 측정값이 정상 범위(0~1000) 안에 있는 것. 벗어나면 센서 이상이다 |
+| `home_rest_a` | `pre(session_a) == 'Charging' and session_a == 'Paused' and home_known` | 커넥터 A의 집 사정으로 쉬기 시작함. 직전에 충전 중이었고 이번 주기에 쉬는 상태가 되었는데 센서 이상이 60초를 넘은 탓이 아닌 것. 곧 집에 남는 전류가 6A가 안 되어 끊긴 것 |
+| `home_rest_b` | `pre(session_b) == 'Charging' and session_b == 'Paused' and home_known` | 커넥터 B의 집 사정으로 쉬기 시작함. 직전에 충전 중이었고 이번 주기에 쉬는 상태가 되었는데 센서 이상이 60초를 넘은 탓이 아닌 것. 곧 집에 남는 전류가 6A가 안 되어 끊긴 것 |
+| `home_room_da` | `home_limit_use_da - home_last_da` | 집에 남는 전류. 실제로 쓰는 집 한도에서 이번 주기의 home_last_da를 뺀 값. 집에서 한도보다 더 쓰고 있으면 음수가 된다 |
+| `keep_any` | `(pre(session_a) == 'Charging' and session_a == 'Charging') or (pre(session_b) == 'Charging' and session_b == 'Charging')` | 직전부터 계속 충전하는 커넥터가 하나라도 있는 것 |
+| `later_a` | `both_enter and due_a and not due_b` | 두 커넥터가 함께 붙으려 하는데 A가 뒤로 미뤄지는 것. A에만 지켜야 하는 남은 차례가 있다 |
+| `later_b` | `both_enter and not later_a and (due_b or turn_gap > cycle(0))` | 두 커넥터가 함께 붙으려 하는데 B가 뒤로 미뤄지는 것. A가 미뤄지는 경우가 아니고, B에 지켜야 하는 남은 차례가 있거나 둘 사이에 간격을 두어야 한다. 곧 특별한 까닭이 없으면 언제나 A가 먼저이다 |
+| `off_a` | `stop_btn_a or sched_block_a` | 커넥터 A의 충전 금지. 정지 버튼이 눌려 있거나, 예약이 켜져 있는데 예약 시간 밖인 것 |
+| `off_b` | `stop_btn_b or sched_block_b` | 커넥터 B의 충전 금지. 정지 버튼이 눌려 있거나, 예약이 켜져 있는데 예약 시간 밖인 것 |
+| `over_a` | `meas_a_da > pre(offer_a_da) + dA(10)` | 커넥터 A의 과전류. 이번 주기의 측정 전류가 직전 주기에 차에 내준 전류보다 1.0A 넘게 큰 것. 정확히 1.0A 큰 것은 과전류가 아니다 |
+| `over_b` | `meas_b_da > pre(offer_b_da) + dA(10)` | 커넥터 B의 과전류. 이번 주기의 측정 전류가 직전 주기에 차에 내준 전류보다 1.0A 넘게 큰 것. 정확히 1.0A 큰 것은 과전류가 아니다 |
+| `overcut_a` | `over_cnt_a > cycle(50)` | 커넥터 A의 과전류 차단. 이번 주기까지 센 over_cnt_a가 50(5초)을 넘은 것, 곧 과전류가 51주기째 이어졌거나 혼자 제 몫을 넘겨 쓴 것(burst_a) |
+| `overcut_b` | `over_cnt_b > cycle(50)` | 커넥터 B의 과전류 차단. 이번 주기까지 센 over_cnt_b가 50(5초)을 넘은 것, 곧 과전류가 51주기째 이어졌거나 혼자 제 몫을 넘겨 쓴 것(burst_b) |
+| `plugged_a` | `car_a in {'NotReady', 'Request'}` | 커넥터 A의 차가 꽂혀 있고 다 찬 상태는 아닌 것. car_a가 1 또는 2 |
+| `plugged_b` | `car_b in {'NotReady', 'Request'}` | 커넥터 B의 차가 꽂혀 있고 다 찬 상태는 아닌 것. car_b가 1 또는 2 |
+| `power_ok_a` | `enough and (home_load_ok or (home_known and (pre(session_a) in {'Charging', 'Joining'} or stay_b)))` | 커넥터 A의 집 사정이 충전해도 되는 것. 집에 남는 전류가 6.0A 이상이고(enough), 이번 주기의 집 전류 측정값이 정상이다. 단, 직전에 A가 충전 중(Charging)이거나 붙기 전 1초를 기다리는 중(Joining)이었거나, 커넥터 B가 계속 충전하려는 중이면(stay_b) 측정값이 이상해도 60초(600주기)까지는 마지막 정상값으로 판단한다 |
+| `power_ok_b` | `enough and (home_load_ok or (home_known and (pre(session_b) in {'Charging', 'Joining'} or stay_a)))` | 커넥터 B의 집 사정이 충전해도 되는 것. 집에 남는 전류가 6.0A 이상이고(enough), 이번 주기의 집 전류 측정값이 정상이다. 단, 직전에 B가 충전 중(Charging)이거나 붙기 전 1초를 기다리는 중(Joining)이었거나, 커넥터 A가 계속 충전하려는 중이면(stay_a) 측정값이 이상해도 60초(600주기)까지는 마지막 정상값으로 판단한다 |
+| `refill_a` | `pre(was_full_a) and stay_b and start_sig_a and plugged_a and pre(session_a) in {'Idle', 'Done', 'Waiting'} and pre(hold_cnt_a) <= cycle(1)` | 다 찼던 차가 커넥터 A에서 다시 시작하려 하는데 커넥터 B가 계속 충전하려는 중인 것. 직전 was_full_a가 참이고, stay_b이고, 이번 주기에 시작 신호가 생겼고, 차가 꽂혀 있고(car_a가 1 또는 2), 직전 session_a가 Idle, Done, Waiting 중 하나이고, 이미 세고 있는 차례가 없다(직전 hold_cnt_a가 1 이하) |
+| `refill_b` | `pre(was_full_b) and stay_a and start_sig_b and plugged_b and pre(session_b) in {'Idle', 'Done', 'Waiting'} and pre(hold_cnt_b) <= cycle(1)` | 다 찼던 차가 커넥터 B에서 다시 시작하려 하는데 커넥터 A가 계속 충전하려는 중인 것. 직전 was_full_b가 참이고, stay_a이고, 이번 주기에 시작 신호가 생겼고, 차가 꽂혀 있고(car_b가 1 또는 2), 직전 session_b가 Idle, Done, Waiting 중 하나이고, 이미 세고 있는 차례가 없다(직전 hold_cnt_b가 1 이하) |
+| `resume_ok_a` | `resume_cnt_a >= cycle(100) and (not pre(long_rest_a) or pre(rest_age1_a) + cycle(1) >= cycle(3000))` | 커넥터 A의 재개 가능. 이번 주기까지 센 resume_cnt_a가 100(10초)에 이르렀고, 직전 long_rest_a가 참이면 쉬기 시작한 주기로부터 3000주기(5분) 이상 지난 것 |
+| `resume_ok_b` | `resume_cnt_b >= cycle(100) and (not pre(long_rest_b) or pre(rest_age1_b) + cycle(1) >= cycle(3000))` | 커넥터 B의 재개 가능. 이번 주기까지 센 resume_cnt_b가 100(10초)에 이르렀고, 직전 long_rest_b가 참이면 쉬기 시작한 주기로부터 3000주기(5분) 이상 지난 것 |
+| `sched_block_a` | `sched_on_a and not sched_window_a` | 커넥터 A의 예약이 켜져 있고 지금이 예약 시간 밖인 것. 이때는 무엇을 눌러도 충전하지 않는다 |
+| `sched_block_b` | `sched_on_b and not sched_window_b` | 커넥터 B의 예약이 켜져 있고 지금이 예약 시간 밖인 것. 이때는 무엇을 눌러도 충전하지 않는다 |
+| `sched_live_a` | `sched_open_a and not pre(sched_spent_a) and not stop_btn_a` | 커넥터 A의 예약이 살아 있는 것. 예약이 켜져 있고 예약 시간 안이며, 직전 sched_spent_a가 거짓이고, 정지가 눌려 있지 않다 |
+| `sched_live_b` | `sched_open_b and not pre(sched_spent_b) and not stop_btn_b` | 커넥터 B의 예약이 살아 있는 것. 예약이 켜져 있고 예약 시간 안이며, 직전 sched_spent_b가 거짓이고, 정지가 눌려 있지 않다 |
+| `sched_open_a` | `sched_on_a and sched_window_a` | 커넥터 A의 예약이 켜져 있고 지금이 예약 시간 안인 것 |
+| `sched_open_b` | `sched_on_b and sched_window_b` | 커넥터 B의 예약이 켜져 있고 지금이 예약 시간 안인 것 |
+| `sched_wait_a` | `sched_block_a and sched_start_a_min != sched_end_a_min and not sched_spent_a` | 커넥터 A가 예약 시간이 되기를 기다리는 것. 예약이 켜져 있고 예약 시간 밖이며, 시작 시각과 끝 시각이 다르고, 다가오는 예약 시간을 건너뛰기로 하지 않았다(이번 주기의 sched_spent_a가 거짓) |
+| `sched_wait_b` | `sched_block_b and sched_start_b_min != sched_end_b_min and not sched_spent_b` | 커넥터 B가 예약 시간이 되기를 기다리는 것. 예약이 켜져 있고 예약 시간 밖이며, 시작 시각과 끝 시각이 다르고, 다가오는 예약 시간을 건너뛰기로 하지 않았다(이번 주기의 sched_spent_b가 거짓) |
+| `sched_window_a` | `(clock_min >= sched_start_a_min and clock_min < sched_end_a_min) if sched_start_a_min <= sched_end_a_min else (clock_min >= sched_start_a_min or clock_min < sched_end_a_min)` | 지금 시각이 커넥터 A의 예약 시간 안인 것. 시작 시각이 된 분부터이고, 끝 시각이 된 분은 들어가지 않는다. 끝 시각이 시작 시각보다 작으면 다음 날 끝 시각까지이다. 두 시각이 같으면 예약 시간이 없다. 예약 설정이 켜져 있는지는 보지 않는다 |
+| `sched_window_b` | `(clock_min >= sched_start_b_min and clock_min < sched_end_b_min) if sched_start_b_min <= sched_end_b_min else (clock_min >= sched_start_b_min or clock_min < sched_end_b_min)` | 지금 시각이 커넥터 B의 예약 시간 안인 것. 시작 시각이 된 분부터이고, 끝 시각이 된 분은 들어가지 않는다. 끝 시각이 시작 시각보다 작으면 다음 날 끝 시각까지이다. 두 시각이 같으면 예약 시간이 없다. 예약 설정이 켜져 있는지는 보지 않는다 |
+| `share_base_da` | `min(pre(home_share_da), max(pre(offer_a_da), pre(offer_b_da))) if pre(session_a) in {'Charging', 'Joining'} and pre(session_b) in {'Charging', 'Joining'} and not split else pre(home_share_da)` | 전류를 올릴 때의 출발값. 보통은 직전 home_share_da이다. 직전에는 나눠 썼는데 이번 주기부터 아니면, 직전 home_share_da와 직전에 실제로 내준 전류(offer_a_da와 offer_b_da 중 큰 값) 가운데 작은 값이다 |
+| `share_max_da` | `home_room_da // 2 if split else home_room_da` | 충전하는 커넥터 하나가 지금 쓸 수 있는 최대 전류. 나눠 쓰면 집에 남는 전류의 절반(0.1A 아래는 버림), 아니면 남는 전류 전부 |
+| `split` | `session_a in {'Charging', 'Joining'} and session_b in {'Charging', 'Joining'}` | 이번 주기에 두 커넥터가 전류를 나눠 쓰는 것. session_a와 session_b가 각각 Charging이나 Joining이다 |
+| `start_ask_a` | `start_btn_a and not stop_btn_a` | 커넥터 A의 시작 요청. 시작 버튼이 눌려 있고 정지 버튼은 눌려 있지 않은 것 |
+| `start_ask_b` | `start_btn_b and not stop_btn_b` | 커넥터 B의 시작 요청. 시작 버튼이 눌려 있고 정지 버튼은 눌려 있지 않은 것 |
+| `start_sig_a` | `(start_ask_a and not pre(start_seen_a) and not sched_block_a) or (sched_live_a and pre(session_a) in {'Idle', 'Done'})` | 커넥터 A의 시작 신호. 다음 둘 중 하나이다. 첫째, 버튼: 직전 주기에는 없던 시작 요청이 이번 주기에 생겼다. 시작 버튼을 새로 눌렀거나, 시작 버튼을 누른 채 정지 버튼을 뗀 순간이다. 계속 누르고 있기만 한 것과, 예약이 켜져 있는데 예약 시간 밖에서 누른 것은 아니다. 둘째, 예약: 예약이 살아 있고(sched_live_a) 직전 session_a가 Idle이나 Done이었다. 버튼을 누르지 않아도 된다 |
+| `start_sig_b` | `(start_ask_b and not pre(start_seen_b) and not sched_block_b) or (sched_live_b and pre(session_b) in {'Idle', 'Done'})` | 커넥터 B의 시작 신호. 다음 둘 중 하나이다. 첫째, 버튼: 직전 주기에는 없던 시작 요청이 이번 주기에 생겼다. 시작 버튼을 새로 눌렀거나, 시작 버튼을 누른 채 정지 버튼을 뗀 순간이다. 계속 누르고 있기만 한 것과, 예약이 켜져 있는데 예약 시간 밖에서 누른 것은 아니다. 둘째, 예약: 예약이 살아 있고(sched_live_b) 직전 session_b가 Idle이나 Done이었다. 버튼을 누르지 않아도 된다 |
+| `stay_a` | `pre(session_a) == 'Charging' and car_a == 'Request' and not off_a and not overcut_a` | 커넥터 A가 계속 충전하려는 중. 직전에 충전 중이었고 차가 요구하고 충전 금지(off_a)가 아니고 과전류 차단이 아니다 |
+| `stay_b` | `pre(session_b) == 'Charging' and car_b == 'Request' and not off_b and not overcut_b` | 커넥터 B가 계속 충전하려는 중. 직전에 충전 중이었고 차가 요구하고 충전 금지(off_b)가 아니고 과전류 차단이 아니다 |
+| `turn_a` | `enter_a and (later_a or (not clear_a and hold_left_a > cycle(10)))` | 커넥터 A가 붙을 차례(enter_a)이지만 커넥터 B 때문에 더 기다려야 하는 것. 둘이 함께 붙으려 해서 뒤로 미뤄졌거나(later_a), 아직 붙일 수 없고(clear_a가 거짓) 남은 차례가 10주기(1초)보다 많다. 마지막 10주기는 B를 낮추고 기다리는 Joining이 맡는다 |
+| `turn_b` | `enter_b and (later_b or (not clear_b and hold_left_b > cycle(10)))` | 커넥터 B가 붙을 차례(enter_b)이지만 커넥터 A 때문에 더 기다려야 하는 것. 둘이 함께 붙으려 해서 뒤로 미뤄졌거나(later_b), 아직 붙일 수 없고(clear_b가 거짓) 남은 차례가 10주기(1초)보다 많다. 마지막 10주기는 A를 낮추고 기다리는 Joining이 맡는다 |
+| `turn_gap` | `cycle(300) if start_sig_a and start_sig_b else (cycle(100) if pre(session_a) == 'Paused' and pre(session_b) == 'Paused' and home_room_da >= dA(120) else cycle(0))` | 두 커넥터가 함께 붙으려 할 때 둘 사이에 두는 간격. 이번 주기에 두 커넥터에 모두 시작 신호가 생겼으면 300(30초), 직전에 둘 다 쉬는 중(Paused)이었고 집에 남는 전류가 12.0A 이상이면 100(10초), 아니면 0(간격을 두지 않음) |
+| `wait_over_a` | `wait_cnt_a > cycle(600) and not sched_live_a` | 커넥터 A의 기다림 만료. 이번 주기까지 센 wait_cnt_a가 600(60초)을 넘었고 예약이 살아 있지 않은 것(sched_live_a가 거짓). 예약이 살아 있는 동안에는 시간 제한 없이 차를 기다린다 |
+| `wait_over_b` | `wait_cnt_b > cycle(600) and not sched_live_b` | 커넥터 B의 기다림 만료. 이번 주기까지 센 wait_cnt_b가 600(60초)을 넘었고 예약이 살아 있지 않은 것(sched_live_b가 거짓). 예약이 살아 있는 동안에는 시간 제한 없이 차를 기다린다 |
+
+## 열거형
+
+### CarState
+
+커넥터에 꽂힌 차의 상태 (controller.h의 car_a, car_b 값)
+
+| 값 | 설명 |
+|---|---|
+| `NoCar` | 0. 차 없음 |
+| `NotReady` | 1. 꽂혀 있으나 아직 전기를 받을 준비가 안 됨 |
+| `Request` | 2. 충전을 요구함 |
+| `Full` | 3. 다 참 |
+
+### LampState
+
+커넥터의 표시등 (controller.h의 lamp_a, lamp_b 값)
+
+| 값 | 설명 |
+|---|---|
+| `LampOff` | 0. 꺼짐 |
+| `LampPlugged` | 1. 차가 꽂혀 있음 |
+| `LampCharging` | 2. 충전 중 |
+| `LampDone` | 3. 완료 |
+| `LampWaiting` | 4. 기다리는 중. 차가 준비되기를 기다리거나, 집에 전류 여유가 생기기를 기다리거나, 다른 커넥터의 전류를 낮추고 1초를 기다리거나, 다른 커넥터 때문에 차례를 기다리거나, 예약 시간이 되기를 기다림 |
+
+### SessionState
+
+제어기 안에 저장하는 커넥터마다의 충전 진행 상태
+
+| 값 | 설명 |
+|---|---|
+| `Idle` | 시작되지 않았거나 끝난 상태 |
+| `Waiting` | 시작 버튼은 받았고 차가 전기를 요구하기를 기다리는 상태 |
+| `Charging` | 차에 전기를 보내는 상태 |
+| `Done` | 차가 다 차서 끝난 상태 |
+| `Queued` | 충전 요청을 받았고 집 여유도 있지만, 다른 커넥터 때문에 차례를 기다리는 상태. 다른 커넥터의 전류는 아직 낮추지 않았고 전기는 통하지 않는다 |
+| `Joining` | 충전 요청을 받았고 집 여유도 있지만, 충전 중인 다른 커넥터에 전류를 낮추라고 알리고 1초를 기다리는 상태. 아직 전기는 통하지 않는다 |
+| `Paused` | 충전 요청은 받았지만 집에 남는 전류가 6A가 안 되거나 집 전류를 알 수 없어서 전기를 끊고 쉬는 상태. 여유가 생기고 차가 요구하면 저절로 이어서 충전한다 |
+

@@ -1,0 +1,172 @@
+--- first
++++ fixed
+@@ -32,5 +32,5 @@
+ #define SUN_CYCLES 600
+ #define SUN_LOW_LIMIT 6000
+-#define DAY_CYCLES 864000
++#define DAY_MIN 1440
+ #define NO_SUN_CAP_DA 320
+ enum { FAULT_NONE = 0, FAULT_LEAK = 1, FAULT_OVERHEAT = 2 };
+@@ -91,5 +91,6 @@
+     int32_t sun_low_cnt;
+     bool ran;
+-    int32_t day_cnt;
++    int32_t day_min;
++    int32_t yield_cnt;
+ } conn_t;
+ typedef struct {
+@@ -97,4 +98,5 @@
+     int32_t pend;
+     int32_t pend_cnt;
++    int32_t pend_min;
+     int32_t msg;
+     int32_t msg_cnt;
+@@ -155,4 +157,5 @@
+ static reader_t reader;
+ static bool reset_seen;
++static int32_t clock_seen;
+ static int32_t home_last_da;
+ static int32_t home_bad_cnt;
+@@ -207,5 +210,6 @@
+     c->sun_low_cnt = 0;
+     c->ran = false;
+-    c->day_cnt = 0;
++    c->day_min = 0;
++    c->yield_cnt = 0;
+ }
+ void ctrl_init(void)
+@@ -217,4 +221,6 @@
+     reader.pend = 0;
+     reader.pend_cnt = 0;
++    reader.pend_min = 0;
++    clock_seen = 0;
+     reader.msg = MSG_NONE;
+     reader.msg_cnt = MSG_CYCLES;
+@@ -260,4 +266,8 @@
+     }
+     return now >= start || now < end;
++}
++static int32_t minutes_passed(int32_t now)
++{
++    return (now >= clock_seen) ? now - clock_seen : now + DAY_MIN - clock_seen;
+ }
+ static bool in_solar_mode(const conn_in_t *x)
+@@ -295,5 +305,5 @@
+ static judge_t judge_inputs(conn_t *c, const conn_in_t *x, const conn_t *other,
+                             const conn_in_t *other_x, const sun_t *sun, bool reset,
+-                            int32_t card, bool tap)
++                            int32_t card, bool tap, int32_t passed_min)
+ {
+     judge_t j = { 0 };
+@@ -319,6 +329,6 @@
+     j.auth_held = c->booked || c->locked || is_active(c->session);
+     j.solar = in_solar_mode(x);
+-    j.day_age = (tap && owner && !j.auth_held) ? 0 : count_up(c->day_cnt, DAY_CYCLES + 1);
+-    j.sun_expire = c->session == S_PAUSED && j.solar && !c->ran && j.day_age > DAY_CYCLES
++    j.day_age = (tap && owner && !j.auth_held) ? 0 : min_i32(c->day_min + passed_min, DAY_MIN);
++    j.sun_expire = c->session == S_PAUSED && j.solar && !c->ran && j.day_age >= DAY_MIN
+                    && (!sun->one_long || (other_on_sun && !sun->two_long));
+     j.off = j.stop || j.release || j.miss_new || j.sched_block
+@@ -345,13 +355,14 @@
+     j->recard_ok = !c->self_stop || c->tap_age <= CARD_LIMIT || is_active(c->session);
+ }
+-static void set_user(conn_t *c, const judge_t *j, bool bind, int32_t card, int32_t age)
++static void set_user(conn_t *c, const judge_t *j, bool bind, int32_t card, int32_t age,
++                     int32_t age_min)
+ {
+     if (j->auth_keep) {
+         c->auth_cnt = j->auth_age;
+-        c->day_cnt = j->day_age;
++        c->day_min = j->day_age;
+     } else {
+         c->user = bind ? card : 0;
+         c->auth_cnt = bind ? age : 0;
+-        c->day_cnt = bind ? age : 0;
++        c->day_min = bind ? age_min : 0;
+     }
+ }
+@@ -365,5 +376,5 @@
+     }
+ }
+-static void assign_card(judge_t *ja, judge_t *jb, int32_t card, bool tap)
++static void assign_card(judge_t *ja, judge_t *jb, int32_t card, bool tap, int32_t passed_min)
+ {
+     const bool owner = card == conn_a.user || card == conn_b.user;
+@@ -372,4 +383,5 @@
+                             || ja->auth_held != jb->auth_held);
+     const int32_t age = is_new ? 0 : count_up(reader.pend_cnt, CARD_LIMIT + 1);
++    const int32_t age_min = is_new ? 0 : min_i32(reader.pend_min + passed_min, DAY_MIN);
+     const int32_t pend = is_new ? card : (age <= CARD_LIMIT) ? reader.pend : 0;
+     const bool swap_a = is_new && ja->auth_live && !ja->auth_held && !jb->need_card;
+@@ -382,8 +394,9 @@
+     ja->auth_keep = ja->auth_live && !swap_a;
+     jb->auth_keep = jb->auth_live && !swap_b;
+-    set_user(&conn_a, ja, bind_a, pend, age);
+-    set_user(&conn_b, jb, bind_b, pend, age);
++    set_user(&conn_a, ja, bind_a, pend, age, age_min);
++    set_user(&conn_b, jb, bind_b, pend, age, age_min);
+     reader.pend = (bind_a || bind_b) ? 0 : pend;
+     reader.pend_cnt = (reader.pend == 0) ? 0 : age;
++    reader.pend_min = (reader.pend == 0) ? 0 : age_min;
+     reader.seen = card;
+ }
+@@ -472,4 +485,29 @@
+                                             : (j->power_ok && requested));
+     j->hold_left = refill ? REFILL_WAIT : max_i32(c->hold_cnt - 1, 0);
++}
++static void yield_to_sun(judge_t *j, conn_t *c, const judge_t *sun_j, const conn_t *sun_c,
++                         const home_t *h, const sun_t *sun)
++{
++    const bool both_rested = c->session == S_PAUSED && sun_c->session == S_PAUSED;
++    const bool in_turn = sun_j->enter
++                         && (sun_j->hold_left == 0 || (both_rested && !sun_c->was_full));
++    const bool sun_on = (sun_j->stay && sun_j->power_ok) || in_turn;
++    const bool may_yield = !j->solar && !j->sched_open && sun_j->solar;
++    const bool now = may_yield && sun_on && h->enough && h->room_da < GAP_ROOM_DA && sun->one_long;
++    if (now) {
++        c->yield_cnt = RESUME_CYCLES;
++    } else if (!may_yield || !sun_on || c->session != S_PAUSED) {
++        c->yield_cnt = 0;
++    } else {
++        c->yield_cnt = max_i32(c->yield_cnt - 1, 0);
++    }
++    if (c->yield_cnt > 0) {
++        j->stay = false;
++        j->power_ok = false;
++        j->enter = false;
++        if (c->session != S_PAUSED && h->load_ok) {
++            c->resume_cnt = RESUME_CYCLES;
++        }
++    }
+ }
+ static int32_t judge_turns(judge_t *ja, judge_t *jb, int32_t room_da, const sun_t *sun)
+@@ -695,12 +733,13 @@
+     const bool reset = in->reset_btn != 0 && !reset_seen;
+     const home_t home = read_home(in->home_load_da, in->home_limit_da);
++    const int32_t passed_min = minutes_passed(in->clock_min);
+     const sun_t sun = read_sun(in->solar_spare_da);
+-    judge_t ja = judge_inputs(&conn_a, &xa, &conn_b, &xb, &sun, reset, card, tap);
+-    judge_t jb = judge_inputs(&conn_b, &xb, &conn_a, &xa, &sun, reset, card, tap);
++    judge_t ja = judge_inputs(&conn_a, &xa, &conn_b, &xb, &sun, reset, card, tap, passed_min);
++    judge_t jb = judge_inputs(&conn_b, &xb, &conn_a, &xa, &sun, reset, card, tap, passed_min);
+     ja.need_card = needs_card(&ja, &xa, &jb, xb.car);
+     jb.need_card = needs_card(&jb, &xb, &ja, xa.car);
+     judge_recard(&conn_a, &ja, card, tap);
+     judge_recard(&conn_b, &jb, card, tap);
+-    assign_card(&ja, &jb, card, tap);
++    assign_card(&ja, &jb, card, tap, passed_min);
+     judge_start(&ja, &conn_a, &xa);
+     judge_start(&jb, &conn_b, &xb);
+@@ -723,4 +762,6 @@
+     judge_enter(&ja, &conn_a, &xa, &home, jb.stay);
+     judge_enter(&jb, &conn_b, &xb, &home, ja.stay);
++    yield_to_sun(&ja, &conn_a, &jb, &conn_b, &home, &sun);
++    yield_to_sun(&jb, &conn_b, &ja, &conn_a, &home, &sun);
+     const int32_t gap = judge_turns(&ja, &jb, home.room_da, &sun);
+     ja.attached = attach(&conn_a, &ja, jb.stay);
+@@ -768,3 +809,4 @@
+     conn_b.start_seen = jb.ask;
+     reset_seen = in->reset_btn != 0;
+-}
++    clock_seen = in->clock_min;
++}

@@ -1,0 +1,184 @@
+--- first
++++ fixed
+@@ -15,8 +15,12 @@
+ #define HOUR 36000
+ #define JOIN_CYCLES 10
++#define RESUME_GAP 100
++#define START_GAP 300
++#define REFILL_WAIT 6000
+ #define RAMP_DA 1
+ typedef enum {
+     S_IDLE,
+     S_WAITING,
++    S_QUEUED,
+     S_JOINING,
+     S_CHARGING,
+@@ -37,9 +41,12 @@
+     int32_t wait_cnt;
+     int32_t join_cnt;
++    int32_t hold_cnt;
+     int32_t resume_cnt;
+     int32_t offered_da;
++    int32_t follow_da;
+     int32_t rest_age1;
+     int32_t rest_age2;
+     bool long_rest;
++    bool was_full;
+ } conn_t;
+ typedef struct {
+@@ -73,9 +80,12 @@
+     c->wait_cnt = 0;
+     c->join_cnt = 0;
++    c->hold_cnt = 0;
+     c->resume_cnt = 0;
+     c->offered_da = 0;
++    c->follow_da = 0;
+     c->rest_age1 = HOUR + 1;
+     c->rest_age2 = HOUR + 1;
+     c->long_rest = false;
++    c->was_full = false;
+ }
+ void ctrl_init(void)
+@@ -122,4 +132,23 @@
+     c->join_cnt = (c->session == S_JOINING)
+                       ? count_up(c->join_cnt, JOIN_CYCLES) : 0;
++    if (c->hold_cnt > 0) {
++        c->hold_cnt--;
++    }
++    if (c->session != S_CHARGING) {
++        c->follow_da = 0;
++    } else if (!over) {
++        c->follow_da = c->offered_da;
++    } else {
++        c->follow_da = max_i32(c->follow_da, c->offered_da);
++    }
++}
++static bool breaks_home_limit(const conn_t *c, const conn_in_t *x,
++                              const conn_t *other, const conn_in_t *other_x, const home_t *h)
++{
++    const bool both = c->session == S_CHARGING && other->session == S_CHARGING
++                      && other_x->car == CAR_REQUEST && !other_x->stop;
++    return both
++           && x->meas_da > max_i32(c->follow_da, MIN_OFFER_DA) + OVER_MARGIN_DA
++           && x->meas_da + other->offered_da > h->room_da + OVER_MARGIN_DA;
+ }
+ static bool wants_to_stay(const conn_t *c, const conn_in_t *x)
+@@ -132,4 +161,19 @@
+     return c->resume_cnt >= RESUME_CYCLES
+            && (!c->long_rest || c->rest_age1 + 1 >= LONG_REST);
++}
++static void hold_refill(conn_t *c, const conn_in_t *x, bool other_stays)
++{
++    const bool new_request =
++        c->session == S_IDLE || c->session == S_DONE || c->session == S_WAITING;
++    if (new_request && start_press(c, x) && c->was_full && other_stays && c->hold_cnt == 0) {
++        c->hold_cnt = REFILL_WAIT;
++    }
++}
++static session_t attach(const conn_t *c, bool other_stays)
++{
++    if (c->session == S_CHARGING || !other_stays || c->join_cnt >= JOIN_CYCLES) {
++        return S_CHARGING;
++    }
++    return (c->hold_cnt > JOIN_CYCLES) ? S_QUEUED : S_JOINING;
+ }
+ static session_t next_session(const conn_t *c, const conn_in_t *x, const home_t *h,
+@@ -141,8 +185,6 @@
+         h->known && (c->session == S_CHARGING || c->session == S_JOINING || other_stays);
+     const bool power_ok = h->enough && (h->load_ok || last_usable);
+-    const bool clear =
+-        c->session == S_CHARGING || !other_stays || c->join_cnt >= JOIN_CYCLES;
+-    const session_t attach = clear ? S_CHARGING : S_JOINING;
+-    const session_t supplied = power_ok ? attach : S_PAUSED;
++    const session_t attached = attach(c, other_stays);
++    const session_t supplied = power_ok ? attached : S_PAUSED;
+     if (x->car == CAR_FULL) {
+         return S_DONE;
+@@ -155,5 +197,6 @@
+             return S_IDLE;
+         }
+-        return (x->car == CAR_REQUEST && resume_ok(c)) ? attach : S_PAUSED;
++        return (x->car == CAR_REQUEST && resume_ok(c) && attached != S_QUEUED)
++                   ? attached : S_PAUSED;
+     }
+     if (press) {
+@@ -163,5 +206,5 @@
+         return (x->car == CAR_REQUEST) ? supplied : S_WAITING;
+     }
+-    if (c->session == S_JOINING) {
++    if (c->session == S_QUEUED || c->session == S_JOINING) {
+         return (x->car == CAR_REQUEST) ? supplied : S_PAUSED;
+     }
+@@ -170,4 +213,40 @@
+     }
+     return S_IDLE;
++}
++static void take_turns(session_t *next_a, session_t *next_b, bool both_pressed)
++{
++    const bool both_attach = *next_a == S_CHARGING && *next_b == S_CHARGING
++                             && conn_a.session != S_CHARGING && conn_b.session != S_CHARGING;
++    const bool both_rested = conn_a.session == S_PAUSED && conn_b.session == S_PAUSED;
++    const bool a_later = conn_a.hold_cnt > 0 && conn_b.hold_cnt == 0;
++    conn_t *later = a_later ? &conn_a : &conn_b;
++    session_t *later_next = a_later ? next_a : next_b;
++    int32_t gap = 0;
++    if (!both_attach) {
++        return;
++    }
++    if (both_pressed) {
++        gap = START_GAP;
++    } else if (both_rested) {
++        gap = RESUME_GAP;
++    }
++    later->hold_cnt = max_i32(later->hold_cnt, gap);
++    if (later->hold_cnt > 0) {
++        *later_next = (later->session == S_PAUSED) ? S_PAUSED : S_QUEUED;
++    }
++}
++static void settle_turn(conn_t *c, int32_t car, session_t other)
++{
++    const bool pending = c->session != S_IDLE && c->session != S_DONE
++                         && c->session != S_CHARGING;
++    const bool other_active = other != S_IDLE && other != S_DONE && other != S_WAITING;
++    if (!pending || !other_active) {
++        c->hold_cnt = 0;
++    }
++    if (car == CAR_FULL) {
++        c->was_full = true;
++    } else if (car == CAR_NONE || c->session == S_CHARGING) {
++        c->was_full = false;
++    }
+ }
+ static void track_rests(conn_t *c, int32_t car, session_t prev, bool home_known)
+@@ -218,4 +297,5 @@
+     case S_CHARGING: return LAMP_CHARGING;
+     case S_WAITING:
++    case S_QUEUED:
+     case S_JOINING:
+     case S_PAUSED: return LAMP_WAITING;
+@@ -236,10 +316,23 @@
+     count_times(&conn_a, &xa, &home);
+     count_times(&conn_b, &xb, &home);
++    const bool cut_a = breaks_home_limit(&conn_a, &xa, &conn_b, &xb, &home);
++    const bool cut_b = breaks_home_limit(&conn_b, &xb, &conn_a, &xa, &home);
++    if (cut_a) {
++        conn_a.over_cnt = OVER_LIMIT + 1;
++    }
++    if (cut_b) {
++        conn_b.over_cnt = OVER_LIMIT + 1;
++    }
+     const bool stay_a = wants_to_stay(&conn_a, &xa);
+     const bool stay_b = wants_to_stay(&conn_b, &xb);
+-    const session_t next_a = next_session(&conn_a, &xa, &home, stay_b);
+-    const session_t next_b = next_session(&conn_b, &xb, &home, stay_a);
++    hold_refill(&conn_a, &xa, stay_b);
++    hold_refill(&conn_b, &xb, stay_a);
++    session_t next_a = next_session(&conn_a, &xa, &home, stay_b);
++    session_t next_b = next_session(&conn_b, &xb, &home, stay_a);
++    take_turns(&next_a, &next_b, start_press(&conn_a, &xa) && start_press(&conn_b, &xb));
+     conn_a.session = next_a;
+     conn_b.session = next_b;
++    settle_turn(&conn_a, xa.car, next_b);
++    settle_turn(&conn_b, xb.car, next_a);
+     track_rests(&conn_a, xa.car, prev_a, home.known);
+     track_rests(&conn_b, xb.car, prev_b, home.known);

@@ -1,0 +1,196 @@
+--- first
++++ fixed
+@@ -18,4 +18,5 @@
+ #define RAMP_DA 1
+ #define MINUTE_MAX 1439
++#define DAY_MINUTES 1440u
+ #define LIMIT_MIN_DA 100
+ #define LIMIT_MAX_DA 1000
+@@ -29,4 +30,5 @@
+ #define SOLAR_MIN_DA 60
+ #define SOLAR_PAIR_DA 120
++#define PAIR_ROOM_DA 120
+ #define BOOST_CYCLES 6000
+ #define SOLAR_CYCLES 600
+@@ -80,4 +82,5 @@
+     int card_end;
+     int authorized;
++    int rechecked;
+ } conn_in_t;
+ typedef struct {
+@@ -105,4 +108,6 @@
+     int32_t charged;
+     int32_t user;
++    uint32_t card_minute;
++    int32_t card_used;
+     int32_t lock;
+     int32_t recheck;
+@@ -128,4 +133,8 @@
+ static int32_t earlier_card;
+ static int32_t earlier_left;
++static uint32_t pending_minute;
++static uint32_t earlier_minute;
++static int32_t last_minute;
++static uint32_t clock_total;
+ static int32_t card_msg;
+ static int32_t msg_cycles;
+@@ -156,4 +165,8 @@
+     earlier_card = 0;
+     earlier_left = 0;
++    pending_minute = 0;
++    earlier_minute = 0;
++    last_minute = -1;
++    clock_total = 0;
+     card_msg = MSG_NONE;
+     msg_cycles = MSG_MIN_CYCLES;
+@@ -184,4 +197,15 @@
+ {
+     return value >= 0 && value <= MINUTE_MAX;
++}
++static void update_clock(int32_t now)
++{
++    if (!is_minute(now)) {
++        return;
++    }
++    if (last_minute >= 0) {
++        clock_total += (uint32_t)((now >= last_minute) ? now - last_minute
++                                                       : now + MINUTE_MAX + 1 - last_minute);
++    }
++    last_minute = now;
+ }
+ static window_t judge_window(int32_t now, int32_t start, int32_t end)
+@@ -272,4 +296,8 @@
+     prev_reset = reset;
+ }
++static int is_solar(const conn_in_t *ci)
++{
++    return ci->solar_on != 0 && !(ci->sched_on != 0 && ci->window == WINDOW_IN);
++}
+ static void clear_recheck(conn_t *c)
+ {
+@@ -278,4 +306,10 @@
+     c->owner_stopped = 0;
+ }
++static int is_sun_wait_expired(const conn_t *c, const conn_in_t *ci)
++{
++    const int for_sun = (c->solar_rest || c->solar_cycles < SOLAR_CYCLES);
++    return ci->solar && is_in_rest(c) && for_sun && !c->card_used &&
++           clock_total - c->card_minute >= DAY_MINUTES;
++}
+ static void expire_cards(const conn_in_t ci[CONNECTORS])
+ {
+@@ -297,5 +331,5 @@
+             c->recheck_left--;
+         }
+-        if (is_absent(&ci[i])) {
++        if (is_absent(&ci[i]) || is_sun_wait_expired(c, &ci[i])) {
+             c->user = 0;
+             c->lock = 0;
+@@ -308,4 +342,5 @@
+     const int suspended = c->state == ST_SCHED_WAIT && c->lock && c->auto_pending;
+     const int held_by_fault = (c->fault != FAULT_NONE && c->auto_pending) || c->owner_guard;
++    c->card_minute = clock_total;
+     if (is_active(c->state) || suspended || held_by_fault) {
+         ci->card_end = 1;
+@@ -340,6 +375,8 @@
+         earlier_card = pending_card;
+         earlier_left = pending_left;
++        earlier_minute = pending_minute;
+     }
+     pending_card = card;
++    pending_minute = clock_total;
+     pending_left = CARD_HOLD_CYCLES;
+     return MSG_ACCEPTED;
+@@ -391,10 +428,16 @@
+     return (targets == 1 && !ci[target].stop) ? target : -1;
+ }
++static void set_user(conn_t *c, conn_in_t *ci, int32_t card, uint32_t minute)
++{
++    c->user = card;
++    c->card_minute = minute;
++    c->card_used = 0;
++    ci->authorized = 1;
++}
+ static void authorize(conn_in_t ci[CONNECTORS])
+ {
+     if (pending_card != 0 && earlier_card != 0 &&
+         is_claiming(&conns[0], &ci[0]) && is_claiming(&conns[1], &ci[1])) {
+-        conns[0].user = earlier_card;
+-        ci[0].authorized = 1;
++        set_user(&conns[0], &ci[0], earlier_card, earlier_minute);
+         earlier_card = 0;
+         earlier_left = 0;
+@@ -402,6 +445,5 @@
+     const int owner = (pending_card != 0) ? pick_card_owner(ci) : -1;
+     if (owner >= 0) {
+-        conns[owner].user = pending_card;
+-        ci[owner].authorized = 1;
++        set_user(&conns[owner], &ci[owner], pending_card, pending_minute);
+         pending_card = 0;
+         pending_left = 0;
+@@ -415,4 +457,6 @@
+         if (c->fault == FAULT_NONE && c->recheck_left > 0 && is_startable(ci)) {
+             clear_recheck(c);
++            c->card_used = 0;
++            ci->rechecked = 1;
+         } else {
+             ci->start_request = 0;
+@@ -509,7 +553,4 @@
+ {
+     int rear = -1;
+-    for (int i = 0; i < CONNECTORS; i++) {
+-        ci[i].solar = (ci[i].solar_on != 0 && !(ci[i].sched_on != 0 && ci[i].window == WINDOW_IN));
+-    }
+     if (ci[0].solar && ci[1].solar) {
+         if (conns[0].state == ST_CHARGING) {
+@@ -711,4 +752,22 @@
+     }
+     return -1;
++}
++static void yield_to_solar(const conn_in_t ci[CONNECTORS], state_t staged[CONNECTORS], int32_t room_da)
++{
++    if (ci[0].solar == ci[1].solar || room_da >= PAIR_ROOM_DA) {
++        return;
++    }
++    const int sun = ci[0].solar ? 0 : 1;
++    const int other = 1 - sun;
++    const int cutting_in = (staged[other] == ST_CHARGING && conns[sun].cut_in_left > 0);
++    conn_t *c = &conns[other];
++    if (ci[sun].solar_short ||
++        !(staged[sun] == ST_CHARGING || (staged[sun] == ST_READY && !cutting_in))) {
++        return;
++    }
++    if (staged[other] == ST_CHARGING || staged[other] == ST_READY) {
++        staged[other] = is_in_rest(c) ? ST_RESTING : begin_rest(c, 0, 0);
++    }
++    c->room_cycles = 0;
+ }
+ static state_t join(conn_t *c)
+@@ -817,4 +876,8 @@
+         lowered_age++;
+     }
++    update_clock(in->clock_min);
++    for (int i = 0; i < CONNECTORS; i++) {
++        ci[i].solar = is_solar(&ci[i]);
++    }
+     update_faults(in->reset_btn, ci);
+     expire_cards(ci);
+@@ -852,8 +915,12 @@
+         }
+         started[i] = ci[i].start_request || auto_start;
++        if (started[i] && is_ended(c->state) && !ci[i].authorized && !ci[i].rechecked) {
++            c->card_minute = clock_total;
++        }
+         staged[i] = next_state(c, &ci[i], auto_start, conns[1 - i].state == ST_CHARGING,
+                                tripped);
+         settle_auto_pending(c, &ci[i], staged[i], tripped);
+     }
++    yield_to_solar(ci, staged, room_da);
+     if (staged[0] == ST_READY && staged[1] == ST_READY && ci[0].solar && ci[1].solar &&
+         spare_da < solar_pair_need_da(room_da)) {
+@@ -882,4 +949,5 @@
+             c->auto_pending = 0;
+             c->charged = 1;
++            c->card_used = 1;
+             if (ci[i].solar_short) {
+                 c->boost_cycles++;

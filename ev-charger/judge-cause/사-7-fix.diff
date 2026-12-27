@@ -1,0 +1,84 @@
+--- first
++++ fixed
+@@ -37,4 +37,5 @@
+ #define BRIDGE_OVER_STEPS 6001
+ #define CARD_DAY_OVER 864001
++#define DAY_MIN 1440
+ typedef struct {
+     bool request;
+@@ -65,4 +66,5 @@
+     int32_t card_age;
+     int32_t card_day;
++    int32_t card_min;
+     bool served;
+     int32_t bridge;
+@@ -125,4 +127,5 @@
+ static sun_t sun;
+ static reader_t reader;
++static int32_t clock_seen;
+ static bool reset_seen;
+ static int32_t min_i32(int32_t a, int32_t b)
+@@ -146,4 +149,5 @@
+         .card_age = CARD_AGE_OVER,
+         .card_day = CARD_DAY_OVER,
++        .card_min = DAY_MIN,
+         .heat_cap_da = MAX_OFFER_DA,
+     };
+@@ -159,4 +163,5 @@
+     reader.msg = CARD_MSG_NONE;
+     reset_seen = true;
++    clock_seen = 0;
+ }
+ static int32_t update_home(const ctrl_in_t *in)
+@@ -247,5 +252,5 @@
+ }
+ static void read_controls(conn_t *c, const conn_t *prev, const conn_t *other_prev, cycle_t *now,
+-                          int32_t card, bool tapped)
++                          int32_t card, bool tapped, int32_t passed_min)
+ {
+     now->owner_here = prev->user != CARD_NONE && card == prev->user;
+@@ -265,6 +270,11 @@
+         c->card_age = count_up(prev->card_age, CARD_AGE_OVER);
+     }
+-    c->card_day = (now->grant || (tapped && now->owner_here))
+-                  ? 0 : count_up(prev->card_day, CARD_DAY_OVER);
++    if (now->grant || (tapped && now->owner_here)) {
++        c->card_day = 0;
++        c->card_min = 0;
++    } else {
++        c->card_day = count_up(prev->card_day, CARD_DAY_OVER);
++        c->card_min = min_i32(prev->card_min + passed_min, DAY_MIN);
++    }
+     const bool fresh_press = now->start && !prev->start_seen;
+     now->press = fresh_press && !now->stop
+@@ -297,8 +307,10 @@
+ static bool day_over(const conn_t *c, const conn_t *prev, const cycle_t *now)
+ {
++    const bool day_passed = (c->card_min > 0) ? c->card_min >= DAY_MIN
++                                              : c->card_day >= CARD_DAY_OVER;
+     return now->sun_on && sun.sun_count < SUN_BACK_STEPS
+            && prev->request && !prev->relay && prev->join_left == 0
+            && !prev->served && !prev->lock && !prev->began
+-           && c->card_day >= CARD_DAY_OVER;
++           && day_passed;
+ }
+ static void update_user(conn_t *c, const conn_t *prev, const conn_t *other_prev,
+@@ -598,4 +610,5 @@
+     const int32_t card = in->card_id;
+     const bool tapped = card > CARD_NONE && card <= CARD_MAX && card != reader.seen;
++    const int32_t passed_min = (in->clock_min - clock_seen + DAY_MIN) % DAY_MIN;
+     const bool reset_pressed = in->reset_btn != 0 && !reset_seen;
+     const int32_t room_da = update_home(in);
+@@ -611,5 +624,5 @@
+         now[i].over_trip = update_over(&conns[i], &prev[i], &prev[other],
+                                        now[i].meas_da, now[other].meas_da);
+-        read_controls(&conns[i], &prev[i], &prev[other], &now[i], card, tapped);
++        read_controls(&conns[i], &prev[i], &prev[other], &now[i], card, tapped, passed_min);
+         update_skip(&conns[i], &prev[i], &now[i]);
+         update_user(&conns[i], &prev[i], &prev[other], &now[i], &now[other], card);
+@@ -649,4 +662,5 @@
+                                    || now[CONN_A].owner_here || now[CONN_B].owner_here));
+     reset_seen = in->reset_btn != 0;
++    clock_seen = in->clock_min;
+     out->relay_a = conns[CONN_A].relay ? 1 : 0;
+     out->offer_a_da = conns[CONN_A].offer_da;

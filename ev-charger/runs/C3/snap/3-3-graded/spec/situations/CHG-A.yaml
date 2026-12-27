@@ -1,0 +1,642 @@
+CHG-A-S101:
+  text: 커넥터 B는 비어 있음. 집 한도 40A, 집에서 10A 사용, 케이블 16A, 충전을 요구하는 차에서 시작을 새로 누름 → 전기가 통하고 16A를 알리며 충전 중 표시
+  given: {car_a: Request, start_btn_a: true, pre(start_seen_a): false, stop_btn_a: false, cable_a_da: 160, home_limit_da: 400, home_load_da: 100, pre(session_a): Idle, car_b: NoCar}
+  expect: {relay_a: true, offer_a_da: 160, lamp_a: LampCharging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S102:
+  text: 꽂혔지만 준비 안 된 차에서 시작을 새로 누름 → 전기는 안 통하고 기다리는 중 표시
+  given: {car_a: NotReady, start_btn_a: true, pre(start_seen_a): false, stop_btn_a: false, pre(session_a): Idle}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampWaiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S103:
+  text: 커넥터 B는 비어 있음. 집 한도 40A, 집에서 10A 사용. 시작을 누르고 기다린 지 30초째에 차가 충전을 요구함, 버튼은 아무도 안 누름 → 충전 시작
+  given: {car_a: Request, start_btn_a: false, stop_btn_a: false, home_limit_da: 400, home_load_da: 100, pre(session_a): Waiting, pre(wait_cnt_a): 299, car_b: NoCar}
+  expect: {relay_a: true, lamp_a: LampCharging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S104:
+  text: 충전하던 차가 준비 안 됨으로 돌아감, 버튼은 아무도 안 누름 → 바로 끊고 꽂힘 표시
+  given: {car_a: NotReady, start_btn_a: false, stop_btn_a: false, pre(session_a): Charging}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampPlugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S105:
+  text: 충전 중에 정지와 시작을 함께 누름 → 바로 끊고 꽂힘 표시
+  given: {car_a: Request, start_btn_a: true, stop_btn_a: true, pre(session_a): Charging}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampPlugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S106:
+  text: 커넥터 B는 비어 있음. 집 한도 40A, 집에서 10A 사용. 정지로 끊긴 뒤 시작을 계속 누른 채 정지를 놓음, 차는 충전을 요구함 → 놓는 순간 다시 충전하고 충전 중 표시
+  given: {car_a: Request, start_btn_a: true, pre(start_btn_a): true, pre(stop_btn_a): true, pre(start_seen_a): false, stop_btn_a: false, home_limit_da: 400, home_load_da: 100, pre(session_a): Idle, car_b: NoCar}
+  expect: {relay_a: true, lamp_a: LampCharging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S107:
+  text: 완료된 차가 꽂힌 채 다시 충전을 요구함, 버튼은 아무도 안 누름 → 충전하지 않고 꽂힘 표시
+  given: {car_a: Request, start_btn_a: false, stop_btn_a: false, pre(session_a): Done}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampPlugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S108:
+  text: 16A를 내준 차가 17.7A를 쓴 것이 51주기째(5초를 넘김), 버튼은 아무도 안 누름 → 끊고 꽂힘 표시
+  given: {car_a: Request, start_btn_a: false, stop_btn_a: false, cable_a_da: 160, pre(offer_a_da): 160, meas_a_da: 177, pre(over_cnt_a): 50, pre(session_a): Charging}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampPlugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S109:
+  text: 16A를 내준 차가 17.6A를 쓴 것이 51주기째(5초를 넘김), 버튼은 아무도 안 누름 → 끊고 꽂힘 표시
+  given: {car_a: Request, start_btn_a: false, stop_btn_a: false, cable_a_da: 160, pre(offer_a_da): 160, meas_a_da: 176, pre(over_cnt_a): 50, pre(session_a): Charging}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampPlugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S110:
+  text: 정전 뒤 전원이 돌아온 첫 주기, 충전을 요구하는 차가 꽂혀 있고 버튼은 아무도 안 누름 → 충전하지 않고 꽂힘 표시
+  given: {car_a: Request, start_btn_a: false, pre(start_seen_a): true, stop_btn_a: false, pre(session_a): Idle}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampPlugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S111:
+  text: 커넥터 B는 비어 있음. 집 한도 40A, 집에서 10A 사용(여유 있음). 16A를 내준 차가 정확히 17.0A를 씀 → 오래 이어져도 끊지 않음
+  given: {car_a: Request, stop_btn_a: false, cable_a_da: 160, pre(offer_a_da): 160, meas_a_da: 170, home_limit_da: 400, home_load_da: 100, pre(over_cnt_a): 50, pre(session_a): Charging, car_b: NoCar}
+  expect: {relay_a: true, offer_a_da: 160, lamp_a: LampCharging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S112:
+  text: 시작을 누르고 60초가 지난 뒤(601주기째) 차가 충전을 요구함, 버튼은 아무도 안 누름 → 충전하지 않고 꽂힘 표시
+  given: {car_a: Request, start_btn_a: false, stop_btn_a: false, pre(session_a): Waiting, pre(wait_cnt_a): 600}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampPlugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S113:
+  text: 전원이 들어온 첫 주기에 시작 버튼이 이미 눌려 있음, 정지는 안 눌림, 차는 충전을 요구함 → 충전하지 않고 꽂힘 표시
+  given: {car_a: Request, start_btn_a: true, pre(start_seen_a): true, stop_btn_a: false, pre(session_a): Idle}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampPlugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S114:
+  text: 준비 안 된 차에서 시작을 누른 채 정지를 놓음 → 전기는 안 통하고 기다리는 중 표시(60초)
+  given: {car_a: NotReady, start_btn_a: true, pre(stop_btn_a): true, pre(start_seen_a): false, stop_btn_a: false, pre(session_a): Idle}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampWaiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S115:
+  text: 기다린 지 50초째에 시작을 다시 누름, 차는 아직 준비 안 됨 → 60초를 처음부터 다시 셈
+  given: {car_a: NotReady, start_btn_a: true, pre(start_seen_a): false, stop_btn_a: false, pre(session_a): Waiting, pre(wait_cnt_a): 499}
+  expect: {lamp_a: LampWaiting, wait_cnt_a: 0}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S116:
+  text: 커넥터 B는 비어 있음. 집 한도 40A, 케이블 32A로 충전 중에 집에서 쓰는 전류가 25A가 됨 → 바로 15A로 줄여 알리고 계속 충전
+  given: {car_a: Request, stop_btn_a: false, cable_a_da: 320, home_limit_da: 400, home_load_da: 250, meas_a_da: 300, pre(offer_a_da): 300, pre(over_cnt_a): 0, pre(session_a): Charging, pre(home_share_da): 300,
+    car_b: NoCar}
+  expect: {relay_a: true, offer_a_da: 150, lamp_a: LampCharging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S117:
+  text: 커넥터 B는 비어 있음. 집 한도 40A, 충전 중에 집에서 34.0A를 써서 정확히 6.0A가 남음 → 6.0A로 줄여 계속 충전
+  given: {car_a: Request, stop_btn_a: false, cable_a_da: 320, home_limit_da: 400, home_load_da: 340, pre(over_cnt_a): 0, pre(session_a): Charging, car_b: NoCar, pre(home_share_da): 200, pre(offer_a_da): 200,
+    pre(session_b): Idle}
+  expect: {relay_a: true, offer_a_da: 60, lamp_a: LampCharging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S118:
+  text: 집 한도 40A, 충전 중에 집에서 34.1A를 써서 5.9A가 남음 → 바로 끊고 기다리는 중 표시
+  given: {car_a: Request, stop_btn_a: false, cable_a_da: 320, home_limit_da: 400, home_load_da: 341, pre(over_cnt_a): 0, pre(session_a): Charging}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampWaiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S119:
+  text: 집 한도 40A, 집에서 36A를 쓰는 중에 시작을 새로 누름 → 전기는 안 통하고 기다리는 중 표시
+  given: {car_a: Request, start_btn_a: true, pre(start_seen_a): false, stop_btn_a: false, cable_a_da: 320, home_limit_da: 400, home_load_da: 360, pre(session_a): Idle}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampWaiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S120:
+  text: 커넥터 B는 비어 있음. 쉬던 중 20A가 남는 상태가 10초째 이어짐(집 한도 40A, 케이블 32A, 1시간 안에 세 번째 쉼은 아님), 버튼은 아무도 안 누름 → 저절로 20A로 다시 충전
+  given: {car_a: Request, start_btn_a: false, stop_btn_a: false, cable_a_da: 320, home_limit_da: 400, home_load_da: 200, pre(resume_cnt_a): 99, pre(long_rest_a): false, pre(session_a): Paused, car_b: NoCar}
+  expect: {relay_a: true, offer_a_da: 200, lamp_a: LampCharging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S121:
+  text: 쉬던 중 20A가 남은 지 5초째, 버튼은 아무도 안 누름 → 아직 쉬고 기다리는 중 표시
+  given: {car_a: Request, start_btn_a: false, stop_btn_a: false, cable_a_da: 320, home_limit_da: 400, home_load_da: 200, pre(resume_cnt_a): 49, pre(session_a): Paused}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampWaiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S122:
+  text: 커넥터 B는 비어 있음. 집 한도 40A, 케이블 32A, 마지막 정상값 25A로 충전 중 집 전류 센서가 이상한 값(-0.1A)을 낸 지 60초째 → 마지막 정상값으로 15A로 계속 충전
+  given: {car_a: Request, stop_btn_a: false, cable_a_da: 320, home_limit_da: 400, home_load_da: -1, pre(home_last_da): 250, pre(home_bad_cnt): 599, pre(over_cnt_a): 0, pre(session_a): Charging, pre(home_share_da): 150,
+    car_b: NoCar, pre(session_b): Idle}
+  expect: {relay_a: true, offer_a_da: 150, lamp_a: LampCharging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S123:
+  text: 커넥터 B는 비어 있음. 집 한도 40A, 집에서 24A, 케이블 16A, 차에 16A를 내줬는데 16.5A를 써서 합이 40.5A인 것이 5초를 넘김 → 1.0A까지는 괜찮으므로 계속 충전하고 충전 중 표시
+  given: {car_a: Request, start_btn_a: false, stop_btn_a: false, cable_a_da: 160, pre(offer_a_da): 160, meas_a_da: 165, home_limit_da: 400, home_load_da: 240, pre(over_cnt_a): 50, pre(session_a): Charging,
+    pre(home_share_da): 160, car_b: NoCar}
+  expect: {relay_a: true, offer_a_da: 160, lamp_a: LampCharging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S124:
+  text: 전류가 모자라 쉬는 중에 차가 준비 안 됨으로 바뀜, 버튼은 아무도 안 누름 → 요청을 유지하고 계속 기다리는 중 표시
+  given: {car_a: NotReady, start_btn_a: false, stop_btn_a: false, pre(session_a): Paused}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampWaiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S125:
+  text: 커넥터 B는 비어 있음. 15A로 충전 중(케이블 32A)에 집에서 쓰던 것이 꺼져 30A가 남음 → 0.1초 뒤 15.1A, 1초 뒤 16A로 1초에 1.0A씩 올림
+  given: {car_a: Request, stop_btn_a: false, cable_a_da: 320, home_limit_da: 400, home_load_da: 100, pre(over_cnt_a): 0, meas_a_da: 150, pre(offer_a_da): 150, pre(session_a): Charging, pre(home_share_da): 150,
+    car_b: NoCar}
+  expect: {relay_a: true, offer_a_da: 151, lamp_a: LampCharging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S126:
+  text: 충전 중 집 전류 센서가 이상한 지 60초를 넘김(60.1초째) → 끊고 기다리는 중 표시
+  given: {car_a: Request, stop_btn_a: false, home_load_da: -1, pre(home_bad_cnt): 600, pre(over_cnt_a): 0, pre(session_a): Charging}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampWaiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S127:
+  text: 커넥터 B는 비어 있음. 집 전류 센서가 이상한 지 10초째에 시작을 새로 누름 → 충전하지 않고 기다리는 중 표시
+  given: {car_a: Request, start_btn_a: true, pre(start_seen_a): false, stop_btn_a: false, home_load_da: -1, pre(home_bad_cnt): 99, pre(home_last_da): 100, home_limit_da: 400, pre(session_a): Idle, car_b: NoCar}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampWaiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S128:
+  text: 커넥터 B는 비어 있음. 1시간 안에 세 번째로 쉬는 중, 쉰 지 4분째이고 20A가 남은 지 1분이 넘음 → 아직 쉼
+  given: {car_a: Request, start_btn_a: false, stop_btn_a: false, home_limit_da: 400, home_load_da: 200, pre(resume_cnt_a): 100, pre(long_rest_a): true, pre(rest_age1_a): 2399, pre(session_a): Paused, car_b: NoCar}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampWaiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S129:
+  text: 커넥터 B는 비어 있음. 1시간 안에 세 번째로 쉬는 중, 쉬기 시작한 지 5분이 되었고 20A가 남은 지 1분이 넘음(케이블 32A) → 저절로 20A로 충전
+  given: {car_a: Request, start_btn_a: false, stop_btn_a: false, cable_a_da: 320, home_limit_da: 400, home_load_da: 200, pre(resume_cnt_a): 100, pre(long_rest_a): true, pre(rest_age1_a): 2999, pre(session_a): Paused,
+    car_b: NoCar}
+  expect: {relay_a: true, offer_a_da: 200, lamp_a: LampCharging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S130:
+  text: 쉬는 중에 시작을 새로 누름(20A가 남아 있어도) → 요청을 취소하고 꽂힘 표시
+  given: {car_a: Request, start_btn_a: true, pre(start_seen_a): false, stop_btn_a: false, home_limit_da: 400, home_load_da: 200, pre(session_a): Paused}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampPlugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S131:
+  text: 커넥터 B는 비어 있음. 집 한도 값이 8A로 들어옴, 집에서 5A 사용, 케이블 32A, 시작을 새로 누름 → 한도를 20A로 보고 15A로 충전
+  given: {car_a: Request, start_btn_a: true, pre(start_seen_a): false, stop_btn_a: false, cable_a_da: 320, home_limit_da: 80, home_load_da: 50, pre(session_a): Idle, car_b: NoCar}
+  expect: {relay_a: true, offer_a_da: 150, lamp_a: LampCharging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S132:
+  text: 집 한도 40A, 집에서 20A로 늘어 차에 20A로 줄이라고 알렸는데 32A를 계속 쓴 것이 5초를 넘김, 버튼은 아무도 안 누름 → 끊고 끝내며 꽂힘 표시
+  given: {car_a: Request, start_btn_a: false, stop_btn_a: false, cable_a_da: 320, pre(offer_a_da): 200, meas_a_da: 320, home_limit_da: 400, home_load_da: 200, pre(over_cnt_a): 50, pre(session_a): Charging}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampPlugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S1:
+  given: {home_limit_da: 559, home_load_da: -2147483548, car_a: NotReady, start_btn_a: true, stop_btn_a: true, meas_a_da: 41, car_b: Request, start_btn_b: true, stop_btn_b: false, meas_b_da: 41, pre(home_last_da): 500,
+    pre(home_bad_cnt): 299, pre(relay_a): true, pre(start_seen_a): false, pre(over_cnt_a): 50, pre(rest_age1_a): 36000, pre(rest_age2_a): 36000, pre(offer_b_da): 30, pre(start_seen_b): false, pre(over_cnt_b): 49}
+  expect: {home_last_da: 500, home_bad_cnt: 300, session_a: Idle, over_cnt_a: 51, rest_age1_a: 36001, rest_age2_a: 36001, session_b: Paused, over_cnt_b: 50, wait_cnt_b: 0, join_cnt_b: 0}
+  status: 자동 보관
+CHG-A-S2:
+  given: {home_limit_da: 560, home_load_da: -1, car_a: NoCar, stop_btn_a: true, car_b: Request, start_btn_b: true, stop_btn_b: false, pre(home_last_da): 500, pre(home_bad_cnt): 601, pre(wait_cnt_a): 601,
+    pre(rest_age1_a): 36001, pre(rest_age2_a): 36001, pre(session_b): Joining, pre(start_seen_b): false, pre(join_cnt_b): 4}
+  expect: {home_last_da: 500, home_bad_cnt: 601, lamp_a: LampOff, session_a: Idle, over_cnt_a: 0, wait_cnt_a: 0, rest_age1_a: 36001, rest_age2_a: 36001, session_b: Paused, over_cnt_b: 0, join_cnt_b: 5}
+  status: 자동 보관
+CHG-A-S3:
+  given: {home_limit_da: 500, home_load_da: -2147483548, car_a: Request, start_btn_a: true, stop_btn_a: true, meas_a_da: 41, car_b: NotReady, start_btn_b: true, stop_btn_b: false, meas_b_da: 41, pre(home_last_da): 500,
+    pre(home_bad_cnt): 299, pre(offer_a_da): 30, pre(start_seen_a): false, pre(over_cnt_a): 49, pre(relay_b): true, pre(start_seen_b): false, pre(over_cnt_b): 24}
+  expect: {home_last_da: 500, home_bad_cnt: 300, session_a: Idle, over_cnt_a: 50, session_b: Waiting, over_cnt_b: 25}
+  status: 자동 보관
+CHG-A-S4:
+  given: {home_limit_da: 500, home_load_da: -2147483548, car_a: Request, start_btn_a: false, stop_btn_a: false, meas_a_da: 41, car_b: Request, start_btn_b: true, stop_btn_b: true, meas_b_da: 41, pre(home_last_da): 500,
+    pre(home_bad_cnt): 299, pre(offer_a_da): 30, pre(start_seen_a): false, pre(over_cnt_a): 50, pre(relay_b): true, pre(start_seen_b): false, pre(over_cnt_b): 24}
+  expect: {home_last_da: 500, home_bad_cnt: 300, session_a: Idle, over_cnt_a: 51, session_b: Idle, over_cnt_b: 25}
+  status: 자동 보관
+CHG-A-S5:
+  given: {home_limit_da: 500, home_load_da: -2147483548, car_a: Request, start_btn_a: true, stop_btn_a: false, meas_a_da: 41, car_b: Request, start_btn_b: true, stop_btn_b: false, meas_b_da: 41, pre(home_last_da): 500,
+    pre(home_bad_cnt): 299, pre(offer_a_da): 30, pre(start_seen_a): false, pre(over_cnt_a): 50, pre(relay_b): true, pre(start_seen_b): false, pre(over_cnt_b): 50}
+  expect: {home_last_da: 500, home_bad_cnt: 300, session_a: Waiting, over_cnt_a: 51, session_b: Waiting, over_cnt_b: 51}
+  status: 자동 보관
+CHG-A-S6:
+  given: {home_limit_da: 560, home_load_da: -2147483548, car_a: Request, start_btn_a: true, stop_btn_a: true, meas_a_da: 71, car_b: Request, start_btn_b: true, stop_btn_b: false, meas_b_da: 71, pre(home_last_da): 500,
+    pre(home_bad_cnt): 599, pre(relay_a): true, pre(start_seen_a): false, pre(over_cnt_a): 50, pre(offer_b_da): 60, pre(start_seen_b): false, pre(over_cnt_b): 49}
+  expect: {home_last_da: 500, home_bad_cnt: 600, session_a: Idle, over_cnt_a: 51, session_b: Charging, over_cnt_b: 50, join_cnt_b: 0}
+  status: 자동 보관
+CHG-A-S7:
+  given: {home_limit_da: 560, home_load_da: -1, car_a: Request, start_btn_a: true, stop_btn_a: false, meas_a_da: 41, car_b: Request, start_btn_b: false, stop_btn_b: false, meas_b_da: 41, pre(home_last_da): 500,
+    pre(home_bad_cnt): 600, pre(relay_a): true, pre(start_seen_a): true, pre(over_cnt_a): 50, pre(offer_b_da): 30, pre(start_seen_b): false, pre(over_cnt_b): 24}
+  expect: {home_last_da: 500, home_bad_cnt: 601, session_a: Idle, over_cnt_a: 51, session_b: Paused, over_cnt_b: 25}
+  status: 자동 보관
+CHG-A-S8:
+  given: {relay_a: false, session_a: Charging}
+  expect: forbidden
+  status: 자동 보관
+CHG-A-S9:
+  given: {cable_a_da: 190, offer_a_da: 190}
+  expect: allowed
+  status: 자동 보관
+CHG-A-S10:
+  given: {home_limit_da: 99, home_load_da: 1000, car_a: NotReady, start_btn_a: true, stop_btn_a: false, meas_a_da: 11, car_b: Request, start_btn_b: true, stop_btn_b: false, pre(session_a): Paused, pre(start_seen_a): false,
+    pre(over_cnt_a): 51, pre(join_cnt_a): 9, pre(rest_age2_a): 35999, pre(session_b): Paused, pre(start_seen_b): false}
+  expect: {home_last_da: 1000, home_bad_cnt: 0, home_share_da: 0, session_a: Idle, over_cnt_a: 0, resume_cnt_a: 0, join_cnt_a: 0, long_rest_a: false, session_b: Idle, over_cnt_b: 0, resume_cnt_b: 0}
+  status: 자동 보관
+CHG-A-S11:
+  given: {home_limit_da: 100, home_load_da: 1001, car_a: NotReady, start_btn_a: false, stop_btn_a: false, meas_a_da: 171, car_b: Request, start_btn_b: true, stop_btn_b: false, meas_b_da: 171, pre(home_last_da): 40,
+    pre(home_bad_cnt): 600, pre(offer_a_da): 160, pre(start_seen_a): false, pre(over_cnt_a): 24, pre(join_cnt_a): 10, pre(rest_age2_a): 36000, pre(relay_b): true, pre(start_seen_b): false, pre(over_cnt_b): 24}
+  expect: {home_last_da: 40, home_bad_cnt: 601, home_share_da: 0, session_a: Idle, over_cnt_a: 25, resume_cnt_a: 0, join_cnt_a: 0, long_rest_a: false, session_b: Paused, over_cnt_b: 25, resume_cnt_b: 0,
+    join_cnt_b: 0}
+  status: 자동 보관
+CHG-A-S12:
+  given: {home_limit_da: 99, home_share_da: 60, meas_a_da: 171, lamp_a: LampWaiting, start_btn_b: false, pre(offer_a_da): 160, pre(over_cnt_a): 24, pre(session_b): Waiting, pre(start_seen_b): false, pre(wait_cnt_b): 599}
+  expect: {home_last_da: 140, home_bad_cnt: 0, session_a: Waiting, over_cnt_a: 25, join_cnt_a: 0, relay_b: true, offer_b_da: 60, session_b: Charging, over_cnt_b: 0, wait_cnt_b: 600, resume_cnt_b: 0, join_cnt_b: 0}
+  status: 자동 보관
+CHG-A-S13:
+  given: {home_limit_da: 560, home_load_da: 500, car_a: NotReady, start_btn_a: true, stop_btn_a: false, meas_a_da: 171, car_b: Request, start_btn_b: true, stop_btn_b: false, pre(offer_a_da): 60, pre(start_seen_a): true,
+    pre(over_cnt_a): 24, pre(session_b): Paused, pre(start_seen_b): false, pre(resume_cnt_b): 100, pre(rest_age1_b): 26293}
+  expect: {home_last_da: 500, home_bad_cnt: 0, session_a: Idle, over_cnt_a: 25, session_b: Idle, over_cnt_b: 0, resume_cnt_b: 100, join_cnt_b: 0}
+  status: 자동 보관
+CHG-A-S14:
+  given: {home_limit_da: 560, home_load_da: -1, car_a: Request, start_btn_a: true, stop_btn_a: false, meas_a_da: 200, car_b: NotReady, start_btn_b: true, stop_btn_b: true, meas_b_da: 200, pre(home_last_da): 500,
+    pre(home_bad_cnt): 600, pre(session_a): Charging, pre(start_seen_a): false, pre(over_cnt_a): 49, pre(offer_b_da): 189, pre(start_seen_b): false, pre(over_cnt_b): 50, pre(wait_cnt_b): 600, pre(resume_cnt_b): 100,
+    pre(join_cnt_b): 10, pre(rest_age1_b): 36000, pre(rest_age2_b): 36000, pre(long_rest_b): true}
+  expect: {home_last_da: 500, home_bad_cnt: 601, session_a: Paused, over_cnt_a: 50, join_cnt_a: 0, session_b: Idle, start_seen_b: false, over_cnt_b: 51, wait_cnt_b: 0, resume_cnt_b: 0, join_cnt_b: 0, rest_age1_b: 36001,
+    rest_age2_b: 36001, long_rest_b: false}
+  status: 자동 보관
+CHG-A-S15:
+  given: {home_limit_da: 560, home_load_da: 1001, car_a: Request, start_btn_a: true, stop_btn_a: false, meas_a_da: 171, car_b: Full, stop_btn_b: true, meas_b_da: 10, pre(home_last_da): 500, pre(home_bad_cnt): 600,
+    pre(offer_a_da): 60, pre(start_seen_a): false, pre(over_cnt_a): 24, pre(start_seen_b): true, pre(over_cnt_b): 51, pre(wait_cnt_b): 601, pre(rest_age1_b): 36001, pre(rest_age2_b): 36001}
+  expect: {home_last_da: 500, home_bad_cnt: 601, session_a: Paused, over_cnt_a: 25, join_cnt_a: 0, session_b: Done, over_cnt_b: 0, wait_cnt_b: 0, rest_age1_b: 36001, rest_age2_b: 36001}
+  status: 자동 보관
+CHG-A-S16:
+  given: {home_limit_da: 99, home_load_da: 140, home_share_da: 30, start_btn_b: true, meas_b_da: 200, pre(session_a): Paused, pre(start_seen_a): false, pre(rest_age1_a): 100, pre(offer_b_da): 160, pre(start_seen_b): true,
+    pre(over_cnt_b): 49, pre(rest_age2_b): 35999}
+  expect: {home_last_da: 140, home_bad_cnt: 0, relay_a: false, offer_a_da: 0, session_a: Joining, over_cnt_a: 0, wait_cnt_a: 0, resume_cnt_a: 100, join_cnt_a: 0, relay_b: true, offer_b_da: 30, session_b: Charging,
+    over_cnt_b: 50, join_cnt_b: 0, long_rest_b: false}
+  status: 자동 보관
+CHG-A-S17:
+  given: {home_limit_da: 100, home_load_da: -2147483548, car_a: NotReady, start_btn_a: false, stop_btn_a: false, car_b: Request, start_btn_b: true, stop_btn_b: false, meas_b_da: 171, pre(home_last_da): 40,
+    pre(home_bad_cnt): 599, pre(session_a): Waiting, pre(wait_cnt_a): 599, pre(offer_b_da): 160, pre(start_seen_b): false, pre(over_cnt_b): 49}
+  expect: {home_last_da: 40, home_bad_cnt: 600, relay_a: false, offer_a_da: 0, session_a: Waiting, over_cnt_a: 0, wait_cnt_a: 600, resume_cnt_a: 0, join_cnt_a: 0, relay_b: true, offer_b_da: 60, session_b: Charging,
+    over_cnt_b: 50}
+  status: 자동 보관
+CHG-A-S18:
+  given: {home_limit_da: 578, home_load_da: -2147483548, car_a: Request, start_btn_a: true, stop_btn_a: true, car_b: Request, stop_btn_b: false, meas_b_da: 88, pre(home_last_da): 500, pre(home_bad_cnt): 299,
+    pre(session_a): Done, pre(start_seen_a): false, pre(offer_b_da): 77, pre(over_cnt_b): 24}
+  expect: {home_last_da: 500, home_bad_cnt: 300, session_a: Idle, over_cnt_a: 0, wait_cnt_a: 0, resume_cnt_a: 0, join_cnt_a: 0, over_cnt_b: 25}
+  status: 자동 보관
+CHG-A-S19:
+  given: {home_limit_da: 99, home_load_da: -2147483548, car_a: Request, start_btn_a: true, stop_btn_a: false, meas_a_da: 171, car_b: Request, start_btn_b: true, stop_btn_b: false, meas_b_da: 171, pre(home_last_da): 140,
+    pre(home_bad_cnt): 599, pre(offer_a_da): 160, pre(start_seen_a): false, pre(over_cnt_a): 49, pre(relay_b): true, pre(start_seen_b): false, pre(over_cnt_b): 24}
+  expect: {home_last_da: 140, home_bad_cnt: 600, relay_a: true, offer_a_da: 30, session_a: Charging, over_cnt_a: 50, wait_cnt_a: 0, resume_cnt_a: 0, join_cnt_a: 0, session_b: Charging, over_cnt_b: 25, wait_cnt_b: 0,
+    resume_cnt_b: 0, join_cnt_b: 0}
+  status: 자동 보관
+CHG-A-S20:
+  given: {home_limit_da: 560, home_load_da: 500, car_a: Request, start_btn_a: true, stop_btn_a: false, car_b: Request, stop_btn_b: false, meas_b_da: 88, pre(session_a): Paused, pre(start_seen_a): false,
+    pre(resume_cnt_a): 100, pre(rest_age1_a): 2999, pre(offer_b_da): 59, pre(over_cnt_b): 24}
+  expect: {home_last_da: 500, home_bad_cnt: 0, session_a: Idle, over_cnt_a: 0, wait_cnt_a: 0, resume_cnt_a: 100, join_cnt_a: 0, over_cnt_b: 25}
+  status: 자동 보관
+CHG-A-S21:
+  given: {home_load_da: 500, car_a: Request, long_rest_a: true, meas_b_da: 171, relay_b: true, pre(start_seen_a): false, pre(resume_cnt_a): 98, pre(rest_age1_a): 2999, pre(offer_b_da): 58, pre(over_cnt_b): 24}
+  expect: {home_last_da: 500, home_bad_cnt: 0, session_a: Paused, over_cnt_a: 0, wait_cnt_a: 0, resume_cnt_a: 99, join_cnt_a: 0, over_cnt_b: 25}
+  status: 자동 보관
+CHG-A-S22:
+  given: {home_load_da: 500, car_a: Request, start_btn_a: true, long_rest_a: true, meas_b_da: 88, relay_b: true, pre(resume_cnt_a): 100, pre(rest_age1_a): 2998, pre(offer_b_da): 59, pre(over_cnt_b): 24}
+  expect: {home_last_da: 500, home_bad_cnt: 0, session_a: Paused, over_cnt_a: 0, wait_cnt_a: 0, resume_cnt_a: 100, join_cnt_a: 0, over_cnt_b: 25}
+  status: 자동 보관
+CHG-A-S23:
+  given: {home_limit_da: 858, home_load_da: 500, car_a: Request, start_btn_a: true, stop_btn_a: false, car_b: Request, stop_btn_b: false, meas_b_da: 71, pre(session_a): Paused, pre(start_seen_a): true,
+    pre(resume_cnt_a): 100, pre(rest_age1_a): 2999, pre(long_rest_a): true, pre(offer_b_da): 60, pre(over_cnt_b): 24}
+  expect: {home_last_da: 500, home_bad_cnt: 0, session_a: Joining, over_cnt_a: 0, wait_cnt_a: 0, resume_cnt_a: 100, join_cnt_a: 0, over_cnt_b: 25}
+  status: 자동 보관
+CHG-A-S24:
+  given: {home_limit_da: 560, home_load_da: -2147483548, car_a: Request, start_btn_a: false, stop_btn_a: false, car_b: Request, stop_btn_b: false, meas_b_da: 171, pre(home_last_da): 500, pre(home_bad_cnt): 599,
+    pre(session_a): Joining, pre(join_cnt_a): 8, pre(offer_b_da): 160, pre(over_cnt_b): 49}
+  expect: {home_last_da: 500, home_bad_cnt: 600, home_share_da: 30, session_a: Joining, over_cnt_a: 0, wait_cnt_a: 0, resume_cnt_a: 0, join_cnt_a: 9, relay_b: true, offer_b_da: 30, session_b: Charging,
+    over_cnt_b: 50}
+  status: 자동 보관
+CHG-A-S25:
+  given: {home_limit_da: 559, home_load_da: -2147483548, car_a: Request, start_btn_a: false, stop_btn_a: false, car_b: Request, start_btn_b: true, stop_btn_b: false, meas_b_da: 71, pre(home_last_da): 500,
+    pre(home_bad_cnt): 299, pre(session_a): Waiting, pre(start_seen_a): false, pre(wait_cnt_a): 599, pre(offer_b_da): 60, pre(start_seen_b): true, pre(over_cnt_b): 24}
+  expect: {home_last_da: 500, home_bad_cnt: 300, session_a: Paused, over_cnt_a: 0, wait_cnt_a: 600, resume_cnt_a: 0, join_cnt_a: 0, session_b: Paused, over_cnt_b: 25}
+  status: 자동 보관
+CHG-A-S26:
+  given: {home_limit_da: 560, home_load_da: -1, car_a: Request, start_btn_a: true, stop_btn_a: false, car_b: Request, stop_btn_b: false, meas_b_da: 71, pre(home_last_da): 500, pre(home_bad_cnt): 600, pre(session_a): Waiting,
+    pre(start_seen_a): true, pre(wait_cnt_a): 299, pre(offer_b_da): 60, pre(over_cnt_b): 24}
+  expect: {home_last_da: 500, home_bad_cnt: 601, session_a: Paused, over_cnt_a: 0, wait_cnt_a: 300, resume_cnt_a: 0, join_cnt_a: 0, session_b: Paused, over_cnt_b: 25}
+  status: 자동 보관
+CHG-A-S27:
+  given: {home_limit_da: 560, home_load_da: 1001, car_a: Request, start_btn_a: false, stop_btn_a: false, car_b: Request, stop_btn_b: false, meas_b_da: 71, pre(home_last_da): 500, pre(home_bad_cnt): 600,
+    pre(session_a): Waiting, pre(wait_cnt_a): 299, pre(offer_b_da): 60, pre(over_cnt_b): 24}
+  expect: {home_last_da: 500, home_bad_cnt: 601, session_a: Paused, over_cnt_a: 0, wait_cnt_a: 300, resume_cnt_a: 0, join_cnt_a: 0, over_cnt_b: 25}
+  status: 자동 보관
+CHG-A-S28:
+  given: {home_limit_da: 583, home_load_da: -2147483548, car_a: Request, start_btn_a: false, stop_btn_a: false, car_b: Request, stop_btn_b: false, meas_b_da: 71, pre(home_last_da): 500, pre(home_bad_cnt): 299,
+    pre(session_a): Done, pre(start_seen_a): false, pre(offer_b_da): 30, pre(over_cnt_b): 24}
+  expect: {home_last_da: 500, home_bad_cnt: 300, session_a: Idle, over_cnt_a: 0, wait_cnt_a: 0, resume_cnt_a: 0, join_cnt_a: 0, over_cnt_b: 25}
+  status: 자동 보관
+CHG-A-S29:
+  given: {home_limit_da: 100, home_load_da: 40, car_a: Request, start_btn_a: false, stop_btn_a: false, car_b: NotReady, start_btn_b: false, stop_btn_b: false, meas_b_da: 171, pre(session_a): Waiting, pre(start_seen_a): false,
+    pre(wait_cnt_a): 599, pre(offer_b_da): 160, pre(start_seen_b): false, pre(over_cnt_b): 24}
+  expect: {home_last_da: 40, home_bad_cnt: 0, relay_a: true, offer_a_da: 60, session_a: Charging, over_cnt_a: 0, wait_cnt_a: 600, resume_cnt_a: 0, join_cnt_a: 0, session_b: Idle, over_cnt_b: 25, wait_cnt_b: 0}
+  status: 자동 보관
+CHG-A-S30:
+  given: {home_load_da: 0, car_a: Request, start_btn_a: true, stop_btn_a: false, car_b: Request, start_btn_b: true, stop_btn_b: true, meas_b_da: 41, pre(session_a): Waiting, pre(start_seen_a): true, pre(wait_cnt_a): 299,
+    pre(offer_b_da): 30, pre(start_seen_b): false, pre(over_cnt_b): 24}
+  expect: {home_last_da: 0, home_bad_cnt: 0, session_a: Charging, over_cnt_a: 0, wait_cnt_a: 300, resume_cnt_a: 0, join_cnt_a: 0, session_b: Idle, over_cnt_b: 25, join_cnt_b: 0}
+  status: 자동 보관
+CHG-A-S31:
+  given: {home_load_da: 0, car_a: Request, start_btn_a: true, stop_btn_a: false, car_b: Request, start_btn_b: false, stop_btn_b: false, meas_b_da: 71, pre(session_a): Waiting, pre(start_seen_a): false,
+    pre(offer_b_da): 30, pre(start_seen_b): false, pre(over_cnt_b): 50}
+  expect: {home_last_da: 0, home_bad_cnt: 0, session_a: Charging, over_cnt_a: 0, wait_cnt_a: 0, resume_cnt_a: 0, join_cnt_a: 0, session_b: Idle, over_cnt_b: 51}
+  status: 자동 보관
+CHG-A-S32:
+  given: {home_limit_da: 804, home_load_da: 500, car_a: Request, start_btn_a: false, stop_btn_a: false, car_b: Request, stop_btn_b: false, meas_b_da: 171, pre(session_a): Waiting, pre(wait_cnt_a): 599,
+    pre(offer_b_da): 151, pre(over_cnt_b): 49}
+  expect: {home_last_da: 500, home_bad_cnt: 0, session_a: Joining, over_cnt_a: 0, wait_cnt_a: 600, resume_cnt_a: 0, join_cnt_a: 0, over_cnt_b: 50}
+  status: 자동 보관
+CHG-A-S33:
+  given: {home_limit_da: 749, home_load_da: -2147483548, car_a: Request, start_btn_a: false, stop_btn_a: false, car_b: Request, stop_btn_b: false, meas_b_da: 41, pre(home_last_da): 500, pre(home_bad_cnt): 299,
+    pre(session_a): Waiting, pre(wait_cnt_a): 600, pre(offer_b_da): 30, pre(over_cnt_b): 24}
+  expect: {home_last_da: 500, home_bad_cnt: 300, session_a: Idle, over_cnt_a: 0, wait_cnt_a: 601, resume_cnt_a: 0, join_cnt_a: 0, over_cnt_b: 25}
+  status: 자동 보관
+CHG-A-S34:
+  given: {home_limit_da: 560, home_load_da: -2147483548, car_a: Request, start_btn_a: true, stop_btn_a: false, car_b: Request, stop_btn_b: false, meas_b_da: 171, pre(home_last_da): 500, pre(home_bad_cnt): 599,
+    pre(session_a): Joining, pre(start_seen_a): false, pre(join_cnt_a): 10, pre(offer_b_da): 160, pre(over_cnt_b): 24}
+  expect: {home_last_da: 500, home_bad_cnt: 600, relay_a: true, offer_a_da: 30, session_a: Charging, over_cnt_a: 0, wait_cnt_a: 0, resume_cnt_a: 0, join_cnt_a: 10, session_b: Charging, over_cnt_b: 25}
+  status: 자동 보관
+CHG-A-S35:
+  given: {home_limit_da: 560, home_load_da: -2147483548, car_a: Request, start_btn_a: true, stop_btn_a: false, car_b: Request, stop_btn_b: false, meas_b_da: 189, pre(home_last_da): 500, pre(home_bad_cnt): 299,
+    pre(session_a): Joining, pre(start_seen_a): false, pre(join_cnt_a): 8, pre(offer_b_da): 178, pre(over_cnt_b): 49}
+  expect: {home_last_da: 500, home_bad_cnt: 300, session_a: Joining, over_cnt_a: 0, join_cnt_a: 9, over_cnt_b: 50}
+  status: 자동 보관
+CHG-A-S36:
+  given: {home_load_da: -2147483548, start_btn_a: true, offer_a_da: 185, car_b: Request, meas_b_da: 41, pre(home_last_da): 500, pre(home_bad_cnt): 299, pre(start_seen_a): false, pre(join_cnt_a): 4, pre(offer_b_da): 30,
+    pre(over_cnt_b): 24}
+  expect: {home_last_da: 500, home_bad_cnt: 300, session_a: Charging, over_cnt_a: 0, join_cnt_a: 5, over_cnt_b: 25}
+  status: 자동 보관
+CHG-A-S37:
+  given: {home_limit_da: 560, home_load_da: -1, car_a: Full, start_btn_a: true, stop_btn_a: false, meas_a_da: 41, car_b: Request, start_btn_b: true, stop_btn_b: false, pre(home_last_da): 500, pre(home_bad_cnt): 299,
+    pre(offer_a_da): 30, pre(start_seen_a): false, pre(over_cnt_a): 50, pre(session_b): Waiting, pre(start_seen_b): false}
+  expect: {home_last_da: 500, home_bad_cnt: 300, session_a: Done, over_cnt_a: 51, session_b: Paused, over_cnt_b: 0, wait_cnt_b: 0, join_cnt_b: 0}
+  status: 자동 보관
+CHG-A-S38:
+  given: {home_limit_da: 560, home_load_da: 500, car_a: NoCar, start_btn_a: false, stop_btn_a: false, car_b: NotReady, start_btn_b: true, stop_btn_b: false, pre(session_a): Waiting, pre(wait_cnt_a): 299,
+    pre(session_b): Paused, pre(start_seen_b): false}
+  expect: {home_last_da: 500, home_bad_cnt: 0, session_a: Idle, wait_cnt_a: 300, join_cnt_a: 0, session_b: Idle, over_cnt_b: 0}
+  status: 자동 보관
+CHG-A-S39:
+  given: {home_limit_da: 560, home_load_da: 500, car_a: Request, stop_btn_a: false, car_b: Full, start_btn_b: true, stop_btn_b: false, meas_b_da: 41, pre(session_a): Waiting, pre(start_seen_a): true, pre(wait_cnt_a): 600,
+    pre(offer_b_da): 30, pre(start_seen_b): false, pre(over_cnt_b): 50}
+  expect: {home_last_da: 500, home_bad_cnt: 0, session_a: Idle, wait_cnt_a: 601, join_cnt_a: 0, session_b: Done, over_cnt_b: 51}
+  status: 자동 보관
+CHG-A-S40:
+  given: {home_limit_da: 560, home_load_da: -1, car_a: Request, start_btn_a: true, stop_btn_a: false, car_b: Request, start_btn_b: true, stop_btn_b: false, pre(home_last_da): 500, pre(home_bad_cnt): 299,
+    pre(session_a): Waiting, pre(start_seen_a): false, pre(session_b): Done, pre(start_seen_b): true}
+  expect: {home_last_da: 500, home_bad_cnt: 300, session_a: Paused, over_cnt_a: 0, wait_cnt_a: 0, join_cnt_a: 0, session_b: Idle, over_cnt_b: 0}
+  status: 자동 보관
+CHG-A-S41:
+  given: {home_limit_da: 560, home_load_da: 1001, car_a: Request, start_btn_a: true, stop_btn_a: false, car_b: Full, stop_btn_b: false, meas_b_da: 71, pre(home_last_da): 500, pre(home_bad_cnt): 299, pre(session_a): Waiting,
+    pre(start_seen_a): false, pre(offer_b_da): 60, pre(over_cnt_b): 24}
+  expect: {home_last_da: 500, home_bad_cnt: 300, session_a: Paused, over_cnt_a: 0, wait_cnt_a: 0, join_cnt_a: 0, over_cnt_b: 25}
+  status: 자동 보관
+CHG-A-S42:
+  given: {home_limit_da: 560, home_load_da: 500, car_a: NotReady, stop_btn_a: true, car_b: Full, start_btn_b: false, stop_btn_b: false, pre(session_a): Waiting, pre(wait_cnt_a): 299, pre(session_b): Waiting,
+    pre(wait_cnt_b): 299}
+  expect: {home_last_da: 500, home_bad_cnt: 0, session_a: Idle, over_cnt_a: 0, wait_cnt_a: 300, session_b: Done, wait_cnt_b: 300, join_cnt_b: 0}
+  status: 자동 보관
+CHG-A-S43:
+  given: {home_limit_da: 560, home_load_da: 500, car_a: NotReady, stop_btn_a: false, car_b: Request, stop_btn_b: true, pre(session_a): Waiting, pre(start_seen_a): true, pre(wait_cnt_a): 600, pre(session_b): Waiting,
+    pre(wait_cnt_b): 299}
+  expect: {home_last_da: 500, home_bad_cnt: 0, session_a: Idle, over_cnt_a: 0, wait_cnt_a: 601, session_b: Idle, wait_cnt_b: 300, join_cnt_b: 0}
+  status: 자동 보관
+CHG-A-S44:
+  given: {home_limit_da: 560, home_load_da: 500, car_a: NotReady, start_btn_a: false, car_b: Request, start_btn_b: false, stop_btn_b: false, pre(session_a): Done, pre(session_b): Waiting, pre(wait_cnt_b): 600}
+  expect: {home_last_da: 500, home_bad_cnt: 0, session_a: Idle, over_cnt_a: 0, session_b: Idle, wait_cnt_b: 601, join_cnt_b: 0}
+  status: 자동 보관
+CHG-A-S45:
+  given: {home_limit_da: 1000, home_last_da: 0, cable_a_da: 190, relay_a: true, offer_b_da: 189, pre(relay_a): false, pre(relay_b): false}
+  expect: {home_share_da: 500, offer_a_da: 189, session_a: Charging, session_b: Charging}
+  status: 자동 보관
+CHG-A-S46:
+  given: {home_share_da: 500, cable_a_da: 190, offer_a_da: 189, session_a: Charging, cable_b_da: 190}
+  expect: forbidden
+  status: 자동 보관
+CHG-A-S47:
+  given: {home_limit_da: 560, home_last_da: 500, relay_a: true, offer_a_da: 60, session_b: Idle, pre(session_a): Joining}
+  expect: allowed
+  status: 자동 보관
+CHG-A-S48:
+  given: {car_a: Full}
+  expect: {lamp_a: LampDone, session_a: Done}
+  status: 자동 보관
+CHG-A-S49:
+  given: {home_limit_da: 559, home_load_da: 500, car_a: Full, start_btn_a: false, car_b: Request, start_btn_b: false, stop_btn_b: false, pre(session_a): Waiting, pre(wait_cnt_a): 600, pre(session_b): Waiting,
+    pre(wait_cnt_b): 299}
+  expect: {home_last_da: 500, home_bad_cnt: 0, session_a: Done, over_cnt_a: 0, wait_cnt_a: 601, session_b: Paused, wait_cnt_b: 300, join_cnt_b: 0}
+  status: 자동 보관
+CHG-A-S50:
+  given: {home_limit_da: 560, home_load_da: 1001, car_a: Request, start_btn_a: true, stop_btn_a: false, car_b: Request, start_btn_b: true, stop_btn_b: false, pre(home_last_da): 500, pre(home_bad_cnt): 299,
+    pre(session_a): Paused, pre(start_seen_a): false, pre(session_b): Waiting, pre(start_seen_b): false}
+  expect: {home_last_da: 500, home_bad_cnt: 300, session_a: Idle, over_cnt_a: 0, resume_cnt_a: 0, session_b: Paused, over_cnt_b: 0, wait_cnt_b: 0, join_cnt_b: 0}
+  status: 자동 보관
+CHG-A-S51:
+  given: {home_load_da: -2147483548, car_a: Full, start_btn_a: true, stop_btn_a: false, car_b: NotReady, stop_btn_b: true, pre(home_last_da): 500, pre(home_bad_cnt): 299, pre(session_a): Waiting, pre(start_seen_a): false,
+    pre(session_b): Waiting, pre(wait_cnt_b): 299}
+  expect: {home_last_da: 500, home_bad_cnt: 300, session_a: Done, over_cnt_a: 0, wait_cnt_a: 0, session_b: Idle, over_cnt_b: 0, wait_cnt_b: 300}
+  status: 자동 보관
+CHG-A-S52:
+  given: {home_limit_da: 800, home_load_da: -2147483548, car_a: Request, start_btn_a: true, stop_btn_a: false, car_b: Request, stop_btn_b: false, meas_b_da: 159, pre(home_last_da): 500, pre(home_bad_cnt): 599,
+    pre(session_a): Waiting, pre(start_seen_a): false, pre(offer_b_da): 148, pre(over_cnt_b): 49}
+  expect: {home_last_da: 500, home_bad_cnt: 600, session_a: Joining, over_cnt_a: 0, wait_cnt_a: 0, over_cnt_b: 50}
+  status: 자동 보관
+CHG-A-S53:
+  given: {home_limit_da: 560, home_load_da: -2147483548, car_a: Request, start_btn_a: true, stop_btn_a: false, car_b: Request, stop_btn_b: true, meas_b_da: 71, pre(home_last_da): 500, pre(home_bad_cnt): 299,
+    pre(session_a): Waiting, pre(start_seen_a): false, pre(offer_b_da): 60, pre(over_cnt_b): 24}
+  expect: {home_last_da: 500, home_bad_cnt: 300, session_a: Paused, over_cnt_a: 0, wait_cnt_a: 0, over_cnt_b: 25}
+  status: 자동 보관
+CHG-A-S54:
+  given: {home_limit_da: 560, home_load_da: -2147483548, car_a: Request, start_btn_a: true, stop_btn_a: false, car_b: Request, stop_btn_b: false, meas_b_da: 71, pre(home_last_da): 500, pre(home_bad_cnt): 299,
+    pre(session_a): Waiting, pre(start_seen_a): false, pre(offer_b_da): 30, pre(over_cnt_b): 50}
+  expect: {home_last_da: 500, home_bad_cnt: 300, session_a: Paused, over_cnt_a: 0, wait_cnt_a: 0, over_cnt_b: 51}
+  status: 자동 보관
+CHG-A-S55:
+  given: {home_load_da: -2147483548, car_a: Request, stop_btn_a: true, car_b: NotReady, start_btn_b: false, stop_btn_b: false, pre(home_last_da): 500, pre(home_bad_cnt): 299, pre(session_a): Waiting, pre(wait_cnt_a): 299,
+    pre(session_b): Waiting, pre(wait_cnt_b): 600}
+  expect: {home_last_da: 500, home_bad_cnt: 300, session_a: Idle, wait_cnt_a: 300, session_b: Idle, over_cnt_b: 0, wait_cnt_b: 601}
+  status: 자동 보관
+CHG-A-S56:
+  given: {home_load_da: -2147483548, car_a: Request, stop_btn_a: false, car_b: NotReady, start_btn_b: false, pre(home_last_da): 500, pre(home_bad_cnt): 299, pre(session_a): Waiting, pre(start_seen_a): true,
+    pre(wait_cnt_a): 600, pre(session_b): Done}
+  expect: {home_last_da: 500, home_bad_cnt: 300, session_a: Idle, wait_cnt_a: 601, session_b: Idle, over_cnt_b: 0}
+  status: 자동 보관
+CHG-A-S57:
+  given: {home_load_da: -2147483548, car_a: NotReady, start_btn_a: false, stop_btn_a: false, car_b: NoCar, start_btn_b: false, stop_btn_b: false, pre(home_last_da): 500, pre(home_bad_cnt): 299, pre(session_a): Paused,
+    pre(start_seen_a): false, pre(session_b): Waiting, pre(wait_cnt_b): 299}
+  expect: {home_last_da: 500, home_bad_cnt: 300, session_a: Paused, over_cnt_a: 0, resume_cnt_a: 0, session_b: Idle, wait_cnt_b: 300}
+  status: 자동 보관
+CHG-A-S58:
+  given: {home_load_da: -2147483548, car_a: Request, start_btn_a: false, stop_btn_a: true, car_b: Request, stop_btn_b: true, pre(home_last_da): 500, pre(home_bad_cnt): 299, pre(session_a): Paused, pre(session_b): Waiting,
+    pre(wait_cnt_b): 299}
+  expect: {home_last_da: 500, home_bad_cnt: 300, session_a: Idle, over_cnt_a: 0, resume_cnt_a: 0, session_b: Idle, wait_cnt_b: 300}
+  status: 자동 보관
+CHG-A-S59:
+  given: {home_limit_da: 655, home_load_da: 500, car_a: NotReady, start_btn_a: true, stop_btn_a: false, car_b: NoCar, start_btn_b: false, pre(session_a): Paused, pre(start_seen_a): true, pre(resume_cnt_a): 99,
+    pre(rest_age1_a): 2999, pre(session_b): Waiting, pre(wait_cnt_b): 600}
+  expect: {session_a: Paused, resume_cnt_a: 100, join_cnt_a: 0, session_b: Idle, over_cnt_b: 0, wait_cnt_b: 601}
+  status: 자동 보관
+CHG-A-S60:
+  given: {home_limit_da: 560, home_load_da: 500, car_a: Request, start_btn_a: false, stop_btn_a: true, car_b: NotReady, start_btn_b: false, stop_btn_b: false, pre(session_a): Paused, pre(resume_cnt_a): 99,
+    pre(rest_age1_a): 2999, pre(session_b): Paused, pre(start_seen_b): false, pre(resume_cnt_b): 49}
+  expect: {session_a: Idle, resume_cnt_a: 100, join_cnt_a: 0, session_b: Paused, over_cnt_b: 0, resume_cnt_b: 50}
+  status: 자동 보관
+CHG-A-S61:
+  given: {relay_a: true, stop_btn_b: false, meas_b_da: 264, pre(session_a): Paused, pre(start_seen_a): false, pre(rest_age1_a): 100, pre(offer_b_da): 253, pre(over_cnt_b): 24}
+  expect: {session_a: Charging, resume_cnt_a: 100, join_cnt_a: 0, over_cnt_b: 25}
+  status: 자동 보관
+CHG-A-S62:
+  given: {start_btn_a: true, relay_a: true, car_b: Request, meas_b_da: 135, pre(session_a): Paused, pre(offer_b_da): 124, pre(over_cnt_b): 24}
+  expect: {session_a: Charging, resume_cnt_a: 100, join_cnt_a: 0, over_cnt_b: 25}
+  status: 자동 보관
+CHG-A-S63:
+  given: {home_limit_da: 560, home_load_da: 500, car_a: Request, start_btn_a: false, stop_btn_a: false, car_b: Request, start_btn_b: false, stop_btn_b: true, pre(session_a): Paused, pre(resume_cnt_a): 98,
+    pre(rest_age1_a): 2999, pre(session_b): Paused, pre(resume_cnt_b): 49}
+  expect: {session_a: Paused, resume_cnt_a: 99, join_cnt_a: 0, session_b: Idle, over_cnt_b: 0, resume_cnt_b: 50}
+  status: 자동 보관
+CHG-A-S64:
+  given: {home_limit_da: 560, home_load_da: 500, car_a: Request, start_btn_a: false, stop_btn_a: false, car_b: Request, start_btn_b: true, stop_btn_b: false, pre(session_a): Paused, pre(resume_cnt_a): 99,
+    pre(rest_age1_a): 2998, pre(long_rest_a): true, pre(session_b): Paused, pre(start_seen_b): false, pre(resume_cnt_b): 49}
+  expect: {session_a: Paused, resume_cnt_a: 100, join_cnt_a: 0, session_b: Idle, over_cnt_b: 0, resume_cnt_b: 50}
+  status: 자동 보관
+CHG-A-S65:
+  given: {relay_a: true, car_b: Request, stop_btn_b: false, pre(session_a): Paused, pre(relay_b): true}
+  expect: {session_a: Charging, resume_cnt_a: 100, join_cnt_a: 0, over_cnt_b: 51}
+  status: 자동 보관
+CHG-A-S66:
+  given: {home_load_da: -2147483548, car_a: NotReady, start_btn_a: false, stop_btn_a: true, car_b: Request, start_btn_b: false, stop_btn_b: false, pre(home_last_da): 500, pre(home_bad_cnt): 299, pre(session_a): Paused,
+    pre(session_b): Waiting, pre(wait_cnt_b): 600}
+  expect: {home_last_da: 500, home_bad_cnt: 300, session_a: Idle, over_cnt_a: 0, session_b: Idle, wait_cnt_b: 601}
+  status: 자동 보관
+CHG-A-S67:
+  given: {home_load_da: -2147483548, resume_cnt_a: 1}
+  expect: forbidden
+  status: 자동 보관
+CHG-A-S68:
+  given: {car_a: NoCar, start_btn_a: true, stop_btn_a: false, resume_cnt_a: 99, rest_age1_b: 27374, long_rest_b: true, pre(start_seen_a): false, pre(session_b): Paused, pre(resume_cnt_b): 99}
+  expect: {session_a: Idle, over_cnt_a: 0, session_b: Paused, resume_cnt_b: 100, join_cnt_b: 0}
+  status: 자동 보관
+CHG-A-S69:
+  given: {home_limit_da: 561, home_load_da: 501, car_a: Request, start_btn_a: true, stop_btn_a: true, car_b: Request, start_btn_b: false, stop_btn_b: true, pre(session_a): Paused, pre(start_seen_a): false,
+    pre(session_b): Paused, pre(resume_cnt_b): 100, pre(rest_age1_b): 2999}
+  expect: {session_a: Idle, over_cnt_a: 0, session_b: Idle, resume_cnt_b: 100, join_cnt_b: 0}
+  status: 자동 보관
+CHG-A-S70:
+  given: {car_a: Request, rest_age1_a: 100, pre(session_a): Waiting, pre(rest_age1_a): 100}
+  expect: forbidden
+  status: 자동 보관
+CHG-A-S71:
+  given: {car_a: Request, session_a: Charging, rest_age2_a: 100, pre(rest_age2_a): 100}
+  expect: forbidden
+  status: 자동 보관
+CHG-A-S72:
+  given: {home_bad_cnt: 300, session_a: Paused, long_rest_a: false, pre(session_a): Charging, pre(rest_age2_a): 100}
+  expect: forbidden
+  status: 자동 보관
+CHG-A-S73:
+  given: {home_bad_cnt: 601, session_a: Idle, long_rest_a: false}
+  expect: allowed
+  status: 자동 보관
+CHG-A-S74:
+  given: {home_bad_cnt: 600, session_a: Paused, long_rest_a: false, pre(rest_age2_a): 100, pre(long_rest_a): true}
+  expect: forbidden
+  status: 자동 보관
+CHG-A-S75:
+  given: {home_load_da: 500, long_rest_a: true, relay_b: true, pre(session_a): Joining, pre(start_seen_a): false, pre(join_cnt_a): 4, pre(session_b): Paused, pre(start_seen_b): false, pre(rest_age1_b): 100}
+  expect: {home_last_da: 500, home_bad_cnt: 0, session_a: Paused, over_cnt_a: 0, join_cnt_a: 5, session_b: Charging, over_cnt_b: 0, resume_cnt_b: 100, join_cnt_b: 0}
+  status: 자동 보관
+CHG-A-S76:
+  given: {home_load_da: 500, car_a: Request, stop_btn_a: true, start_btn_b: true, relay_b: true, pre(session_a): Joining, pre(join_cnt_a): 4, pre(session_b): Paused, pre(rest_age1_b): 2999, pre(long_rest_b): true}
+  expect: {home_last_da: 500, home_bad_cnt: 0, session_a: Idle, over_cnt_a: 0, join_cnt_a: 5, session_b: Charging, over_cnt_b: 0, resume_cnt_b: 100, join_cnt_b: 0}
+  status: 자동 보관
+CHG-A-S77:
+  given: {home_limit_da: 559, home_load_da: -2147483548, car_a: Request, stop_btn_a: false, car_b: NotReady, start_btn_b: false, stop_btn_b: true, pre(home_last_da): 500, pre(home_bad_cnt): 299, pre(session_a): Joining,
+    pre(join_cnt_a): 4, pre(session_b): Paused}
+  expect: {home_last_da: 500, home_bad_cnt: 300, session_a: Paused, join_cnt_a: 5, session_b: Idle, over_cnt_b: 0}
+  status: 자동 보관
+CHG-A-S78:
+  given: {home_limit_da: 560, home_load_da: -1, car_a: Request, stop_btn_a: false, car_b: NotReady, start_btn_b: true, stop_btn_b: false, pre(home_last_da): 500, pre(home_bad_cnt): 601, pre(session_a): Joining,
+    pre(join_cnt_a): 4, pre(session_b): Paused, pre(start_seen_b): true}
+  expect: {home_last_da: 500, home_bad_cnt: 601, session_a: Paused, join_cnt_a: 5, session_b: Paused, over_cnt_b: 0}
+  status: 자동 보관
+CHG-A-S79:
+  given: {home_limit_da: 560, home_load_da: 1001, car_a: Request, stop_btn_a: false, car_b: Full, start_btn_b: true, stop_btn_b: false, pre(home_last_da): 500, pre(home_bad_cnt): 601, pre(session_a): Joining,
+    pre(join_cnt_a): 4, pre(session_b): Paused, pre(start_seen_b): false}
+  expect: {home_last_da: 500, home_bad_cnt: 601, session_a: Paused, join_cnt_a: 5, session_b: Done, over_cnt_b: 0}
+  status: 자동 보관
+CHG-A-S80:
+  given: {home_load_da: 500, relay_a: true, car_b: Request, long_rest_b: true, pre(session_a): Joining, pre(join_cnt_a): 4, pre(resume_cnt_b): 98, pre(rest_age1_b): 2999}
+  expect: {home_last_da: 500, home_bad_cnt: 0, session_a: Charging, over_cnt_a: 0, join_cnt_a: 5, session_b: Paused, over_cnt_b: 0, resume_cnt_b: 99, join_cnt_b: 0}
+  status: 자동 보관
+CHG-A-S81:
+  given: {home_load_da: -2147483548, relay_a: true, car_b: Request, stop_btn_b: false, pre(home_last_da): 500, pre(home_bad_cnt): 299, pre(session_a): Joining, pre(join_cnt_a): 4, pre(relay_b): true}
+  expect: {home_last_da: 500, home_bad_cnt: 300, session_a: Charging, join_cnt_a: 5, over_cnt_b: 51}
+  status: 자동 보관
+CHG-A-S82:
+  given: {home_limit_da: 500, home_load_da: -2147483548, car_a: NotReady, start_btn_a: true, stop_btn_a: false, car_b: Request, start_btn_b: true, stop_btn_b: true, pre(home_last_da): 500, pre(home_bad_cnt): 299,
+    pre(session_a): Joining, pre(start_seen_a): false, pre(session_b): Paused, pre(start_seen_b): false}
+  expect: {home_last_da: 500, home_bad_cnt: 300, session_a: Waiting, session_b: Idle, over_cnt_b: 0}
+  status: 자동 보관
+CHG-A-S83:
+  given: {home_limit_da: 559, home_load_da: -2147483548, car_a: Request, stop_btn_a: true, car_b: Request, stop_btn_b: false, pre(home_last_da): 500, pre(home_bad_cnt): 299, pre(session_a): Joining, pre(session_b): Joining,
+    pre(join_cnt_b): 4}
+  expect: {home_last_da: 500, home_bad_cnt: 300, session_a: Idle, over_cnt_a: 0, session_b: Paused, over_cnt_b: 0, join_cnt_b: 5}
+  status: 자동 보관
+CHG-A-S84:
+  given: {home_limit_da: 560, home_load_da: 500, car_a: NotReady, start_btn_a: false, stop_btn_a: true, car_b: Request, start_btn_b: false, stop_btn_b: false, pre(session_a): Joining, pre(session_b): Paused,
+    pre(resume_cnt_b): 100, pre(rest_age1_b): 2998, pre(long_rest_b): true}
+  expect: {session_a: Idle, over_cnt_a: 0, session_b: Paused, resume_cnt_b: 100, join_cnt_b: 0}
+  status: 자동 보관
+CHG-A-S85:
+  given: {home_limit_da: 560, home_load_da: -2147483548, car_a: NotReady, start_btn_a: true, stop_btn_a: false, car_b: NoCar, stop_btn_b: false, pre(home_last_da): 500, pre(home_bad_cnt): 299, pre(session_a): Joining,
+    pre(start_seen_a): true, pre(session_b): Joining, pre(join_cnt_b): 4}
+  expect: {home_last_da: 500, home_bad_cnt: 300, session_a: Paused, over_cnt_a: 0, session_b: Idle, join_cnt_b: 5}
+  status: 자동 보관
+CHG-A-S86:
+  given: {car_a: Request, start_btn_a: true, stop_btn_a: false, relay_b: true, pre(session_a): Done, pre(start_seen_a): false, pre(relay_b): true}
+  expect: {lamp_a: LampWaiting, session_a: Joining}
+  status: 자동 보관

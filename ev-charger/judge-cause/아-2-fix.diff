@@ -1,0 +1,26 @@
+--- first
++++ fixed
+@@ -7,4 +7,6 @@
+ #define WAIT_LIMIT_STEPS 600
+ #define MIN_OFFER_DA 60
++#define HOME_LIMIT_MIN_DA 100
++#define HOME_LIMIT_ALT_DA 200
+ #define HOME_LOAD_MAX_DA 1000
+ #define BAD_LIMIT_STEPS 600
+@@ -68,5 +70,6 @@
+     s.bad_count = home_bad ? count_up(prev.bad_count, BAD_LIMIT_STEPS) : 0;
+     const bool load_unknown = s.bad_count > BAD_LIMIT_STEPS;
+-    const int32_t home_room = in->home_limit_da - s.last_load_da;
++    const int32_t home_limit = in->home_limit_da < HOME_LIMIT_MIN_DA ? HOME_LIMIT_ALT_DA : in->home_limit_da;
++    const int32_t home_room = home_limit - s.last_load_da;
+     const bool is_short = load_unknown || home_room < MIN_OFFER_DA;
+     const bool waiting = prev.session && prev.car == CAR_NOT_READY && !prev.paused && !start_press;
+@@ -74,6 +77,7 @@
+     const bool wait_over = s.wait_count > WAIT_LIMIT_STEPS;
+     const bool car_paused = prev.relay && in->car_a == CAR_NOT_READY && !start_press;
++    const bool rest_cancel = prev.paused && start_press;
+     s.session = (prev.session || start_press)
+-             && can_charge && !stop && !over_trip && !wait_over && !car_paused;
++             && can_charge && !stop && !over_trip && !wait_over && !car_paused && !rest_cancel;
+     if (!s.session) {
+         s.hold_count = 0;

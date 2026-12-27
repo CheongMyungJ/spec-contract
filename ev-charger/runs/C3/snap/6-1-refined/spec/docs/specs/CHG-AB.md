@@ -1,0 +1,282 @@
+<!-- specc가 생성한 문서입니다. 직접 고치지 말고 specs/, dictionary/의 YAML을 고치세요. -->
+
+# CHG-AB 두 커넥터가 함께 쓰는 집 전류와 나누기
+
+커넥터 A와 B가 집 전체 전류 한도를 함께 지키고 전류를 똑같이 나누는 방법을 정한다. 커넥터마다의 시작, 완료, 정지, 쉼, 표시는 CHG-A와 CHG-B에 있다. 두 Spec은 커넥터 이름만 다르고 내용이 같다.
+한 단계는 `ctrl_step` 한 번(100ms)이다. "직전"은 바로 전 호출이 끝났을 때의 저장값이고, 첫 호출에서는 `ctrl_init`이 정한 초기값이다.
+출력은 모두 그 주기의 입력을 반영한 결과여야 하며 다음 주기로 미루지 않는다.
+한 주기 안의 계산 순서: `cause_a`, `cause_b`, `reset_press` → `safe_cnt_a`, `safe_cnt_b` → `new_fault_a`, `new_fault_b`, `fault_end_a`, `fault_end_b` → `faulted_a`, `faulted_b` → `fault_cnt_a`, `fault_cnt_b` → `fault_a`, `fault_b`, `need_reset_a`, `need_reset_b`, `hot_a`, `hot_b` → `miss_new_a`, `miss_new_b` → `sched_miss_a`, `sched_miss_b` → `card_tap`, `auth_held_a`, `auth_held_b` → `card_new`, `pend_age`, `pend_now` → `stop_a`, `stop_b`, `release_a`, `release_b` → `start_ask_a`, `start_ask_b`, `press_a`, `press_b` → `sched_live_a`, `sched_live_b`, `sched_due_a`, `sched_due_b`, `off_a`, `off_b` → `auth_age_a`, `auth_age_b`, `own_stop_a`, `own_stop_b` → `tap_age_a`, `tap_age_b` → `recard_ok_a`, `recard_ok_b` → `auth_live_a`, `auth_live_b`, `need_card_a`, `need_card_b` → `auth_swap_a`, `auth_swap_b`, `auth_keep_a`, `auth_keep_b` → `bind_a`, `bind_b` → `user_a`, `user_b`, `auth_cnt_a`, `auth_cnt_b`, `pend_card`, `pend_cnt` → `start_sig_a`, `start_sig_b` → `home_last_da`, `home_bad_cnt` → `follow_a_da`, `follow_b_da` → `burst_a`, `burst_b` → `over_cnt_a`, `over_cnt_b`, `wait_cnt_a`, `wait_cnt_b`, `resume_cnt_a`, `resume_cnt_b`, `join_cnt_a`, `join_cnt_b` → `stay_a`, `stay_b` → `power_ok_a`, `power_ok_b`, `resume_ok_a`, `resume_ok_b`, `enter_a`, `enter_b` → `hold_left_a`, `hold_left_b` → `both_enter`, `turn_gap`, `both_low`, `due_a`, `due_b`, `later_a`, `later_b` → `clear_a`, `clear_b` → `turn_a`, `turn_b` → `session_a`, `session_b` → `lock_a`, `lock_b`, `fault_rest_a`, `fault_rest_b`, `booked_a`, `booked_b`, `self_stop_a`, `self_stop_b` → `hold_cnt_a`, `hold_cnt_b`, `was_full_a`, `was_full_b`, `sched_spent_a`, `sched_spent_b`, `sched_prev_a`, `sched_prev_b`, `sched_ready_a`, `sched_ready_b` → `long_rest_a`, `long_rest_b` → `rest_age2_a`, `rest_age2_b` → `rest_age1_a`, `rest_age1_b` → `home_share_da` → `heat_half_a_da`, `heat_half_b_da` → `heat_lim_a_da`, `heat_lim_b_da` → `relay_a`, `offer_a_da`, `lamp_a`, `relay_b`, `offer_b_da`, `lamp_b`, `msg_cnt`, `card_msg` → `start_seen_a`, `start_seen_b`, `card_seen`, `reset_seen` 저장. 두 커넥터의 `session_a`와 `session_b`는 모두 상대의 이번 `session` 값이 아니라 직전 값과 이번 입력만 보고 정하므로, 위의 정의식(`clear_a`, `turn_b` 등)을 모두 먼저 계산해 두면 어느 쪽을 먼저 정해도 결과가 같다. 직전 값(`pre`로 쓰는 `session_a`, `session_b`, `offer_a_da`, `offer_b_da`, `home_share_da`, `rest_age1_a`, `rest_age1_b`, `hold_cnt_a`, `hold_cnt_b`, `sched_spent_a`, `sched_spent_b`, `sched_prev_a`, `sched_prev_b`, `sched_ready_a`, `sched_ready_b`, `user_a`, `user_b`, `lock_a`, `lock_b`, `booked_a`, `booked_b`, `auth_cnt_a`, `auth_cnt_b`, `self_stop_a`, `self_stop_b`, `tap_age_a`, `tap_age_b`, `pend_card`, `pend_cnt`, `card_seen`, `card_msg`, `fault_a`, `fault_b`, `need_reset_a`, `need_reset_b`, `fault_cnt_a`, `fault_cnt_b`, `safe_cnt_a`, `safe_cnt_b`, `hot_a`, `hot_b`, `fault_rest_a`, `fault_rest_b`, `sched_miss_a`, `sched_miss_b`, `heat_lim_a_da`, `heat_lim_b_da`, `reset_seen` 등)은 그 뒤의 계산에도 쓰이므로, 그 주기의 계산이 모두 끝날 때까지 따로 남겨 둔다.
+controller.h와의 대응: 버튼(`reset_btn` 포함)과 릴레이와 잠금과 예약 설정과 누설 감지와 `need_reset_a`, `need_reset_b`의 참은 1, 거짓은 0이다. `SessionState`는 제어기 안에서만 쓰므로 값을 자유롭게 정한다. `NoCar`~`Full`은 0~3, `LampOff`~`LampWaiting`은 0~4, `NoMsg`~`Rejected`는 0~2, `NoFault`~`Overheat`는 0~2이다. `card_id`, `user_a`, `user_b`는 카드 번호를 그대로 쓴다. 출력은 `ctrl_step`이 처음 불릴 때부터 쓴다.
+제어기 밖에서 보장한다고 본 것: `home_load_da`를 뺀 입력은 controller.h에 적힌 범위 안에 있다. `home_load_da`에는 충전기가 쓰는 전류가 들어 있지 않다. 100ms보다 짧은 정지 누름은 입력 쪽이 다음 호출까지 붙잡아 준다. `ctrl_step` 호출이 멈추면 감시 장치가 릴레이를 뗀다. 합선처럼 아주 큰 전류는 차단기가 끊는다. 배선은 케이블이 버티는 전류(최대 32A)를 견딘다. `clock_min`은 정전 뒤에도 맞는 현재 시각이다(틀리면 예약 시간도 그만큼 틀린다). 예약 설정과 시작 시각, 끝 시각은 제어기 밖에서 저장해 두고 매 주기 넣어 준다. 카드 리더는 카드를 대고 있는 동안 `card_id`를 끊김 없이 준다(한 주기라도 0이 되었다가 돌아오면 다시 댄 것으로 본다). 잠금 장치는 `lock_a`, `lock_b`를 따라 바로 움직이고, 전원이 없거나 감시 장치가 릴레이를 떼면 저절로 풀린다. `car_a`, `car_b`는 잠깐 튀는 값을 걸러 낸 것이다(차가 꽂혀 있는데 한 주기라도 0이 들어오면 전기를 끊고 잠금과 인증을 지운다). 급할 때는 차단기를 내리도록 제품 밖에서 안내한다. `leak_a`, `leak_b`는 누설이 있는 동안 계속 1이고, 온도는 언제나 맞는 값이 들어온다.
+다루지 않는 것: 온도 센서와 누설 감지기 자체의 고장. 카드의 등록과 삭제. 잠금 장치가 움직이지 않는 고장의 감지. 카드를 잃어버린 사람의 커넥터를 푸는 방법(전원을 껐다 켜면 풀린다). 릴레이를 뗐는데도 전류가 흐르는 고장(접점이 붙음)의 감지. 정상 범위 안에서 틀린 값을 내는 집 전류 센서의 감지. 센서 이상으로 마지막 정상값을 쓰는 60초 동안 집에서 더 쓴 전류. 차가 줄어든 전류를 따라오기 전 5초까지의 초과와, 혼자 충전하는 차가 스스로 더 써서 집 한도를 넘는 5초까지의 초과와, 차가 내준 전류보다 1.0A까지 더 써서 집 한도를 넘는 경우(담당자가 허용함. 두 대가 모두 더 쓰면 2.0A까지 넘을 수 있고 이것도 담당자가 허용함). 두 번째 차를 붙인 뒤 첫 번째 차가 아직 줄이지 않아 생기는 초과(담당자가 실제로 줄었는지 기다리지 말라고 정함). 충전기가 전기를 끊어도 다른 전기 제품만으로 한도를 넘는 경우.
+예약이 켜져 있으면 시작 버튼으로 시작한 충전에도 예약 시간이 적용된다. 예약은 켜져 있는 동안 매일 되풀이한다. 예약으로 충전하려면 차를 꽂고 카드를 대고 시작 버튼까지 눌러 두어야 하고, 한 번 걸어 두면 차를 뽑을 때까지 유효하다(CHG-072, CHG-172). 예약 설정을 바꾸면 바꾼 주기부터 새 값을 따른다.
+
+상태: active · 요구사항 18개 · 계약이 있는 요구사항 17개
+
+## 요구사항
+
+### CHG-021 커넥터 두 개
+
+충전 제어기는 커넥터 A와 커넥터 B 두 개를 제어해야 한다
+
+- **분류:** 제약 · 필수 · EARS 상시
+- **근거:** 커넥터가 둘인 충전기를 만든다. 요청 1의 "우선 커넥터 하나"를 이번 요청이 바꾼다.
+- **검증:** 검사: controller.h에 있는 커넥터 A와 B의 입력과 출력을 모두 쓴다
+- **출처:** REQ-13
+
+**계약 없음 (증명 대상 아님):** 만들 범위를 정하는 문장이라 신호 사이의 식이 없다. 사전에 커넥터 A와 B의 신호를 두어 지킨다.
+
+### CHG-034 집 전체 전류 한도
+
+**While** `relay_a`나 `relay_b`가 참이거나, `offer_a_da`나 `offer_b_da`가 0보다 큰 동안, 충전 제어기는 `home_known`이고 `offer_a_da`와 `offer_b_da`와 같은 주기의 `home_last_da`를 모두 더한 값이 `home_limit_use_da` 이하이게 해야 한다
+
+- **분류:** 안전 · 필수 · EARS 상태
+- **근거:** 차단기가 떨어지지 않게 한다. 나중에 전류 계산이 바뀌어도 지켜야 하는 한계이다.
+- **검증:** 시험: home_load_da가 정상이고 relay_a=1이거나 relay_b=1인 모든 주기에서 offer_a_da + offer_b_da + home_load_da <= home_limit_da이다(home_limit_da가 100보다 작으면 200과 비교한다)
+- **출처:** REQ-8, REQ-8-A1, REQ-8-A4, REQ-8-A5, REQ-8-A13, REQ-8-A15, REQ-8-A19
+
+| 계약 | 조건 | 보장 | 판정 |
+|---|---|---|---|
+| C1 | `relay_a or relay_b or offer_a_da > dA(0) or offer_b_da > dA(0)` | `home_known and offer_a_da + offer_b_da + home_last_da <= home_limit_use_da` | 증명됨 |
+
+### CHG-037 집 여유를 따라 줄이고 올리고 똑같이 나누기
+
+충전 제어기는 `home_share_da`를 `session_a`와 `session_b` 가운데 어느 것도 `Charging`이 아니면 0으로, 하나라도 `Charging`이고 `keep_any`가 아니면 `share_max_da`로, `keep_any`이면 `share_max_da`와 `share_base_da`에 1(0.1A)을 더한 값 중 작은 값으로 해야 한다
+
+- **분류:** 기능 · 필수 · EARS 상시
+- **근거:** 집에서 많이 쓰면 바로 줄이고, 다른 커넥터가 함께 쓰게 되면 남는 전류의 절반을 넘지 않게 바로 낮춘다. 충전 중에 여유가 늘면 1초에 1.0A씩 올린다. 두 커넥터가 값 하나를 함께 쓰므로 늘 똑같다.
+- **검증:** 시험: car_b=0, cable_a_da=320, home_limit_da=400, home_load_da=250으로 충전하면 offer_a_da=150이고, home_load_da가 100이 되면 그 주기에 151, 10번째 주기에 160, 150번째 주기에 300이고 그 뒤 300을 유지한다. 오르는 중에 home_load_da가 300이 되면 그 주기에 100이다. home_limit_da=99이면 200으로 보고, 100이면 100 그대로 쓴다. 두 케이블이 320이고 home_limit_da=400, home_load_da=0으로 함께 충전하면 offer_a_da와 offer_b_da가 모두 200이고, home_load_da가 99가 되면 그 주기에 모두 150이다. home_load_da=0에서 200씩 쓰던 중 커넥터 B가 끝나면 그 주기에 offer_a_da=201, 120번째 주기에 320이다. 두 대가 home_load_da=320에서 40씩 쓰던 중 커넥터 B가 끝나면 그 주기를 1번째로 세어 1번째 주기에 offer_a_da=41, 20번째 주기에 60, 40번째 주기에 80이고 그 뒤 80을 유지한다. home_load_da=320에서 40씩 쓰던 중 home_load_da가 0이 되면 그 주기에 모두 41, 다음 주기에 모두 42이다. 두 케이블이 320, home_limit_da=400이고 A가 100까지 오르던 중 home_load_da=0에서 커넥터 B가 붙으면, 바로 200이 되지 않고 둘이 같은 값에서 매 주기 1씩 함께 오른다
+- **출처:** REQ-37-A2, REQ-37-A3, REQ-8-A20, REQ-17-A14, REQ-17-A15, REQ-19-A8, REQ-19-A11, REQ-9-A1, REQ-8, REQ-9, REQ-10, REQ-8-A5, REQ-8-A9, REQ-8-A13, REQ-11-A7, REQ-11-A12, REQ-12, REQ-8-A18, REQ-8-A1, REQ-15, REQ-17-A1, REQ-17-A2, REQ-15-A4, REQ-15-A1, REQ-15-A2, REQ-17-A5, REQ-15-A5, REQ-15-A6, REQ-17-A12, REQ-17-A11
+
+| 계약 | 조건 | 보장 | 판정 |
+|---|---|---|---|
+| C1 | 항상 | `home_share_da == (dA(0) if session_a != 'Charging' and session_b != 'Charging' else (share_max_da if not keep_any else min(share_max_da, share_base_da + dA(1))))` | 증명됨 |
+
+### CHG-038 마지막 정상값 저장
+
+충전 제어기는 `home_last_da`를 같은 주기에 `home_load_ok`이면 `home_load_da`로, 아니면 직전 `home_last_da`로 해야 한다
+
+- **분류:** 기능 · 필수 · EARS 상시
+- **근거:** 센서가 이상한 동안 마지막 정상값으로 계속 충전한다.
+- **검증:** 시험: car_b=0, home_limit_da=400, cable_a_da=320, home_load_da=250으로 충전 중 home_load_da가 2147483647이나 -2147483648이 되어도 600주기 동안 offer_a_da=150이다
+- **출처:** REQ-8-A1, REQ-8-A9
+
+| 계약 | 조건 | 보장 | 판정 |
+|---|---|---|---|
+| C1 | 항상 | `home_last_da == (home_load_da if home_load_ok else pre(home_last_da))` | 증명됨 |
+
+### CHG-039 정상값이 없는 시간 세기
+
+충전 제어기는 `home_bad_cnt`를 같은 주기에 `home_load_ok`이면 0으로, 아니면 직전 `home_bad_cnt`에 1을 더한 값(최대 601)으로 해야 한다
+
+- **분류:** 안전 · 필수 · EARS 상시
+- **근거:** 정상값이 60초 넘게 없었는지 가려낸다.
+- **검증:** 시험: CHG-028의 시험과, 이상값 600주기, 정상값 1주기, 이상값 600주기 동안 충전이 이어지는 것으로 확인한다
+- **출처:** REQ-8-A1, REQ-11-A11, REQ-11-A12, REQ-8-A9
+
+| 계약 | 조건 | 보장 | 판정 |
+|---|---|---|---|
+| C1 | 항상 | `home_bad_cnt == (cycle(0) if home_load_ok else min(pre(home_bad_cnt) + cycle(1), cycle(601)))` | 증명됨 |
+
+### CHG-050 뜨거운 쪽 말고는 두 대에 똑같은 전류
+
+**While** `session_a`와 `session_b`가 모두 `Charging`인 동안, 충전 제어기는 `offer_a_da`와 `offer_b_da`를 모두 `cable_a_da`와 `cable_b_da` 중 작은 값 이하이면서, 서로 같거나, 서로 다르면 작은 쪽이 그 커넥터의 `heat_lim_a_da`나 `heat_lim_b_da`와 같게 해야 한다
+
+- **분류:** 제약 · 필수 · EARS 상태
+- **근거:** 한쪽만 손해 봤다는 말이 나오지 않게 한다. 뜨거워서 낮춘 커넥터만 예외로 더 적게 준다. 나중에 전류 계산이 바뀌어도 지켜야 하는 한계이다.
+- **검증:** 시험: relay_a=1이고 relay_b=1인 모든 주기에서 두 온도가 처음부터 800 이하이면 offer_a_da == offer_b_da이고, 언제나 두 값이 cable_a_da와 cable_b_da 이하이다. 한쪽이 뜨거울 때의 시험은 CHG-088과 CHG-188에 있다
+- **출처:** REQ-38, REQ-37, REQ-37-A2, REQ-37-A3, REQ-15, REQ-16
+
+| 계약 | 조건 | 보장 | 판정 |
+|---|---|---|---|
+| C1 | `session_a == 'Charging' and session_b == 'Charging'` | `(offer_a_da == offer_b_da or (offer_a_da < offer_b_da and offer_a_da == heat_lim_a_da) or (offer_b_da < offer_a_da and offer_b_da == heat_lim_b_da)) and offer_a_da <= min(cable_a_da, cable_b_da) and offer_b_da <= min(cable_a_da, cable_b_da)` | 증명됨 |
+
+### CHG-051 전류 때문에 A만 끊지 않음
+
+**While** `stay_a`이고 `power_ok_b`인 동안, 충전 제어기는 `session_a`를 `Charging`으로 해야 한다
+
+- **분류:** 제약 · 필수 · EARS 상태
+- **근거:** 전류가 모자라 한쪽만 멈춰 있으면 고장으로 알고 전화가 온다. 나중에 나누는 방법이 바뀌어도 지켜야 하는 한계이다.
+- **검증:** 시험: 두 대가 함께 충전하는 중에 home_load_da를 바꾸면, 차 상태와 정지와 과전류가 그대로인 한 둘 다 계속 충전하거나 같은 주기에 둘 다 쉰다. 쉰 뒤에 다시 잇는 때는 커넥터마다 다르다(CHG-030, CHG-065)
+- **출처:** REQ-17, REQ-17-A1, REQ-17-A7, REQ-8-A20, REQ-8-A23, REQ-14-A7
+
+| 계약 | 조건 | 보장 | 판정 |
+|---|---|---|---|
+| C1 | `stay_a and power_ok_b` | `session_a == 'Charging'` | 증명됨 |
+
+### CHG-052 전류 때문에 B만 끊지 않음
+
+**While** `stay_b`이고 `power_ok_a`인 동안, 충전 제어기는 `session_b`를 `Charging`으로 해야 한다
+
+- **분류:** 제약 · 필수 · EARS 상태
+- **근거:** CHG-051과 같은 까닭이다.
+- **검증:** 시험: CHG-051의 시험으로 확인한다
+- **출처:** REQ-17, REQ-17-A1, REQ-17-A7, REQ-8-A20, REQ-8-A23, REQ-14-A7
+
+| 계약 | 조건 | 보장 | 판정 |
+|---|---|---|---|
+| C1 | `stay_b and power_ok_a` | `session_b == 'Charging'` | 증명됨 |
+
+### CHG-064 두 시작이 겹치면 A 먼저, 30초 뒤 B
+
+**When** `both_enter`이고 `later_a`가 아닌 주기에 `start_sig_a`와 `start_sig_b`가 함께 생기면, 충전 제어기는 `session_a`를 `Charging`으로, `session_b`를 `Queued`로, `hold_cnt_b`를 `hold_left_b`와 300(30초) 중 큰 값으로 해야 한다
+
+- **분류:** 기능 · 필수 · EARS 이벤트
+- **근거:** 두 차를 같은 순간에 붙이지 않고 A를 먼저 붙인 뒤 30초 뒤에 B를 붙인다.
+- **검증:** 시험: 두 케이블 320, home_limit_da=400, home_load_da=0, car_a=2, car_b=2에서 두 시작을 함께 누른 주기를 0번째로 세면, 0~289번째 주기에 relay_a=1, offer_a_da=320, relay_b=0, lamp_b=4이고, 290~299번째 주기에 offer_a_da=200, relay_b=0이고, 300번째 주기에 relay_b=1, offer_a_da=200, offer_b_da=200이다. 100번째 주기에 A를 정지하면 그 주기에 relay_b=1이다. 두 커넥터의 예약 시작 시각이 같고 두 차를 꽂아 두었으면 시작 시각이 된 주기를 0번째로 세어 같다
+- **출처:** REQ-15-A8, REQ-19-A8, REQ-15-A9
+
+| 계약 | 조건 | 보장 | 판정 |
+|---|---|---|---|
+| C1 | `both_enter and start_sig_a and start_sig_b and not later_a` | `session_a == 'Charging' and session_b == 'Queued' and hold_cnt_b == max(hold_left_b, cycle(300))` | 증명됨 |
+
+### CHG-065 함께 쉬던 두 대에 넉넉히 남으면 A 먼저, 10초 뒤 B
+
+**When** 직전 `session_a`와 `session_b`가 모두 `Paused`이고 `later_a`가 아니고 `home_room_da`가 120(12.0A) 이상인 주기에 `both_enter`이면, 충전 제어기는 `session_a`를 `Charging`으로, `session_b`를 `Paused`로, `hold_cnt_b`를 `hold_left_b`와 100(10초) 중 큰 값으로 해야 한다
+
+- **분류:** 기능 · 필수 · EARS 이벤트
+- **근거:** 집에 전류가 넉넉히 돌아왔을 때 함께 쉬던 두 차를 한꺼번에 붙이지 않는다.
+- **검증:** 시험: 두 케이블 320, home_limit_da=400. B, A 순서로 시작한 두 대가 home_load_da=400으로 함께 쉬던 중 100으로 낮춘 주기를 1번째로 세면, 99번째 주기까지 relay_a=0, relay_b=0이고, 100~189번째 주기에 relay_a=1, offer_a_da=300, relay_b=0, lamp_b=4이고, 190~199번째 주기에 offer_a_da=150, relay_b=0이고, 200번째 주기에 relay_b=1, offer_a_da=150, offer_b_da=150이다. 280으로 낮추면(12A 남음) 100번째 주기에 relay_a=1, offer_a_da=120, relay_b=0이다
+- **출처:** REQ-17-A13, REQ-17-A15
+
+| 계약 | 조건 | 보장 | 판정 |
+|---|---|---|---|
+| C1 | `both_enter and pre(session_a) == 'Paused' and pre(session_b) == 'Paused' and home_room_da >= dA(120) and not later_a` | `session_a == 'Charging' and session_b == 'Paused' and hold_cnt_b == max(hold_left_b, cycle(100))` | 증명됨 |
+
+### CHG-066 함께 쉬던 두 대에 조금만 남으면 함께 이음
+
+**When** 직전 `session_a`와 `session_b`가 모두 `Paused`이고 `home_room_da`가 120(12.0A)보다 작고, 커넥터 A와 B가 저마다 남은 차례가 없거나(`hold_left_a`, `hold_left_b`가 0) 다 찼던 차가 아닌(직전 `was_full_a`, `was_full_b`가 거짓) 주기에 `both_enter`이면, 충전 제어기는 `session_a`와 `session_b`를 모두 `Charging`으로 해야 한다
+
+- **분류:** 기능 · 필수 · EARS 이벤트
+- **근거:** 전류가 모자랄 때 한쪽만 세워 두지 않고 둘 다 바로 똑같이 나눠 충전한다.
+- **검증:** 시험: 두 케이블 320, home_limit_da=400. 두 대가 home_load_da=400으로 함께 쉬던 중 340으로 낮춘 주기를 1번째로 세면, 99번째 주기까지 relay_a=0, relay_b=0이고, 100번째 주기에 relay_a=1, relay_b=1, offer_a_da=30, offer_b_da=30이다. 281로 낮추면(11.9A 남음) 100번째 주기에 둘 다 59이다. 두 시작을 함께 누른 지 20주기 뒤 home_load_da=400으로 둘 다 쉬게 하고 바로 340으로 낮춰도 100번째 주기에 둘 다 30이다
+- **출처:** REQ-17-A14, REQ-17-A12, REQ-17-A15
+
+| 계약 | 조건 | 보장 | 판정 |
+|---|---|---|---|
+| C1 | `both_enter and pre(session_a) == 'Paused' and pre(session_b) == 'Paused' and home_room_da < dA(120) and (hold_left_a == cycle(0) or not pre(was_full_a)) and (hold_left_b == cycle(0) or not pre(was_full_b))` | `session_a == 'Charging' and session_b == 'Charging'` | 증명됨 |
+
+### CHG-080 리더에 있던 카드 저장
+
+충전 제어기는 `card_seen`을 같은 주기의 `card_id`로 해야 한다
+
+- **분류:** 기능 · 필수 · EARS 상시
+- **근거:** 카드를 새로 댄 순간과 계속 대고 있는 것을 가려낸다.
+- **검증:** 시험: CHG-067의 시험으로 확인한다
+- **출처:** REQ-25, REQ-28
+
+| 계약 | 조건 | 보장 | 판정 |
+|---|---|---|---|
+| C1 | 항상 | `card_seen == card_id` | 증명됨 |
+
+### CHG-081 커넥터가 정해지지 않은 카드 저장
+
+충전 제어기는 `pend_card`를 같은 주기에 `bind_a`나 `bind_b`이면 0으로, 아니면 `pend_now`로 해야 한다
+
+- **분류:** 기능 · 필수 · EARS 상시
+- **근거:** 카드를 기다리는 차가 두 대이거나 아직 차를 꽂기 전이면, 어느 커넥터 것인지 정해질 때까지 카드를 받아 둔다.
+- **검증:** 시험: car_a=2, car_b=2이고 둘 다 카드가 없을 때 card_id=5를 댔다 떼고 card_id=6을 댔다 뗀 뒤 A의 시작을 누르면 user_a=6이고, 이어서 B의 시작을 눌러도 user_b=0, relay_b=0이다. car_a=0, car_b=0에서 카드를 대고 100주기 뒤 car_a=2가 되면 그 주기에 user_a가 그 카드이고, 시작을 누르면 충전한다
+- **출처:** REQ-25-A2, REQ-26, REQ-25-A7, REQ-28-A4
+
+| 계약 | 조건 | 보장 | 판정 |
+|---|---|---|---|
+| C1 | 항상 | `pend_card == (0 if bind_a or bind_b else pend_now)` | 증명됨 |
+
+### CHG-082 커넥터가 정해지지 않은 카드의 10분 세기
+
+충전 제어기는 `pend_cnt`를 같은 주기의 `pend_card`가 0이면 0으로, 아니면 `pend_age`로 해야 한다
+
+- **분류:** 기능 · 필수 · EARS 상시
+- **근거:** 카드를 대고 10분이 지나면 없던 것으로 한다.
+- **검증:** 시험: 두 대가 카드를 기다릴 때 카드를 댄 주기를 0번째로 세어, 6000번째 주기에 A의 시작을 누르면 충전하고 6001번째이면 relay_a=0, user_a=0이다
+- **출처:** REQ-26, REQ-25-A2, REQ-25-A5
+
+| 계약 | 조건 | 보장 | 판정 |
+|---|---|---|---|
+| C1 | 항상 | `pend_cnt == (cycle(0) if pend_card == 0 else pend_age)` | 증명됨 |
+
+### CHG-083 카드 리더의 안내
+
+충전 제어기는 `card_msg`를, 같은 주기에 `card_tap`이면 `card_new`이거나 `card_id`가 직전 `user_a`나 직전 `user_b`와 같을 때 `Accepted`로 그 밖에는 `Rejected`로 하고, `card_tap`이 아니면 `card_id`가 0이 아니거나 `msg_cnt`가 30보다 작을 때 직전 `card_msg`로 그 밖에는 `NoMsg`로 해야 한다
+
+- **분류:** 인터페이스 · 필수 · EARS 상시
+- **근거:** 카드를 댄 사람이 받아들여졌는지 안다. 카드를 댄 때부터 3초 동안, 3초가 지나도 카드를 대고 있는 동안은 계속 보여 준다.
+- **검증:** 시험: card_id=5를 댄 주기에 card_msg=1이고 바로 떼면 댄 주기를 0번째로 세어 29번째 주기까지 1, 30번째 주기에 0이다. 100주기 동안 대고 있으면 그동안 1이고 뗀 주기에 0이다. card_id=99이면 1 대신 2이다. 5와 6으로 두 대가 충전 중일 때 7을 대면 2이고 5를 대면 1이다
+- **출처:** REQ-25, REQ-25-A5
+
+| 계약 | 조건 | 보장 | 판정 |
+|---|---|---|---|
+| C1 | 항상 | `((card_msg == 'Accepted' if card_new or card_id == pre(user_a) or card_id == pre(user_b) else card_msg == 'Rejected') if card_tap else (card_msg == pre(card_msg) if card_id != 0 or msg_cnt < cycle(30) else card_msg == 'NoMsg'))` | 증명됨 |
+
+### CHG-085 카드 한 장은 한 커넥터에만
+
+**While** 직전 `user_a`, `user_b`, `pend_card` 가운데 0이 아닌 것들이 서로 다른 동안, 충전 제어기는 `user_a`, `user_b`, `pend_card` 가운데 0이 아닌 것들을 서로 다르게 해야 한다
+
+- **분류:** 보안 · 필수 · EARS 상태
+- **근거:** 카드를 다시 댔을 때 어느 커넥터를 멈출지 언제나 하나로 정해져야 한다.
+- **검증:** 시험: user_a=5로 충전 중 car_b=2에서 5를 다시 대면 relay_a=0이 되고 user_b=0이다. 모든 주기에서 user_a와 user_b가 같으면 둘 다 0이다
+- **출처:** REQ-25-A6
+
+| 계약 | 조건 | 보장 | 판정 |
+|---|---|---|---|
+| C1 | `(pre(user_a) == 0 or (pre(user_a) != pre(user_b) and pre(user_a) != pre(pend_card))) and (pre(user_b) == 0 or pre(user_b) != pre(pend_card))` | `(user_a == 0 or (user_a != user_b and user_a != pend_card)) and (user_b == 0 or user_b != pend_card)` | 증명됨 |
+
+### CHG-084 카드를 댄 뒤 지난 시간 세기
+
+충전 제어기는 `msg_cnt`를 같은 주기에 `card_tap`이면 0으로, 아니면 직전 `msg_cnt`에 1을 더한 값(최대 30)으로 해야 한다
+
+- **분류:** 기능 · 필수 · EARS 상시
+- **근거:** 카드 안내를 보여 줄 3초를 센다.
+- **검증:** 시험: CHG-083의 시험으로 확인한다
+- **출처:** REQ-25-A5
+
+| 계약 | 조건 | 보장 | 판정 |
+|---|---|---|---|
+| C1 | 항상 | `msg_cnt == (cycle(0) if card_tap else min(pre(msg_cnt) + cycle(1), cycle(30)))` | 증명됨 |
+
+### CHG-090 리셋 버튼이 눌려 있었는지 저장
+
+충전 제어기는 `reset_seen`을 같은 주기에 `reset_btn`이 참이면 참으로, 아니면 거짓으로 해야 한다
+
+- **분류:** 안전 · 필수 · EARS 상시
+- **근거:** 사람이 리셋 버튼을 새로 누른 순간만 리셋으로 본다.
+- **검증:** 시험: need_reset_a=1, leak_a=1에서 reset_btn을 1로 하고 누른 채 leak_a가 0이 되어도 need_reset_a=1이고, reset_btn을 0으로 했다가 1로 한 주기에 need_reset_a=0이다. 두 커넥터가 모두 리셋을 기다리고 원인이 없으면 같은 주기에 둘 다 풀리고, leak_b=1이면 need_reset_b만 1로 남는다
+- **출처:** REQ-36
+
+| 계약 | 조건 | 보장 | 판정 |
+|---|---|---|---|
+| C1 | 항상 | `iff(reset_seen, reset_btn)` | 증명됨 |
+
+## 증명된 성질
+
+| ID | 성질 | 식 | 판정 |
+|---|---|---|---|
+| CHG-P9 | 집 전류 측정값이 정상(0~100.0A)인 주기에 어느 커넥터든 전기가 통하면, 두 차에 써도 된다고 알린 전류와 집의 다른 전기 제품이 쓰는 전류를 모두 더한 값이 집 한도(10.0A보다 작게 들어오면 20.0A) 이하이다. 정상값이 600주기를 넘게 없었으면 두 커넥터 모두, 차가 내준 전류보다 1.0A 넘게 더 쓰는 상태가 50주기를 넘긴 주기에는 그 커넥터에 전기가 끊겨 있다 | `implies((relay_a or relay_b) and home_load_da >= dA(0) and home_load_da <= dA(1000), offer_a_da + offer_b_da + home_load_da <= (dA(200) if home_limit_da < dA(100) else home_limit_da)) and implies(home_bad_cnt > cycle(600), not relay_a and not relay_b) and implies(over_cnt_a > cycle(50), not relay_a) and implies(over_cnt_b > cycle(50), not relay_b)` | 증명됨 (1단계 귀납) |
+| CHG-P13 | 두 커넥터에 모두 전기가 통하면 두 차에 알려 주는 전류가 똑같거나, 적은 쪽이 뜨거워서 낮춘 커넥터(320보다 작은 heat_lim_a_da나 heat_lim_b_da와 같음)이다. 다른 커넥터가 뜨거워 낮춰졌어도, 낮춰지지 않은 커넥터에 알려 주는 전류는 두 케이블 값과 커넥터 하나가 쓰기로 한 전류(home_share_da) 가운데 가장 작은 값과 같다 | `implies(relay_a and relay_b, (offer_a_da == offer_b_da or (offer_a_da < offer_b_da and heat_lim_a_da < dA(320) and offer_a_da == heat_lim_a_da) or (offer_b_da < offer_a_da and heat_lim_b_da < dA(320) and offer_b_da == heat_lim_b_da)) and implies(heat_lim_a_da == dA(320), offer_a_da == min(min(cable_a_da, cable_b_da), home_share_da)) and implies(heat_lim_b_da == dA(320), offer_b_da == min(min(cable_a_da, cable_b_da), home_share_da)))` | 증명됨 (1단계 귀납) |
+| CHG-P16 | 어느 커넥터든 전기가 통하는 동안 알려 주는 전류와 집에서 커넥터 하나가 쓰기로 한 전류는 3.0A 이상이다 | `implies(relay_a, offer_a_da >= dA(30)) and implies(relay_b, offer_b_da >= dA(30)) and implies(relay_a or relay_b, home_share_da >= dA(30))` | 증명됨 (2단계 귀납) |
+| CHG-P23 | 두 커넥터에 같은 카드가 함께 인증되는 일이 없고, 아직 커넥터가 정해지지 않은 카드도 두 커넥터에 인증된 카드와 다르다 | `implies(user_a != 0, user_a != user_b) and implies(pend_card != 0, pend_card != user_a and pend_card != user_b)` | 증명됨 (1단계 귀납) |
+
+## 상황 예
+
+솔버가 조건마다 경계의 안팎에서 고른 예이고, 마지막 칸은 사람이 확인했는지입니다. 빌드할 때마다 계약이 지금도 같은 결과를 내는지 다시 증명합니다.
+
+| ID | 상황 | 결과 | 사람 확인 |
+|---|---|---|---|
+| CHG-AB-S101 | 두 커넥터 모두 누설이 없고 뜨겁지 않음. 주인이 카드로 멈춘 차가 아님. 카드가 인증된 차. 예약 꺼짐, B의 차는 다 찼던 차가 아님. 집 한도 40A, 집에서 다른 전기는 안 씀, 두 케이블 32A. A가 32A를 받아 실제로는 10A만 쓰는 중에 B에서 시작을 새로 누름 → A를 20A로 먼저 낮추고 B는 1초 동안 전기 없이 기다리는 중 표시 (`car_a`=Request, `car_b`=Request, `start_btn_a`=거짓, `start_btn_b`=참, `pre(start_seen_b)`=거짓, `stop_btn_a`=거짓, `stop_btn_b`=거짓, `cable_a_da`=320, `cable_b_da`=320, `meas_a_da`=100, `home_limit_da`=400, `home_load_da`=0, `pre(session_a)`=Charging, `pre(session_b)`=Idle, `pre(offer_a_da)`=320, `pre(home_share_da)`=400, `sched_on_a`=거짓, `sched_on_b`=거짓, `pre(was_full_b)`=거짓, `pre(hold_cnt_b)`=0, `card_id`=0, `pre(user_a)`=5, `pre(lock_a)`=참, `pre(user_b)`=6, `pre(lock_b)`=거짓, `pre(auth_cnt_b)`=100, `pre(self_stop_b)`=거짓, `leak_a`=거짓, `temp_a_dc`=250, `pre(fault_a)`=NoFault, `pre(hot_a)`=거짓, `pre(heat_lim_a_da)`=320, `leak_b`=거짓, `temp_b_dc`=250, `pre(fault_b)`=NoFault, `pre(hot_b)`=거짓, `pre(heat_lim_b_da)`=320) | `relay_a`=참, `offer_a_da`=200, `lamp_a`=LampCharging, `relay_b`=거짓, `offer_b_da`=0, `lamp_b`=LampWaiting | 승인 · 담당자 · 2026-12-26 |
+| CHG-AB-S102 | 두 커넥터 모두 누설이 없고 뜨겁지 않음. 주인이 카드로 멈춘 차가 아님. 카드가 인증된 차. 예약 꺼짐, B의 차는 다 찼던 차가 아님. 위와 같은데 A의 차가 실제로 32A를 쓰는 중 → 똑같이 A를 20A로 먼저 낮추고 B는 1초 동안 전기 없이 기다리는 중 표시 (`car_a`=Request, `car_b`=Request, `start_btn_a`=거짓, `start_btn_b`=참, `pre(start_seen_b)`=거짓, `stop_btn_a`=거짓, `stop_btn_b`=거짓, `cable_a_da`=320, `cable_b_da`=320, `meas_a_da`=320, `home_limit_da`=400, `home_load_da`=0, `pre(session_a)`=Charging, `pre(session_b)`=Idle, `pre(offer_a_da)`=320, `pre(home_share_da)`=400, `sched_on_a`=거짓, `sched_on_b`=거짓, `pre(was_full_b)`=거짓, `pre(hold_cnt_b)`=0, `card_id`=0, `pre(user_a)`=5, `pre(lock_a)`=참, `pre(user_b)`=6, `pre(lock_b)`=거짓, `pre(auth_cnt_b)`=100, `pre(self_stop_b)`=거짓, `leak_a`=거짓, `temp_a_dc`=250, `pre(fault_a)`=NoFault, `pre(hot_a)`=거짓, `pre(heat_lim_a_da)`=320, `leak_b`=거짓, `temp_b_dc`=250, `pre(fault_b)`=NoFault, `pre(hot_b)`=거짓, `pre(heat_lim_b_da)`=320) | `relay_a`=참, `offer_a_da`=200, `lamp_a`=LampCharging, `relay_b`=거짓, `offer_b_da`=0, `lamp_b`=LampWaiting | 승인 · 담당자 · 2026-12-26 |
+| CHG-AB-S103 | 두 커넥터 모두 누설이 없고 뜨겁지 않음. 카드가 인증된 차. 예약 꺼짐. 집 한도 60A, 집에서 다른 전기는 안 씀, A 케이블 32A, B 케이블 16A, 두 대가 함께 충전 중 → 둘 다 16A. 남는 28A는 쓰지 않음 (`car_a`=Request, `car_b`=Request, `start_btn_a`=거짓, `start_btn_b`=거짓, `stop_btn_a`=거짓, `stop_btn_b`=거짓, `cable_a_da`=320, `cable_b_da`=160, `meas_a_da`=160, `meas_b_da`=160, `home_limit_da`=600, `home_load_da`=0, `pre(session_a)`=Charging, `pre(session_b)`=Charging, `pre(offer_a_da)`=160, `pre(offer_b_da)`=160, `pre(home_share_da)`=300, `sched_on_a`=거짓, `sched_on_b`=거짓, `card_id`=0, `pre(user_a)`=5, `pre(lock_a)`=참, `pre(user_b)`=6, `pre(lock_b)`=참, `leak_a`=거짓, `temp_a_dc`=250, `pre(fault_a)`=NoFault, `pre(hot_a)`=거짓, `pre(heat_lim_a_da)`=320, `leak_b`=거짓, `temp_b_dc`=250, `pre(fault_b)`=NoFault, `pre(hot_b)`=거짓, `pre(heat_lim_b_da)`=320) | `relay_a`=참, `offer_a_da`=160, `relay_b`=참, `offer_b_da`=160 | 승인 · 담당자 · 2026-12-26 |
+| CHG-AB-S105 | 두 커넥터 모두 누설이 없고 뜨겁지 않음. 카드가 인증된 차. 예약 꺼짐. 집 한도 40A, 두 대가 함께 충전 중 집에서 29A를 쓰게 됨(11A 남음) → 끊지 않고 둘 다 5.5A로 계속 충전 (`car_a`=Request, `car_b`=Request, `start_btn_a`=거짓, `start_btn_b`=거짓, `stop_btn_a`=거짓, `stop_btn_b`=거짓, `home_limit_da`=400, `home_load_da`=290, `meas_a_da`=60, `meas_b_da`=60, `pre(session_a)`=Charging, `pre(session_b)`=Charging, `pre(offer_a_da)`=100, `pre(offer_b_da)`=100, `cable_a_da`=320, `cable_b_da`=320, `pre(home_share_da)`=100, `sched_on_a`=거짓, `sched_on_b`=거짓, `card_id`=0, `pre(user_a)`=5, `pre(lock_a)`=참, `pre(user_b)`=6, `pre(lock_b)`=참, `leak_a`=거짓, `temp_a_dc`=250, `pre(fault_a)`=NoFault, `pre(hot_a)`=거짓, `pre(heat_lim_a_da)`=320, `leak_b`=거짓, `temp_b_dc`=250, `pre(fault_b)`=NoFault, `pre(hot_b)`=거짓, `pre(heat_lim_b_da)`=320) | `relay_a`=참, `offer_a_da`=55, `lamp_a`=LampCharging, `relay_b`=참, `offer_b_da`=55, `lamp_b`=LampCharging | 승인 · 담당자 · 2026-12-26 |
+| CHG-AB-S106 | 두 커넥터 모두 누설이 없고 뜨겁지 않음. 주인이 카드로 멈춘 차가 아님. 카드가 인증된 차. 예약 꺼짐, B의 차는 다 찼던 차가 아님. 집 한도 40A, 집에서 32A 사용. A가 혼자 8A로 충전 중에 B에서 시작을 새로 누름 → A를 끊지 않고 4A로 낮추고, B는 1초 동안 기다리는 중 표시 (`car_a`=Request, `car_b`=Request, `start_btn_a`=거짓, `start_btn_b`=참, `pre(start_seen_b)`=거짓, `stop_btn_a`=거짓, `stop_btn_b`=거짓, `home_limit_da`=400, `home_load_da`=320, `meas_a_da`=80, `pre(session_a)`=Charging, `pre(session_b)`=Idle, `pre(offer_a_da)`=80, `pre(home_share_da)`=80, `sched_on_a`=거짓, `sched_on_b`=거짓, `pre(was_full_b)`=거짓, `pre(hold_cnt_b)`=0, `card_id`=0, `pre(user_a)`=5, `pre(lock_a)`=참, `pre(user_b)`=6, `pre(lock_b)`=거짓, `pre(auth_cnt_b)`=100, `pre(self_stop_b)`=거짓, `leak_a`=거짓, `temp_a_dc`=250, `pre(fault_a)`=NoFault, `pre(hot_a)`=거짓, `pre(heat_lim_a_da)`=320, `leak_b`=거짓, `temp_b_dc`=250, `pre(fault_b)`=NoFault, `pre(hot_b)`=거짓, `pre(heat_lim_b_da)`=320) | `relay_a`=참, `offer_a_da`=40, `lamp_a`=LampCharging, `relay_b`=거짓, `offer_b_da`=0, `lamp_b`=LampWaiting | 승인 · 담당자 · 2026-12-26 |
+| CHG-AB-S107 | 두 커넥터 모두 누설이 없고 뜨겁지 않음. 카드가 인증된 차. 예약 꺼짐. 집 한도 40A, 두 케이블 32A. 두 대가 함께 쉬던 중 집에서 34A를 쓰는 상태(6A 남음)가 10초째 이어짐, 둘 다 1시간 안에 세 번째 쉼은 아님 → 버튼 없이 둘 다 바로 3A로 충전 (`car_a`=Request, `car_b`=Request, `start_btn_a`=거짓, `start_btn_b`=거짓, `stop_btn_a`=거짓, `stop_btn_b`=거짓, `cable_a_da`=320, `cable_b_da`=320, `home_limit_da`=400, `home_load_da`=340, `pre(session_a)`=Paused, `pre(session_b)`=Paused, `pre(resume_cnt_a)`=99, `pre(resume_cnt_b)`=99, `pre(long_rest_a)`=거짓, `pre(long_rest_b)`=거짓, `sched_on_a`=거짓, `sched_on_b`=거짓, `pre(hold_cnt_a)`=0, `pre(hold_cnt_b)`=0, `card_id`=0, `pre(user_a)`=5, `pre(user_b)`=6, `leak_a`=거짓, `temp_a_dc`=250, `pre(fault_a)`=NoFault, `pre(hot_a)`=거짓, `pre(heat_lim_a_da)`=320, `leak_b`=거짓, `temp_b_dc`=250, `pre(fault_b)`=NoFault, `pre(hot_b)`=거짓, `pre(heat_lim_b_da)`=320) | `relay_a`=참, `offer_a_da`=30, `relay_b`=참, `offer_b_da`=30 | 승인 · 담당자 · 2026-12-26 |
+| CHG-AB-S108 | 두 커넥터 모두 누설이 없고 뜨겁지 않음. 카드가 인증된 차. 예약 꺼짐. 집 한도 40A, 두 대가 함께 쉬던 중 집에서 10A만 쓰는 상태가 10초째 이어짐. A만 1시간 안에 세 번째 쉼이고 쉰 지 2분째 → B는 바로 30A로 충전하고, A는 5분을 채울 때까지 기다리는 중 표시 (`car_a`=Request, `car_b`=Request, `start_btn_a`=거짓, `start_btn_b`=거짓, `stop_btn_a`=거짓, `stop_btn_b`=거짓, `home_limit_da`=400, `home_load_da`=100, `pre(session_a)`=Paused, `pre(session_b)`=Paused, `pre(resume_cnt_a)`=99, `pre(resume_cnt_b)`=99, `pre(long_rest_a)`=참, `pre(rest_age1_a)`=1199, `pre(long_rest_b)`=거짓, `cable_b_da`=320, `sched_on_a`=거짓, `sched_on_b`=거짓, `card_id`=0, `pre(user_a)`=5, `pre(user_b)`=6, `leak_a`=거짓, `temp_a_dc`=250, `pre(fault_a)`=NoFault, `pre(hot_a)`=거짓, `pre(heat_lim_a_da)`=320, `leak_b`=거짓, `temp_b_dc`=250, `pre(fault_b)`=NoFault, `pre(hot_b)`=거짓, `pre(heat_lim_b_da)`=320) | `relay_a`=거짓, `lamp_a`=LampWaiting, `relay_b`=참, `offer_b_da`=300, `lamp_b`=LampCharging | 승인 · 담당자 · 2026-12-26 |
+| CHG-AB-S109 | 두 커넥터 모두 누설이 없고 뜨겁지 않음. 카드가 인증된 차. 예약 꺼짐. 집 한도 40A, 집에서 다른 전기는 안 씀, 두 케이블 32A. 둘 다 20A로 충전하던 중 A의 주인이 카드를 댄 채 A의 정지를 누름 → A만 끊기고 잠겨 있으므로 기다리는 중 표시, B는 계속 충전하며 20.1A부터 1초에 1.0A씩 오름 (`car_a`=Request, `car_b`=Request, `start_btn_a`=거짓, `start_btn_b`=거짓, `stop_btn_a`=참, `stop_btn_b`=거짓, `cable_a_da`=320, `cable_b_da`=320, `meas_a_da`=200, `meas_b_da`=200, `home_limit_da`=400, `home_load_da`=0, `pre(session_a)`=Charging, `pre(session_b)`=Charging, `pre(offer_a_da)`=200, `pre(offer_b_da)`=200, `pre(home_share_da)`=200, `sched_on_a`=거짓, `sched_on_b`=거짓, `card_id`=5, `pre(user_a)`=5, `pre(lock_a)`=참, `pre(user_b)`=6, `pre(lock_b)`=참, `pre(card_seen)`=5, `leak_a`=거짓, `temp_a_dc`=250, `pre(fault_a)`=NoFault, `pre(hot_a)`=거짓, `pre(heat_lim_a_da)`=320, `leak_b`=거짓, `temp_b_dc`=250, `pre(fault_b)`=NoFault, `pre(hot_b)`=거짓, `pre(heat_lim_b_da)`=320) | `relay_a`=거짓, `offer_a_da`=0, `lamp_a`=LampWaiting, `relay_b`=참, `offer_b_da`=201, `lamp_b`=LampCharging | 승인 · 담당자 · 2026-12-26 |
+| CHG-AB-S110 | 두 커넥터 모두 누설이 없고 뜨겁지 않음. 주인이 카드로 멈춘 차가 아님. 카드가 인증된 차. 예약 꺼짐, B의 차는 다 찼던 차가 아님. 집 전류 센서가 이상한 지 10초째(마지막 정상값 10A, 집 한도 40A), A가 30A로 충전 중인데 B에서 시작을 새로 누름 → 마지막 정상값으로 계산해 A를 15A로 낮추고, B는 1초 동안 기다리는 중 표시(그 뒤 둘 다 15A) (`car_a`=Request, `car_b`=Request, `start_btn_a`=거짓, `start_btn_b`=참, `pre(start_seen_b)`=거짓, `stop_btn_a`=거짓, `stop_btn_b`=거짓, `meas_a_da`=60, `home_limit_da`=400, `home_load_da`=-1, `pre(home_last_da)`=100, `pre(home_bad_cnt)`=99, `pre(session_a)`=Charging, `pre(session_b)`=Idle, `pre(offer_a_da)`=300, `cable_a_da`=320, `cable_b_da`=320, `pre(home_share_da)`=300, `sched_on_a`=거짓, `sched_on_b`=거짓, `pre(was_full_b)`=거짓, `pre(hold_cnt_b)`=0, `card_id`=0, `pre(user_a)`=5, `pre(lock_a)`=참, `pre(user_b)`=6, `pre(lock_b)`=거짓, `pre(auth_cnt_b)`=100, `pre(self_stop_b)`=거짓, `leak_a`=거짓, `temp_a_dc`=250, `pre(fault_a)`=NoFault, `pre(hot_a)`=거짓, `pre(heat_lim_a_da)`=320, `leak_b`=거짓, `temp_b_dc`=250, `pre(fault_b)`=NoFault, `pre(hot_b)`=거짓, `pre(heat_lim_b_da)`=320) | `relay_a`=참, `offer_a_da`=150, `lamp_a`=LampCharging, `relay_b`=거짓, `offer_b_da`=0, `lamp_b`=LampWaiting | 승인 · 담당자 · 2026-12-26 |
+| CHG-AB-S111 | 두 커넥터 모두 누설이 없고 뜨겁지 않음. 카드가 인증된 차. 예약 꺼짐. 집 한도 40A, 집에서 32A 사용. B의 시작을 받고 A를 8A에서 4A로 낮춘 지 1초(10주기)가 됨 → B를 붙여 둘 다 4A로 충전 (`car_a`=Request, `car_b`=Request, `start_btn_a`=거짓, `start_btn_b`=거짓, `stop_btn_a`=거짓, `stop_btn_b`=거짓, `home_limit_da`=400, `home_load_da`=320, `meas_a_da`=40, `pre(session_a)`=Charging, `pre(session_b)`=Joining, `pre(offer_a_da)`=40, `pre(home_share_da)`=40, `pre(join_cnt_b)`=9, `sched_on_a`=거짓, `sched_on_b`=거짓, `card_id`=0, `pre(user_a)`=5, `pre(lock_a)`=참, `pre(user_b)`=6, `leak_a`=거짓, `temp_a_dc`=250, `pre(fault_a)`=NoFault, `pre(hot_a)`=거짓, `pre(heat_lim_a_da)`=320, `leak_b`=거짓, `temp_b_dc`=250, `pre(fault_b)`=NoFault, `pre(hot_b)`=거짓, `pre(heat_lim_b_da)`=320) | `relay_a`=참, `offer_a_da`=40, `lamp_a`=LampCharging, `relay_b`=참, `offer_b_da`=40, `lamp_b`=LampCharging | 승인 · 담당자 · 2026-12-26 |
+| CHG-AB-S112 | 두 커넥터 모두 누설이 없고 뜨겁지 않음. 카드가 인증된 차. 예약 꺼짐. 집 한도 40A, 집에서 32A 사용. 둘 다 4A로 충전하던 중 B가 다 참 → A는 4.1A가 되고 1초에 1.0A씩 8A까지 오름 (`car_a`=Request, `car_b`=Full, `start_btn_a`=거짓, `stop_btn_a`=거짓, `stop_btn_b`=거짓, `cable_a_da`=320, `cable_b_da`=320, `meas_a_da`=40, `home_limit_da`=400, `home_load_da`=320, `pre(session_a)`=Charging, `pre(session_b)`=Charging, `pre(offer_a_da)`=40, `pre(offer_b_da)`=40, `pre(home_share_da)`=40, `sched_on_a`=거짓, `sched_on_b`=거짓, `card_id`=0, `pre(user_a)`=5, `pre(lock_a)`=참, `pre(user_b)`=6, `pre(lock_b)`=참, `leak_a`=거짓, `temp_a_dc`=250, `pre(fault_a)`=NoFault, `pre(hot_a)`=거짓, `pre(heat_lim_a_da)`=320, `leak_b`=거짓, `temp_b_dc`=250, `pre(fault_b)`=NoFault, `pre(hot_b)`=거짓, `pre(heat_lim_b_da)`=320) | `relay_a`=참, `offer_a_da`=41, `lamp_a`=LampCharging, `relay_b`=거짓, `lamp_b`=LampDone | 승인 · 담당자 · 2026-12-26 |
+| CHG-AB-S113 | 두 커넥터 모두 누설이 없고 뜨겁지 않음. 카드가 인증된 차. 예약 꺼짐. 둘 다 4A로 충전하던 중 A의 차가 전류가 낮아 스스로 멈춤(준비 안 됨으로 바뀜) → A의 충전은 끝나고 잠겨 있으므로 기다리는 중 표시. 차가 다시 요구해도 시작을 다시 눌러야 함 (`car_a`=NotReady, `car_b`=Request, `start_btn_a`=거짓, `start_btn_b`=거짓, `stop_btn_a`=거짓, `stop_btn_b`=거짓, `pre(session_a)`=Charging, `pre(offer_a_da)`=40, `sched_on_a`=거짓, `sched_on_b`=거짓, `card_id`=0, `pre(user_a)`=5, `pre(lock_a)`=참, `leak_a`=거짓, `temp_a_dc`=250, `pre(fault_a)`=NoFault, `pre(hot_a)`=거짓, `pre(heat_lim_a_da)`=320, `leak_b`=거짓, `temp_b_dc`=250, `pre(fault_b)`=NoFault, `pre(hot_b)`=거짓, `pre(heat_lim_b_da)`=320) | `relay_a`=거짓, `offer_a_da`=0, `lamp_a`=LampWaiting | 승인 · 담당자 · 2026-12-26 |
+| CHG-AB-S114 | 두 커넥터 모두 누설이 없고 뜨겁지 않음. 카드가 인증된 차. 예약 꺼짐. 집 한도 40A, 집에서 32A 사용. 둘 다 4A를 알렸는데 두 차가 6A를 계속 쓴 지 5초를 넘김 → 둘 다 충전이 끝나고 잠겨 있으므로 기다리는 중 표시. 시작을 다시 눌러야 함 (`car_a`=Request, `car_b`=Request, `start_btn_a`=거짓, `start_btn_b`=거짓, `stop_btn_a`=거짓, `stop_btn_b`=거짓, `meas_a_da`=60, `meas_b_da`=60, `pre(session_a)`=Charging, `pre(session_b)`=Charging, `pre(offer_a_da)`=40, `pre(offer_b_da)`=40, `pre(over_cnt_a)`=50, `pre(over_cnt_b)`=50, `sched_on_a`=거짓, `sched_on_b`=거짓, `card_id`=0, `pre(user_a)`=5, `pre(lock_a)`=참, `pre(user_b)`=6, `pre(lock_b)`=참, `leak_a`=거짓, `temp_a_dc`=250, `pre(fault_a)`=NoFault, `pre(hot_a)`=거짓, `pre(heat_lim_a_da)`=320, `leak_b`=거짓, `temp_b_dc`=250, `pre(fault_b)`=NoFault, `pre(hot_b)`=거짓, `pre(heat_lim_b_da)`=320) | `relay_a`=거짓, `lamp_a`=LampWaiting, `relay_b`=거짓, `lamp_b`=LampWaiting | 승인 · 담당자 · 2026-12-26 |
+| CHG-AB-S201 | 두 커넥터 모두 누설이 없고 뜨겁지 않음. 카드가 인증된 차. 예약 꺼짐. 집 한도 40A, 집에서 다른 전기는 안 씀, 두 케이블 32A. 둘 다 20A로 충전하며 20A씩 쓰던 중 B의 차가 25A를 씀 → B만 바로 끊고 잠겨 있으므로 기다리는 중 표시. A는 계속 충전 (`sched_on_a`=거짓, `sched_on_b`=거짓, `start_btn_a`=거짓, `stop_btn_a`=거짓, `start_btn_b`=거짓, `stop_btn_b`=거짓, `car_a`=Request, `car_b`=Request, `cable_a_da`=320, `cable_b_da`=320, `home_limit_da`=400, `home_load_da`=0, `meas_a_da`=200, `meas_b_da`=250, `pre(session_a)`=Charging, `pre(session_b)`=Charging, `pre(offer_a_da)`=200, `pre(offer_b_da)`=200, `pre(follow_a_da)`=200, `pre(follow_b_da)`=200, `pre(home_share_da)`=200, `pre(over_cnt_a)`=0, `card_id`=0, `pre(user_a)`=5, `pre(lock_a)`=참, `pre(user_b)`=6, `pre(lock_b)`=참, `leak_a`=거짓, `temp_a_dc`=250, `pre(fault_a)`=NoFault, `pre(hot_a)`=거짓, `pre(heat_lim_a_da)`=320, `leak_b`=거짓, `temp_b_dc`=250, `pre(fault_b)`=NoFault, `pre(hot_b)`=거짓, `pre(heat_lim_b_da)`=320) | `relay_a`=참, `offer_a_da`=201, `lamp_a`=LampCharging, `relay_b`=거짓, `offer_b_da`=0, `lamp_b`=LampWaiting | 승인 · 담당자 · 2026-12-26 |
+| CHG-AB-S202 | 두 커넥터 모두 누설이 없고 뜨겁지 않고 리셋을 기다린 적 없음. 카드가 인증된 차. A와 B 모두 예약 23시~7시. 집 한도 40A, 집에서 다른 전기는 안 씀, 두 케이블 32A. 23시가 됨 → A가 바로 32A로 충전하고 B는 30초 뒤에 붙을 때까지 기다리는 중 표시 (`sched_on_a`=참, `sched_start_a_min`=1380, `sched_end_a_min`=420, `sched_on_b`=참, `sched_start_b_min`=1380, `sched_end_b_min`=420, `start_btn_a`=거짓, `stop_btn_a`=거짓, `start_btn_b`=거짓, `stop_btn_b`=거짓, `clock_min`=1380, `car_a`=Request, `car_b`=Request, `cable_a_da`=320, `cable_b_da`=320, `home_limit_da`=400, `home_load_da`=0, `pre(session_a)`=Idle, `pre(session_b)`=Idle, `pre(sched_spent_a)`=거짓, `pre(sched_spent_b)`=거짓, `pre(hold_cnt_a)`=0, `pre(hold_cnt_b)`=0, `pre(over_cnt_a)`=0, `pre(over_cnt_b)`=0, `card_id`=0, `pre(user_a)`=5, `pre(lock_a)`=거짓, `pre(booked_a)`=참, `pre(user_b)`=6, `pre(lock_b)`=거짓, `pre(booked_b)`=참, `leak_a`=거짓, `temp_a_dc`=250, `pre(fault_a)`=NoFault, `pre(hot_a)`=거짓, `pre(heat_lim_a_da)`=320, `leak_b`=거짓, `temp_b_dc`=250, `pre(fault_b)`=NoFault, `pre(hot_b)`=거짓, `pre(heat_lim_b_da)`=320, `pre(sched_miss_a)`=거짓, `pre(need_reset_a)`=거짓, `pre(sched_miss_b)`=거짓, `pre(need_reset_b)`=거짓) | `relay_a`=참, `offer_a_da`=320, `lamp_a`=LampCharging, `relay_b`=거짓, `offer_b_da`=0, `lamp_b`=LampWaiting, `hold_cnt_b`=300 | 승인 · 담당자 · 2026-12-26 |
+| CHG-AB-S301 | 두 커넥터 모두 누설이 없고 뜨겁지 않고 리셋을 기다린 적 없음. 두 차 모두 카드를 기다림. A의 예약 23시~7시, B는 예약 꺼짐, 30A 남음. 밤 10시 55분에 5번 카드를 댔고 시작을 아무도 안 누른 채 23시가 됨 → 5번 카드는 A 것이 되어 A만 충전하고 잠금 (`sched_on_a`=참, `sched_start_a_min`=1380, `sched_end_a_min`=420, `clock_min`=1380, `pre(sched_prev_a)`=거짓, `pre(sched_spent_a)`=거짓, `sched_on_b`=거짓, `car_a`=Request, `car_b`=Request, `start_btn_a`=거짓, `stop_btn_a`=거짓, `start_btn_b`=거짓, `stop_btn_b`=거짓, `card_id`=0, `pre(user_a)`=0, `pre(user_b)`=0, `pre(pend_card)`=5, `pre(pend_cnt)`=2999, `pre(session_a)`=Idle, `pre(session_b)`=Idle, `pre(over_cnt_a)`=0, `home_limit_da`=400, `home_load_da`=100, `leak_a`=거짓, `temp_a_dc`=250, `pre(fault_a)`=NoFault, `pre(hot_a)`=거짓, `pre(heat_lim_a_da)`=320, `leak_b`=거짓, `temp_b_dc`=250, `pre(fault_b)`=NoFault, `pre(hot_b)`=거짓, `pre(heat_lim_b_da)`=320, `pre(sched_miss_a)`=거짓, `pre(need_reset_a)`=거짓, `pre(sched_miss_b)`=거짓, `pre(need_reset_b)`=거짓) | `user_a`=5, `relay_a`=참, `lock_a`=참, `user_b`=0, `relay_b`=거짓 | 승인 · 담당자 · 2026-12-26 |
+
+사람이 보지 않고 자동 보관한 상황 114개는 `situations/CHG-AB.yaml`에 있습니다. 결과가 바뀌면 빌드가 알려 줍니다.

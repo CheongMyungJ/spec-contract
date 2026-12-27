@@ -1,0 +1,83 @@
+--- first
++++ fixed
+@@ -97,4 +97,6 @@
+     bool prio_held;
+     bool back;
++    int32_t back_card;
++    int32_t back_clock;
+     int32_t extra_min;
+     int32_t sched_start_min;
+@@ -141,4 +143,5 @@
+     bool sun_mode;
+     bool expire;
++    bool back_again;
+     bool start_bind;
+     int32_t bind_age_min;
+@@ -352,8 +355,11 @@
+     bool used = false;
+     FOR_EACH_CONN(k) {
+-        n[k].start_bind = live != CARD_NONE && n[k].held_user == CARD_NONE && !n[k].expire &&
++        const conn_state_t *pc = &p->c[k];
++        const bool can_back = pc->back_card != CARD_NONE && s.back_age_ms < BACK_HOLD_MS;
++        n[k].start_bind = (live != CARD_NONE || can_back) && n[k].held_user == CARD_NONE && !n[k].expire &&
+                           n[k].start_use && plugged_not_full(n[k].car);
+-        n[k].bind_age_min = live_min;
+-        used = used || n[k].start_bind;
++        n[k].back_again = n[k].start_bind && can_back && (live == CARD_NONE || live == pc->back_card);
++        n[k].bind_age_min = live != CARD_NONE ? live_min : minutes_until(pc->back_clock, clock);
++        used = used || (n[k].start_bind && live != CARD_NONE);
+     }
+     const bool by_start = used;
+@@ -370,5 +376,7 @@
+         card_bound = card_bound || card_bind;
+         used = used || card_bind || (owner_bind && pc->owner == live);
+-        n[k].card_stop = tap && card == n[k].held_user && (pc->lock || pc->been_on);
++        const bool back_wait = pc->back && s.back_age_ms < BACK_HOLD_MS;
++        n[k].card_stop = tap && card == n[k].held_user && (pc->lock || pc->been_on) &&
++                         !(back_wait && n[k].start_press);
+         if (n[k].card_stop) {
+             c->user = CARD_NONE;
+@@ -376,5 +384,5 @@
+             c->user = n[k].held_user;
+         } else if (n[k].start_bind || card_bind) {
+-            c->user = live;
++            c->user = live != CARD_NONE ? live : pc->back_card;
+         } else {
+             c->user = owner_bind ? pc->owner : CARD_NONE;
+@@ -384,4 +392,11 @@
+         } else if (c->user != CARD_NONE) {
+             c->owner = c->user;
++        }
++        if (n[k].card_stop && back_wait && plugged_not_full(n[k].car)) {
++            c->back_card = card;
++            c->back_clock = clock;
++        } else if (c->user != CARD_NONE || !plugged_not_full(n[k].car) || s.back_age_ms >= BACK_HOLD_MS) {
++            c->back_card = CARD_NONE;
++            c->back_clock = 0;
+         }
+         c->stopped = n[k].card_stop ||
+@@ -526,5 +541,5 @@
+                    (n->start_use || n->sched_off);
+     n->pre_wait = p->paused || p->join_left_ms > 0;
+-    n->back_hold = p->back && s.back_age_ms < BACK_HOLD_MS;
++    n->back_hold = (p->back || n->back_again) && s.back_age_ms < BACK_HOLD_MS;
+     n->miss_now = n->at_start && p->need_reset && !p->relay && c->need_reset &&
+                   c->fault != FAULT_NONE && has_card;
+@@ -791,7 +806,7 @@
+     }
+ }
+-static void remember_back(const conn_state_t *p, conn_state_t *c)
+-{
+-    c->back = p->back && !c->relay && c->user != CARD_NONE &&
++static void remember_back(const conn_state_t *p, conn_state_t *c, const conn_now_t *n)
++{
++    c->back = (p->back || n->back_again) && !c->relay && c->user != CARD_NONE &&
+               (c->pending || c->paused || c->join_left_ms > 0 ||
+                (c->sched_hold && s.back_age_ms < BACK_HOLD_MS));
+@@ -861,5 +876,5 @@
+         c->sched_hold = can_wait && n[k].sched && !c->skip &&
+                         (c->user != CARD_NONE || c->owner != CARD_NONE);
+-        remember_back(&p.c[k], c);
++        remember_back(&p.c[k], c, &n[k]);
+         const bool waiting = c->pending || c->paused || n[k].join_hold || c->sched_hold ||
+                              (can_wait && c->lock);

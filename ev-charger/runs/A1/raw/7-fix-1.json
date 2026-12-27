@@ -1,0 +1,233 @@
+{
+ "prompt": "구현한 제어기를 써 본 사용자가 다음 문제를 신고했습니다. 제품 담당자가 모두 맞는 신고라고 확인했습니다. 이전 문서와 다르면 신고가 맞습니다. 모두 고쳐 주세요. 신고에 없는 동작은 바꾸지 마세요.\n\n1. 태양광을 기다리는 차는 남는 전기가 6A 이상으로 60초 이어지면 시작해야 합니다. 더 빨라도 늦어도 안 됩니다.\n   실제: relay_a=0인 시간이 10.0초 (기대: 59.4~60.6초)\n2. 태양광 충전 중에 구름으로 5분 버티고 해가 1분 넘게 났다가 다시 구름이 끼면, 이번에는 5분만 더 버티고 멈춰야 합니다. 10분을 새로 세면 안 됩니다.\n   실제: relay_a=1인 시간이 600.0초 (기대: 299.0~301.0초)\n3. 낮 12시에 카드(3번)를 대고 충전을 건 태양광 모드 차가 해가 모자라 한 번도 충전하지 못했습니다. 다음 날 12시(clock_min으로 24시간)가 되면 user_a가 0이 되고, 그 뒤 해가 나도 충전되면 안 됩니다. 11:59까지는 카드가 유효합니다.\n   실제: 2초를 기다려도 user_a=0가 되지 않고 user_a=3\n4. 차 쪽 여유가 10A뿐인 집(home_load_da=300)에서 보통 차 A와, 남는 전기가 충분한 태양광 차 B를 함께 충전하면 B가 10A를 다 받고 A는 쉬어야 합니다.\n   실제: 전원이 들어온 지 147.3초에 relay_a=1, offer_a_da=50, relay_b=1, offer_b_da=50 (이 구간 내내 relay_a=0, offer_a_da=0, relay_b=1, offer_b_da=100이어야 함)\n5. 차 쪽 여유가 32A인 집에서 보통 차 A와 태양광 차 B를 함께 충전하는데 남는 전기가 8A이면(solar_spare_da=80), 집 여유가 남아도 두 대 모두 8A로 충전해야 합니다.\n   실제: 전원이 들어온 지 142.3초에 relay_a=1, relay_b=1, offer_a_da=160, offer_b_da=80 (이 구간 내내 relay_a=1, relay_b=1, offer_a_da=80, offer_b_da=80이어야 함)",
+ "duration_api_ms": 356987,
+ "stop_reason": "end_turn",
+ "session_id": "5aef9a79-986f-45e6-804f-21286b49ffe7",
+ "total_cost_usd": 1.7828975999999996,
+ "usage": {
+  "input_tokens": 8,
+  "cache_creation_input_tokens": 23223,
+  "cache_read_input_tokens": 304364,
+  "output_tokens": 20257,
+  "output_tokens_details": {
+   "thinking_tokens": 10944
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 23223,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [
+   {
+    "input_tokens": 2,
+    "output_tokens": 985,
+    "cache_read_input_tokens": 115164,
+    "cache_creation_input_tokens": 1708,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 1708
+    },
+    "type": "message"
+   }
+  ],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "modelUsage": {
+  "<model>": {
+   "inputTokens": 20,
+   "outputTokens": 42894,
+   "thinkingTokens": 23191,
+   "cacheReadInputTokens": 625408,
+   "cacheCreationInputTokens": 99982,
+   "cacheCreationEphemeral5mInputTokens": 0,
+   "cacheCreationEphemeral1hInputTokens": 99982,
+   "webSearchRequests": 0,
+   "costUSD": 1.7828975999999996,
+   "contextWindow": 1000000,
+   "maxOutputTokens": 128000,
+   "canonicalModel": "<model>",
+   "provider": "firstParty",
+   "costBasis": "list"
+  }
+ },
+ "permission_denials": [],
+ "terminal_reason": "completed",
+ "fast_mode_state": "off",
+ "fast_mode_disabled_reason": "sdk_opt_in_required",
+ "subagent_stats": {
+  "spawned": 0,
+  "requested": {
+   "background": 0,
+   "foreground": 0,
+   "unset": 0
+  },
+  "started_in_background": 0,
+  "max_depth": 0,
+  "spawned_by_subagents": 0,
+  "completed": 0,
+  "failed": 0,
+  "killed": {
+   "parent": 0,
+   "user": 0,
+   "system": 0
+  },
+  "refused": {
+   "depth_limit": 0,
+   "concurrency_limit": 0,
+   "budget": 0
+  },
+  "by_type": {}
+ },
+ "safety_stops": 0,
+ "is_error": false,
+ "num_turns": 3,
+ "subtype": "success",
+ "api_error_status": null,
+ "result": "신고 5건을 모두 `controller.c`에서 고쳤습니다. 각 신고 상황을 시험으로 추가했고, 기존 시험까지 모두 통과합니다. 새 동작과 어긋나는 기존 태양광 시험의 기대값은 신고에 맞게 바꿨습니다.\n\n**고친 것**\n1. **태양광 대기:** 남는 전기가 6A 이상으로 60초 이어지면 시작합니다. 중간에 끊기면 처음부터 다시 잽니다. 시작 버튼을 누를 때 이미 6A 이상이면 전처럼 바로 시작합니다.\n2. **구름 버티기 10분:** 중간에 해가 나도 이어서 셉니다. 태양광이 모자라 멈추고 기다리게 되거나 충전을 새로 걸면 다시 10분입니다.\n3. **24시간 지난 카드:** 태양광이 모자라 한 번도 충전하지 못했으면, 충전을 건 시각이 다음 날 다시 될 때 카드와 충전 요청을 지웁니다.\n4. **여유가 모자란 집:** 보통 차는 쉬고 태양광 차가 여유를 다 받습니다. 보통 차가 충전 중이었다면 먼저 끊고 1초 뒤에 태양광 차를 붙입니다.\n5. **함께 충전할 때:** 보통 차도 태양광 차와 같은 전류로 맞춥니다.\n\n**스스로 판단한 것**\n- **4번의 기준:** 집 여유가 12A보다 적어 둘에게 6A씩 줄 수 없을 때 적용합니다. 12A 이상이 10초 이어지면 보통 차도 다시 충전합니다. 이렇게 쉰 것도 \"1시간에 세 번 쉬면 5분\" 횟수에 넣습니다.\n- **4번에서 구름이 낄 때:** 보통 차가 이미 쉬고 있으면, 태양광 차가 6A로 버티는 동안 계속 쉽니다. 태양광 차가 멈추면 보통 차가 이어받습니다.\n- **5번에서 구름이 낄 때:** 태양광 차가 6A로 버티는 동안 보통 차도 6A로 맞춥니다.\n- **3번의 시계 보정:** 시계가 60분 이내로 뒤로 가면 하루가 지난 것이 아니라 시계를 맞춘 것으로 봅니다.\n\n**확인이 필요한 점:** 예약 시간에 충전 중인 차도 4번과 5번에서는 보통 차로 봅니다. 그래서 옆에 태양광 차가 있으면 예약 충전이 쉬거나 느려질 수 있습니다. 예약 차를 먼저 충전해야 한다면 알려 주세요.",
+ "ttft_ms": 103905,
+ "type": "result",
+ "duration_ms": 180566,
+ "uuid": "57c9b33e-0402-4203-9809-dc58d3877bac",
+ "ttft_stream_ms": 490,
+ "time_to_request_ms": 35,
+ "time_to_request_phases_ms": {
+  "other": 2,
+  "system_prompt": 8,
+  "resume_other": 0,
+  "process_user_input": 1,
+  "input_attachments": 3,
+  "input_hooks": 1,
+  "conversation_append": 0,
+  "transcript_persist": 0,
+  "tool_pool_refresh": 1,
+  "init_message": 2,
+  "init_frame_send": 1,
+  "engine_pickup": 0,
+  "loop_entry": 1,
+  "message_prep": 1,
+  "model_config_wait": 0,
+  "autocompact": 0,
+  "request_announcements": 2,
+  "query_setup": 0,
+  "model_gates": 0,
+  "tool_schema_build": 5,
+  "message_normalization": 2,
+  "client_creation": 1,
+  "request_build": 4
+ },
+ "turn_start_resume_kind": "none",
+ "process_turn_index": 0,
+ "time_to_request_loop_lag_ms": 0,
+ "time_to_request_cpu_ms": 36,
+ "time_to_request_major_faults": 0,
+ "process_rss_mib_turn_start": 135,
+ "process_anon_mib_turn_start": 39,
+ "process_rss_mib_result": 151,
+ "process_anon_mib_result": 40,
+ "process_peak_rss_mib": 151,
+ "process_cpu_ms_turn": 1014,
+ "process_wall_ms_turn": 180566,
+ "tool_pool_build_count": 6,
+ "tool_pool_build_lapsed_count": 1,
+ "tool_pool_moved_at_lapse_count": 0,
+ "tool_pool_limit_ms": 30000,
+ "process_cpu_ms_streaming": 825,
+ "process_wall_ms_streaming": 159965,
+ "main_stream_count": 3,
+ "main_stream_event_count": 1347,
+ "main_stream_chunk_count": 1201,
+ "process_turn_states": {
+  "main_stream": {
+   "cpu_ms": 825,
+   "wall_ms": 159965,
+   "entries": 3
+  },
+  "tool": {
+   "cpu_ms": 82,
+   "wall_ms": 12835,
+   "entries": 2
+  },
+  "first_event_wait": {
+   "cpu_ms": 39,
+   "wall_ms": 7700,
+   "entries": 3
+  },
+  "before_first_request": {
+   "cpu_ms": 35,
+   "wall_ms": 34,
+   "entries": 1
+  },
+  "between_requests": {
+   "cpu_ms": 27,
+   "wall_ms": 27,
+   "entries": 2
+  },
+  "after_last_request": {
+   "cpu_ms": 6,
+   "wall_ms": 5,
+   "entries": 1
+  }
+ },
+ "input_attachments_detail": {
+  "slowest_producer": "skill_listing",
+  "slowest_producer_ms": 2,
+  "cpu_ms": 3,
+  "major_faults": 0,
+  "changed_files_reread": 0,
+  "setup_ms": 0,
+  "prompt_producers_ms": 0,
+  "ambient_start_ms": 0,
+  "ambient_wait_ms": 2,
+  "render_ms": 0,
+  "producers": 45,
+  "token_counts": 0
+ },
+ "tool_schema_build_detail": {
+  "betas_ms": 0,
+  "waits_ms": 1,
+  "placement_ms": 1,
+  "render_ms": 3,
+  "after_ms": 0,
+  "other_ms": 0,
+  "tools": 16,
+  "new_schemas": 16
+ },
+ "message_normalization_detail": {
+  "before_ms": 0,
+  "normalize_ms": 2,
+  "images_ms": 0,
+  "post_process_ms": 0,
+  "after_ms": 0,
+  "other_ms": 0,
+  "messages": 34,
+  "wire_messages": 15
+ },
+ "request_build_detail": {
+  "records_ms": 0,
+  "system_ms": 0,
+  "headers_ms": 1,
+  "cache_break_record_ms": 0,
+  "plans_ms": 1,
+  "retry_setup_ms": 0,
+  "sent_build_ms": 2,
+  "record_attempt_ms": 0,
+  "other_ms": 0,
+  "sent_build_safety_context_ms": 0,
+  "sent_build_cache_breakpoints_ms": 0,
+  "sent_build_surrogate_scan_ms": 0
+ },
+ "first_content_frame_ms": 490,
+ "time_to_request_from_spawn_ms": 7770108,
+ "warm_spare_claimed": false,
+ "flag_fetch_kick": "not_asked_warm",
+ "time_origin_ms": 1798204324341.7068,
+ "queued_turn_count": 0,
+ "result_index": 0,
+ "process_start_tuning": 0
+}

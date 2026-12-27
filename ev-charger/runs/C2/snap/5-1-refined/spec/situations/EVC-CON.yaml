@@ -1,0 +1,1309 @@
+EVC-CON-S103:
+  text: 차가 꽂혔지만 아직 준비가 안 됐는데 시작 버튼을 새로 누름. 충전하다가 쉬던 중은 아님. 예약은 둘 다 계속 꺼져 있음. 등록된 카드를 댄 지 5초이고 A는 잠겨 있지 않음. A에 앞서 등록된 카드는 없음 → 전기는 통하지 않고 기다리는 중 표시
+  given: {SchedOnA: false, SchedOnB: false, CarA: NotReady, StartBtnA: true, StopBtnA: false, pre(StartHeldA): false, pre(RelayA): false, pre(PausedA): false, CardId: 0, pre(PendCard): 7, pre(PendAge): 50,
+    pre(LockA): false, pre(SessionA): false, pre(OwnerA): 0}
+  expect: {SessionA: true, RelayA: false, OfferA: 0, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S104:
+  text: 시작 버튼을 누르고 30초 기다린 차가 충전을 요구함. 케이블은 16A이고 집 여유는 60A(한도 100A, 다른 제품 40A)이며 그동안 집 전기가 모자란 적이 없고 버튼은 누르지 않음. B에는 차가 없음. 예약은 둘 다 계속 꺼져 있음. A는 카드로 시작했고 아직 잠긴 적 없음 → 저절로 16A로 충전
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 160, HomeLimit: 1000, HomeLoad: 400, pre(CarA): NotReady,
+    pre(SessionA): true, pre(RelayA): false, pre(WaitCountA): 299, pre(HoldCountA): 0, pre(LongRestA): false, CarB: NoCar, CardId: 0, pre(LockA): false, pre(OwnerA): 7}
+  expect: {RelayA: true, OfferA: 160, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S105:
+  text: 충전 중 차가 준비 안 됨으로 바뀜. 시작 버튼은 누르지 않음. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음 → 끊기고 잠긴 채 기다리는 중 표시
+  given: {SchedOnA: false, SchedOnB: false, CarA: NotReady, StartBtnA: false, pre(SessionA): true, pre(RelayA): true, CardId: 0, pre(LockA): true, pre(OwnerA): 7}
+  expect: {SessionA: false, RelayA: false, OfferA: 0, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S106:
+  text: 완료 표시 중이던 차가 꽂힌 채 다시 충전을 요구함. 시작 버튼은 누르지 않음. 예약은 둘 다 계속 꺼져 있음. 카드를 대어 잠금은 풀려 있음 → 충전하지 않고 차가 꽂혀 있음 표시
+  given: {SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: false, pre(CarA): Full, pre(LampA): Done, pre(SessionA): false, CardId: 0, pre(LockA): false, pre(SchedOnA): false}
+  expect: {RelayA: false, OfferA: 0, LampA: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S107:
+  text: 16A를 내주는 중 17.1A가 4.9초(49주기) 이어지다가 16.0A로 내려옴. 집 여유는 60A(한도 100A, 다른 제품 40A)이고 버튼은 누르지 않음. B에는 차가 없음. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음 → 계속 충전하고 처음부터 다시 셈
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 160, HomeLimit: 1000, HomeLoad: 400, MeasA: 160, pre(OfferA): 160,
+    pre(OverCountA): 49, pre(RelayA): true, pre(SessionA): true, pre(RoomA): 600, CarB: NoCar, CardId: 0, pre(LockA): true, pre(OwnerA): 7}
+  expect: {OverCountA: 0, RelayA: true, OfferA: 160, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S108:
+  text: 과전류로 막 끊긴 다음 주기에 시작 버튼을 새로 누름. 케이블은 16A이고 집 여유는 60A(한도 100A, 다른 제품 40A)이며 길게 쉬는 중이 아니고 차가 충전을 요구함. B에는 차가 없음. 예약은 둘 다 계속 꺼져 있음. 카드를 다시 대지 않았고 아직 잠겨 있음 → 쉬는 시간 없이 바로 다시 충전
+  given: {SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: true, StopBtnA: false, CableA: 160, HomeLimit: 1000, HomeLoad: 400, pre(StartHeldA): false, pre(OverCountA): 51, pre(SessionA): false,
+    pre(RelayA): false, pre(LongRestA): false, CarB: NoCar, CardId: 0, pre(LockA): true, pre(OwnerA): 7}
+  expect: {RelayA: true, OfferA: 160, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S109:
+  text: 차를 꽂자마자 다 찼다고 함. 충전한 적 없음 → 전기는 통하지 않고 완료 표시
+  given: {CarA: Full, pre(CarA): NoCar, pre(RelayA): false}
+  expect: {RelayA: false, OfferA: 0, LampA: Done}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S110:
+  text: 16A를 내주는 중 측정 전류가 정확히 17.0A → 과전류로 세지 않음
+  given: {MeasA: 170, pre(OfferA): 160, pre(RelayA): true}
+  expect: {OverCountA: 0}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S111:
+  text: 16A를 내주는 중 17.1A가 50주기(5.0초)째 이어짐. 집 여유는 60A(한도 100A, 다른 제품 40A)이고 차는 계속 충전을 요구하고 버튼은 누르지 않음. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음 → 아직 끊지 않음
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CableA: 160, CarA: Request, HomeLimit: 1000, HomeLoad: 400, MeasA: 171, StartBtnA: false, StopBtnA: false, pre(OfferA): 160,
+    pre(OverCountA): 49, pre(RelayA): true, pre(SessionA): true, CardId: 0, pre(LockA): true, pre(OwnerA): 7}
+  expect: {LampA: Charging, OverCountA: 50, RelayA: true}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S112:
+  text: 16A를 내주는 중 17.1A가 51주기(5.1초)째 이어짐. 차는 계속 충전을 요구함. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음 → 끊기고 잠긴 채 기다리는 중 표시
+  given: {SchedOnA: false, SchedOnB: false, CarA: Request, MeasA: 171, pre(OfferA): 160, pre(OverCountA): 50, pre(RelayA): true, pre(SessionA): true, CardId: 0, pre(LockA): true, pre(OwnerA): 7}
+  expect: {LampA: Waiting, OfferA: 0, OverCountA: 51, RelayA: false}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S113:
+  text: 충전한 적 없이 직전 주기까지 준비 안 됨이던 차가 시작한 지 60.1초가 지난 주기에 충전을 요구함. 버튼은 누르지 않음. 예약은 둘 다 계속 꺼져 있음. 잠긴 적 없음 → 취소되어 충전하지 않고 차가 꽂혀 있음 표시
+  given: {pre(AutoReqA): false, SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: false, pre(CarA): NotReady, pre(RelayA): false, pre(SessionA): true, pre(PausedA): false, pre(WaitCountA): 600,
+    CardId: 0, pre(LockA): false, pre(OwnerA): 7}
+  expect: {LampA: Plugged, OfferA: 0, RelayA: false, SessionA: false}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S115:
+  text: 전원을 켠 첫 주기에 시작 버튼이 이미 눌려 있고 차가 충전을 요구함. 예약은 둘 다 계속 꺼져 있음 → 충전하지 않고 차가 꽂혀 있음 표시
+  given: {SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: true, StopBtnA: false, pre(RelayA): false, pre(SessionA): false, pre(StartHeldA): true, pre(LockA): false, pre(OwnerA): 0, CardId: 0}
+  expect: {LampA: Plugged, OfferA: 0, RelayA: false}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S1:
+  given: {CarA: NoCar, StartBtnA: true, StopBtnA: false, MeasA: 71, pre(StartHeldA): false, pre(OverCountA): 24, pre(OfferA): 60}
+  expect: {SessionA: false, OverCountA: 25, LampA: Dark}
+  status: 자동 보관
+EVC-CON-S2:
+  given: {CarA: NotReady, StartBtnA: false, StopBtnA: false, MeasA: 71, pre(StartHeldA): false, pre(OverCountA): 24, pre(OfferA): 60}
+  expect: {SessionA: false, OverCountA: 25}
+  status: 자동 보관
+EVC-CON-S5:
+  given: {CarA: Request, StartBtnA: true, StopBtnA: false, MeasA: 71, pre(StartHeldA): false, pre(OverCountA): 50, pre(OfferA): 60}
+  expect: {SessionA: false, OverCountA: 51}
+  status: 자동 보관
+EVC-CON-S6:
+  given: {RelayA: true, OfferA: 60}
+  expect: allowed
+  status: 자동 보관
+EVC-CON-S10:
+  given: {pre(WaitCountA): 601}
+  expect: {WaitCountA: 0}
+  status: 자동 보관
+EVC-CON-S118:
+  text: 집 한도 40A에서 충전 중 다른 전기 제품이 34.0A를 써서 여유가 정확히 6A. B에는 차가 없음. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음 → 6A로 줄여 계속 충전
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, HomeLimit: 400, pre(RelayA): true, pre(SessionA): true,
+    pre(OverCountA): 0, HomeLoad: 340, MeasA: 60, pre(OfferA): 60, pre(RoomA): 60, CarB: NoCar, CardId: 0, pre(LockA): true, pre(OwnerA): 7}
+  expect: {RelayA: true, OfferA: 60, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S120:
+  text: 집 한도 40A에서 다른 전기 제품이 35A를 쓰는데 시작 버튼을 새로 누름. 차는 충전을 요구함. 예약은 둘 다 계속 꺼져 있음. 등록된 카드를 댄 지 5초이고 A는 잠겨 있지 않음. A에 앞서 등록된 카드는 없음 → 신청만 받고 기다리는 중 표시
+  given: {SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: true, StopBtnA: false, HomeLimit: 400, HomeLoad: 350, pre(StartHeldA): false, pre(SessionA): false, pre(RelayA): false, CardId: 0, pre(PendCard): 7,
+    pre(PendAge): 50, pre(LockA): false, pre(OwnerA): 0}
+  expect: {SessionA: true, RelayA: false, OfferA: 0, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S121:
+  text: 집 전기가 모자라 쉬던 중 여유가 돌아온 지 5초째. 한도 40A이고 다른 전기 제품은 10A이며 차는 충전을 요구함. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음 → 아직 기다림
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, HomeLimit: 400, pre(CarA): Request, pre(RelayA): false,
+    pre(SessionA): true, pre(PausedA): true, HomeLoad: 100, pre(HoldCountA): 51, CardId: 0, pre(LockA): true, pre(OwnerA): 7}
+  expect: {SessionA: true, RelayA: false, OfferA: 0, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S122:
+  text: 집 전기가 모자라 쉬던 중 여유가 돌아온 지 10초째이고 1시간 안에 세 번째 쉼이 아님. 한도 40A이고 다른 전기 제품은 10A이며 버튼은 누르지 않음. B에는 차가 없음. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음 → 저절로 30A로 이어서 충전
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, HomeLimit: 400, pre(CarA): Request, pre(RelayA): false,
+    pre(SessionA): true, pre(PausedA): true, HomeLoad: 100, pre(HoldCountA): 1, pre(LongRestA): false, CarB: NoCar, CardId: 0, pre(LockA): true, pre(OwnerA): 7}
+  expect: {RelayA: true, OfferA: 300, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S123:
+  text: 한도 40A에서 20A로 충전 중 집 전류 센서가 처음으로 범위를 벗어난 값(-0.1A)을 줌. 마지막 정상값은 20A. B에는 차가 없음. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음 → 끊지 않고 마지막 정상값으로 20A를 계속 내줌
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, HomeLimit: 400, pre(RelayA): true, pre(SessionA): true,
+    pre(OverCountA): 0, HomeLoad: -1, MeasA: 200, pre(OfferA): 200, pre(LastLoad): 200, pre(BadCount): 0, pre(RoomA): 200, CarB: NoCar, CardId: 0, pre(LockA): true, pre(OwnerA): 7}
+  expect: {RelayA: true, OfferA: 200, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S124:
+  text: 충전하다가 집 전기가 모자라 쉬는 중에 차가 준비 안 됨으로 바뀜. 버튼은 누르지 않음. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음 → 신청을 살려 두고 기다리는 중 표시
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: NotReady, StartBtnA: false, StopBtnA: false, pre(CarA): Request, pre(SessionA): true, pre(RelayA): false, pre(PausedA): true,
+    CardId: 0, pre(LockA): true, pre(OwnerA): 7}
+  expect: {SessionA: true, PausedA: true, RelayA: false, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S117:
+  text: 집 한도 40A에서 케이블 32A로 32A를 쓰며 충전 중 다른 전기 제품이 8A에서 20A로 늚. B에는 차가 없음. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음 → 끊지 않고 그 주기에 20A로 줄임
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, HomeLimit: 400, pre(RelayA): true, pre(SessionA): true,
+    pre(OverCountA): 0, HomeLoad: 200, pre(HomeLoad): 80, MeasA: 320, pre(OfferA): 320, pre(RoomA): 320, CarB: NoCar, CardId: 0, pre(LockA): true, pre(OwnerA): 7}
+  expect: {RelayA: true, OfferA: 200, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S119:
+  text: 집 한도 40A에서 충전 중 다른 전기 제품이 34.1A를 써서 여유가 5.9A. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음 → 바로 끊고 신청을 살려 둔 채 기다리는 중 표시
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, HomeLimit: 400, pre(RelayA): true, pre(SessionA): true,
+    pre(OverCountA): 0, HomeLoad: 341, MeasA: 60, pre(OfferA): 60, pre(RoomA): 60, CardId: 0, pre(LockA): true, pre(OwnerA): 7}
+  expect: {SessionA: true, RelayA: false, OfferA: 0, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S125:
+  text: 집 한도 40A에서 다른 전기 제품이 20A이고 차에 20A를 내주는데 차가 20.5A를 씀. B에는 차가 없음. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음 → 과전류로 세지 않고 20A로 계속 충전
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, HomeLimit: 400, pre(RelayA): true, pre(SessionA): true,
+    HomeLoad: 200, MeasA: 205, pre(OfferA): 200, pre(RoomA): 200, CarB: NoCar, CardId: 0, pre(LockA): true, pre(OwnerA): 7}
+  expect: {OverCountA: 0, RelayA: true, OfferA: 200, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S126:
+  text: 한도 40A에서 20A로 충전 중 다른 전기 제품이 20A에서 10A로 줆. B에는 차가 없음. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음 → 그 주기에 20.1A로 올림 (1초에 1.0A씩 올라 10초 뒤 30A)
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, HomeLimit: 400, pre(RelayA): true, pre(SessionA): true,
+    pre(OverCountA): 0, HomeLoad: 100, MeasA: 200, pre(OfferA): 200, pre(RoomA): 200, CarB: NoCar, CardId: 0, pre(LockA): true, pre(OwnerA): 7}
+  expect: {RelayA: true, OfferA: 201}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S127:
+  text: 충전 중 센서의 정상값이 60.1초째 없음. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음 → 끊고 신청을 살려 둔 채 기다리는 중 표시
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, HomeLimit: 400, pre(RelayA): true, pre(SessionA): true,
+    pre(OverCountA): 0, HomeLoad: -1, MeasA: 200, pre(OfferA): 200, pre(BadCount): 600, pre(RoomA): 200, CardId: 0, pre(LockA): true, pre(OwnerA): 7}
+  expect: {SessionA: true, RelayA: false, OfferA: 0, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S128:
+  text: 켜진 뒤 센서의 정상값이 한 번도 없었는데 시작 버튼을 새로 누름. 차는 충전을 요구함. 예약은 둘 다 계속 꺼져 있음. 등록된 카드를 댄 지 5초이고 A는 잠겨 있지 않음. A에 앞서 등록된 카드는 없음 → 충전하지 않고 기다리는 중 표시
+  given: {SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: true, StopBtnA: false, HomeLoad: -1, pre(StartHeldA): false, pre(SessionA): false, pre(RelayA): false, pre(BadCount): 601, CardId: 0,
+    pre(PendCard): 7, pre(PendAge): 50, pre(LockA): false, pre(OwnerA): 0}
+  expect: {SessionA: true, RelayA: false, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S129:
+  text: 센서가 30초째 이상하고 마지막 정상값은 10A, 한도는 40A인데 시작 버튼을 새로 누름. 케이블은 32A이고 차는 충전을 요구하며 길게 쉬는 중이 아님. B에는 차가 없음. 예약은 둘 다 계속 꺼져 있음. 등록된 카드를 댄 지 5초이고 A는 잠겨 있지 않음. A에 앞서 등록된 카드는 없음 → 마지막 정상값을 믿고 30A로 충전
+  given: {SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: true, StopBtnA: false, CableA: 320, HomeLimit: 400, HomeLoad: -1, pre(LastLoad): 100, pre(BadCount): 299, pre(StartHeldA): false, pre(SessionA): false,
+    pre(RelayA): false, pre(LongRestA): false, CarB: NoCar, CardId: 0, pre(PendCard): 7, pre(PendAge): 50, pre(LockA): false, pre(OwnerA): 0}
+  expect: {RelayA: true, OfferA: 300, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S130:
+  text: 50분 전과 20분 전에 쉬었던 차가 충전 중 집 전기가 모자라 다시 쉼. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음 → 세 번째이므로 5분은 쉼
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, HomeLimit: 400, pre(RelayA): true, pre(SessionA): true,
+    pre(OverCountA): 0, HomeLoad: 341, MeasA: 60, pre(OfferA): 60, pre(RestAge1A): 11999, pre(RestAge2A): 29999, pre(RoomA): 60, CardId: 0, pre(LockA): true, pre(OwnerA): 7}
+  expect: {LongRestA: true, RestAge1A: 0, RelayA: false, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S131:
+  text: 1시간 안에 세 번째로 쉬기 시작한 지 4분 59.9초. 여유는 오래전에 돌아왔고 차는 충전을 요구함. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음 → 아직 기다림
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, HomeLimit: 400, pre(CarA): Request, pre(RelayA): false,
+    pre(SessionA): true, pre(PausedA): true, HomeLoad: 100, pre(HoldCountA): 0, pre(LongRestA): true, pre(RestAge1A): 2998, CardId: 0, pre(LockA): true, pre(OwnerA): 7}
+  expect: {SessionA: true, RelayA: false, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S132:
+  text: 1시간 안에 세 번째로 쉬기 시작한 지 5분. 한도 40A이고 다른 전기 제품은 10A이며 여유가 돌아온 지 10초가 넘었고 차는 충전을 요구함. B에는 차가 없음. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음 → 저절로 30A로 충전
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, HomeLimit: 400, pre(CarA): Request, pre(RelayA): false,
+    pre(SessionA): true, pre(PausedA): true, HomeLoad: 100, pre(HoldCountA): 0, pre(LongRestA): true, pre(RestAge1A): 2999, CarB: NoCar, CardId: 0, pre(LockA): true, pre(OwnerA): 7}
+  expect: {RelayA: true, OfferA: 300, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S133:
+  text: 1시간 안에 세 번째로 쉬기 시작한 지 2분에 주인이 카드로 멈췄다가 시작 버튼을 새로 누름. 차는 충전을 요구함. B에는 차가 없음. 예약은 둘 다 계속 꺼져 있음. A는 카드로 멈춰 풀렸고 카드를 다시 댄 지 5초 → 5분이 될 때까지 기다리는 중 표시
+  given: {SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: true, StopBtnA: false, pre(StartHeldA): false, pre(SessionA): false, pre(RelayA): false, pre(LongRestA): true, pre(RestAge1A): 1199,
+    CarB: NoCar, CardId: 0, pre(PendCard): 7, pre(PendAge): 50, pre(LockA): false, pre(OwnerA): 7}
+  expect: {SessionA: true, RelayA: false, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S4:
+  given: {CableA: 190, HomeLimit: 500, LastLoad: 339, RelayA: true, OfferA: 160, pre(RelayA): false}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S19:
+  given: {HomeLoad: 0}
+  expect: {LastLoad: 0, BadCount: 0}
+  status: 자동 보관
+EVC-CON-S20:
+  given: {HomeLoad: 1001, pre(LastLoad): 500, pre(BadCount): 299}
+  expect: {LastLoad: 500, BadCount: 300}
+  status: 자동 보관
+EVC-CON-S22:
+  given: {HomeLimit: 500, SessionA: true, LastLoad: 440, BadCount: 300, HoldCountA: 50, pre(HoldCountA): 50}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S23:
+  given: {CarA: NotReady, RestAge1A: 100, pre(RestAge1A): 100}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S24:
+  given: {CarA: NotReady, RestAge2A: 100, pre(RestAge2A): 100}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S26:
+  given: {CarA: NoCar, BadCount: 601, LongRestA: false}
+  expect: allowed
+  status: 자동 보관
+EVC-CON-S28:
+  given: {CarA: NoCar, HomeLimit: 500, LastLoad: 440, LongRestA: false}
+  expect: allowed
+  status: 자동 보관
+EVC-CON-S31:
+  given: {CarA: NoCar, OverCountA: 51, LongRestA: false}
+  expect: allowed
+  status: 자동 보관
+EVC-CON-S32:
+  given: {CarA: NotReady, OverCountA: 51, LongRestA: false, pre(LongRestA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S33:
+  given: {CarA: Request, StopBtnA: false, HomeLimit: 500, SessionA: true, OverCountA: 25, LastLoad: 500, PausedA: false, RelayA: false, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S34:
+  given: {CarA: NotReady, SessionA: true, BadCount: 601, PausedA: false, RelayA: false, pre(PausedA): false}
+  expect: allowed
+  status: 자동 보관
+EVC-CON-S35:
+  given: {CarA: Request, StopBtnA: false, SessionA: true, OverCountA: 25, BadCount: 601, PausedA: false, RelayA: false, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S36:
+  given: {HomeLimit: 500, SessionA: true, LastLoad: 440, BadCount: 300, PausedA: false, RelayA: false, pre(PausedA): false}
+  expect: allowed
+  status: 자동 보관
+EVC-CON-S37:
+  given: {CarA: Request, StopBtnA: false, HomeLimit: 500, SessionA: true, OverCountA: 25, LastLoad: 441, PausedA: false, RelayA: false, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S38:
+  given: {CarA: NotReady, SessionA: true, OverCountA: 50, PausedA: false, RelayA: false, pre(PausedA): false}
+  expect: allowed
+  status: 자동 보관
+EVC-CON-S39:
+  given: {CarA: Request, StopBtnA: false, HomeLimit: 500, SessionA: true, OverCountA: 50, LastLoad: 500, PausedA: false, RelayA: false, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S16:
+  given: {CableA: 190, RoomA: 161, RelayA: true, OfferA: 160}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S40:
+  given: {HomeLimit: 500, LastLoad: 1, RoomA: 500, RelayA: true, pre(RelayA): false}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S301:
+  text: 충전 중에 집 한도 입력이 5A로 들어옴. 다른 전기 제품은 0A, 케이블은 32A, 20A로 충전 중이었고 B에는 차가 없음. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음 → 한도를 20A로 보고 20A로 계속 충전
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, pre(RelayA): true, pre(SessionA): true, CarB: NoCar,
+    HomeLimit: 50, HomeLoad: 0, MeasA: 200, pre(OfferA): 200, pre(RoomA): 200, pre(OverCountA): 0, CardId: 0, pre(LockA): true, pre(OwnerA): 7}
+  expect: {RelayA: true, OfferA: 200}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S302:
+  text: 집 한도 입력이 정확히 10.0A이고 10A로 충전 중. 다른 전기 제품은 0A이고 B에는 차가 없음. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음 → 10A로 계속 충전
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, pre(RelayA): true, pre(SessionA): true, CarB: NoCar,
+    HomeLimit: 100, HomeLoad: 0, MeasA: 100, pre(OfferA): 100, pre(RoomA): 100, pre(OverCountA): 0, CardId: 0, pre(LockA): true, pre(OwnerA): 7}
+  expect: {RelayA: true, OfferA: 100}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S303:
+  text: 충전하다가 집 여유가 모자라 쉬는 중에 시작 버튼을 새로 누름. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음 → 신청이 취소되고 잠긴 채 기다리는 중 표시
+  given: {SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: true, StopBtnA: false, pre(StartHeldA): false, pre(PausedA): true, CardId: 0, pre(LockA): true, pre(OwnerA): 7}
+  expect: {SessionA: false, RelayA: false, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S201:
+  text: 집 한도 40A, 다른 제품 10A, 두 케이블 32A. A가 혼자 30A로 충전 중인데 B에서 시작 버튼을 누름. 예약은 둘 다 계속 꺼져 있음. 두 차 모두 다 찬 적이 없음. A는 카드 7로 시작해 잠겨 있음. 등록된 카드를 댄 지 5초이고 B는 잠겨 있지 않음. B에 앞서 등록된 카드는 없음 → A를 바로 15A로 낮추고 B는 1초 뒤에
+    붙임
+  given: {pre(YieldCountA): 0, pre(YieldCountB): 0, pre(WasFullA): false, pre(WasFullB): false, pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: false,
+    StopBtnA: false, CableA: 320, CarB: Request, StartBtnB: true, StopBtnB: false, CableB: 320, pre(RelayA): true, pre(SessionA): true, pre(RelayB): false, HomeLimit: 400, HomeLoad: 100, MeasA: 300, pre(OfferA): 300,
+    pre(RoomA): 300, pre(OverCountA): 0, pre(OverCountB): 0, pre(StartHeldB): false, pre(PausedB): false, pre(Both): false, pre(SessionB): false, pre(LongRestB): false, CardId: 0, pre(LockA): true, pre(OwnerA): 7,
+    pre(PendCard): 8, pre(PendAge): 50, pre(LockB): false, pre(OwnerB): 0}
+  expect: {OfferA: 150, RelayA: true, RelayB: false, LampB: Waiting, JoinWait: 10}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S202:
+  text: 집 한도 60A, 다른 제품 0A, 케이블은 A 32A와 B 16A. A가 32A로 충전 중인데 B에서 시작 버튼을 누름. 예약은 둘 다 계속 꺼져 있음. 두 차 모두 다 찬 적이 없음. A는 카드 7로 시작해 잠겨 있음. 등록된 카드를 댄 지 5초이고 B는 잠겨 있지 않음. B에 앞서 등록된 카드는 없음 → A를 바로 16A로 낮추고 B는 1초
+    뒤에 붙임
+  given: {pre(YieldCountA): 0, pre(YieldCountB): 0, pre(WasFullA): false, pre(WasFullB): false, pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: false,
+    StopBtnA: false, CableA: 320, CarB: Request, StartBtnB: true, StopBtnB: false, CableB: 160, pre(RelayA): true, pre(SessionA): true, pre(RelayB): false, HomeLimit: 600, HomeLoad: 0, MeasA: 320, pre(OfferA): 320,
+    pre(RoomA): 600, pre(OverCountA): 0, pre(OverCountB): 0, pre(StartHeldB): false, pre(PausedB): false, pre(Both): false, pre(SessionB): false, pre(LongRestB): false, CardId: 0, pre(LockA): true, pre(OwnerA): 7,
+    pre(PendCard): 8, pre(PendAge): 50, pre(LockB): false, pre(OwnerB): 0}
+  expect: {OfferA: 160, RelayB: false, JoinWait: 10}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S203:
+  text: 집 한도 40A, 남는 것이 10A. A가 혼자 10A로 충전 중인데 B에서 시작 버튼을 누름. 예약은 둘 다 계속 꺼져 있음. 두 차 모두 다 찬 적이 없음. A는 카드 7로 시작해 잠겨 있음. 등록된 카드를 댄 지 5초이고 B는 잠겨 있지 않음. B에 앞서 등록된 카드는 없음 → A를 바로 5A로 낮추고 B는 1초 뒤에 붙임
+  given: {pre(YieldCountA): 0, pre(YieldCountB): 0, pre(WasFullA): false, pre(WasFullB): false, pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: false,
+    StopBtnA: false, CableA: 320, CarB: Request, StartBtnB: true, StopBtnB: false, CableB: 320, pre(RelayA): true, pre(SessionA): true, pre(RelayB): false, HomeLimit: 400, HomeLoad: 300, MeasA: 100, pre(OfferA): 100,
+    pre(RoomA): 100, pre(OverCountA): 0, pre(OverCountB): 0, pre(StartHeldB): false, pre(PausedB): false, pre(Both): false, pre(SessionB): false, pre(LongRestB): false, CardId: 0, pre(LockA): true, pre(OwnerA): 7,
+    pre(PendCard): 8, pre(PendAge): 50, pre(LockB): false, pre(OwnerB): 0}
+  expect: {OfferA: 50, RelayA: true, LampA: Charging, RelayB: false, JoinWait: 10}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S204:
+  text: 둘이 10A씩 충전 중 다른 제품이 늘어 남는 것이 정확히 12.0A가 됨. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음. B는 카드 8로 시작해 잠겨 있음 → 둘 다 6A로 줄여 계속 충전
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, CarB: Request, StartBtnB: false, StopBtnB: false, CableB: 320,
+    pre(RelayA): true, pre(SessionA): true, pre(RelayB): true, pre(SessionB): true, HomeLimit: 400, HomeLoad: 280, pre(RoomA): 100, pre(RoomB): 100, pre(OfferA): 100, pre(OfferB): 100, MeasA: 100, MeasB: 100,
+    CardId: 0, pre(LockA): true, pre(OwnerA): 7, pre(LockB): true, pre(OwnerB): 8}
+  expect: {OfferA: 60, OfferB: 60}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S205:
+  text: 둘이 6A씩 충전 중 다른 제품이 늘어 남는 것이 11.9A가 됨. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음. B는 카드 8로 시작해 잠겨 있음 → 둘 다 5.9A로 계속 충전
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, CarB: Request, StartBtnB: false, StopBtnB: false, CableB: 320,
+    pre(RelayA): true, pre(SessionA): true, pre(RelayB): true, pre(SessionB): true, HomeLimit: 400, HomeLoad: 281, pre(RoomA): 60, pre(RoomB): 60, pre(OfferA): 60, pre(OfferB): 60, MeasA: 60, MeasB: 60,
+    CardId: 0, pre(LockA): true, pre(OwnerA): 7, pre(LockB): true, pre(OwnerB): 8}
+  expect: {OfferA: 59, OfferB: 59, LampA: Charging, LampB: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S206:
+  text: 집 한도 40A, 다른 제품 10A, 두 케이블 32A에서 둘이 15A씩 충전 중 B를 시작한 카드 8을 새로 댐. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음 → B만 끊기고 A는 15.1A부터 1초에 1A씩 올라감
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, CarB: Request, StartBtnB: false, CableB: 320, pre(RelayA): true,
+    pre(SessionA): true, pre(RelayB): true, pre(SessionB): true, HomeLimit: 400, HomeLoad: 100, pre(RoomA): 150, pre(RoomB): 150, pre(OfferA): 150, pre(OfferB): 150, MeasA: 150, MeasB: 150, CardId: 8, pre(LockA): true,
+    pre(OwnerA): 7, pre(LockB): true, pre(OwnerB): 8, pre(CardHeld): 0}
+  expect: {RelayB: false, OfferB: 0, RelayA: true, OfferA: 151, LockB: false}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S207:
+  text: 집 한도 40A, 다른 제품 10A, 케이블 32A. A가 1시간 안에 세 번째로 쉬기 시작한 지 2분(5분을 채워야 함). B에서 새로 시작. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음. 등록된 카드를 댄 지 5초이고 B는 잠겨 있지 않음. B에 앞서 등록된 카드는 없음 → B는 바로 30A로 시작하고 A만 기다림
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, CarB: Request, StartBtnB: true, StopBtnB: false, CableB: 320,
+    pre(CarA): Request, pre(SessionA): true, pre(RelayA): false, pre(RelayB): false, HomeLimit: 400, HomeLoad: 100, pre(LongRestA): true, pre(RestAge1A): 1199, pre(OverCountA): 0, pre(OverCountB): 0, pre(StartHeldB): false,
+    pre(PausedB): false, pre(SessionB): false, pre(LongRestB): false, CardId: 0, pre(LockA): true, pre(OwnerA): 7, pre(PendCard): 8, pre(PendAge): 50, pre(LockB): false, pre(OwnerB): 0}
+  expect: {RelayA: false, LampA: Waiting, RelayB: true, OfferB: 300}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S208:
+  text: 집 한도 40A, 다른 제품 10A, 두 케이블 32A. B가 5분 쉬는 중에 정지됐고 2분째인데 A가 혼자 30A로 충전 중. B에서 다시 시작. 예약은 둘 다 계속 꺼져 있음. 두 차 모두 다 찬 적이 없음. A는 카드 7로 시작해 잠겨 있음. B는 카드로 멈춰 풀렸고 카드를 다시 댄 지 5초 → B는 5분을 더 기다리지 않음. A를 바로 15A로
+    낮추고 B는 1초 뒤에 붙임
+  given: {pre(YieldCountA): 0, pre(YieldCountB): 0, pre(WasFullA): false, pre(WasFullB): false, pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: false,
+    StopBtnA: false, CableA: 320, CarB: Request, StartBtnB: true, StopBtnB: false, CableB: 320, pre(RelayA): true, pre(SessionA): true, pre(RelayB): false, HomeLimit: 400, HomeLoad: 100, MeasA: 300, pre(OfferA): 300,
+    pre(RoomA): 300, pre(LongRestB): true, pre(RestAge1B): 1199, pre(OverCountA): 0, pre(OverCountB): 0, pre(StartHeldB): false, pre(PausedB): false, pre(Both): false, pre(SessionB): false, CardId: 0, pre(LockA): true,
+    pre(OwnerA): 7, pre(PendCard): 8, pre(PendAge): 50, pre(LockB): false, pre(OwnerB): 8}
+  expect: {OfferA: 150, RelayB: false, LongRestB: false, JoinWait: 10}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S209:
+  text: 집 한도 40A, 다른 제품 0A, 케이블 32A로 둘이 20A씩 충전 중 두 차가 모두 21A를 써서 집 전체가 42A. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음. B는 카드 8로 시작해 잠겨 있음 → 끊지 않고 20A씩 계속 충전
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, CarB: Request, StartBtnB: false, StopBtnB: false, CableB: 320,
+    pre(RelayA): true, pre(SessionA): true, pre(RelayB): true, pre(SessionB): true, HomeLimit: 400, HomeLoad: 0, pre(RoomA): 200, pre(RoomB): 200, pre(OfferA): 200, pre(OfferB): 200, MeasA: 210, MeasB: 210,
+    CardId: 0, pre(LockA): true, pre(OwnerA): 7, pre(LockB): true, pre(OwnerB): 8}
+  expect: {OfferA: 200, OfferB: 200, OverCountA: 0, OverCountB: 0}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S210:
+  text: 시작할 때부터 집 전기가 모자라 한 번도 충전하지 못하고 기다리는 중에 시작 버튼을 다시 누름. 여유는 아직 5A. 예약은 둘 다 계속 꺼져 있음. A는 카드로 시작했고 아직 잠긴 적 없음 → 취소되지 않고 계속 기다리는 중 표시
+  given: {SchedOnA: false, SchedOnB: false, CarA: Request, StartBtnA: true, StopBtnA: false, HomeLimit: 400, HomeLoad: 350, pre(SessionA): true, pre(RelayA): false, pre(StartHeldA): false, pre(PausedA): false,
+    CardId: 0, pre(LockA): false, pre(OwnerA): 7}
+  expect: {SessionA: true, RelayA: false, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S211:
+  text: A를 15A로 낮춘 지 1초. 집 한도 40A, 다른 제품 10A, 두 케이블 32A. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음. B는 카드로 시작했고 아직 잠긴 적 없음 → B를 15A로 붙여 둘 다 15A
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, CarB: Request, StartBtnA: false, StartBtnB: false, StopBtnA: false, StopBtnB: false, CableA: 320, CableB: 320,
+    HomeLimit: 400, HomeLoad: 100, MeasA: 150, pre(OfferA): 150, pre(RoomA): 150, pre(RelayA): true, pre(SessionA): true, pre(RelayB): false, pre(SessionB): true, pre(CarB): Request, pre(Both): true, pre(JoinWait): 1,
+    pre(OverCountA): 0, pre(HoldCountB): 0, pre(LongRestB): false, CardId: 0, pre(LockA): true, pre(OwnerA): 7, pre(LockB): false, pre(OwnerB): 8}
+  expect: {OfferA: 150, OfferB: 150, RelayB: true}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S212:
+  text: A를 16A로 낮춘 지 1초. 집 한도 60A, 다른 제품 0A, 케이블은 A 32A와 B 16A. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음. B는 카드로 시작했고 아직 잠긴 적 없음 → 둘 다 16A
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, CarB: Request, StartBtnA: false, StartBtnB: false, StopBtnA: false, StopBtnB: false, CableA: 320, CableB: 160,
+    HomeLimit: 600, HomeLoad: 0, MeasA: 160, pre(OfferA): 160, pre(RoomA): 160, pre(RelayA): true, pre(SessionA): true, pre(RelayB): false, pre(SessionB): true, pre(CarB): Request, pre(Both): true, pre(JoinWait): 1,
+    pre(OverCountA): 0, pre(HoldCountB): 0, pre(LongRestB): false, CardId: 0, pre(LockA): true, pre(OwnerA): 7, pre(LockB): false, pre(OwnerB): 8}
+  expect: {OfferA: 160, OfferB: 160}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S213:
+  text: 집 한도 40A, 남는 것이 10A. A를 5A로 낮춘 지 1초. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음. B는 카드로 시작했고 아직 잠긴 적 없음 → 둘 다 5A로 충전하고 둘 다 충전 중 표시
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, CarB: Request, StartBtnA: false, StartBtnB: false, StopBtnA: false, StopBtnB: false, CableA: 320, CableB: 320,
+    HomeLimit: 400, HomeLoad: 300, MeasA: 50, pre(OfferA): 50, pre(RoomA): 50, pre(RelayA): true, pre(SessionA): true, pre(RelayB): false, pre(SessionB): true, pre(CarB): Request, pre(Both): true, pre(JoinWait): 1,
+    pre(OverCountA): 0, pre(HoldCountB): 0, pre(LongRestB): false, CardId: 0, pre(LockA): true, pre(OwnerA): 7, pre(LockB): false, pre(OwnerB): 8}
+  expect: {OfferA: 50, OfferB: 50, LampA: Charging, LampB: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S214:
+  text: 함께 쉬던 두 대의 여유가 돌아온 지 10초(남는 것 30A). 예약은 둘 다 계속 꺼져 있음. 두 차 모두 다 찬 적이 없음. A는 카드 7로 시작해 잠겨 있음. B는 카드 8로 시작해 잠겨 있음 → A만 먼저 붙고 B는 10초를 더 기다림
+  given: {pre(YieldCountA): 0, pre(YieldCountB): 0, pre(WasFullA): false, pre(WasFullB): false, pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, CarB: Request,
+    StartBtnA: false, StartBtnB: false, StopBtnA: false, StopBtnB: false, CableA: 320, CableB: 320, HomeLimit: 400, HomeLoad: 100, pre(CarA): Request, pre(CarB): Request, pre(SessionA): true, pre(SessionB): true,
+    pre(RelayA): false, pre(RelayB): false, pre(PausedA): true, pre(PausedB): true, pre(HoldCountA): 1, pre(HoldCountB): 1, pre(LongRestA): false, pre(LongRestB): false, pre(Both): false, CardId: 0, pre(LockA): true,
+    pre(OwnerA): 7, pre(LockB): true, pre(OwnerB): 8}
+  expect: {RelayA: true, RelayB: false, JoinWait: 100}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S220:
+  text: 함께 쉬던 두 대의 여유가 돌아온 지 10초인데 남는 것이 10A. 예약은 둘 다 계속 꺼져 있음. 두 차 모두 다 찬 적이 없음. A는 카드 7로 시작해 잠겨 있음. B는 카드 8로 시작해 잠겨 있음 → A만 먼저 10A로 붙고 B는 10초를 더 기다림 (B가 붙기 1초 전에 A를 5A로 낮춤)
+  given: {pre(YieldCountA): 0, pre(YieldCountB): 0, pre(WasFullA): false, pre(WasFullB): false, pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, CarB: Request,
+    StartBtnA: false, StartBtnB: false, StopBtnA: false, StopBtnB: false, CableA: 320, CableB: 320, HomeLimit: 400, HomeLoad: 300, pre(CarA): Request, pre(CarB): Request, pre(SessionA): true, pre(SessionB): true,
+    pre(RelayA): false, pre(RelayB): false, pre(PausedA): true, pre(PausedB): true, pre(HoldCountA): 1, pre(HoldCountB): 1, pre(LongRestA): false, pre(LongRestB): false, pre(Both): false, CardId: 0, pre(LockA): true,
+    pre(OwnerA): 7, pre(LockB): true, pre(OwnerB): 8}
+  expect: {RelayA: true, OfferA: 100, RelayB: false, LampB: Waiting, JoinWait: 100}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S221:
+  text: 남는 것이 10A라 둘이 5A씩 충전 중 B를 시작한 카드 8을 새로 댐. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음 → A는 바로 6A가 되고 그 뒤 1초에 1A씩 10A까지 오름
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, CarB: Request, StartBtnA: false, StartBtnB: false, StopBtnA: false, CableA: 320, CableB: 320, HomeLimit: 400,
+    HomeLoad: 300, MeasA: 50, pre(OfferA): 50, pre(RoomA): 50, pre(RelayA): true, pre(SessionA): true, pre(RelayB): true, pre(SessionB): true, pre(CarB): Request, pre(Both): true, pre(JoinWait): 0, pre(OverCountA): 0,
+    pre(HoldCountB): 0, pre(LongRestB): false, pre(OfferB): 50, pre(RoomB): 50, CardId: 8, pre(LockA): true, pre(OwnerA): 7, pre(LockB): true, pre(OwnerB): 8, pre(CardHeld): 0}
+  expect: {OfferA: 60, RelayB: false, LockB: false}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S222:
+  text: 남는 것이 10A라 둘이 5A씩 충전 중 B의 차가 못 받고 준비 안 됨으로 바뀜. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음. B는 잠겨 있음 → B의 충전은 끝나고 잠긴 채 기다리는 중 표시. A는 계속 충전
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, CarB: NotReady, StartBtnA: false, StartBtnB: false, StopBtnA: false, StopBtnB: false, CableA: 320,
+    CableB: 320, HomeLimit: 400, HomeLoad: 300, MeasA: 50, pre(OfferA): 50, pre(RoomA): 50, pre(RelayA): true, pre(SessionA): true, pre(RelayB): true, pre(SessionB): true, pre(CarB): Request, pre(Both): true,
+    pre(JoinWait): 0, pre(OverCountA): 0, pre(HoldCountB): 0, pre(LongRestB): false, pre(OfferB): 50, pre(RoomB): 50, CardId: 0, pre(LockA): true, pre(OwnerA): 7, pre(LockB): true, pre(OwnerB): 8}
+  expect: {SessionB: false, RelayB: false, LampB: Waiting, RelayA: true}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S223:
+  text: A가 30A로 충전 중이고 B는 5분 쉬는 중 2분째 (정지하지 않고 그대로 쉼). 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음. B는 카드 8로 시작해 잠겨 있음 → B는 남은 3분을 채우고 A는 30A로 계속 충전
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, CarB: Request, StartBtnA: false, StartBtnB: false, StopBtnA: false, StopBtnB: false, CableA: 320, CableB: 320,
+    HomeLimit: 400, HomeLoad: 100, pre(CarA): Request, pre(CarB): Request, pre(SessionA): true, pre(SessionB): true, pre(RelayA): true, pre(RelayB): false, pre(PausedA): false, pre(PausedB): true, pre(HoldCountA): 0,
+    pre(HoldCountB): 0, pre(LongRestA): false, pre(LongRestB): true, pre(Both): false, pre(RestAge1B): 1199, pre(OfferA): 300, pre(RoomA): 300, MeasA: 300, pre(OverCountA): 0, CardId: 0, pre(LockA): true,
+    pre(OwnerA): 7, pre(LockB): true, pre(OwnerB): 8}
+  expect: {RelayB: false, LampB: Waiting, OfferA: 300}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S224:
+  text: 남는 것이 8A라 둘이 4A씩 받은 지 5초가 넘었는데 A의 차가 6A를 써서 집 전체가 42A가 됨. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음. B는 카드 8로 시작해 잠겨 있음 → A만 바로 끊기고 잠긴 채 기다리는 중 표시. B는 계속 충전
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, CarB: Request, StartBtnA: false, StartBtnB: false, StopBtnA: false, StopBtnB: false, CableA: 320, CableB: 320,
+    HomeLimit: 400, HomeLoad: 320, MeasA: 60, pre(OfferA): 40, pre(RoomA): 40, pre(RelayA): true, pre(SessionA): true, pre(RelayB): true, pre(SessionB): true, pre(CarB): Request, pre(Both): true, pre(JoinWait): 0,
+    pre(OverCountA): 0, pre(HoldCountB): 0, pre(LongRestB): false, pre(OfferB): 40, pre(RoomB): 40, pre(DropAgeA): 51, MeasB: 40, pre(OverCountB): 0, CardId: 0, pre(LockA): true, pre(OwnerA): 7, pre(LockB): true,
+    pre(OwnerB): 8}
+  expect: {SessionA: false, RelayA: false, LampA: Waiting, RelayB: true}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S225:
+  text: 남는 것이 8A라 A를 4A로 낮춘 지 1초인데 A의 차가 아직 6A를 써서 집 전체가 42A. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음. B는 카드 8로 시작해 잠겨 있음 → 줄일 시간을 주느라 아직 끊지 않음 (낮춘 지 5초가 지나면 끊음)
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, CarB: Request, StartBtnA: false, StartBtnB: false, StopBtnA: false, StopBtnB: false, CableA: 320, CableB: 320,
+    HomeLimit: 400, HomeLoad: 320, MeasA: 60, pre(OfferA): 40, pre(RoomA): 40, pre(RelayA): true, pre(SessionA): true, pre(RelayB): true, pre(SessionB): true, pre(CarB): Request, pre(Both): true, pre(JoinWait): 0,
+    pre(OverCountA): 9, pre(HoldCountB): 0, pre(LongRestB): false, pre(OfferB): 40, pre(RoomB): 40, pre(DropAgeA): 10, MeasB: 40, pre(OverCountB): 0, CardId: 0, pre(LockA): true, pre(OwnerA): 7, pre(LockB): true,
+    pre(OwnerB): 8}
+  expect: {RelayA: true, OfferA: 40, RelayB: true}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S226:
+  text: 남는 것이 10A라 둘이 5A씩 충전 중 다른 제품이 꺼져 남는 것이 30A가 됨. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음. B는 카드 8로 시작해 잠겨 있음 → 둘 다 5.1A가 되고 1초에 1A씩 15A까지 오름
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, CarB: Request, StartBtnA: false, StartBtnB: false, StopBtnA: false, StopBtnB: false, CableA: 320, CableB: 320,
+    HomeLimit: 400, HomeLoad: 100, MeasA: 50, pre(OfferA): 50, pre(RoomA): 50, pre(RelayA): true, pre(SessionA): true, pre(RelayB): true, pre(SessionB): true, pre(CarB): Request, pre(Both): true, pre(JoinWait): 0,
+    pre(OverCountA): 0, pre(HoldCountB): 0, pre(LongRestB): false, pre(OfferB): 50, pre(RoomB): 50, MeasB: 50, pre(OverCountB): 0, CardId: 0, pre(LockA): true, pre(OwnerA): 7, pre(LockB): true, pre(OwnerB): 8}
+  expect: {OfferA: 51, OfferB: 51}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S227:
+  text: B에는 차가 없고 A가 혼자 20A로 충전한 지 오래됨. 집 한도 40A, 다른 제품 20A인데 A의 차가 갑자기 21.1A를 써서 집 전체가 41.1A. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음 → 바로 끊지 않고 과전류로 세기 시작
+  given: {pre(SchedOnA): false, pre(SchedOnB): false, SchedOnA: false, SchedOnB: false, CarA: Request, CarB: NoCar, StartBtnA: false, StopBtnA: false, CableA: 320, HomeLimit: 400, HomeLoad: 200, MeasA: 211,
+    MeasB: 0, pre(OfferA): 200, pre(RoomA): 200, pre(RelayA): true, pre(SessionA): true, pre(OverCountA): 0, pre(DropAgeA): 51, pre(RelayB): false, CardId: 0, pre(LockA): true, pre(OwnerA): 7}
+  expect: {OverCountA: 1, RelayA: true, OfferA: 200}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S228:
+  text: B에는 차가 없고 A가 혼자 20A로 충전 중. 집 한도 40A, 다른 제품 20A인데 A의 차가 21.1A를 쓴 지 5.1초째. 예약은 둘 다 계속 꺼져 있음. A는 카드 7로 시작해 잠겨 있음 → 끊고 잠긴 채 기다리는 중 표시
+  given: {SchedOnA: false, SchedOnB: false, CarA: Request, CarB: NoCar, StartBtnA: false, StopBtnA: false, CableA: 320, HomeLimit: 400, HomeLoad: 200, MeasA: 211, MeasB: 0, pre(OfferA): 200, pre(RoomA): 200,
+    pre(RelayA): true, pre(SessionA): true, pre(OverCountA): 50, pre(DropAgeA): 51, pre(RelayB): false, CardId: 0, pre(LockA): true, pre(OwnerA): 7}
+  expect: {SessionA: false, RelayA: false, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S42:
+  given: {HomeLimit: 560, HomeLoad: 1001, OfferA: 1, pre(LastLoad): 500, pre(BadCount): 599, pre(RestAge1A): 99, pre(RelayA): false, pre(RestAge1B): 99}
+  expect: {SessionA: true, LastLoad: 500, BadCount: 600, HoldCountA: 0, RestAge1A: 100, LongRestA: false, LimitUse: 560, Both: true, JoinWait: 0, RelayA: true, SessionB: true, HoldCountB: 0, RestAge1B: 100,
+    LongRestB: false}
+  status: 자동 보관
+EVC-CON-S44:
+  given: {LampA: Charging, RelayB: true, pre(RelayA): false}
+  expect: {Both: true, JoinWait: 0, RelayA: true}
+  status: 자동 보관
+EVC-CON-S45:
+  given: {HomeLoad: 1000}
+  expect: {LastLoad: 1000, BadCount: 0}
+  status: 자동 보관
+EVC-CON-S46:
+  given: {LastLoad: 500, RoomA: 500, LimitUse: 999, Both: false, RelayA: true, pre(RoomA): 500}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S47:
+  given: {HomeLimit: 99}
+  expect: {LimitUse: 200}
+  status: 자동 보관
+EVC-CON-S48:
+  given: {Both: false, JoinWait: 1}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S49:
+  given: {DropAgeA: 25, RelayA: true, OfferA: 160, pre(DropAgeA): 25, pre(RelayA): true, pre(OfferA): 160}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S53:
+  given: {CableA: 160, RoomA: 161, CarB: Request, SessionB: true, pre(Both): true, pre(JoinWait): 12}
+  expect: {Both: true, JoinWait: 11, RelayA: true, OfferA: 160}
+  status: 자동 보관
+EVC-CON-S54:
+  given: {Both: false, RelayA: true, OfferA: 60}
+  expect: allowed
+  status: 자동 보관
+EVC-CON-S58:
+  given: {SessionA: true, LastLoad: 500, BadCount: 300, HoldCountA: 50, LimitUse: 560, pre(HoldCountA): 50}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S61:
+  given: {CarA: NoCar, LastLoad: 500, LongRestA: false, LimitUse: 559}
+  expect: allowed
+  status: 자동 보관
+EVC-CON-S63:
+  given: {CarA: Request, StartBtnA: false, OverCountA: 51, LongRestA: false, pre(LongRestA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S64:
+  given: {CarA: NoCar, MeasA: 40, LastLoad: 500, LongRestA: false, LimitUse: 550, MeasB: 11}
+  expect: allowed
+  status: 자동 보관
+EVC-CON-S67:
+  given: {CarA: Request, StopBtnA: false, SessionA: true, OverCountA: 25, LastLoad: 500, PausedA: false, LimitUse: 550, RelayA: false, pre(DropAgeA): 25, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S68:
+  given: {CarA: Request, StopBtnA: false, SessionA: true, OverCountA: 25, BadCount: 601, PausedA: false, RelayA: false, pre(DropAgeA): 25, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S69:
+  given: {CarA: NotReady, SessionA: true, LastLoad: 500, PausedA: false, LimitUse: 559, RelayA: false, pre(PausedA): false}
+  expect: allowed
+  status: 자동 보관
+EVC-CON-S70:
+  given: {CarA: Request, StopBtnA: false, SessionA: true, OverCountA: 25, LastLoad: 500, PausedA: false, LimitUse: 559, RelayA: false, pre(DropAgeA): 25, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S71:
+  given: {CarA: Request, StopBtnA: false, SessionA: true, OverCountA: 50, LastLoad: 500, PausedA: false, LimitUse: 550, RelayA: false, pre(DropAgeA): 25, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S72:
+  given: {CarA: NotReady, MeasA: 41, SessionA: true, LastLoad: 500, PausedA: false, LimitUse: 550, RelayA: false, MeasB: 10, pre(PausedA): false}
+  expect: allowed
+  status: 자동 보관
+EVC-CON-S73:
+  given: {CarA: Request, StopBtnA: false, MeasA: 41, SessionA: true, OverCountA: 25, LastLoad: 500, PausedA: false, LimitUse: 550, RelayA: false, MeasB: 10, pre(DropAgeA): 25, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S75:
+  given: {StartBtnA: true, StopBtnA: true, pre(StartHeldA): false, pre(PausedA): true}
+  expect: {SessionA: false}
+  status: 자동 보관
+EVC-CON-S401:
+  text: 예약 23:00~06:00을 켜고 꽂아 둔 차(충전 요구 중, 케이블 16A). 시계가 22:59에서 23:00이 됨. 집 여유 60A(한도 100A, 다른 제품 40A), 길게 쉬는 중이 아님, B에는 차 없음, 버튼은 아무도 누르지 않음. 다가오는 예약을 정지 버튼으로 건너뛰기로 하지 않았음. A에 카드가 등록되어 있고 잠기지 않음 → 바로
+    16A로 충전
+  given: {pre(SchedSkipA): false, SchedOnA: true, SchedBeginA: 1380, SchedEndA: 360, Clock: 1380, CarA: Request, CableA: 160, HomeLimit: 1000, HomeLoad: 400, StartBtnA: false, StopBtnA: false, CarB: NoCar,
+    pre(SchedSeenA): false, pre(SessionA): false, pre(RelayA): false, pre(LongRestA): false, CardId: 0, pre(LockA): false, pre(OwnerA): 7}
+  expect: {RelayA: true, OfferA: 160, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S402:
+  text: 예약 23:00~06:00으로 16A 충전 중 시계가 05:59에서 06:00이 됨. 차는 아직 다 차지 않고 충전을 요구함. 버튼은 누르지 않음. A는 카드 7로 시작해 잠겨 있음 → 바로 끊기고, 표시등은 다음 예약을 기다리는 중
+  given: {pre(SchedSeenA): true, StopBtnA: false, SchedOnA: true, SchedBeginA: 1380, SchedEndA: 360, Clock: 360, CarA: Request, pre(SessionA): true, pre(RelayA): true, pre(OfferA): 160, CardId: 0, pre(LockA): true,
+    pre(OwnerA): 7}
+  expect: {RelayA: false, OfferA: 0, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S403:
+  text: 예약 23:00~06:00을 켜 둔 커넥터에서 낮 12:00에 시작 버튼을 새로 누름. 차는 충전을 요구함. 다가오는 예약을 정지 버튼으로 건너뛰기로 하지 않았음. A에 카드가 등록되어 있고 잠기지 않음 → 충전하지 않고 기다리는 중 표시
+  given: {pre(SchedSkipA): false, SchedOnA: true, SchedBeginA: 1380, SchedEndA: 360, Clock: 720, CarA: Request, StartBtnA: true, StopBtnA: false, pre(StartHeldA): false, CardId: 0, pre(LockA): false, pre(OwnerA): 7}
+  expect: {SessionA: false, RelayA: false, OfferA: 0, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S404:
+  text: 예약 23:00~06:00. 23:00에 다른 제품이 많이 써서 남는 전기가 5.9A뿐임(한도 40.0A, 다른 제품 34.1A). 차는 충전을 요구함. 버튼은 누르지 않음. 다가오는 예약을 정지 버튼으로 건너뛰기로 하지 않았음. A에 카드가 등록되어 있고 잠기지 않음 → 충전하지 못하고 기다리는 중 표시. 여유가 돌아올 때까지 10분을 넘겨도
+    기다림
+  given: {pre(SchedSkipA): false, SchedOnA: true, SchedBeginA: 1380, SchedEndA: 360, Clock: 1380, CarA: Request, HomeLimit: 400, HomeLoad: 341, StartBtnA: false, StopBtnA: false, pre(SchedSeenA): false,
+    pre(SessionA): false, pre(RelayA): false, CardId: 0, pre(LockA): false, pre(OwnerA): 7}
+  expect: {SessionA: true, RelayA: false, OfferA: 0, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S405:
+  text: 예약 23:00~06:00으로 충전하던 차를 주인이 카드로 멈췄음. 카드를 뗀 새벽 1:00에 차가 계속 충전을 요구함. 시작 버튼은 누르지 않음. A에 카드가 등록되어 있고 잠기지 않음 → 저절로 다시 충전하지 않고 차가 꽂혀 있음 표시
+  given: {SchedOnA: true, SchedBeginA: 1380, SchedEndA: 360, Clock: 60, CarA: Request, StartBtnA: false, StopBtnA: false, pre(StopBtnA): true, pre(SchedSeenA): true, pre(SessionA): false, pre(RelayA): false,
+    CardId: 0, pre(LockA): false, pre(OwnerA): 7}
+  expect: {SessionA: false, RelayA: false, OfferA: 0, LampA: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S406:
+  text: 예약 23:00~06:00으로 충전 중이던 새벽 3:00에 차가 잠깐 준비 안 됨이 됨. 시작 버튼은 누르지 않음. A는 카드 7로 시작해 잠겨 있음 → 그 충전은 끝나고 잠긴 채 기다리는 중 표시. 차가 다시 요구해도 시작 버튼을 새로 눌러야 함(카드는 필요 없음)
+  given: {SchedOnA: true, SchedBeginA: 1380, SchedEndA: 360, Clock: 180, CarA: NotReady, StartBtnA: false, pre(SchedSeenA): true, pre(SessionA): true, pre(RelayA): true, CardId: 0, pre(LockA): true, pre(OwnerA): 7}
+  expect: {SessionA: false, SchedSeenA: true, RelayA: false, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S407:
+  text: 예약 23:00~06:00인데 새벽 1:00에 정전 뒤 전원이 막 들어온 첫 순간. 차가 충전을 요구함. 집 여유 60A(한도 100A, 다른 제품 40A, 센서 정상), 케이블 16A, B에는 차 없음, 버튼은 누르지 않음 → 카드 등록과 잠금이 없어져 충전하지 않고 차가 꽂혀 있음 표시
+  given: {pre(SchedSkipA): false, SchedOnA: true, SchedBeginA: 1380, SchedEndA: 360, Clock: 60, CarA: Request, CableA: 160, HomeLimit: 1000, HomeLoad: 400, StartBtnA: false, StopBtnA: false, CarB: NoCar,
+    pre(SchedSeenA): false, pre(SessionA): false, pre(RelayA): false, pre(LongRestA): false, pre(BadCount): 601, CardId: 0, pre(OwnerA): 0, pre(LockA): false, pre(PendCard): 0}
+  expect: {RelayA: false, OfferA: 0, LampA: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S408:
+  text: 예약으로 새벽 1:00에 충전하던 중 예약을 끔. 시작 버튼은 누르지 않고 차는 계속 충전을 요구함. A는 카드 7로 시작해 잠겨 있음 → 바로 끊기고 잠긴 채 기다리는 중 표시
+  given: {SchedOnA: false, pre(SchedOnA): true, CarA: Request, StartBtnA: false, pre(SessionA): true, pre(RelayA): true, CardId: 0, pre(LockA): true, pre(OwnerA): 7}
+  expect: {SessionA: false, RelayA: false, OfferA: 0, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S409:
+  text: A와 B에 모두 23:00~06:00 예약을 켜고 꽂아 둠. 두 차 모두 충전을 요구하고 케이블은 32A, 한도 40.0A, 다른 제품 10.0A, 길게 쉬는 중이 아니고 버튼은 누르지 않음. 23:00이 됨. 다가오는 예약을 정지 버튼으로 건너뛰기로 하지 않았음. A에 카드가 등록되어 있고 잠기지 않음. B에 카드가 등록되어 있고 잠기지 않음
+    → A만 바로 30A로 충전, B는 30초를 세며 기다리는 중 표시
+  given: {pre(SchedSkipA): false, pre(SchedSkipB): false, SchedOnA: true, SchedBeginA: 1380, SchedEndA: 360, SchedOnB: true, SchedBeginB: 1380, SchedEndB: 360, Clock: 1380, CarA: Request, CarB: Request,
+    CableA: 320, CableB: 320, HomeLimit: 400, HomeLoad: 100, StartBtnA: false, StopBtnA: false, StartBtnB: false, StopBtnB: false, pre(SchedSeenA): false, pre(SchedSeenB): false, pre(SessionA): false, pre(SessionB): false,
+    pre(RelayA): false, pre(RelayB): false, pre(LongRestA): false, pre(LongRestB): false, pre(Both): false, pre(YieldCountA): 0, pre(YieldCountB): 0, CardId: 0, pre(LockA): false, pre(OwnerA): 7, pre(LockB): false,
+    pre(OwnerB): 8}
+  expect: {RelayA: true, OfferA: 300, LampA: Charging, RelayB: false, LampB: Waiting, JoinWait: 300}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S410:
+  text: 다 찼던 A의 차가 다시 충전을 요구하는 채 A의 예약 시각 23:00이 됨. B는 예약 없이 30A로 충전 중(한도 40.0A, 다른 제품 10.0A, 케이블 32A)이고 계속 요구하며 내준 만큼만 씀. A와 B의 버튼은 누르지 않음. 다가오는 예약을 정지 버튼으로 건너뛰기로 하지 않았음. A에 카드가 등록되어 있고 잠기지 않음. B는 카드 8로
+    시작해 잠겨 있음 → B는 30A로 계속 충전하고 A는 10분을 양보하며 기다리는 중 표시
+  given: {pre(SchedSkipA): false, SchedOnA: true, SchedBeginA: 1380, SchedEndA: 360, Clock: 1380, SchedOnB: false, pre(SchedOnB): false, CarA: Request, CarB: Request, CableB: 320, HomeLimit: 400, HomeLoad: 100,
+    MeasB: 300, StartBtnA: false, StopBtnA: false, StartBtnB: false, StopBtnB: false, pre(WasFullA): true, pre(SchedSeenA): false, pre(SessionA): false, pre(RelayA): false, pre(SessionB): true, pre(RelayB): true,
+    pre(OfferB): 300, pre(RoomB): 300, pre(HoldCountB): 0, pre(LongRestB): false, pre(YieldCountB): 0, pre(CarB): Request, CardId: 0, pre(LockA): false, pre(OwnerA): 7, pre(LockB): true, pre(OwnerB): 8}
+  expect: {SessionA: true, RelayA: false, LampA: Waiting, YieldCountA: 5990, RelayB: true, OfferB: 300, LampB: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S85:
+  given: {HomeLimit: 560, HomeLoad: 1001, Clock: 100, LampA: Charging, CarB: Request, SchedEndB: 100, PausedB: true, pre(YieldCountA): 101, pre(LastLoad): 500, pre(BadCount): 299, pre(RestAge1A): 99, pre(RelayA): false,
+    pre(YieldCountB): 101, pre(HoldCountB): 2, pre(RestAge1B): 99, pre(LongRestB): false}
+  expect: {YieldCountA: 100, SessionA: true, LastLoad: 500, BadCount: 300, HoldCountA: 0, RestAge1A: 100, LongRestA: false, LimitUse: 560, Both: false, JoinWait: 0, RelayA: true, YieldCountB: 100, SessionB: true,
+    HoldCountB: 1, RestAge1B: 100, LongRestB: false}
+  status: 자동 보관
+EVC-CON-S86:
+  given: {HomeLimit: 560, HomeLoad: 1001, LampA: Waiting, CarB: Request, PausedB: true, pre(YieldCountA): 2, pre(LastLoad): 500, pre(BadCount): 299, pre(RestAge1A): 99, pre(YieldCountB): 2, pre(HoldCountB): 0,
+    pre(RestAge1B): 99, pre(LongRestB): false}
+  expect: {YieldCountA: 1, SessionA: true, LastLoad: 500, BadCount: 300, HoldCountA: 0, RestAge1A: 100, LongRestA: false, LimitUse: 560, Both: false, JoinWait: 0, RelayA: false, YieldCountB: 1, SessionB: true,
+    HoldCountB: 0, RestAge1B: 100, LongRestB: false, RelayB: false}
+  status: 자동 보관
+EVC-CON-S88:
+  given: {HomeLimit: 560, HomeLoad: 1001, CarB: Request, PausedB: true, pre(YieldCountA): 101, pre(LastLoad): 500, pre(BadCount): 299, pre(RestAge1A): 2999, pre(LongRestA): true, pre(YieldCountB): 101,
+    pre(HoldCountB): 0, pre(RestAge1B): 2999, pre(LongRestB): true}
+  expect: {YieldCountA: 100, SessionA: true, LastLoad: 500, BadCount: 300, HoldCountA: 0, RestAge1A: 3000, LongRestA: true, LimitUse: 560, Both: false, JoinWait: 0, RelayA: false, YieldCountB: 100, SessionB: true,
+    HoldCountB: 0, RestAge1B: 3000, LongRestB: true, RelayB: false}
+  status: 자동 보관
+EVC-CON-S98:
+  given: {CarA: Full, BadCount: 601, LongRestA: false, pre(LongRestA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S99:
+  given: {CarA: NotReady, LastLoad: 500, LongRestA: false, LimitUse: 560, pre(SessionA): true, pre(LongRestA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S100:
+  given: {CarA: Request, OverCountA: 51, LongRestA: false, pre(SessionA): true, pre(LongRestA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S134:
+  given: {CarA: NotReady, MeasA: 41, LastLoad: 500, LongRestA: false, LimitUse: 550, MeasB: 10, pre(SessionA): true, pre(LongRestA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S135:
+  given: {CarA: Full, BadCount: 601, LongRestA: false, pre(LongRestA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S136:
+  given: {PausedA: true, pre(StartHeldA): false, pre(PausedA): true}
+  expect: {SessionA: true}
+  status: 자동 보관
+EVC-CON-S137:
+  given: {StartHeldA: true, PausedA: true, pre(PausedA): true}
+  expect: {SessionA: true}
+  status: 자동 보관
+EVC-CON-S139:
+  given: {CarA: Request, HomeLimit: 560, HomeLoad: 1001, PausedA: true, RelayB: true, pre(YieldCountA): 0, pre(LastLoad): 500, pre(BadCount): 299, pre(HoldCountA): 2, pre(RestAge1A): 99, pre(LongRestA): false,
+    pre(YieldCountB): 1, pre(RestAge1B): 99}
+  expect: {YieldCountA: 0, SessionA: true, LastLoad: 500, BadCount: 300, HoldCountA: 1, RestAge1A: 100, LongRestA: false, LimitUse: 560, Both: false, YieldCountB: 0, SessionB: true, HoldCountB: 0, RestAge1B: 100,
+    LongRestB: false}
+  status: 자동 보관
+EVC-CON-S140:
+  given: {CarA: Request, HomeLimit: 560, HomeLoad: 1001, PausedA: true, RelayB: true, pre(YieldCountA): 0, pre(LastLoad): 500, pre(BadCount): 299, pre(HoldCountA): 0, pre(RestAge1A): 2998, pre(YieldCountB): 0,
+    pre(RestAge1B): 99, pre(RelayB): false}
+  expect: {YieldCountA: 0, SessionA: true, LastLoad: 500, BadCount: 300, HoldCountA: 0, RestAge1A: 2999, LongRestA: true, LimitUse: 560, Both: false, YieldCountB: 0, SessionB: true, HoldCountB: 0, RestAge1B: 100,
+    LongRestB: false}
+  status: 자동 보관
+EVC-CON-S149:
+  given: {SchedOnA: false, RelayA: true, pre(SchedOnA): true, pre(StartHeldA): true}
+  expect: {SessionA: true}
+  status: 자동 보관
+EVC-CON-S150:
+  given: {CarA: NotReady, WasFullA: false, RelayA: false, pre(WasFullA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S17:
+  given: {StartBtnA: false, AutoReqA: false, WaitCountA: 300, pre(CarA): NotReady, pre(SessionA): true, pre(WaitCountA): 300, pre(PausedA): false}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S411:
+  text: 예약 23:00~06:00을 켜고 꽂아 둔 차가 기다리는 저녁 22:00에 정지 버튼을 새로 누름. A에 카드가 등록되어 있고 잠기지 않음 → 오늘 밤 한 번을 건너뛰기로 하고 표시등이 차가 꽂혀 있음으로 바뀜
+  given: {SchedOnA: true, SchedBeginA: 1380, SchedEndA: 360, CarA: Request, Clock: 1320, StopBtnA: true, pre(StopHeldA): false, CardId: 0, pre(LockA): false, pre(OwnerA): 7}
+  expect: {SchedSkipA: true, RelayA: false, LampA: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S412:
+  text: 저녁에 정지 버튼으로 건너뛰기로 한 차의 예약 시각 23:00이 됨. 신청은 없고 버튼은 누르지 않음. A에 카드가 등록되어 있고 잠기지 않음 → 충전하지 않고 차가 꽂혀 있음 표시
+  given: {SchedOnA: true, SchedBeginA: 1380, SchedEndA: 360, CarA: Request, Clock: 1380, StartBtnA: false, StopBtnA: false, pre(SchedSkipA): true, pre(SchedSeenA): false, pre(SessionA): false, CardId: 0,
+    pre(LockA): false, pre(OwnerA): 7}
+  expect: {SchedSkipA: true, SessionA: false, RelayA: false, LampA: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S413:
+  text: 건너뛴 예약 시간이 끝나 06:00이 됨. 차는 꽂힌 채 충전을 요구하고 버튼은 누르지 않음. A에 카드가 등록되어 있고 잠기지 않음 → 건너뛰기가 풀리고 표시등이 다시 기다리는 중 (오늘 밤 23:00에는 저절로 충전)
+  given: {SchedOnA: true, SchedBeginA: 1380, SchedEndA: 360, CarA: Request, Clock: 360, StopBtnA: false, pre(SchedSkipA): true, pre(SchedSeenA): true, CardId: 0, pre(LockA): false, pre(OwnerA): 7}
+  expect: {SchedSkipA: false, RelayA: false, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S414:
+  text: 건너뛰기로 한 뒤 22:30에 시작 버튼을 새로 누름. 차는 충전을 요구함. A에 카드가 등록되어 있고 잠기지 않음 → 무시함. 오늘 밤은 그대로 건너뛰고 차가 꽂혀 있음 표시
+  given: {SchedOnA: true, SchedBeginA: 1380, SchedEndA: 360, CarA: Request, Clock: 1350, StartBtnA: true, StopBtnA: false, pre(StartHeldA): false, pre(SchedSkipA): true, pre(SchedSeenA): false, CardId: 0,
+    pre(LockA): false, pre(OwnerA): 7}
+  expect: {SchedSkipA: true, SessionA: false, RelayA: false, LampA: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S77:
+  given: {CarA: NotReady, Clock: 100, AutoReqA: true, StopBtnB: false, SchedBeginB: 100, SchedEndB: 101, LampB: Plugged, pre(SessionA): false, pre(SchedSeenB): false, pre(SchedSkipB): false, pre(SessionB): false}
+  expect: {SessionA: true, SessionB: false}
+  status: 자동 보관
+EVC-CON-S83:
+  given: {PausedA: true, StopBtnB: false, SchedSeenB: true, LampB: Plugged, pre(SchedSkipA): true, pre(YieldCountA): 101, pre(RelayA): false, pre(SchedSeenB): false, pre(SessionB): false}
+  expect: {YieldCountA: 100, SessionA: true, SessionB: false}
+  status: 자동 보관
+EVC-CON-S8:
+  given: {CardId: 1, CarA: NotReady, StartBtnA: true, StopBtnA: true, MeasA: 200, HomeLimit: 550, HomeLoad: -1, Clock: 100, SchedOnA: false, SchedBeginA: 101, SchedEndA: 101, CarB: NotReady, StartBtnB: false,
+    SchedOnB: false, SchedBeginB: 100, SchedEndB: 100, pre(CardId): 1, pre(PendCard): 2, pre(PendAge): 6000, pre(Clock): 100, pre(SchedBeginA): 100, pre(SchedEndA): 100, pre(AutoReqA): true, pre(YieldCountA): 100,
+    pre(StartHeldA): false, pre(OverCountA): 49, pre(DropAgeA): 50, pre(LastLoad): 500, pre(BadCount): 299, pre(RestAge1A): 3000, pre(RestAge2A): 36000, pre(LongRestA): false, pre(OfferA): 189, pre(OwnerA): 1,
+    pre(CarB): NotReady, pre(SchedOnB): true, pre(SchedBeginB): 100, pre(SchedEndB): 100, pre(SchedSkipB): true, pre(YieldCountB): 100, pre(StartHeldB): false, pre(WaitCountB): 600, pre(DropAgeB): 49, pre(RestAge1B): 3000,
+    pre(RestAge2B): 35999, pre(LongRestB): false, pre(OwnerB): 0, pre(LockB): true}
+  expect: {PendCard: 0, PendAge: 0, SchedSeenA: false, SchedSkipA: false, AutoReqA: true, YieldCountA: 0, SessionA: true, WaitCountA: 0, OverCountA: 50, LastLoad: 500, BadCount: 300, RestAge1A: 3001, RestAge2A: 36001,
+    LongRestA: false, PausedA: false, LimitUse: 550, Both: false, JoinWait: 0, RelayA: false, OwnerA: 1, LockA: true, SchedSeenB: false, SchedSkipB: false, AutoReqB: false, YieldCountB: 0, SessionB: false,
+    WaitCountB: 0, OverCountB: 0, RestAge1B: 3001, RestAge2B: 36000, LongRestB: false, RelayB: false, OwnerB: 0, LockB: true}
+  status: 자동 보관
+EVC-CON-S12:
+  given: {CardId: 50, CarA: Request, StartBtnA: true, StopBtnA: true, CableA: 190, MeasA: 200, HomeLimit: 820, HomeLoad: 1001, Clock: 100, SchedOnA: true, SchedBeginA: 100, SchedEndA: 99, CarB: Request,
+    StartBtnB: true, StopBtnB: true, CableB: 189, MeasB: 200, SchedOnB: false, SchedEndB: 100, pre(CardHeld): 49, pre(PendCard): 50, pre(PendAge): 5999, pre(Clock): 100, pre(SchedBeginA): 101, pre(SchedEndA): 100,
+    pre(SchedSkipA): false, pre(AutoReqA): false, pre(StartHeldA): false, pre(DropAgeA): 50, pre(LastLoad): 500, pre(BadCount): 299, pre(RestAge1A): 36000, pre(RestAge2A): 36001, pre(LongRestA): false,
+    pre(PausedA): false, pre(Both): true, pre(JoinWait): 2, pre(OwnerA): 49, pre(LockA): true, pre(SchedBeginB): 101, pre(SchedEndB): 100, pre(AutoReqB): false, pre(StartHeldB): false, pre(OverCountB): 50,
+    pre(DropAgeB): 51, pre(RestAge1B): 36000, pre(RestAge2B): 36000, pre(LongRestB): false, pre(OfferB): 190, pre(OwnerB): 1}
+  expect: {PendCard: 50, PendAge: 0, SchedSeenA: true, SchedSkipA: false, AutoReqA: false, YieldCountA: 0, SessionA: true, WaitCountA: 0, OverCountA: 0, DropAgeA: 51, LastLoad: 500, BadCount: 300, HoldCountA: 0,
+    RestAge1A: 36001, RestAge2A: 36001, LongRestA: false, PausedA: false, LimitUse: 820, Both: true, JoinWait: 1, RelayA: false, OfferA: 0, OwnerA: 49, LockA: true, SchedSkipB: false, AutoReqB: false, SessionB: true,
+    WaitCountB: 0, OverCountB: 0, DropAgeB: 0, HoldCountB: 0, RestAge1B: 36001, RestAge2B: 36001, LongRestB: false, RoomB: 160, RelayB: true, OfferB: 160, OwnerB: 1, LockB: true}
+  status: 자동 보관
+EVC-CON-S13:
+  given: {CardId: 51, CarA: Request, StartBtnA: true, MeasA: 11, HomeLimit: 550, HomeLoad: -1, SchedOnA: false, CarB: NotReady, StartBtnB: true, MeasB: 40, SchedOnB: false, pre(PendCard): 25, pre(PendAge): 99,
+    pre(Clock): 100, pre(SchedEndA): 101, pre(AutoReqA): false, pre(StartHeldA): false, pre(OverCountA): 24, pre(DropAgeA): 50, pre(LastLoad): 500, pre(BadCount): 299, pre(RestAge1A): 36001, pre(RestAge2A): 35999,
+    pre(LongRestA): false, pre(RelayA): true, pre(OfferA): 0, pre(OwnerA): 25, pre(SchedEndB): 101, pre(AutoReqB): false, pre(StartHeldB): false, pre(OverCountB): 51, pre(DropAgeB): 25, pre(RestAge1B): 36001,
+    pre(RestAge2B): 36001, pre(LongRestB): false, pre(RelayB): true, pre(OwnerB): 25}
+  expect: {PendCard: 25, PendAge: 100, AutoReqA: false, SessionA: false, WaitCountA: 0, OverCountA: 25, LastLoad: 500, BadCount: 300, RestAge1A: 36001, RestAge2A: 36000, LongRestA: false, LimitUse: 550,
+    Both: false, JoinWait: 0, RelayA: false, OwnerA: 25, LockA: true, AutoReqB: false, SessionB: false, WaitCountB: 0, OverCountB: 51, RestAge1B: 36001, RestAge2B: 36001, LongRestB: false, RelayB: false,
+    OwnerB: 25, LockB: true}
+  status: 자동 보관
+EVC-CON-S14:
+  given: {CardId: 0, CarA: Request, StartBtnA: true, CableA: 190, MeasA: 200, HomeLimit: 1000, HomeLoad: 1001, Clock: 100, SchedOnA: true, SchedBeginA: 100, SchedEndA: 101, CarB: NotReady, StartBtnB: true,
+    StopBtnB: true, CableB: 189, MeasB: 301, SchedOnB: true, SchedBeginB: 100, SchedEndB: 99, pre(CardHeld): 1, pre(StartHeldA): false, pre(DropAgeA): 51, pre(LastLoad): 500, pre(BadCount): 299, pre(RoomA): 500,
+    pre(OwnerA): 0, pre(StartHeldB): false, pre(OverCountB): 49, pre(DropAgeB): 49, pre(OfferB): 190, pre(OwnerB): 0}
+  expect: {SessionA: true, OverCountA: 0, LastLoad: 500, BadCount: 300, RoomA: 500, LimitUse: 1000, Both: false, JoinWait: 0, RelayA: true, SessionB: true, OverCountB: 50, PausedB: false, RelayB: false}
+  status: 자동 보관
+EVC-CON-S15:
+  given: {CardId: 0, CarA: NotReady, StartBtnA: true, MeasA: 200, HomeLimit: 899, HomeLoad: 1001, SchedOnA: false, CarB: NotReady, StartBtnB: true, MeasB: 200, SchedOnB: false, pre(CardMsg): Accepted, pre(StartHeldA): false,
+    pre(OverCountA): 24, pre(DropAgeA): 49, pre(LastLoad): 500, pre(BadCount): 299, pre(RestAge1A): 99, pre(RestAge2A): 99, pre(RelayA): true, pre(OwnerA): 0, pre(StartHeldB): false, pre(OverCountB): 24,
+    pre(DropAgeB): 50, pre(RestAge1B): 99, pre(OfferB): 189}
+  expect: {YieldCountA: 0, SessionA: true, OverCountA: 25, LastLoad: 500, BadCount: 300, HoldCountA: 0, RestAge1A: 100, RestAge2A: 100, LongRestA: false, PausedA: false, LimitUse: 899, Both: false, JoinWait: 0,
+    RelayA: false, SessionB: false, OverCountB: 25, HoldCountB: 0, RestAge1B: 100, LongRestB: false}
+  status: 자동 보관
+EVC-CON-S21:
+  given: {CardId: 1, CarA: NotReady, StartBtnA: true, MeasA: 11, HomeLimit: 550, HomeLoad: -1, Clock: 100, SchedOnA: false, CarB: NotReady, StartBtnB: true, MeasB: 39, SchedOnB: true, SchedBeginB: 100,
+    SchedEndB: 101, pre(CardHeld): 49, pre(StartHeldA): false, pre(OverCountA): 24, pre(DropAgeA): 51, pre(LastLoad): 500, pre(BadCount): 299, pre(RelayA): true, pre(OfferA): 0, pre(OwnerA): 2, pre(StartHeldB): false,
+    pre(OverCountB): 24, pre(DropAgeB): 50, pre(RelayB): true, pre(OwnerB): 2}
+  expect: {SessionA: true, OverCountA: 25, LastLoad: 500, BadCount: 300, LimitUse: 550, SessionB: true, OverCountB: 25, PausedB: false, RelayB: false}
+  status: 자동 보관
+EVC-CON-S27:
+  given: {CardId: 51, MeasA: 10, HomeLimit: 560, HomeLoad: 1001, Clock: 100, SchedBeginA: 102, AutoReqA: true, StartHeldA: true, LockA: false, CarB: Request, MeasB: 10, SchedBeginB: 101, SchedEndB: 101,
+    LampB: Waiting, LockB: false, pre(CardHeld): 51, pre(PendCard): 1, pre(PendAge): 5999, pre(Clock): 100, pre(SchedBeginA): 100, pre(SchedEndA): 100, pre(YieldCountA): 1, pre(StartHeldA): false, pre(SessionA): false,
+    pre(LastLoad): 500, pre(BadCount): 299, pre(RestAge1A): 99, pre(LongRestA): false, pre(OwnerA): 1, pre(SchedOnB): true, pre(SchedEndB): 99, pre(SchedSkipB): true, pre(StopHeldB): true, pre(AutoReqB): true,
+    pre(WasFullB): true, pre(YieldCountB): 1, pre(HoldCountB): 2, pre(RestAge1B): 99, pre(LongRestB): false, pre(OwnerB): 50}
+  expect: {SchedSkipA: false, YieldCountA: 0, SessionA: true, OverCountA: 0, LastLoad: 500, BadCount: 300, HoldCountA: 0, RestAge1A: 100, LongRestA: false, PausedA: false, LimitUse: 560, Both: false, JoinWait: 0,
+    RelayA: false, SchedSkipB: false, AutoReqB: true, WasFullB: true, YieldCountB: 0, SessionB: true, OverCountB: 0, HoldCountB: 1, RestAge1B: 100, LongRestB: false, PausedB: false, RelayB: false}
+  status: 자동 보관
+EVC-CON-S29:
+  given: {CardId: 1, PendCard: 0, HomeLimit: 560, HomeLoad: 1001, Clock: 100, SchedBeginA: 101, SchedEndA: 101, LockA: true, CarB: Request, StartBtnB: true, StopBtnB: false, MeasB: 200, SchedOnB: false,
+    SchedBeginB: 101, SchedEndB: 100, pre(CardHeld): 2, pre(PendCard): 2, pre(Clock): 100, pre(SchedEndA): 101, pre(SchedSeenA): true, pre(YieldCountA): 101, pre(SessionA): true, pre(LastLoad): 500, pre(BadCount): 299,
+    pre(RestAge1A): 99, pre(OwnerA): 1, pre(SchedOnB): true, pre(StopHeldB): false, pre(StartHeldB): false, pre(OverCountB): 24, pre(RestAge1B): 99, pre(OfferB): 160}
+  expect: {YieldCountA: 100, SessionA: true, OverCountA: 0, LastLoad: 500, BadCount: 300, HoldCountA: 0, RestAge1A: 100, LongRestA: false, LimitUse: 560, Both: false, JoinWait: 0, RelayA: true, SchedSkipB: false,
+    SessionB: false, OverCountB: 25, HoldCountB: 0, RestAge1B: 100, LongRestB: false, LampB: Plugged, OwnerB: 1, LockB: false}
+  status: 자동 보관
+EVC-CON-S30:
+  given: {CardId: 50, StopBtnA: true, HomeLimit: 560, HomeLoad: 1001, Clock: 100, SchedBeginA: 102, StartHeldA: false, OfferA: 60, CarB: NotReady, StartBtnB: true, StopBtnB: true, MeasB: 200, SchedOnB: false,
+    pre(SchedOnA): true, pre(SchedBeginA): 100, pre(SchedEndA): 100, pre(YieldCountA): 101, pre(LastLoad): 500, pre(BadCount): 299, pre(RestAge1A): 99, pre(OwnerA): 50, pre(SchedOnB): true, pre(YieldCountB): 100,
+    pre(StartHeldB): false, pre(OverCountB): 24, pre(DropAgeB): 50, pre(RestAge1B): 99, pre(OfferB): 160, pre(OwnerB): 50}
+  expect: {SchedSkipA: false, YieldCountA: 100, SessionA: true, LastLoad: 500, BadCount: 300, HoldCountA: 0, RestAge1A: 100, LongRestA: false, LimitUse: 560, Both: false, JoinWait: 0, RelayA: true, LampA: Charging,
+    OwnerA: 50, YieldCountB: 0, SessionB: true, OverCountB: 25, HoldCountB: 0, RestAge1B: 100, LongRestB: false, PausedB: false, RelayB: false}
+  status: 자동 보관
+EVC-CON-S52:
+  given: {CardId: 1, StopBtnA: false, HomeLimit: 560, HomeLoad: 1001, Clock: 100, AutoReqA: true, StartHeldA: true, LampA: Charging, CarB: Request, StartBtnB: true, SchedBeginB: 102, AutoReqB: true, pre(CardHeld): 2,
+    pre(PendCard): 1, pre(PendAge): 6000, pre(Clock): 100, pre(YieldCountA): 101, pre(StartHeldA): false, pre(SessionA): false, pre(LastLoad): 500, pre(BadCount): 299, pre(RestAge1A): 99, pre(OwnerA): 2,
+    pre(LockA): true, pre(SchedBeginB): 101, pre(SchedEndB): 101, pre(YieldCountB): 1, pre(StartHeldB): false, pre(SessionB): false, pre(RestAge1B): 2998, pre(OwnerB): 1}
+  expect: {YieldCountA: 100, SessionA: true, LastLoad: 500, BadCount: 300, HoldCountA: 0, RestAge1A: 100, LongRestA: false, LimitUse: 560, Both: false, JoinWait: 0, RelayA: true, YieldCountB: 0, SessionB: true,
+    OverCountB: 0, HoldCountB: 0, RestAge1B: 2999, LongRestB: true, RelayB: false}
+  status: 자동 보관
+EVC-CON-S55:
+  given: {CardId: 49, CarA: NotReady, StartBtnA: false, StopBtnA: false, HomeLimit: 550, HomeLoad: 1001, Clock: 100, SchedOnA: false, SchedEndA: 100, CarB: NotReady, StartBtnB: true, StopBtnB: false, SchedOnB: true,
+    SchedBeginB: 101, SchedEndB: 101, pre(CardId): 49, pre(PendCard): 25, pre(PendAge): 100, pre(CarA): Request, pre(SchedOnA): false, pre(YieldCountA): 101, pre(SessionA): true, pre(LastLoad): 500, pre(RelayA): false,
+    pre(OwnerA): 0, pre(SchedSeenB): false, pre(SchedSkipB): false, pre(StartHeldB): false, pre(SessionB): false, pre(OwnerB): 25, pre(LockB): false}
+  expect: {YieldCountA: 100, SessionA: true, LastLoad: 500, LimitUse: 550, RelayA: false, SchedSkipB: false, SessionB: false, OverCountB: 0, RelayB: false, LampB: Plugged, OwnerB: 25, LockB: false}
+  status: 자동 보관
+EVC-CON-S76:
+  given: {PendCard: 25, HomeLimit: 550, Clock: 100, SchedBeginA: 102, SchedSeenA: true, AutoReqA: true, WasFullA: false, StartHeldA: false, BadCount: 601, LockA: true, CarB: Request, StartBtnB: true, StopBtnB: false,
+    SchedEndB: 99, SchedSeenB: true, pre(LastLoad): 500, pre(RelayA): false, pre(SchedSeenB): true, pre(SchedSkipB): false, pre(SessionB): false, pre(OwnerB): 25, pre(LockB): false}
+  expect: {SessionA: true, LastLoad: 500, LimitUse: 550, RelayA: false, SchedSkipB: false, SessionB: false, OverCountB: 0, LampB: Plugged, OwnerB: 25, LockB: false}
+  status: 자동 보관
+EVC-CON-S78:
+  given: {CardId: 49, CarA: NotReady, LockA: false, pre(CardHeld): 49, pre(LockA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S80:
+  given: {CardId: 1, CarA: NotReady, StartBtnA: true, StopBtnA: false, MeasA: 200, HomeLimit: 550, HomeLoad: 1001, SchedOnA: false, CarB: NotReady, StartBtnB: true, StopBtnB: false, pre(CardHeld): 2, pre(PendCard): 25,
+    pre(PendAge): 5999, pre(SchedOnA): true, pre(StartHeldA): false, pre(OverCountA): 24, pre(DropAgeA): 25, pre(LastLoad): 500, pre(OfferA): 160, pre(OwnerA): 1, pre(StartHeldB): false, pre(RelayB): true,
+    pre(OwnerB): 1}
+  expect: {PendCard: 25, PendAge: 6000, CardMsg: Accepted, SessionA: false, OverCountA: 25, LastLoad: 500, LimitUse: 550, SessionB: false}
+  status: 자동 보관
+EVC-CON-S81:
+  given: {CardId: 0, HomeLimit: 550, SchedOnA: false, BadCount: 300, PausedA: true, MeasB: 200, SchedOnB: false, PausedB: true, pre(CardMsg): Accepted, pre(SchedOnA): true, pre(LastLoad): 500, pre(OwnerA): 0,
+    pre(SchedOnB): true, pre(DropAgeB): 51, pre(OfferB): 190, pre(OwnerB): 0}
+  expect: {SessionA: true, LastLoad: 500, LimitUse: 550, SessionB: true, OverCountB: 0}
+  status: 자동 보관
+EVC-CON-S82:
+  given: {CardId: 50, CarA: NotReady, StartBtnA: true, MeasA: 200, HomeLimit: 550, HomeLoad: 1001, SchedOnA: false, CarB: NotReady, StartBtnB: true, MeasB: 200, SchedOnB: false, pre(CardId): 49, pre(SchedOnA): true,
+    pre(StartHeldA): false, pre(OverCountA): 24, pre(DropAgeA): 25, pre(LastLoad): 500, pre(OfferA): 160, pre(OwnerA): 50, pre(SchedOnB): true, pre(StartHeldB): false, pre(OverCountB): 24, pre(DropAgeB): 25,
+    pre(RelayB): true, pre(OwnerB): 50}
+  expect: {CardMsg: Accepted, SessionA: false, OverCountA: 25, LastLoad: 500, LimitUse: 550, SessionB: false, OverCountB: 25}
+  status: 자동 보관
+EVC-CON-S89:
+  given: {CardId: 1, CarA: NotReady, SchedOnA: false, LampA: Waiting, StartBtnB: false, SchedOnB: false, LampB: Waiting, pre(CardHeld): 49, pre(SchedOnA): true, pre(SchedSkipA): true, pre(SessionA): false,
+    pre(OwnerA): 1, pre(SchedSkipB): true, pre(OwnerB): 1}
+  expect: {SessionA: true, SessionB: true}
+  status: 자동 보관
+EVC-CON-S101:
+  given: {CardId: 50, CarA: NotReady, HomeLimit: 550, HomeLoad: -1, SchedBeginA: 100, SchedEndA: 101, SchedSeenA: true, StartHeldA: true, CarB: Request, StopBtnB: true, SchedSeenB: true, PausedB: false,
+    pre(CardHeld): 49, pre(SchedSkipA): false, pre(StartHeldA): false, pre(LastLoad): 500, pre(PausedA): true, pre(OwnerA): 50, pre(SchedSeenB): false, pre(SchedSkipB): false, pre(PausedB): true, pre(OwnerB): 49}
+  expect: {SchedSkipA: false, SessionA: false, LastLoad: 500, LimitUse: 550, LampA: Plugged, OwnerA: 50, LockA: false, SessionB: false, OverCountB: 0}
+  status: 자동 보관
+EVC-CON-S102:
+  given: {CarA: NotReady, StopBtnA: false, HomeLimit: 550, SchedOnA: true, SchedBeginA: 101, SchedEndA: 100, SchedSeenA: false, StartHeldA: true, BadCount: 601, SchedOnB: false, LampB: Waiting, LockB: false,
+    pre(SchedSkipA): false, pre(SessionA): false, pre(LastLoad): 500, pre(OwnerA): 0, pre(LockA): false, pre(SchedOnB): true, pre(SchedSkipB): true, pre(SessionB): false}
+  expect: {SchedSkipA: false, SessionA: false, LastLoad: 500, LimitUse: 550, LampA: Plugged, OwnerA: 0, LockA: false, SessionB: true, OverCountB: 0}
+  status: 자동 보관
+EVC-CON-S116:
+  given: {SchedSeenA: true, AutoReqA: false, StartHeldA: false, LampA: Waiting, LockA: false, pre(CarA): NotReady, pre(WaitCountA): 599}
+  expect: {SessionA: true, WaitCountA: 600}
+  status: 자동 보관
+EVC-CON-S148:
+  given: {CardId: 49, CarA: Request, SessionA: true, OverCountA: 25, LastLoad: 500, PausedA: false, LimitUse: 550, RelayA: false, pre(CardHeld): 49, pre(DropAgeA): 25, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S151:
+  given: {CardId: 49, CarA: Request, SessionA: true, OverCountA: 25, BadCount: 601, PausedA: false, RelayA: false, pre(CardHeld): 49, pre(DropAgeA): 25, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S152:
+  given: {CardId: 49, CarA: Request, SessionA: true, OverCountA: 25, LastLoad: 500, PausedA: false, LimitUse: 559, RelayA: false, pre(CardHeld): 49, pre(DropAgeA): 25, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S153:
+  given: {CardId: 49, CarA: Request, SessionA: true, OverCountA: 50, LastLoad: 500, PausedA: false, LimitUse: 550, RelayA: false, pre(CardHeld): 49, pre(DropAgeA): 25, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S154:
+  given: {CardId: 49, CarA: Request, MeasA: 40, SessionA: true, OverCountA: 25, LastLoad: 500, PausedA: false, LimitUse: 550, RelayA: false, MeasB: 11, pre(CardHeld): 49, pre(DropAgeA): 25, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S155:
+  given: {CardId: 0, StartBtnA: true, StopBtnA: true, HomeLimit: 550, HomeLoad: 1001, Clock: 100, CarB: NotReady, StartBtnB: true, SchedOnB: true, SchedEndB: 100, pre(CardMsg): Accepted, pre(StartHeldA): false,
+    pre(LastLoad): 500, pre(PausedA): true, pre(OwnerA): 0, pre(SchedOnB): true, pre(SchedBeginB): 101, pre(SchedEndB): 100, pre(SchedSeenB): false, pre(SchedSkipB): false, pre(StartHeldB): false, pre(OwnerB): 25,
+    pre(LockB): true}
+  expect: {SessionA: false, LastLoad: 500, LimitUse: 550, SessionB: false, OverCountB: 0}
+  status: 자동 보관
+EVC-CON-S156:
+  given: {CardId: 49, CarA: NotReady, SchedSeenA: true, PausedA: false, LockA: true, CarB: NotReady, StartBtnB: false, SchedOnB: false, pre(Clock): 100, pre(SchedSeenA): false, pre(SchedSkipA): false, pre(PausedA): true,
+    pre(OwnerA): 49, pre(SchedOnB): true, pre(SchedBeginB): 102, pre(SchedSkipB): false, pre(StartHeldB): false, pre(RelayB): true, pre(OwnerB): 25}
+  expect: {SessionA: false, SessionB: false}
+  status: 자동 보관
+EVC-CON-S157:
+  given: {CardId: 49, CarA: Full, StartBtnA: true, Clock: 100, SchedOnA: true, SchedBeginA: 101, SchedEndA: 100, CarB: NotReady, StartBtnB: true, SchedOnB: false, pre(CardId): 48, pre(SchedSkipA): false,
+    pre(StartHeldA): false, pre(PausedA): true, pre(OwnerA): 50, pre(SchedOnB): true, pre(SchedBeginB): 100, pre(SchedEndB): 101, pre(SchedSkipB): false, pre(StartHeldB): true, pre(RelayB): true, pre(OwnerB): 25}
+  expect: {SchedSkipA: false, SessionA: false, LampA: Done, OwnerA: 50, SessionB: false}
+  status: 자동 보관
+EVC-CON-S159:
+  given: {HomeLimit: 560, HomeLoad: 1001, StartHeldA: true, CarB: Request, SchedOnB: false, LampB: Waiting, LockB: false, pre(StartHeldA): false, pre(LastLoad): 500, pre(BadCount): 299, pre(RestAge1A): 2999,
+    pre(LongRestA): true, pre(LockA): false, pre(SchedOnB): true, pre(SchedSkipB): true, pre(YieldCountB): 0, pre(SessionB): false, pre(RestAge1B): 2999, pre(LongRestB): true}
+  expect: {YieldCountA: 0, SessionA: true, LastLoad: 500, BadCount: 300, HoldCountA: 0, RestAge1A: 3000, LongRestA: true, LimitUse: 560, Both: true, YieldCountB: 0, SessionB: true, OverCountB: 0, HoldCountB: 0,
+    RestAge1B: 3000, LongRestB: true}
+  status: 자동 보관
+EVC-CON-S160:
+  given: {HomeLimit: 560, HomeLoad: -1, RelayA: true, CarB: Request, SchedOnB: false, LampB: Waiting, LockB: false, pre(YieldCountA): 0, pre(LastLoad): 500, pre(BadCount): 299, pre(RestAge1A): 99, pre(YieldCountB): 0,
+    pre(HoldCountB): 2, pre(RestAge1B): 99, pre(LongRestB): false}
+  expect: {YieldCountA: 0, SessionA: true, LastLoad: 500, BadCount: 300, HoldCountA: 0, RestAge1A: 100, LongRestA: false, LimitUse: 560, Both: false, YieldCountB: 0, SessionB: true, HoldCountB: 1, RestAge1B: 100,
+    LongRestB: false}
+  status: 자동 보관
+EVC-CON-S161:
+  given: {HomeLimit: 560, HomeLoad: 1001, JoinWait: 0, RelayA: true, CarB: Request, SchedOnB: false, LampB: Waiting, LockB: false, pre(YieldCountA): 1, pre(LastLoad): 500, pre(BadCount): 299, pre(RestAge1A): 99,
+    pre(RelayA): false, pre(YieldCountB): 0, pre(SessionB): false, pre(RestAge1B): 2998, pre(LampB): Waiting}
+  expect: {YieldCountA: 0, SessionA: true, LastLoad: 500, BadCount: 300, HoldCountA: 0, RestAge1A: 100, LongRestA: false, LimitUse: 560, Both: false, YieldCountB: 0, SessionB: true, HoldCountB: 0, RestAge1B: 2999,
+    LongRestB: true}
+  status: 자동 보관
+EVC-CON-S162:
+  given: {CarA: Request, HomeLimit: 870, HomeLoad: 1001, SchedOnA: false, StartHeldA: true, LockA: true, RelayB: true, pre(YieldCountA): 2, pre(StartHeldA): false, pre(SessionA): true, pre(LastLoad): 500,
+    pre(BadCount): 299, pre(HoldCountA): 0, pre(RestAge1A): 99, pre(LongRestA): false, pre(PausedA): false, pre(RelayA): false, pre(RestAge1B): 99}
+  expect: {YieldCountA: 1, SessionA: true, LastLoad: 500, BadCount: 300, HoldCountA: 0, RestAge1A: 100, LongRestA: false, LimitUse: 870, Both: false, YieldCountB: 0, SessionB: true, HoldCountB: 0, RestAge1B: 100,
+    LongRestB: false}
+  status: 자동 보관
+EVC-CON-S163:
+  given: {HomeLimit: 560, HomeLoad: -1, RelayA: true, CarB: Request, SchedOnB: false, LampB: Waiting, LockB: false, pre(LastLoad): 500, pre(BadCount): 299, pre(RestAge1A): 99, pre(RelayA): false, pre(YieldCountB): 2,
+    pre(HoldCountB): 0, pre(RestAge1B): 99, pre(LongRestB): false}
+  expect: {YieldCountA: 0, SessionA: true, LastLoad: 500, BadCount: 300, HoldCountA: 0, RestAge1A: 100, LongRestA: false, LimitUse: 560, Both: false, YieldCountB: 1, SessionB: true, HoldCountB: 0, RestAge1B: 100,
+    LongRestB: false}
+  status: 자동 보관
+EVC-CON-S165:
+  given: {CardId: 1, CarA: Request, StartBtnA: false, StopBtnA: false, Clock: 100, SchedOnA: true, SchedBeginA: 100, SchedEndA: 99, CarB: Request, StartBtnB: true, StopBtnB: false, SchedOnB: true, SchedBeginB: 101,
+    SchedEndB: 100, pre(CardHeld): 2, pre(SchedSeenA): true, pre(SchedSkipA): false, pre(SessionA): false, pre(OwnerA): 25, pre(SchedSkipB): false, pre(StartHeldB): false, pre(PausedB): true, pre(OwnerB): 1}
+  expect: {SessionA: false, SchedSkipB: false, SessionB: false, LampB: Waiting, OwnerB: 1, LockB: false}
+  status: 자동 보관
+EVC-CON-S166:
+  given: {CardId: 49, HomeLimit: 550, SchedSeenA: true, StartHeldA: true, BadCount: 601, LampA: Plugged, SchedOnB: false, LampB: Waiting, LockB: false, pre(SchedSeenA): false, pre(SchedSkipA): false, pre(StartHeldA): false,
+    pre(SessionA): false, pre(LastLoad): 500, pre(OwnerA): 25, pre(SchedOnB): true, pre(SchedSkipB): true, pre(SessionB): false}
+  expect: {SessionA: false, LastLoad: 500, LimitUse: 550, SessionB: true, OverCountB: 0}
+  status: 자동 보관
+EVC-CON-S167:
+  given: {CardId: 1, CarA: Request, Clock: 100, SchedOnA: true, SchedBeginA: 100, SchedEndA: 99, CarB: Request, StopBtnB: true, SchedOnB: true, SchedBeginB: 101, SchedEndB: 100, pre(CardMsg): Silent, pre(SchedSeenA): false,
+    pre(SchedSkipA): false, pre(SessionA): false, pre(OwnerA): 1, pre(LockA): true, pre(SchedSeenB): false, pre(SchedSkipB): true, pre(OwnerB): 25, pre(LockB): false}
+  expect: {SessionA: false, SchedSkipB: true, SessionB: false, LampB: Plugged, OwnerB: 25, LockB: false}
+  status: 자동 보관
+EVC-CON-S168:
+  given: {CardId: 50, CarA: Request, Clock: 100, SchedOnA: true, SchedBeginA: 100, SchedEndA: 101, CarB: NotReady, StopBtnB: true, SchedOnB: true, SchedBeginB: 101, SchedEndB: 100, pre(CardHeld): 49, pre(SchedSeenA): false,
+    pre(SchedSkipA): false, pre(SessionA): false, pre(OwnerA): 50, pre(LockA): true, pre(SchedSkipB): false, pre(OwnerB): 0, pre(LockB): false}
+  expect: {SessionA: false, SchedSkipB: false, SessionB: false, LampB: Plugged, OwnerB: 0, LockB: false}
+  status: 자동 보관
+EVC-CON-S169:
+  given: {CardId: 0, CarA: Request, StopBtnA: true, SchedOnA: false, StartBtnB: true, pre(CardMsg): Accepted, pre(SessionA): false, pre(LampA): Waiting, pre(LockA): false, pre(StartHeldB): false, pre(PausedB): true,
+    pre(OwnerB): 0}
+  expect: {SessionA: false, SessionB: false}
+  status: 자동 보관
+EVC-CON-S171:
+  given: {CardId: 50, CarA: NotReady, StartBtnA: false, SchedOnA: false, StartBtnB: true, pre(CardHeld): 49, pre(SchedOnA): true, pre(SchedBeginA): 101, pre(SchedEndA): 100, pre(SchedSeenA): false, pre(SchedSkipA): true,
+    pre(OwnerA): 25, pre(LockA): true, pre(StartHeldB): false, pre(PausedB): true, pre(OwnerB): 50}
+  expect: {SessionA: false, SessionB: false}
+  status: 자동 보관
+EVC-CON-S172:
+  given: {CardId: 49, CarA: NotReady, StartBtnA: false, SchedOnA: false, CarB: NotReady, StartBtnB: true, SchedOnB: false, pre(CardId): 49, pre(SchedOnA): true, pre(SchedBeginA): 101, pre(SchedEndA): 100,
+    pre(SchedSeenA): false, pre(SchedSkipA): false, pre(OwnerA): 0, pre(LockA): true, pre(SchedBeginB): 101, pre(SchedEndB): 100, pre(SchedSkipB): false, pre(StartHeldB): false, pre(PausedB): true, pre(OwnerB): 49}
+  expect: {SessionA: false, SessionB: false}
+  status: 자동 보관
+EVC-CON-S173:
+  given: {CardId: 49, PendCard: 25, PendAge: 100, pre(CardHeld): 49, pre(PendAge): 100}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S174:
+  given: {CardId: 49, CarA: NotReady, MeasA: 200, Clock: 100, SchedOnA: false, CarB: NotReady, StartBtnB: false, SchedOnB: true, SchedBeginB: 100, SchedEndB: 99, pre(Clock): 100, pre(SchedOnA): true, pre(SchedEndA): 99,
+    pre(SchedSkipA): false, pre(OverCountA): 50, pre(OfferA): 60, pre(OwnerA): 25, pre(SchedSeenB): false, pre(SchedSkipB): false, pre(SessionB): false, pre(OwnerB): 0, pre(LockB): true}
+  expect: {SessionA: false, SessionB: false}
+  status: 자동 보관
+EVC-CON-S175:
+  given: {CarA: NotReady, SchedOnA: false, OverCountA: 51, StartBtnB: false, SchedSeenB: true, WasFullB: false, LockB: true, pre(SchedOnA): true, pre(SchedBeginA): 100, pre(SchedEndA): 101, pre(SchedSkipA): false,
+    pre(OwnerA): 25, pre(SchedSeenB): false, pre(SchedSkipB): true, pre(SessionB): false, pre(OwnerB): 25}
+  expect: {SessionA: false, SessionB: false}
+  status: 자동 보관
+EVC-CON-S176:
+  given: {CardId: 1, CarA: NotReady, Clock: 100, SchedOnA: false, CarB: NotReady, SchedOnB: true, SchedBeginB: 100, SchedEndB: 99, pre(CardHeld): 2, pre(SchedOnA): true, pre(SchedBeginA): 99, pre(SchedEndA): 100,
+    pre(SchedSeenA): false, pre(SchedSkipA): false, pre(OwnerA): 1, pre(LockA): true, pre(SchedSeenB): false, pre(SchedSkipB): false, pre(SessionB): false, pre(OwnerB): 1, pre(LockB): true}
+  expect: {SessionA: false, SessionB: false}
+  status: 자동 보관
+EVC-CON-S177:
+  given: {CardId: 50, CarA: NotReady, SchedOnA: false, CarB: NotReady, SchedSeenB: true, LockB: false, pre(SchedOnA): true, pre(SchedBeginA): 101, pre(SchedEndA): 100, pre(SchedSeenA): false, pre(SchedSkipA): false,
+    pre(OwnerA): 50, pre(LockA): true, pre(SchedSeenB): false, pre(SchedSkipB): false, pre(SessionB): false, pre(LockB): true}
+  expect: {SessionA: false, SessionB: false}
+  status: 자동 보관
+EVC-CON-S501:
+  text: 카드 7로 시작해 A가 16A로 충전 중. 집 여유는 60A(한도 100A, 다른 제품 40A), B에는 차가 없음, 예약은 꺼져 있음. 카드를 대지 않은 사람이 정지 버튼을 새로 누름 → 멈추지 않고 16A로 계속 충전. 잠금도 그대로
+  given: {SchedOnA: false, pre(SchedOnA): false, SchedOnB: false, CarA: Request, CarB: NoCar, StartBtnA: false, StopBtnA: true, pre(StopHeldA): false, CardId: 0, pre(OwnerA): 7, pre(LockA): true, pre(SessionA): true,
+    pre(RelayA): true, CableA: 160, MeasA: 160, pre(OfferA): 160, pre(RoomA): 600, HomeLimit: 1000, HomeLoad: 400}
+  expect: {RelayA: true, OfferA: 160, LampA: Charging, LockA: true, OwnerA: 7}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S502:
+  text: 이웃이 A에 차를 꽂고 카드 없이 시작 버튼을 새로 누름. 앞서 댄 카드도 없고 예약은 꺼져 있음 → 충전하지 않고 차가 꽂혀 있음 표시
+  given: {SchedOnA: false, pre(SchedOnA): false, SchedOnB: false, CarA: Request, StartBtnA: true, StopBtnA: false, pre(StartHeldA): false, CardId: 0, pre(PendCard): 0, pre(OwnerA): 0, pre(LockA): false,
+    pre(SessionA): false, pre(RelayA): false}
+  expect: {SessionA: false, RelayA: false, LampA: Plugged, OwnerA: 0}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S503:
+  text: 등록된 카드 7을 댄 지 10분 0.1초에 A의 시작 버튼을 새로 누름. 카드는 떼어 두었고 예약은 꺼져 있음 → 카드는 없던 것이 되어 충전하지 않음
+  given: {SchedOnA: false, pre(SchedOnA): false, SchedOnB: false, CarA: Request, StartBtnA: true, StopBtnA: false, pre(StartHeldA): false, CardId: 0, pre(PendCard): 7, pre(PendAge): 6000, pre(OwnerA): 0,
+    pre(LockA): false, pre(SessionA): false, pre(RelayA): false}
+  expect: {SessionA: false, RelayA: false, LampA: Plugged, OwnerA: 0, PendCard: 0}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S504:
+  text: 카드 7로 시작해 A가 충전 중(예약 꺼짐)일 때 주인이 카드 7을 다시 댐 → 바로 끊기고 잠금이 풀리고 차가 꽂혀 있음 표시. 카드 등록은 남음
+  given: {SchedOnA: false, pre(SchedOnA): false, SchedOnB: false, CarA: Request, CardId: 7, pre(CardHeld): 0, pre(OwnerA): 7, pre(LockA): true, pre(SessionA): true, pre(RelayA): true}
+  expect: {RelayA: false, OfferA: 0, LockA: false, LampA: Plugged, OwnerA: 7, CardMsg: Accepted}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S505:
+  text: 카드 7로 충전하던 A의 차가 다 찼고 카드는 아직 다시 대지 않음 → 바로 완료 표시. 잠금은 그대로
+  given: {CarA: Full, CardId: 0, pre(OwnerA): 7, pre(LockA): true, pre(SessionA): true, pre(RelayA): true}
+  expect: {RelayA: false, LampA: Done, LockA: true, OwnerA: 7}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S506:
+  text: 예약 23:00~06:00을 켠 A에 차를 꽂고 낮 12:00에 카드 7을 댄 지 5초 만에 시작 버튼을 새로 누름. 앞서 등록된 카드도 건너뛰기도 없음 → 충전은 하지 않고 카드만 등록. 잠기지 않고 기다리는 중 표시
+  given: {SchedOnA: true, SchedBeginA: 1380, SchedEndA: 360, Clock: 720, CarA: Request, StartBtnA: true, StopBtnA: false, pre(StartHeldA): false, CardId: 0, pre(PendCard): 7, pre(PendAge): 50, pre(OwnerA): 0,
+    pre(LockA): false, pre(SessionA): false, pre(RelayA): false, pre(SchedSkipA): false}
+  expect: {RelayA: false, LampA: Waiting, LockA: false, OwnerA: 7, PendCard: 0}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S507:
+  text: 어젯밤 주인이 카드로 멈추고 꽂아 둔 차(예약 23:00~06:00, 카드 7 등록, 잠금 풀림, 건너뛰기 없음)에 오늘 23:00이 됨. 집 여유 60A(한도 100A, 다른 제품 40A), 케이블 16A, 길게 쉬는 중 아님, B에는 차 없음, 카드도 버튼도 대거나 누르지 않음 → 저절로 16A로 충전하고 잠금
+  given: {SchedOnA: true, SchedBeginA: 1380, SchedEndA: 360, Clock: 1380, SchedOnB: false, CarA: Request, CarB: NoCar, StartBtnA: false, StopBtnA: false, CardId: 0, pre(OwnerA): 7, pre(LockA): false, pre(SessionA): false,
+    pre(RelayA): false, pre(SchedSeenA): false, pre(SchedSkipA): false, pre(HoldCountA): 0, pre(LongRestA): false, CableA: 160, HomeLimit: 1000, HomeLoad: 400}
+  expect: {RelayA: true, OfferA: 160, LampA: Charging, LockA: true, OwnerA: 7}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S508:
+  text: 두 차가 꽂혀 충전을 요구하고(예약 꺼짐, 둘 다 잠기지 않고 신청도 등록도 없음) 카드 7을 한 번 댄 지 5초에 두 시작 버튼을 같은 순간에 누름 → A만 시작하고 B는 차가 꽂혀 있음 표시. B는 카드를 한 번 더 대야 함
+  given: {SchedOnA: false, SchedOnB: false, pre(SchedOnA): false, pre(SchedOnB): false, CarA: Request, CarB: Request, StartBtnA: true, StartBtnB: true, StopBtnA: false, StopBtnB: false, pre(StartHeldA): false,
+    pre(StartHeldB): false, CardId: 0, pre(PendCard): 7, pre(PendAge): 50, pre(OwnerA): 0, pre(OwnerB): 0, pre(LockA): false, pre(LockB): false, pre(SessionA): false, pre(SessionB): false, pre(RelayA): false,
+    pre(RelayB): false}
+  expect: {SessionA: true, OwnerA: 7, SessionB: false, OwnerB: 0, LampB: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S509:
+  text: 예약 23:00~06:00을 기다리던 차(카드 7 등록, 건너뛰기 없음, 기다리는 중 표시)의 예약을 낮 12:00에 끔. 집 여유 60A(한도 100A, 다른 제품 40A), 케이블 16A, 길게 쉬는 중 아님, B에는 차 없음, 버튼도 카드도 없음. 앞서 주인이 충전을 카드로 멈춘 차는 아님 → 버튼 없이 바로 16A로 충전하고 잠금
+  given: {pre(SchedOnA): true, SchedOnA: false, pre(SchedBeginA): 1380, pre(SchedEndA): 360, pre(Clock): 720, Clock: 720, SchedOnB: false, CarA: Request, CarB: NoCar, StartBtnA: false, StopBtnA: false,
+    CardId: 0, pre(OwnerA): 7, pre(LockA): false, pre(SessionA): false, pre(RelayA): false, pre(SchedSkipA): false, pre(HoldCountA): 0, pre(LongRestA): false, CableA: 160, HomeLimit: 1000, HomeLoad: 400,
+    pre(OwnerStopA): false}
+  expect: {RelayA: true, OfferA: 160, LampA: Charging, LockA: true}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S510:
+  text: A가 잠긴 채 충전 중인데 차 없음이 됨 → 끊기고 잠금이 풀리고 표시등이 꺼지고 카드 등록이 지워짐
+  given: {CarA: NoCar, pre(OwnerA): 7, pre(LockA): true, pre(SessionA): true, pre(RelayA): true}
+  expect: {RelayA: false, LockA: false, LampA: Dark, OwnerA: 0}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S3:
+  given: {CardId: 51, CardMsg: Silent}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S7:
+  given: {CardId: 49, CardMsg: Rejected}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S511:
+  text: 카드 7을 등록하고 예약 23:00~06:00을 기다리는 차(잠기지 않음, 건너뛰기 없음)에 낮 12:00에 다른 사람이 카드 8을 댄 지 5초 만에 시작 버튼을 새로 누름 → 등록은 7 그대로이고 충전하지 않으며 계속 기다리는 중 표시
+  given: {SchedOnA: true, SchedBeginA: 1380, SchedEndA: 360, Clock: 720, CarA: Request, StartBtnA: true, StopBtnA: false, pre(StartHeldA): false, CardId: 0, pre(PendCard): 8, pre(PendAge): 50, pre(OwnerA): 7,
+    pre(LockA): false, pre(SessionA): false, pre(RelayA): false, pre(SchedSkipA): false}
+  expect: {OwnerA: 7, RelayA: false, LampA: Waiting, LockA: false}
+  status: 자동 보관
+EVC-CON-S512:
+  text: 어젯밤 충전 중에 주인이 카드로 멈추고 꽂아 둔 차(카드 7 등록, 잠금 풀림)의 예약을 낮 12:00에 끔. 버튼도 카드도 없음 → 충전하지 않고 차가 꽂혀 있음 표시. 카드를 다시 대고 시작 버튼을 눌러야 함
+  given: {pre(SchedOnA): true, SchedOnA: false, Clock: 720, CarA: Request, StartBtnA: false, StopBtnA: false, CardId: 0, pre(OwnerA): 7, pre(OwnerStopA): true, pre(LockA): false, pre(SessionA): false, pre(RelayA): false}
+  expect: {SessionA: false, RelayA: false, LampA: Plugged, LockA: false}
+  status: 자동 보관
+EVC-CON-S513:
+  text: 예약이 없는 A에서 주인이 카드 7로 멈추고 차를 꽂아 두었는데(잠금 풀림) 다른 사람이 카드 8을 댄 지 5초 만에 시작 버튼을 새로 누름 → 충전하지 않고 차가 꽂혀 있음 표시. 등록은 7 그대로
+  given: {pre(SchedOnA): false, SchedOnA: false, CarA: Request, StartBtnA: true, StopBtnA: false, pre(StartHeldA): false, CardId: 0, pre(PendCard): 8, pre(PendAge): 50, pre(OwnerA): 7, pre(OwnerStopA): true,
+    pre(LockA): false, pre(SessionA): false, pre(RelayA): false}
+  expect: {SessionA: false, OwnerA: 7, RelayA: false, LampA: Plugged}
+  status: 자동 보관
+EVC-CON-S514:
+  text: 새벽 6:00에 예약 충전이 저절로 끝난 뒤 주인이 카드로 잠금만 풀고 꽂아 둔 차(카드 7 등록, 건너뛰기 없음)의 예약(23:00~06:00)을 낮 12:00에 끔. 집 여유 60A(한도 100A, 다른 제품 40A), 케이블 16A, 길게 쉬는 중 아님, B에는 차 없음, 버튼도 카드도 없음 → 버튼 없이 바로 16A로 충전하고 잠금
+  given: {pre(SchedOnA): true, SchedOnA: false, pre(SchedBeginA): 1380, pre(SchedEndA): 360, pre(Clock): 720, Clock: 720, SchedOnB: false, CarA: Request, CarB: NoCar, StartBtnA: false, StopBtnA: false,
+    CardId: 0, pre(OwnerA): 7, pre(OwnerStopA): false, pre(LockA): false, pre(SessionA): false, pre(RelayA): false, pre(SchedSkipA): false, pre(HoldCountA): 0, pre(LongRestA): false, CableA: 160, HomeLimit: 1000,
+    HomeLoad: 400}
+  expect: {RelayA: true, OfferA: 160, LampA: Charging, LockA: true}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S9:
+  given: {CardId: 1, PendCard: 2, CarA: NotReady, StopBtnA: true, HomeLimit: 560, HomeLoad: 1001, SchedOnA: false, StartHeldA: false, LockA: true, CarB: Request, StopBtnB: true, AutoReqB: true, pre(Clock): 100,
+    pre(SchedOnA): true, pre(SchedBeginA): 99, pre(SchedEndA): 100, pre(SchedSkipA): false, pre(LastLoad): 500, pre(BadCount): 299, pre(RestAge1A): 99, pre(LongRestA): false, pre(OwnerA): 1, pre(OwnerStopA): false,
+    pre(SchedEndB): 100, pre(YieldCountB): 101, pre(RestAge1B): 2999, pre(LongRestB): true, pre(OwnerB): 1, pre(OwnerStopB): true}
+  expect: {SessionA: true, LastLoad: 500, BadCount: 300, HoldCountA: 0, RestAge1A: 100, LongRestA: false, LimitUse: 560, Both: false, JoinWait: 0, YieldCountB: 100, SessionB: true, OverCountB: 0, HoldCountB: 0,
+    RestAge1B: 3000, LongRestB: true, RelayB: true, OwnerStopB: false}
+  status: 자동 보관
+EVC-CON-S11:
+  given: {CardId: 49, CarA: NotReady, StartBtnA: true, MeasA: 200, HomeLimit: 550, HomeLoad: 1001, SchedOnA: false, CarB: NotReady, StartBtnB: true, StopBtnB: false, SchedOnB: false, pre(CardId): 49, pre(PendCard): 48,
+    pre(PendAge): 6000, pre(SchedOnA): true, pre(SchedBeginA): 100, pre(SchedEndA): 101, pre(SchedSkipA): false, pre(StartHeldA): true, pre(OverCountA): 24, pre(LastLoad): 500, pre(OfferA): 160, pre(OwnerA): 25,
+    pre(SchedOnB): true, pre(SchedBeginB): 101, pre(SchedEndB): 100, pre(SchedSkipB): false, pre(StartHeldB): false, pre(OwnerB): 0, pre(LockB): false, pre(OwnerStopB): false}
+  expect: {SessionA: false, OverCountA: 25, LastLoad: 500, LimitUse: 550, OwnerStopA: false, SessionB: false, OverCountB: 0, OwnerStopB: false}
+  status: 자동 보관
+EVC-CON-S18:
+  given: {PendCard: 2, CarA: NotReady, StopBtnA: false, HomeLimit: 550, SchedOnA: false, SchedBeginA: 100, SchedEndA: 99, StartHeldA: true, BadCount: 301, StartBtnB: true, StopBtnB: false, SchedBeginB: 100,
+    SchedEndB: 101, SchedSeenB: true, WasFullB: false, pre(SchedOnA): true, pre(SchedBeginA): 100, pre(SchedEndA): 100, pre(SchedSkipA): false, pre(YieldCountA): 100, pre(StartHeldA): false, pre(LastLoad): 500,
+    pre(OwnerA): 1, pre(LockA): false, pre(OwnerStopA): false, pre(SchedSeenB): true, pre(SchedSkipB): false, pre(StartHeldB): false, pre(OwnerB): 1, pre(LockB): false, pre(OwnerStopB): true}
+  expect: {YieldCountA: 0, SessionA: false, OverCountA: 0, LastLoad: 500, LimitUse: 550, SchedSkipB: false, SessionB: false, OverCountB: 0, LampB: Plugged, OwnerB: 1, LockB: false, OwnerStopB: true}
+  status: 자동 보관
+EVC-CON-S25:
+  given: {CardId: 50, PendCard: 0, CarA: Full, StopBtnA: false, HomeLimit: 550, Clock: 100, SchedEndA: 99, SchedSeenA: true, StartHeldA: true, BadCount: 300, CarB: NotReady, AutoReqB: true, pre(CardHeld): 49,
+    pre(SchedSeenA): false, pre(SchedSkipA): false, pre(StartHeldA): false, pre(SessionA): false, pre(LastLoad): 500, pre(OwnerA): 50, pre(LockA): false, pre(YieldCountB): 101, pre(SessionB): false}
+  expect: {SessionA: false, OverCountA: 0, LastLoad: 500, LimitUse: 550, YieldCountB: 100, SessionB: true, OverCountB: 0}
+  status: 자동 보관
+EVC-CON-S41:
+  given: {CardId: 49, PendCard: 0, CarA: NotReady, HomeLimit: 550, Clock: 100, SchedOnA: true, SchedEndA: 101, SchedSeenA: false, BadCount: 299, StartBtnB: true, StopBtnB: false, SchedBeginB: 100, SchedEndB: 99,
+    LampB: Plugged, pre(PendCard): 25, pre(PendAge): 100, pre(CarA): Full, pre(SchedOnA): true, pre(SchedBeginA): 101, pre(SchedEndA): 100, pre(SchedSeenA): false, pre(SchedSkipA): false, pre(LastLoad): 500,
+    pre(OwnerA): 25, pre(OwnerStopA): false, pre(SchedOnB): true, pre(SchedEndB): 100, pre(SchedSkipB): false, pre(StartHeldB): false, pre(OwnerB): 25, pre(OwnerStopB): false}
+  expect: {SchedSkipA: false, SessionA: false, OverCountA: 0, LastLoad: 500, LimitUse: 550, LampA: Plugged, OwnerA: 25, LockA: false, SessionB: false, OverCountB: 0}
+  status: 자동 보관
+EVC-CON-S43:
+  given: {CardId: 49, CarA: NotReady, StartBtnA: true, StopBtnA: false, HomeLimit: 550, HomeLoad: 1001, Clock: 100, SchedOnA: true, SchedBeginA: 99, SchedEndA: 100, CarB: NotReady, StopBtnB: false, SchedOnB: true,
+    SchedBeginB: 99, SchedEndB: 100, pre(CardId): 49, pre(PendCard): 1, pre(PendAge): 100, pre(SchedSeenA): false, pre(SchedSkipA): false, pre(StartHeldA): false, pre(SessionA): false, pre(LastLoad): 500,
+    pre(OwnerA): 1, pre(LockA): false, pre(SessionB): false, pre(LampB): Waiting, pre(OwnerB): 25, pre(LockB): false, pre(OwnerStopB): false}
+  expect: {SchedSkipA: false, SessionA: false, OverCountA: 0, LastLoad: 500, LimitUse: 550, LampA: Waiting, OwnerA: 1, LockA: false, SchedSkipB: false, SessionB: false, LampB: Waiting, OwnerB: 25, LockB: false}
+  status: 자동 보관
+EVC-CON-S50:
+  given: {CardId: 1, CarA: NotReady, StartBtnA: true, StopBtnA: false, Clock: 100, SchedOnA: true, SchedBeginA: 101, SchedEndA: 100, CarB: NotReady, StopBtnB: true, SchedOnB: false, pre(CardHeld): 49, pre(SchedSkipA): false,
+    pre(StartHeldA): false, pre(PausedA): true, pre(OwnerA): 1, pre(SessionB): false, pre(LampB): Waiting, pre(LockB): false, pre(OwnerStopB): false}
+  expect: {SchedSkipA: false, SessionA: false, LampA: Waiting, OwnerA: 1, LockA: false, SessionB: false}
+  status: 자동 보관
+EVC-CON-S51:
+  given: {HomeLimit: 561, HomeLoad: 1001, AutoReqA: true, SchedOnB: false, RelayB: true, OwnerB: 1, pre(YieldCountA): 1, pre(StartHeldA): false, pre(LastLoad): 500, pre(BadCount): 299, pre(RestAge1A): 99,
+    pre(LongRestA): false, pre(OwnerA): 1, pre(LockA): false, pre(OwnerStopA): true, pre(SchedOnB): true, pre(SchedSkipB): true, pre(YieldCountB): 1, pre(RestAge1B): 99, pre(OwnerB): 0}
+  expect: {YieldCountA: 0, SessionA: true, LastLoad: 500, BadCount: 300, HoldCountA: 0, RestAge1A: 100, LongRestA: false, LimitUse: 561, Both: false, OwnerStopA: false, YieldCountB: 0, SessionB: true, OverCountB: 0,
+    HoldCountB: 0, RestAge1B: 100, LongRestB: false}
+  status: 자동 보관
+EVC-CON-S57:
+  given: {CardId: 49, CarA: NotReady, HomeLimit: 550, SchedOnA: false, StartHeldA: true, BadCount: 601, CarB: NotReady, SchedOnB: false, LampB: Waiting, LockB: false, pre(CarA): Full, pre(SchedOnA): true,
+    pre(SchedBeginA): 99, pre(SchedEndA): 100, pre(SchedSeenA): false, pre(SchedSkipA): false, pre(StartHeldA): false, pre(LastLoad): 500, pre(OwnerA): 25, pre(LockA): false, pre(OwnerStopA): false, pre(SchedOnB): true,
+    pre(SchedSkipB): true, pre(SessionB): false, pre(OwnerB): 25}
+  expect: {SessionA: false, LastLoad: 500, LimitUse: 550, SessionB: true, OverCountB: 0}
+  status: 자동 보관
+EVC-CON-S59:
+  given: {StopBtnA: false, SchedOnA: false, StartHeldA: true, LampA: Plugged, CarB: Full, StartBtnB: false, SchedOnB: false, LockB: true, pre(SchedOnA): true, pre(SchedBeginA): 101, pre(SchedEndA): 100,
+    pre(SchedSkipA): false, pre(StartHeldA): false, pre(OwnerA): 0, pre(OwnerStopA): false, pre(SchedOnB): true, pre(SchedBeginB): 101, pre(SchedEndB): 100, pre(SchedSeenB): false, pre(SchedSkipB): false,
+    pre(OwnerB): 25, pre(OwnerStopB): false}
+  expect: {SessionA: false, SessionB: false}
+  status: 자동 보관
+EVC-CON-S60:
+  given: {StopBtnA: false, HomeLimit: 550, SchedBeginA: 100, SchedEndA: 100, WasFullA: true, StartHeldA: true, BadCount: 600, LockA: false, SchedOnB: false, LampB: Waiting, OwnerB: 25, LockB: false, pre(Clock): 100,
+    pre(SchedOnA): true, pre(SchedBeginA): 101, pre(SchedEndA): 100, pre(SchedSkipA): false, pre(StartHeldA): false, pre(LastLoad): 500, pre(OwnerA): 25, pre(OwnerStopA): false, pre(SchedOnB): true, pre(SchedSkipB): true,
+    pre(SessionB): false}
+  expect: {SessionA: false, LastLoad: 500, LimitUse: 550, SessionB: true, OverCountB: 0}
+  status: 자동 보관
+EVC-CON-S62:
+  given: {CarA: NotReady, StopBtnA: false, HomeLimit: 550, SchedOnA: false, StartHeldA: true, BadCount: 599, SchedOnB: false, LampB: Waiting, OwnerB: 2, LockB: false, pre(CarA): Full, pre(SchedOnA): true,
+    pre(SchedBeginA): 101, pre(SchedEndA): 100, pre(SchedSeenA): false, pre(SchedSkipA): true, pre(StartHeldA): false, pre(LastLoad): 500, pre(OwnerA): 1, pre(LockA): false, pre(OwnerStopA): false, pre(SchedOnB): true,
+    pre(SchedSkipB): true, pre(SessionB): false}
+  expect: {SessionA: false, LastLoad: 500, LimitUse: 550, SessionB: true, OverCountB: 0}
+  status: 자동 보관
+EVC-CON-S65:
+  given: {CardId: 2, CarA: NotReady, StartBtnA: false, SchedOnA: false, CarB: NotReady, StartBtnB: false, StopBtnB: true, SchedOnB: false, pre(CardId): 49, pre(SchedOnA): true, pre(SchedBeginA): 101, pre(SchedEndA): 100,
+    pre(SchedSeenA): false, pre(SchedSkipA): false, pre(OwnerA): 25, pre(LockA): true, pre(OwnerStopA): true, pre(SchedOnB): true, pre(SchedBeginB): 101, pre(SchedEndB): 102, pre(SchedSkipB): false, pre(OwnerB): 1,
+    pre(LockB): true, pre(OwnerStopB): false}
+  expect: {SessionA: false, SessionB: true}
+  status: 자동 보관
+EVC-CON-S66:
+  given: {PendCard: 26, SchedOnA: false, AutoReqA: false, StartHeldA: false, LampA: Waiting, StartBtnB: true, StopBtnB: false, SchedOnB: false, LampB: Plugged, pre(CarA): NotReady, pre(Clock): 100, pre(SchedBeginA): 101,
+    pre(SchedEndA): 100, pre(SchedSkipA): false, pre(SessionA): true, pre(WaitCountA): 600, pre(PausedA): false, pre(OwnerA): 25, pre(SchedOnB): true, pre(SchedBeginB): 101, pre(SchedEndB): 100, pre(StartHeldB): false,
+    pre(OwnerB): 25, pre(OwnerStopB): false}
+  expect: {SessionA: false, SessionB: false}
+  status: 자동 보관
+EVC-CON-S74:
+  given: {CardId: 1, CarA: NotReady, SchedOnA: false, CarB: Request, StartBtnB: false, SchedOnB: false, YieldCountB: 1, pre(CardHeld): 0, pre(SchedOnA): true, pre(SchedBeginA): 101, pre(SchedEndA): 100,
+    pre(SchedSeenA): false, pre(SchedSkipA): false, pre(OwnerA): 1, pre(LockA): true, pre(OwnerStopA): false, pre(SchedOnB): true, pre(SchedEndB): 100, pre(LockB): false}
+  expect: {SessionA: false, SessionB: true}
+  status: 자동 보관
+EVC-CON-S79:
+  given: {CardId: 50, CarA: NotReady, SchedOnA: false, CarB: NotReady, StartBtnB: false, SchedOnB: false, pre(CardId): 49, pre(SchedOnA): true, pre(SchedBeginA): 101, pre(SchedEndA): 100, pre(SchedSkipA): false,
+    pre(OwnerA): 50, pre(LockA): true, pre(OwnerStopA): false, pre(SchedOnB): true, pre(SchedBeginB): 101, pre(SchedEndB): 100, pre(SchedSeenB): false, pre(SchedSkipB): false, pre(OwnerB): 25, pre(LockB): true,
+    pre(OwnerStopB): true}
+  expect: {SessionA: false, SessionB: false}
+  status: 자동 보관
+EVC-CON-S84:
+  given: {CardId: 49, CarA: NotReady, SchedOnA: false, CarB: NotReady, StopBtnB: true, SchedOnB: false, pre(CardHeld): 51, pre(SchedOnA): true, pre(SchedBeginA): 101, pre(SchedEndA): 100, pre(SchedSeenA): false,
+    pre(SchedSkipA): false, pre(OwnerA): 50, pre(LockA): true, pre(OwnerStopA): false, pre(SchedOnB): true, pre(SchedBeginB): 101, pre(SchedEndB): 100, pre(SchedSkipB): false, pre(OwnerB): 25, pre(LockB): false,
+    pre(OwnerStopB): false}
+  expect: {SessionA: true, SessionB: false}
+  status: 자동 보관
+EVC-CON-S515:
+  text: 예약 23:00~06:00으로 카드 7이 등록된 차가 새벽 1:00에 집 전기가 모자라 아직 한 번도 충전하지 못하고 기다리는 중(잠기지 않음). 누가 정지 버튼을 누름 → 오늘 밤 충전만 취소되고 차가 꽂혀 있음 표시. 카드 7의 등록은 남아 다음 23:00에 저절로 충전
+  given: {SchedOnA: true, SchedBeginA: 1380, SchedEndA: 360, Clock: 60, CarA: Request, StopBtnA: true, pre(OwnerA): 7, pre(LockA): false, pre(SessionA): true, pre(RelayA): false}
+  expect: {SessionA: false, RelayA: false, LampA: Plugged, OwnerA: 7}
+  status: 자동 보관

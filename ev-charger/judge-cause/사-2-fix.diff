@@ -1,0 +1,94 @@
+--- first
++++ fixed
+@@ -10,4 +10,9 @@
+ #define BAD_OVER_STEPS 601
+ #define ROOM_BACK_STEPS 100
++#define HOME_LIMIT_MIN_DA 100
++#define HOME_LIMIT_DEFAULT_DA 200
++#define ROOM_RISE_DA 1
++#define LONG_REST_STEPS 3000
++#define REST_WINDOW_STEPS 36000
+ static struct {
+     bool request;
+@@ -18,7 +23,11 @@
+     bool relay;
+     int32_t offer_da;
++    int32_t used_room_da;
+     int32_t over_count;
+     int32_t wait_count;
+     int32_t room_count;
++    int32_t rest_age;
++    int32_t prev_rest_age;
++    bool long_rest;
+     int32_t last_load_da;
+     int32_t bad_count;
+@@ -37,7 +46,11 @@
+     s.relay = false;
+     s.offer_da = 0;
++    s.used_room_da = 0;
+     s.over_count = 0;
+     s.wait_count = 0;
+     s.room_count = 0;
++    s.rest_age = REST_WINDOW_STEPS + 1;
++    s.prev_rest_age = REST_WINDOW_STEPS + 1;
++    s.long_rest = false;
+     s.last_load_da = 0;
+     s.bad_count = BAD_OVER_STEPS;
+@@ -58,6 +71,8 @@
+         s.bad_count = count_up(s.bad_count, BAD_OVER_STEPS);
+     }
++    const int32_t limit_da = (in->home_limit_da < HOME_LIMIT_MIN_DA)
++                             ? HOME_LIMIT_DEFAULT_DA : in->home_limit_da;
+     const int32_t room_da =
+-        (s.bad_count < BAD_OVER_STEPS) ? in->home_limit_da - s.last_load_da : 0;
++        (s.bad_count < BAD_OVER_STEPS) ? limit_da - s.last_load_da : 0;
+     const bool room_ok = room_da >= MIN_OFFER_DA;
+     if (was_resting && home_ok && room_ok) {
+@@ -66,4 +81,6 @@
+         s.room_count = 0;
+     }
++    s.rest_age = count_up(s.rest_age, REST_WINDOW_STEPS + 1);
++    s.prev_rest_age = count_up(s.prev_rest_age, REST_WINDOW_STEPS + 1);
+     if (was_on && in->meas_a_da > s.offer_da + OVER_MARGIN_DA) {
+         s.over_count = count_up(s.over_count, OVER_TRIP_STEPS);
+@@ -79,9 +96,10 @@
+     const bool wait_over = s.wait_count >= WAIT_OVER_STEPS;
+     const bool blocked = car == CAR_NONE || car == CAR_FULL || stop || over_trip;
+-    const bool accepted = start_press && !blocked;
++    const bool rest_cancel = was_resting && start_press;
++    const bool accepted = start_press && !blocked && !rest_cancel;
+     const bool withdrawn = was_on && car == CAR_NOT_READY && !start_press;
+     if (accepted) {
+         s.request = true;
+-    } else if (blocked || withdrawn || wait_over) {
++    } else if (blocked || withdrawn || wait_over || rest_cancel) {
+         s.request = false;
+     }
+@@ -91,13 +109,24 @@
+         s.finished = false;
+     }
+-    const bool power_ok = room_ok
+-                          && (!was_resting || start_press || s.room_count >= ROOM_BACK_STEPS);
++    const bool rest_done = s.room_count >= ROOM_BACK_STEPS
++                           && (!s.long_rest || s.rest_age >= LONG_REST_STEPS);
++    const bool power_ok = room_ok && (!was_resting || rest_done);
+     s.relay = s.request && car == CAR_WANTS && power_ok;
+     if (s.relay) {
+-        s.offer_da = (in->cable_a_da < room_da) ? in->cable_a_da : room_da;
++        if (was_on && room_da > s.used_room_da + ROOM_RISE_DA) {
++            s.used_room_da += ROOM_RISE_DA;
++        } else {
++            s.used_room_da = room_da;
++        }
++        s.offer_da = (in->cable_a_da < s.used_room_da) ? in->cable_a_da : s.used_room_da;
+     } else {
+         s.offer_da = 0;
+     }
+     s.resting = s.request && !s.relay && (car == CAR_WANTS || was_resting);
++    if (s.resting && !was_resting) {
++        s.long_rest = s.prev_rest_age <= REST_WINDOW_STEPS;
++        s.prev_rest_age = s.rest_age;
++        s.rest_age = 0;
++    }
+     int32_t lamp;
+     if (car == CAR_NONE) {

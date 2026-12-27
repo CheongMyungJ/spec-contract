@@ -1,0 +1,114 @@
+--- first
++++ fixed
+@@ -21,4 +21,5 @@
+ #define START_ORDER_TICKS 290
+ #define RESUME_ORDER_TICKS 90
++#define REFILL_ORDER_TICKS 5990
+ #define GRACE_JOIN_TICKS 10
+ #define GRACE_HOME_TICKS 50
+@@ -35,4 +36,9 @@
+     ST_JOINING
+ } state_t;
++typedef enum {
++    ORDER_START,
++    ORDER_RESUME,
++    ORDER_REFILL
++} order_t;
+ typedef struct {
+     int32_t car;
+@@ -48,5 +54,7 @@
+     int32_t wait_ticks;
+     int32_t turn_ticks;
+-    bool order_resume;
++    order_t order;
++    bool was_full;
++    int32_t refill_ticks;
+     int32_t over_ticks;
+     int32_t grace_ticks;
+@@ -139,5 +147,7 @@
+         if (in->car == CAR_FULL) {
+             c->state = ST_DONE;
++            c->was_full = true;
+         } else {
++            c->was_full = false;
+             c->state = ST_EMPTY;
+             clear_rest_history(c);
+@@ -199,4 +209,18 @@
+     c->turn_ticks = 0;
+ }
++static bool order_done(const conn_t *c, int32_t spare)
++{
++    switch (c->order) {
++    case ORDER_REFILL: return c->refill_ticks == 0;
++    case ORDER_RESUME: return c->turn_ticks >= RESUME_ORDER_TICKS || spare < SPLIT_MIN_DA;
++    case ORDER_START:
++    default: return c->turn_ticks >= START_ORDER_TICKS;
++    }
++}
++static void enter_order(conn_t *c, order_t order)
++{
++    c->order = order;
++    enter_turn(c, ST_ORDERED);
++}
+ static void update_turn(conn_t *c, bool other_charging, int32_t spare)
+ {
+@@ -208,6 +232,5 @@
+             c->state = ST_CHARGING;
+         }
+-    } else if (c->turn_ticks >= (c->order_resume ? RESUME_ORDER_TICKS : START_ORDER_TICKS) ||
+-               (c->order_resume && spare < SPLIT_MIN_DA)) {
++    } else if (order_done(c, spare)) {
+         enter_turn(c, ST_JOINING);
+     }
+@@ -219,10 +242,16 @@
+     const bool both_waiting = a->state == ST_WAITING && b->state == ST_WAITING;
+     const bool both_resting = a->state == ST_RESTING && b->state == ST_RESTING;
++    if (a->refill_ticks > 0) {
++        b->state = ST_CHARGING;
++        enter_order(a, ORDER_REFILL);
++        return;
++    }
+     a->state = ST_CHARGING;
+-    if (both_resting && spare < SPLIT_MIN_DA) {
++    if (b->refill_ticks > 0) {
++        enter_order(b, ORDER_REFILL);
++    } else if (both_resting && spare < SPLIT_MIN_DA) {
+         b->state = ST_CHARGING;
+     } else if (both_resting || (both_waiting && a->wait_ticks == b->wait_ticks)) {
+-        b->order_resume = both_resting;
+-        enter_turn(b, ST_ORDERED);
++        enter_order(b, both_resting ? ORDER_RESUME : ORDER_START);
+     } else {
+         enter_turn(b, ST_JOINING);
+@@ -236,4 +265,7 @@
+     for (int i = 0; i < CONN_COUNT; i++) {
+         conn_t *c = &conns[i];
++        if (c->refill_ticks > 0) {
++            c->refill_ticks--;
++        }
+         if (c->state == ST_RESTING) {
+             c->rest_ticks = tick_up(c->rest_ticks, LONG_REST_TICKS);
+@@ -266,5 +298,12 @@
+             update_turn(c, other_charging, spare);
+         } else if (ready[i] && other_charging) {
+-            enter_turn(c, ST_JOINING);
++            if (c->state == ST_WAITING && c->was_full) {
++                c->refill_ticks = REFILL_ORDER_TICKS;
++            }
++            if (c->refill_ticks > 0) {
++                enter_order(c, ORDER_REFILL);
++            } else {
++                enter_turn(c, ST_JOINING);
++            }
+         } else if (ready[i]) {
+             c->state = ST_CHARGING;
+@@ -348,5 +387,9 @@
+     for (int i = 0; i < CONN_COUNT; i++) {
+         conn_t *c = &conns[i];
++        if (c->state != ST_ORDERED && c->state != ST_RESTING) {
++            c->refill_ticks = 0;
++        }
+         if (c->state == ST_CHARGING) {
++            c->was_full = false;
+             offer[i] = shared;
+             update_grace(c, &conns[CONN_COUNT - 1 - i], shared);

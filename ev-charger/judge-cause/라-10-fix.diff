@@ -1,0 +1,42 @@
+--- first
++++ fixed
+@@ -128,5 +128,4 @@
+     bool test_seen;
+     bool test_on;
+-    int32_t test_wait;
+     int32_t test_left;
+ } conn_t;
+@@ -269,5 +268,4 @@
+     c->test_seen = true;
+     c->test_on = false;
+-    c->test_wait = 0;
+     c->test_left = 0;
+ }
+@@ -415,5 +413,5 @@
+ {
+     const bool pressed = x->test_btn && !c->test_seen;
+-    return service && (pressed || c->test_wait > 0 || c->test_left > 1)
++    return service && (pressed || c->test_left > 1)
+            && c->session != S_CHARGING && !x->stop_btn && !j->faulted && h->known && h->enough;
+ }
+@@ -432,9 +430,8 @@
+     jb->test_shut = conn_b.test_on || jb->test_busy || (ja->test_busy && one_only);
+ }
+-static void run_test(conn_t *c, const conn_in_t *x, const judge_t *j, bool other_stays)
++static void run_test(conn_t *c, const conn_in_t *x, const judge_t *j)
+ {
+     const bool running = c->test_left > 1;
+-    c->test_on = j->test_busy && (running || !other_stays || c->test_wait >= JOIN_CYCLES);
+-    c->test_wait = (j->test_busy && !c->test_on) ? count_up(c->test_wait, JOIN_CYCLES) : 0;
++    c->test_on = j->test_busy;
+     if (!c->test_on) {
+         c->test_left = 0;
+@@ -1076,6 +1073,6 @@
+     conn_a.prio = ja.prio_now && is_active(next_a);
+     conn_b.prio = jb.prio_now && is_active(next_b);
+-    run_test(&conn_a, &xa, &ja, jb.stay);
+-    run_test(&conn_b, &xb, &jb, ja.stay);
++    run_test(&conn_a, &xa, &ja);
++    run_test(&conn_b, &xb, &jb);
+     settle_turn(&conn_a, &ja, xa.car, next_b, gap, both_cut && next_b == S_CHARGING);
+     settle_turn(&conn_b, &jb, xb.car, next_a, gap, both_cut && next_a == S_CHARGING);

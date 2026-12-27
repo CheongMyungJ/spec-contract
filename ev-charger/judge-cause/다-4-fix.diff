@@ -1,0 +1,56 @@
+--- first
++++ fixed
+@@ -66,4 +66,6 @@
+     int32_t long_rest;
+     int32_t auto_pending;
++    int32_t skip_next;
++    int32_t prev_stop;
+     window_t last_window;
+ } conn_t;
+@@ -80,4 +82,6 @@
+         .older_rest_age = REST_WINDOW_CYCLES + 1,
+         .auto_pending = 0,
++        .skip_next = 0,
++        .prev_stop = 1,
+         .last_window = WINDOW_IN
+     };
+@@ -142,12 +146,25 @@
+ static void update_auto_pending(conn_t *c, const conn_in_t *ci)
+ {
++    const int stop = (ci->stop_btn != 0);
++    const int entering = (ci->window == WINDOW_IN && c->last_window == WINDOW_OUT);
++    const int before_window = (ci->window == WINDOW_OUT ||
++                               (ci->window == WINDOW_UNKNOWN && c->last_window == WINDOW_OUT));
++    if (is_absent(ci)) {
++        c->skip_next = 0;
++    } else if (before_window && c->state == ST_SCHED_WAIT && stop && !c->prev_stop) {
++        c->skip_next = 1;
++    }
++    c->prev_stop = stop;
+     if (ci->window == WINDOW_OUT) {
+         c->auto_pending = 0;
+     } else if (is_absent(ci)) {
+         c->auto_pending = 1;
+-    } else if (ci->stop_btn != 0) {
++    } else if (stop) {
+         c->auto_pending = 0;
+-    } else if (ci->window == WINDOW_IN && c->last_window == WINDOW_OUT) {
+-        c->auto_pending = 1;
++    } else if (entering) {
++        c->auto_pending = !c->skip_next;
++    }
++    if (entering) {
++        c->skip_next = 0;
+     }
+     if (ci->window != WINDOW_UNKNOWN) {
+@@ -157,5 +174,9 @@
+ static int is_auto_start(const conn_t *c, const conn_in_t *ci)
+ {
+-    return ci->sched_on != 0 && c->auto_pending &&
++    if (ci->sched_on == 0) {
++        return c->state == ST_SCHED_WAIT &&
++               ((c->last_window == WINDOW_OUT) ? !c->skip_next : c->auto_pending);
++    }
++    return c->auto_pending &&
+            (c->state == ST_EMPTY || c->state == ST_PLUGGED || c->state == ST_DONE ||
+             c->state == ST_SCHED_WAIT);

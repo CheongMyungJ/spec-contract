@@ -1,0 +1,107 @@
+--- first
++++ fixed
+@@ -5,4 +5,5 @@
+ #define CAR_FULL 3
+ #define CHARGE_MIN_DA 60
++#define TWO_MIN_DA 120
+ #define TURNS_MIN_DA 120
+ #define CABLE_MIN_DA 60
+@@ -37,4 +38,5 @@
+ #define SOLAR_PAIR_DA 120
+ #define SOLAR_RESUME_CYCLES 600u
++#define DIM_CYCLES 600u
+ #define BOOST_MAX_CYCLES 6000u
+ typedef enum {
+@@ -102,4 +104,5 @@
+     bool hot;
+     int32_t hot_cap_da;
++    int32_t request_min;
+     uint32_t boost_cycles;
+ } port_t;
+@@ -116,4 +119,7 @@
+ static uint32_t s_room_cycles;
+ static uint32_t s_solar_cycles;
++static uint32_t s_dim_cycles;
++static uint32_t s_wide_cycles;
++static int32_t s_last_clock;
+ static uint32_t s_pair_cycles;
+ static int32_t s_prev_card;
+@@ -142,4 +148,7 @@
+     s_solar_cycles = 0;
+     s_pair_cycles = 0;
++    s_dim_cycles = 0;
++    s_wide_cycles = 0;
++    s_last_clock = -1;
+     s_prev_card = CARD_NONE;
+     s_held_card = CARD_NONE;
+@@ -203,4 +212,6 @@
+     home.pair_da = pair_need_of(home.room_da);
+     s_solar_cycles = (home.spare_da >= CHARGE_MIN_DA) ? count_up(s_solar_cycles) : 0u;
++    s_dim_cycles = (home.spare_da < CHARGE_MIN_DA) ? count_up(s_dim_cycles) : 0u;
++    s_wide_cycles = (load_ok && home.room_da >= TWO_MIN_DA) ? count_up(s_wide_cycles) : 0u;
+     s_pair_cycles = (home.spare_da >= home.pair_da) ? count_up(s_pair_cycles) : 0u;
+     return home;
+@@ -332,4 +343,22 @@
+     p->locked = false;
+     p->lock_held = false;
++}
++static int32_t minutes_passed(int32_t clock_min)
++{
++    if (!is_clock(clock_min)) {
++        return 0;
++    }
++    const int32_t passed = (s_last_clock < 0) ? 0 : (clock_min - s_last_clock + DAY_MIN) % DAY_MIN;
++    s_last_clock = clock_min;
++    return passed;
++}
++static void expire_request(port_t *p, const port_in_t *in, int32_t passed_min)
++{
++    p->request_min = (passed_min < DAY_MIN - p->request_min) ? p->request_min + passed_min : DAY_MIN;
++    if (p->request_min >= DAY_MIN && in->solar && in->sched == SCHED_OFF
++        && is_active(p->state) && !is_held(p)) {
++        p->user = CARD_NONE;
++        p->state = ST_PLUGGED;
++    }
+ }
+ static void handle_card(int32_t card, const port_in_t in[PORTS])
+@@ -579,4 +608,5 @@
+         p->hot_cap_da = 0;
+         p->boost_cycles = 0;
++        p->request_min = 0;
+         p->need_press = p->need_press && !start_edge;
+         if (in->car == CAR_REQUEST) {
+@@ -713,7 +743,25 @@
+     }
+ }
++static void prefer_solar(state_t next[PORTS], const port_in_t in[PORTS], const home_t *home)
++{
++    if (next[A] != ST_CHARGING || next[B] != ST_CHARGING || in[A].solar == in[B].solar) {
++        return;
++    }
++    const int sun = in[A].solar ? A : B;
++    const int plain = PORTS - 1 - sun;
++    if (in[plain].sched == SCHED_INSIDE || s_port[sun].yield_left > 0u) {
++        return;
++    }
++    const bool resting = s_port[plain].state == ST_RESTING;
++    const bool wide = resting ? s_wide_cycles > RESUME_CYCLES : home->room_da >= TWO_MIN_DA;
++    const bool dim = resting ? s_dim_cycles > DIM_CYCLES : home->spare_da < CHARGE_MIN_DA;
++    if (!wide && !dim) {
++        next[plain] = begin_resting(&s_port[plain]);
++    }
++}
+ static void stagger(state_t next[PORTS], const port_in_t in[PORTS], const home_t *home)
+ {
+     yield_refill(next);
++    prefer_solar(next, in, home);
+     if (next[A] != ST_CHARGING || next[B] != ST_CHARGING) {
+         return;
+@@ -855,4 +903,8 @@
+         update_fault(&s_port[i], &pin[i], reset_edge);
+         update_hot(&s_port[i], pin[i].temp_dc);
++    }
++    const int32_t passed_min = minutes_passed(in->clock_min);
++    for (int i = 0; i < PORTS; i++) {
++        expire_request(&s_port[i], &pin[i], passed_min);
+     }
+     handle_card(in->card_id, pin);

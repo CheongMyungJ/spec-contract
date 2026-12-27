@@ -1,0 +1,35 @@
+--- first
++++ fixed
+@@ -74,4 +74,6 @@
+     int32_t offer_da;
+     int skip;
++    int sched_waiting;
++    int released;
+     int was_inside;
+     int32_t was_start_min;
+@@ -110,4 +112,6 @@
+         c->offer_da = 0;
+         c->skip = 0;
++        c->sched_waiting = 0;
++        c->released = 0;
+         c->was_inside = 0;
+         c->was_start_min = 0;
+@@ -226,4 +230,5 @@
+ {
+     const int plugged = (in->car == CAR_NOT_READY || in->car == CAR_REQUEST);
++    c->released = (sched == SCHED_OFF && c->sched_waiting);
+     if (sched == SCHED_OFF) {
+         c->skip = 0;
+@@ -248,4 +253,5 @@
+         c->was_end_min = in->sched_end_min;
+     }
++    c->sched_waiting = (sched == SCHED_AHEAD && plugged && !c->skip);
+ }
+ static state_t finish(conn_t *c, sched_t sched)
+@@ -319,5 +325,5 @@
+         return begin(in);
+     }
+-    if (sched == SCHED_INSIDE && !c->skip) {
++    if ((sched == SCHED_INSIDE && !c->skip) || c->released) {
+         const state_t next = begin(in);
+         if (c->state == ST_NONE) {

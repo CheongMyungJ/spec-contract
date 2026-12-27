@@ -1,0 +1,84 @@
+--- first
++++ fixed
+@@ -63,4 +63,6 @@
+     uint8_t locked;
+     uint8_t lost;
++    uint8_t used;
++    uint8_t resume_user;
+     uint16_t movable;
+     uint16_t choose_wait;
+@@ -142,4 +144,5 @@
+ {
+     c->session = 1;
++    c->used = 1;
+     c->by_sched = by_sched;
+     c->started = 0;
+@@ -159,4 +162,5 @@
+ static void release(conn_t *c, const conn_in_t *in)
+ {
++    c->resume_user = c->session && (in->sched_open || c->open_prev) ? c->user : 0;
+     c->session = 0;
+     c->held_stop = 0;
+@@ -280,6 +284,7 @@
+         other = &conns[1 - pick];
+         c->user = reader.pending[0].card;
++        c->used = 0;
+         c->movable = reader.pending[0].left;
+-        c->choose_wait = other->user == 0 && ci[1 - pick].car != CAR_NONE ? CHOOSE_TICKS : 0;
++        c->choose_wait = ci[pick].sched_open && other->user == 0 && ci[1 - pick].car != CAR_NONE ? CHOOSE_TICKS : 0;
+         forget_pending(0);
+     }
+@@ -288,6 +293,18 @@
+ {
+     uint8_t closing = c->open_prev && !in->sched_open;
+-    uint8_t allowed = c->user != 0 && !c->lost;
+-    uint8_t pressed = in->pressed && allowed && !in->stop;
++    uint8_t allowed;
++    uint8_t pressed;
++    if (!in->sched || in->car == CAR_NONE) {
++        c->resume_user = 0;
++    } else if (closing) {
++        if (c->user == 0 && c->resume_user != 0) {
++            c->user = c->resume_user;
++            c->used = 1;
++            c->movable = 0;
++        }
++        c->resume_user = 0;
++    }
++    allowed = c->user != 0 && !c->lost;
++    pressed = in->pressed && allowed && !in->stop;
+     if (c->choose_wait > 0)
+         c->choose_wait--;
+@@ -330,8 +347,6 @@
+             c->wait_ticks = 0;
+         if (pressed && c->session && c->resting) {
+-            if (!c->locked) {
+-                c->session = 0;
+-                c->sched_used = in->sched_open;
+-            }
++            c->session = 0;
++            c->sched_used = in->sched_open;
+         } else if (pressed && c->session) {
+             c->wait_ticks = 0;
+@@ -351,6 +366,6 @@
+     if (c->user == 0 || c->sched_used)
+         c->choose_wait = 0;
+-    if (c->movable > 0)
+-        c->movable--;
++    if (c->movable > 0 && --c->movable == 0 && !c->used)
++        c->user = 0;
+     c->sched_prev = in->sched;
+     c->open_prev = in->sched_open;
+@@ -494,10 +509,10 @@
+     if (c->on)
+         return LAMP_CHARGING;
++    if (c->done)
++        return LAMP_DONE;
+     if (c->locked)
+         return LAMP_WAITING;
+     if (in->car == CAR_NONE)
+         return LAMP_OFF;
+-    if (c->done)
+-        return LAMP_DONE;
+     return c->session || c->choose_wait > 0 ||
+            (c->user != 0 && in->sched_armed && !in->sched_open) ? LAMP_WAITING : LAMP_PLUGGED;

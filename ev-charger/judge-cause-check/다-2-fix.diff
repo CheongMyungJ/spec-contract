@@ -1,0 +1,143 @@
+--- first
++++ fixed
+@@ -13,4 +13,11 @@
+ #define OVER_TICKS 50
+ #define HOME_MAX_DA 1000
++#define HOME_LIMIT_MIN_DA 100
++#define HOME_LIMIT_DEFAULT_DA 200
++#define RAMP_DA 1
++#define LOAD_HOLD_TICKS 600
++#define RESUME_TICKS 100
++#define LONG_REST_TICKS 3000
++#define REST_WINDOW_TICKS 36000
+ #define WAIT_TICKS 600
+ typedef struct {
+@@ -23,18 +30,65 @@
+     uint8_t over_ticks;
+     uint16_t wait_ticks;
++    uint8_t on;
++    uint8_t resting;
++    uint8_t long_rest;
++    uint8_t room_ticks;
++    uint16_t rest_age[2];
++    int32_t ramp;
++    int32_t last_load;
++    uint16_t bad_ticks;
+     uint8_t offer_pos;
+     int16_t offers[OVER_TICKS];
+ } conn_t;
+-static conn_t conn_a = { .start_prev = 1 };
++#define CONN_INIT { .start_prev = 1, .rest_age = { UINT16_MAX, UINT16_MAX } }
++static conn_t conn_a = CONN_INIT;
+ void ctrl_init(void)
+ {
+-    conn_a = (conn_t){ .start_prev = 1 };
++    conn_a = (conn_t)CONN_INIT;
+ }
+-static int32_t home_room(const ctrl_in_t *in)
++static uint8_t home_room(conn_t *c, const ctrl_in_t *in, int32_t *room)
+ {
+-    if (in->home_load_da < 0 || in->home_load_da > HOME_MAX_DA ||
+-        in->home_limit_da < 0 || in->home_limit_da > HOME_MAX_DA)
++    int32_t home = in->home_limit_da;
++    if (in->home_load_da >= 0 && in->home_load_da <= HOME_MAX_DA) {
++        c->last_load = in->home_load_da;
++        c->bad_ticks = 0;
++    } else if (c->bad_ticks <= LOAD_HOLD_TICKS) {
++        c->bad_ticks++;
++    }
++    *room = 0;
++    if (home < 0 || home > HOME_MAX_DA)
+         return 0;
+-    return in->home_limit_da - in->home_load_da;
++    if (c->bad_ticks > 0 && (!c->on || c->bad_ticks > LOAD_HOLD_TICKS))
++        return 0;
++    if (home < HOME_LIMIT_MIN_DA)
++        home = HOME_LIMIT_DEFAULT_DA;
++    *room = home - c->last_load;
++    return 1;
++}
++static uint8_t update_rest(conn_t *c, uint8_t demand, uint8_t room_known, int32_t room)
++{
++    uint8_t enough = room >= OFFER_MIN_DA;
++    if (!c->session) {
++        c->resting = 0;
++        return 0;
++    }
++    if (!c->resting) {
++        if (!demand || !room_known || enough)
++            return 0;
++        c->resting = 1;
++        c->room_ticks = 0;
++        c->long_rest = 0;
++        if (c->started) {
++            c->long_rest = c->rest_age[1] <= REST_WINDOW_TICKS;
++            c->rest_age[1] = c->rest_age[0];
++            c->rest_age[0] = 0;
++        }
++    }
++    if (!enough)
++        c->room_ticks = 0;
++    else if (c->room_ticks <= RESUME_TICKS)
++        c->room_ticks++;
++    return c->room_ticks <= RESUME_TICKS ||
++           (c->long_rest && c->rest_age[0] < LONG_REST_TICKS);
+ }
+ static int32_t record_offer(conn_t *c, int32_t offer)
+@@ -53,11 +107,19 @@
+     conn_t *c = &conn_a;
+     int32_t cable = in->cable_a_da < OFFER_MAX_DA ? in->cable_a_da : OFFER_MAX_DA;
+-    int32_t room = home_room(in);
+-    int32_t limit = cable < room ? cable : room;
++    int32_t room;
++    uint8_t room_known = home_room(c, in, &room);
++    int32_t limit;
+     int32_t peak;
++    uint8_t rest;
++    uint8_t i;
+     uint8_t start = in->start_btn_a != 0;
+     uint8_t stop = in->stop_btn_a != 0;
+     uint8_t pressed;
+     uint8_t charging;
++    for (i = 0; i < 2; i++)
++        if (c->rest_age[i] < UINT16_MAX)
++            c->rest_age[i]++;
++    c->ramp = c->on && room > c->ramp + RAMP_DA ? c->ramp + RAMP_DA : room;
++    limit = cable < c->ramp ? cable : c->ramp;
+     if (!start || in->car_a == CAR_NONE)
+         c->held_stop = 0;
+@@ -76,5 +138,5 @@
+         c->session = 0;
+     } else {
+-        if (c->session && in->car_a != CAR_CHARGE) {
++        if (c->session && !c->resting && in->car_a != CAR_CHARGE) {
+             if (c->started || ++c->wait_ticks >= WAIT_TICKS)
+                 c->session = 0;
+@@ -82,5 +144,7 @@
+         if (in->car_a == CAR_CHARGE)
+             c->wait_ticks = 0;
+-        if (pressed) {
++        if (pressed && c->session && c->resting) {
++            c->session = 0;
++        } else if (pressed) {
+             if (!c->session)
+                 c->started = 0;
+@@ -90,7 +154,10 @@
+         }
+     }
+-    charging = c->session && in->car_a == CAR_CHARGE && limit >= OFFER_MIN_DA;
+-    if (charging)
++    rest = update_rest(c, in->car_a == CAR_CHARGE, room_known, room);
++    charging = c->session && !rest && in->car_a == CAR_CHARGE && limit >= OFFER_MIN_DA;
++    if (charging) {
+         c->started = 1;
++        c->resting = 0;
++    }
+     peak = record_offer(c, charging ? limit : 0);
+     if (charging && (in->meas_a_da > cable + OVER_MARGIN_DA || in->meas_a_da > room)) {
+@@ -105,4 +172,5 @@
+         c->over_ticks = 0;
+     }
++    c->on = charging;
+     out->relay_a = charging;
+     out->offer_a_da = charging ? limit : 0;

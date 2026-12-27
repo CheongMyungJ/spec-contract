@@ -1,0 +1,243 @@
+--- first
++++ fixed
+@@ -19,4 +19,7 @@
+ #define JOIN_TICKS 10
+ #define TURN_TICKS 90
++#define START_TURN_TICKS 290
++#define REFILL_TICKS 5990
++#define HOUSE_OVER_DA 20
+ #define TURN_SPARE_DA 120
+ typedef enum {
+@@ -52,4 +55,6 @@
+     int32_t offer_da;
+     int32_t over_count;
++    int32_t eased_from_da;
++    int32_t eased_ticks;
+     int32_t wait_ticks;
+     int32_t rest_age;
+@@ -59,4 +64,7 @@
+     int joining;
+     int32_t join_ticks;
++    int refilled;
++    int held;
++    int32_t held_ticks;
+ } conn_t;
+ enum { A, B, CONNS };
+@@ -64,6 +72,7 @@
+ static int32_t load_da;
+ static int32_t load_age;
++static int32_t last_spare_da;
+ static int b_turn;
+-static int32_t b_turn_ticks;
++static int32_t b_turn_left;
+ static void age_tick(int32_t *age, int32_t max)
+ {
+@@ -87,4 +96,6 @@
+         c->offer_da = 0;
+         c->over_count = 0;
++        c->eased_from_da = 0;
++        c->eased_ticks = OVER_TICKS + 3;
+         c->wait_ticks = 0;
+         forget_rests(c);
+@@ -93,9 +104,13 @@
+         c->joining = 0;
+         c->join_ticks = 0;
++        c->refilled = 0;
++        c->held = 0;
++        c->held_ticks = 0;
+     }
+     load_da = 0;
+     load_age = LOAD_HOLD_TICKS + 1;
++    last_spare_da = 0;
+     b_turn = 0;
+-    b_turn_ticks = 0;
++    b_turn_left = 0;
+ }
+ static spare_t read_spare(const ctrl_in_t *in)
+@@ -132,5 +147,14 @@
+     return c->over_count > OVER_TICKS + 1;
+ }
+-static cand_t classify(conn_t *c, const conn_in_t *in, int request)
++static int takes_too_much(const conn_t *c, int32_t meas_da, int32_t other_offer_da)
++{
++    int32_t allowed_da = c->offer_da;
++    if (c->eased_ticks <= OVER_TICKS + 2 && c->eased_from_da > allowed_da) {
++        allowed_da = c->eased_from_da;
++    }
++    return meas_da > allowed_da + OVER_MARGIN_DA
++        && meas_da > last_spare_da - other_offer_da + HOUSE_OVER_DA;
++}
++static cand_t classify(conn_t *c, const conn_in_t *in, int request, int32_t other_offer_da)
+ {
+     const int ready = in->car == CAR_DEMAND && in->cable_da >= OFFER_MIN_DA;
+@@ -148,5 +172,6 @@
+     }
+     if (c->state == ST_CHARGING) {
+-        if (overcurrent_trip(c, in->meas_da) || !ready) {
++        if (overcurrent_trip(c, in->meas_da) || !ready
++            || (other_offer_da > 0 && takes_too_much(c, in->meas_da, other_offer_da))) {
+             c->state = ST_PLUGGED;
+             return CAND_NO;
+@@ -164,5 +189,9 @@
+         c->wait_ticks = 0;
+     } else if (c->state == ST_WAITING) {
+-        age_tick(&c->wait_ticks, REQUEST_TICKS);
++        if (c->held && ready) {
++            c->wait_ticks = 0;
++        } else {
++            age_tick(&c->wait_ticks, REQUEST_TICKS);
++        }
+         if (c->wait_ticks > REQUEST_TICKS && !(c->joining && ready)) {
+             c->state = ST_PLUGGED;
+@@ -199,7 +228,34 @@
+     }
+ }
+-static void settle(const cand_t cand[CONNS], const spare_t *spare)
++static int is_waiting(const conn_t *c)
++{
++    return c->state == ST_WAITING || c->state == ST_RESTING;
++}
++static void update_hold(conn_t *c, cand_t cand, int other_continues)
++{
++    if (!is_waiting(c)) {
++        c->held = 0;
++    } else if (c->held) {
++        age_tick(&c->held_ticks, REFILL_TICKS);
++    } else if (c->refilled && cand == CAND_NEW && other_continues) {
++        c->held = 1;
++        c->held_ticks = c->wait_ticks;
++    }
++}
++static int is_holding(const conn_t *c)
++{
++    return c->held && c->held_ticks < REFILL_TICKS;
++}
++static void start_a_then_b(int32_t left)
++{
++    conns[A].state = ST_CHARGING;
++    conns[B].held = 0;
++    b_turn = 1;
++    b_turn_left = left;
++}
++static void settle(const cand_t cand[CONNS], const int pressed[CONNS], const spare_t *spare)
+ {
+     int go[CONNS];
++    int continues[CONNS];
+     int was_joining[CONNS];
+     int i;
+@@ -207,4 +263,5 @@
+         conn_t *c = &conns[i];
+         go[i] = can_go(c, cand[i], spare);
++        continues[i] = go[i] && cand[i] == CAND_CONTINUE;
+         was_joining[i] = c->joining;
+         c->joining = 0;
+@@ -213,14 +270,24 @@
+         }
+     }
+-    if (!(go[A] && cand[A] == CAND_CONTINUE) || conns[B].state != ST_RESTING) {
++    if (!continues[A] || !is_waiting(&conns[B])) {
+         b_turn = 0;
+     }
+-    age_tick(&b_turn_ticks, TURN_TICKS);
+-    if (cand[A] == CAND_RESTED && cand[B] == CAND_RESTED && go[A] && go[B]
+-        && spare->da >= TURN_SPARE_DA) {
+-        conns[A].state = ST_CHARGING;
+-        b_turn = 1;
+-        b_turn_ticks = 0;
+-        return;
++    if (b_turn && b_turn_left > 0) {
++        b_turn_left--;
++    }
++    update_hold(&conns[A], cand[A], continues[B]);
++    if (!b_turn) {
++        update_hold(&conns[B], cand[B], continues[A]);
++    }
++    if (go[A] && go[B]) {
++        if (cand[A] == CAND_NEW && cand[B] == CAND_NEW && pressed[A] && pressed[B]) {
++            start_a_then_b(START_TURN_TICKS);
++            return;
++        }
++        if (cand[A] == CAND_RESTED && cand[B] == CAND_RESTED && spare->da >= TURN_SPARE_DA
++            && !is_holding(&conns[A]) && !is_holding(&conns[B])) {
++            start_a_then_b(TURN_TICKS);
++            return;
++        }
+     }
+     for (i = 0; i < CONNS; i++) {
+@@ -229,7 +296,10 @@
+             continue;
+         }
+-        if (!(go[other] && cand[other] == CAND_CONTINUE)) {
++        if (is_holding(&conns[i]) && go[other] && !is_holding(&conns[other])) {
++            continue;
++        }
++        if (!continues[other]) {
+             conns[i].state = ST_CHARGING;
+-        } else if (!(i == B && b_turn && b_turn_ticks < TURN_TICKS)) {
++        } else if (!(i == B && b_turn && b_turn_left > 0)) {
+             join(&conns[i], was_joining[i]);
+         }
+@@ -261,4 +331,14 @@
+     }
+     return min_da(min_da(target, spare_da / n), ceiling);
++}
++static void note_easing(conn_t *c, int32_t offer_da)
++{
++    age_tick(&c->eased_ticks, OVER_TICKS + 2);
++    if (offer_da < c->offer_da) {
++        if (c->eased_ticks > OVER_TICKS + 2 || c->eased_from_da < c->offer_da) {
++            c->eased_from_da = c->offer_da;
++        }
++        c->eased_ticks = 0;
++    }
+ }
+ static int32_t lamp_of(state_t state)
+@@ -273,5 +353,7 @@
+     };
+     const spare_t spare = read_spare(in);
++    const int32_t last_offer_da[CONNS] = { conns[A].offer_da, conns[B].offer_da };
+     cand_t cand[CONNS];
++    int pressed[CONNS];
+     int32_t offer_da;
+     int i;
+@@ -280,5 +362,5 @@
+         const int start = cin[i].start_btn == 1;
+         const int stop = cin[i].stop_btn != 0;
+-        const int request = start && !stop && (!c->prev_start || c->prev_stop);
++        pressed[i] = start && !stop && (!c->prev_start || c->prev_stop);
+         age_tick(&c->rest_age, REST_WINDOW_TICKS);
+         age_tick(&c->rest_age2, REST_WINDOW_TICKS);
+@@ -288,22 +370,29 @@
+             age_tick(&c->spare_count, RESUME_TICKS);
+         }
+-        cand[i] = classify(c, &cin[i], request);
++        cand[i] = classify(c, &cin[i], pressed[i], last_offer_da[CONNS - 1 - i]);
+         if (c->state == ST_NONE) {
+             forget_rests(c);
++            c->refilled = 0;
++        } else if (c->state == ST_DONE) {
++            c->refilled = 1;
+         }
+         c->prev_start = start;
+         c->prev_stop = stop;
+     }
+-    settle(cand, &spare);
++    settle(cand, pressed, &spare);
+     offer_da = shared_offer(cin, cand, spare.da);
+     for (i = 0; i < CONNS; i++) {
+         conn_t *c = &conns[i];
+         if (c->state == ST_CHARGING) {
++            note_easing(c, offer_da);
+             c->offer_da = offer_da;
++            c->refilled = 0;
+         } else {
+             c->offer_da = 0;
+             c->over_count = 0;
+-        }
+-    }
++            c->eased_ticks = OVER_TICKS + 3;
++        }
++    }
++    last_spare_da = spare.da;
+     out->relay_a = conns[A].state == ST_CHARGING;
+     out->offer_a_da = conns[A].offer_da;

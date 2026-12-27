@@ -1,0 +1,502 @@
+REQ-1:
+  digest: 12a739c71fcd684a
+  verdict: complete
+  by: source-auditor 에이전트
+  duties:
+  - duty: 커넥터 하나만 대상으로 제어
+    by:
+    - CHG-021
+REQ-2:
+  digest: 1b1ce0b839ea47aa
+  verdict: complete
+  by: source-auditor 에이전트
+  duties:
+  - duty: 차가 꽂혀 충전을 요구할 때 시작을 누르면 충전 시작
+    by:
+    - CHG-001
+    - CHG-010
+    - CHG-019
+  - duty: 시작된 충전은 끝낼 사유가 없으면 이어짐
+    by:
+    - CHG-022
+    - CHG-010
+  - duty: 차가 아직 준비 안 됐으면 시작을 기억하고 기다림(답변으로 구체화)
+    by:
+    - CHG-002
+  - duty: 차가 없거나 시작을 누르지 않았으면 충전하지 않음
+    by:
+    - CHG-007
+    - CHG-009
+    - CHG-010
+  note: 시작 신호의 조건과 예외는 뒤의 답변과 derived로 설명됨
+REQ-2-A1:
+  digest: 5e720c89515c075f
+  verdict: complete
+  by: source-auditor 에이전트
+  duties:
+  - duty: 충전 중 준비 안 됨이 되면 바로 끊고 그 충전을 끝냄
+    by:
+    - CHG-010
+    - CHG-023
+  - duty: 차가 다시 요구해도 시작을 다시 눌러야 충전
+    by:
+    - CHG-009
+REQ-2-A2:
+  digest: 31f70f81cbd387cb
+  verdict: complete
+  by: source-auditor 에이전트
+  duties:
+  - duty: 전원이 돌아온 뒤 시작을 새로 눌러야 충전
+    by:
+    - CHG-009
+    - CHG-019
+  note: session_a의 초기값 Idle은 NAMES에, start_seen_a의 초기값 참은 NAMES와 derived(D-028)에 있음
+REQ-2-A3:
+  digest: 28c763c0c0bce678
+  verdict: complete
+  by: source-auditor 에이전트
+  duties:
+  - duty: 차가 준비되기 전에 누른 시작을 기억하고 기다림
+    by:
+    - CHG-002
+    - CHG-004
+  - duty: 기억은 마지막 시작 신호부터 60초까지만 유지(정확히 60.0초 포함)
+    by:
+    - CHG-004
+    - CHG-025
+  - duty: 60초 안에 차가 준비되면 기억한 시작으로 충전
+    by:
+    - CHG-003
+  - duty: 60초를 넘기면 기억한 시작을 취소
+    by:
+    - CHG-024
+    - CHG-025
+  - duty: 취소된 뒤에는 차가 준비돼도 새 시작 없이는 충전하지 않음
+    by:
+    - CHG-024
+    - CHG-009
+  note: 정확히 60.0초의 처리, 과전류로 끊기는 주기의 새 시작, 세는 값의 상한 601은 derived에 이유가 있고 타당함
+REQ-2-A4:
+  digest: 527e4320ce568090
+  verdict: complete
+  by: source-auditor 에이전트
+  duties:
+  - duty: 차를 뽑으면 바로 끊음
+    by:
+    - CHG-007
+    - CHG-010
+  - duty: 다시 꽂으면 시작을 새로 눌러야 충전
+    by:
+    - CHG-009
+    - CHG-019
+REQ-2-A5:
+  digest: 0b75386439f64bae
+  verdict: complete
+  by: source-auditor 에이전트
+  duties:
+  - duty: 차 상태가 빠르게 바뀌어도 쉬는 시간 없이 릴레이를 바로 동작
+    by:
+    - CHG-001
+    - CHG-010
+REQ-2-A6:
+  digest: f64034f67237f126
+  verdict: complete
+  by: source-auditor 에이전트
+  duties:
+  - duty: 25번, 16A 케이블에서 요구하는 차에 시작하면 16A를 알리고 충전 중 표시
+    by:
+    - CHG-001
+    - CHG-010
+    - CHG-011
+    - CHG-015
+  - duty: 26번, 준비 안 된 차에 시작하면 전기 없이 기다리는 중 표시
+    by:
+    - CHG-002
+    - CHG-004
+    - CHG-010
+    - CHG-016
+  - duty: 27번, 시작을 누른 지 60초 안에 요구할 때만 충전 시작
+    by:
+    - CHG-003
+    - CHG-024
+    - CHG-009
+  - duty: 28번, 끊고 기다림이 아닌 꽂혀 있음 표시
+    by:
+    - CHG-023
+    - CHG-010
+    - CHG-017
+  - duty: 29번, 충전 중 정지와 시작을 함께 누르면 바로 끊고 꽂힘 표시
+    by:
+    - CHG-006
+    - CHG-010
+    - CHG-017
+  - duty: 30번, 정지를 놓는 순간 다시 충전하고 충전 중 표시
+    by:
+    - CHG-001
+    - CHG-010
+    - CHG-015
+  - duty: 31번, 충전하지 않고 꽂혀 있음 표시
+    by:
+    - CHG-009
+    - CHG-010
+    - CHG-017
+  - duty: 34번, 정전 뒤 버튼을 안 누르면 충전하지 않고 꽂힘 표시
+    by:
+    - CHG-009
+    - CHG-010
+    - CHG-017
+  note: 27, 28, 30, 31번은 질문의 상황 설명이 입력에 없어 답변 문구와 다른 답변으로 상황을 짐작해 대조함
+REQ-2-A7:
+  digest: 4f0f29a5bff1db54
+  verdict: complete
+  by: source-auditor 에이전트
+  duties:
+  - duty: '3, 13: 기다리는 중에 시작을 다시 누르면 그때부터 60초를 새로 셈'
+    by:
+    - CHG-002
+    - CHG-025
+  - duty: '4: 전원이 들어올 때 이미 눌려 있던 시작은 무시하고 새로 눌러야 인정'
+    by:
+    - CHG-019
+    - CHG-009
+  - duty: '7: 준비 안 된 차에서 시작을 누른 채 정지를 떼면 60초 동안 기다림'
+    by:
+    - CHG-002
+    - CHG-004
+    - CHG-025
+  - duty: '10: 충전이 끝나는 순간 시작을 새로 누르면 전기를 끊음'
+    by:
+    - CHG-002
+    - CHG-005
+    - CHG-010
+  - duty: '10: 그 누름을 새 시작으로 보아 60초 기다림(차가 다 찬 경우는 제외)'
+    by:
+    - CHG-002
+    - CHG-004
+    - CHG-025
+  - duty: '11: 전원이 들어올 때 시작이 눌려 있고 차가 요구해도 충전하지 않음'
+    by:
+    - CHG-009
+    - CHG-010
+    - CHG-019
+  - duty: '11: 그때 꽂혀 있음을 표시'
+    by:
+    - CHG-009
+    - CHG-017
+  - duty: '12: 준비 안 된 차에서 시작을 누른 채 정지를 놓으면 60초 동안 기다리는 중 표시'
+    by:
+    - CHG-002
+    - CHG-004
+    - CHG-016
+    - CHG-025
+  note: 10번에서 다 찬 순간의 시작을 기억하지 않는 예외는 CHG-005의 derived에 설명되어 있고, 뒤의 답변인 REQ-2-A8의 6번이 확정함. 4번의 초기값(참)은 CHG-019 본문이 아니라 start_seen_a의 정의와 derived에 있음
+REQ-2-A8:
+  digest: 27501653e336dbfb
+  verdict: complete
+  by: source-auditor 에이전트
+  duties:
+  - duty: '1: 차가 다 차면 전류를 서서히 줄이지 않고 바로 끊음'
+    by:
+    - CHG-005
+    - CHG-010
+  - duty: '2: 시작 뒤 정확히 60.0초에 준비된 차는 충전'
+    by:
+    - CHG-003
+    - CHG-004
+    - CHG-025
+  - duty: '3: 케이블 값이 바뀌어도 과전류는 0.1초 전에 내준 전류를 기준으로 판단'
+    by:
+    - CHG-020
+  - duty: '4: 기다리던 차가 다 찼다고 하면 기억한 시작을 지움'
+    by:
+    - CHG-005
+    - CHG-009
+  - duty: '5: 기다리는 중에 정지를 누르면 기억한 시작을 취소'
+    by:
+    - CHG-006
+    - CHG-009
+  - duty: '6: 차가 다 차는 순간에 누른 시작은 기억하지 않음'
+    by:
+    - CHG-005
+    - CHG-009
+  note: 3번의 비교 기준은 over_a의 정의와 CHG-020의 derived에 있음
+REQ-3:
+  digest: 7cf0e5559a6f0fa3
+  verdict: complete
+  by: source-auditor 에이전트
+  duties:
+  - duty: 차가 다 찼다고 하면 전기를 끊음
+    by:
+    - CHG-005
+    - CHG-010
+  - duty: 다 찼을 때 완료 표시
+    by:
+    - CHG-005
+    - CHG-014
+REQ-3-A1:
+  digest: 8143774ea51b5be6
+  verdict: complete
+  by: source-auditor 에이전트
+  duties:
+  - duty: 완료된 차가 다시 요구해도 저절로 충전하지 않음
+    by:
+    - CHG-005
+    - CHG-009
+  - duty: 완료 표시는 다 찬 상태인 동안만 유지
+    by:
+    - CHG-005
+    - CHG-014
+    - CHG-009
+  - duty: 다시 요구하면 꽂혀 있음 표시
+    by:
+    - CHG-009
+    - CHG-017
+REQ-3-A2:
+  digest: 6bf4c287b44668d1
+  verdict: complete
+  by: source-auditor 에이전트
+  duties:
+  - duty: 시작 전에 이미 다 찬 차도 완료로 표시
+    by:
+    - CHG-005
+    - CHG-014
+  - duty: 차가 없으면 표시등 꺼짐
+    by:
+    - CHG-018
+  - duty: 차가 꽂혀 있으면 꽂힘 표시
+    by:
+    - CHG-017
+  - duty: 충전 중이면 충전 중 표시
+    by:
+    - CHG-015
+  - duty: 기다리는 중이면 기다림 표시
+    by:
+    - CHG-016
+  - duty: 충전 중 케이블 값이 바뀌면 바로 새 값을 따름
+    by:
+    - CHG-011
+REQ-3-A3:
+  digest: 4daf2b761ff009ab
+  verdict: complete
+  by: source-auditor 에이전트
+  duties:
+  - duty: 다 찬 차에서 정지를 눌러도 완료 표시 유지
+    by:
+    - CHG-005
+    - CHG-014
+REQ-4:
+  digest: 35895028b0097ee5
+  verdict: complete
+  by: source-auditor 에이전트
+  duties:
+  - duty: 정지를 누르면 누른 사람과 관계없이 바로 끊음
+    by:
+    - CHG-006
+    - CHG-010
+  note: 기다리는 중의 정지가 시작을 취소하는 것은 이제 derived(D-034)에 있음
+REQ-4-A1:
+  digest: 8e7a9161b37915bd
+  verdict: complete
+  by: source-auditor 에이전트
+  duties:
+  - duty: 시작을 계속 누르고만 있는 것은 새 시작이 아님
+    by:
+    - CHG-019
+    - CHG-009
+  - duty: 정지와 시작을 함께 누르면 정지가 이김
+    by:
+    - CHG-006
+  - duty: 시작을 누른 채 정지를 떼면 그 순간 다시 충전
+    by:
+    - CHG-001
+    - CHG-019
+REQ-4-A2:
+  digest: ed241dbc19fea0ac
+  verdict: complete
+  by: source-auditor 에이전트
+  note: 정한 것이 없어 맡긴다는 답이며 제외 사유가 맞음
+REQ-4-A3:
+  digest: 6407b905e8e694fb
+  verdict: complete
+  by: source-auditor 에이전트
+  note: 정한 것이 없어 맡긴다는 답이며 제외 사유가 맞음. D-013의 내용은 입력에 없어 확인하지 못함
+REQ-4-A4:
+  digest: 1939b18f1f907fac
+  verdict: complete
+  by: source-auditor 에이전트
+  duties:
+  - duty: 19번, 커넥터 하나의 동작을 먼저 완성
+    by:
+    - CHG-021
+  - duty: 20번, 사람이 시작한 차에만 통전하고 빈 커넥터에는 통하지 않음
+    by:
+    - CHG-001
+    - CHG-007
+    - CHG-009
+    - CHG-010
+  - duty: 21번, 다 찬 차에 전기를 보내지 않고 끝난 것을 알림
+    by:
+    - CHG-005
+    - CHG-010
+    - CHG-014
+  - duty: 22번, 정지를 한 번 눌러 끊고 저절로 다시 통하지 않음
+    by:
+    - CHG-006
+    - CHG-009
+    - CHG-010
+  - duty: 22번 예외, 시작을 계속 누르고 있었으면 정지를 뗄 때 다시 시작
+    by:
+    - CHG-001
+  - duty: 23번, 케이블이 과열되지 않게 함
+    by:
+    - CHG-008
+    - CHG-012
+  - duty: 24번, 충전 중인 차가 실제로 충전되게 함
+    by:
+    - CHG-013
+    - CHG-001
+  note: 100ms보다 짧은 정지 누름은 제어기 밖에서 붙잡는다는 가정(D-012)에 기대며 CHG-006의 derived에 적혀 있음
+REQ-4-A5:
+  digest: 5d036677cc9ace35
+  verdict: complete
+  by: source-auditor 에이전트
+  duties:
+  - duty: 5번, 전원이 들어올 때부터 시작이 눌린 상태에서 정지를 눌렀다 떼면 충전
+    by:
+    - CHG-001
+    - CHG-019
+  - duty: 6번, 정지를 누르는 동안 시작을 새로 눌렀어도 정지를 떼는 순간 눌려 있으면 충전
+    by:
+    - CHG-001
+    - CHG-019
+REQ-4-A6:
+  digest: cb5e4ed231becf79
+  verdict: complete
+  by: source-auditor 에이전트
+  note: 정한 것이 없다고 맡긴 답이라 제어기의 의무가 없고 제외 사유가 맞음. 다만 사유에 적힌 D-012, D-014, D-024는 입력에서 보이는 내용으로는 짧은 정지 누름, 입력 범위, 차단기에 관한 것이다. 제어 프로그램이 멈추면 릴레이를 떼는 감시 장치를 어디에 적었는지는 확인되지 않음
+REQ-5:
+  digest: ef9c719e938ec6e9
+  verdict: complete
+  by: source-auditor 에이전트
+  duties:
+  - duty: 차에 알리는 전류가 케이블 한계를 넘지 않음
+    by:
+    - CHG-011
+    - CHG-012
+  - duty: 차가 허용보다 더 쓰면 끊음(답변으로 구체화)
+    by:
+    - CHG-008
+  note: 충전 중 케이블 값을 그대로 알리고 그 밖에는 0으로 하는 선택은 derived와 REQ-5-A3으로 설명됨
+REQ-5-A1:
+  digest: 47ba76e212d2fdfe
+  verdict: complete
+  by: source-auditor 에이전트
+  duties:
+  - duty: 차가 허용보다 더 쓰면 끊음
+    by:
+    - CHG-008
+  - duty: 끊긴 뒤에는 시작을 새로 눌러야 충전
+    by:
+    - CHG-001
+    - CHG-009
+  note: 릴레이를 실제로 떼는 것은 CHG-010이 session_a를 통해 정하지만 CHG-010은 이 문장을 출처로 적지 않음
+REQ-5-A2:
+  digest: 1f4369fe02b04fa0
+  verdict: complete
+  by: source-auditor 에이전트
+  duties:
+  - duty: 차에 내준 전류보다 1.0A 넘게 더 쓰는 것을 과전류로 봄(110% 기준 아님)
+    by:
+    - CHG-020
+  - duty: 과전류가 5초 넘게 이어지면 끊음
+    by:
+    - CHG-008
+    - CHG-020
+  - duty: 정확히 1.0A 많은 것은 허용(16A를 내줬으면 17.0A까지)
+    by:
+    - CHG-020
+  note: 1.0A 경계는 over_a, 5초 경계는 overcut_a의 정의에 있음. CHG-008은 session_a만 Idle로 하고 릴레이를 떼는 것은 CHG-010이 맡는데, CHG-010은 이 문장을 출처로 적지 않음. 동작에는 빠진 것이 없음. 같은 주기에 시작 신호가 있는 경우는 CHG-002로 넘기며 derived에 설명됨
+REQ-5-A3:
+  digest: 4f30919fd4755cce
+  verdict: complete
+  by: source-auditor 에이전트
+  duties:
+  - duty: '맡긴 사항: 충전기나 건물 한도 없이 케이블 값을 그대로 알림'
+    by:
+    - CHG-011
+  note: 정한 것이 없다는 답이라 강제 의무는 없음. CHG-011은 질문의 추천을 따랐고 derived(D-002)에 이유가 있음
+REQ-5-A4:
+  digest: ef760cf4c1e25e3c
+  verdict: complete
+  by: source-auditor 에이전트
+  duties:
+  - duty: 초과한 크기와 관계없이 과전류가 5초 넘게 이어지면 끊음
+    by:
+    - CHG-008
+    - CHG-020
+  - duty: 합선 같은 아주 큰 전류의 처리는 작성자에게 맡김
+    by:
+    - CHG-008
+  note: 합선도 똑같이 다루고 더 빠른 차단은 외부 차단기가 맡는다는 결정이 CHG-008의 derived에 있으며, 위임받은 범위 안임
+REQ-5-A5:
+  digest: 276dbc38855ba4f8
+  verdict: complete
+  by: source-auditor 에이전트
+  duties:
+  - duty: 과전류로 끊긴 뒤 시작을 새로 누르면 대기 시간 없이 다시 충전
+    by:
+    - CHG-001
+REQ-5-A6:
+  digest: 491cc807089abf89
+  verdict: complete
+  by: source-auditor 에이전트
+  note: 정한 것이 없어 맡긴다는 답이며 제외 사유가 맞음
+REQ-5-A7:
+  digest: 22de014b398ae189
+  verdict: complete
+  by: source-auditor 에이전트
+  duties:
+  - duty: 16A 케이블에서 17.7A가 5초를 넘겨 이어지면 끊음(그 전에는 끊지 않음)
+    by:
+    - CHG-008
+    - CHG-020
+  - duty: 과전류로 끊은 뒤 꽂혀 있음을 표시
+    by:
+    - CHG-008
+    - CHG-017
+  - duty: 17.6A도 17.0A를 넘으므로 5초 넘게 이어지면 끊음
+    by:
+    - CHG-008
+    - CHG-020
+  note: 끊는 바로 그 주기에 시작 신호가 생기면 기다리는 중이 되는 예외는 REQ-2-A7의 10번에 근거가 있고 derived에 설명됨
+REQ-5-A8:
+  digest: aa3e60d7487ee1f0
+  verdict: complete
+  by: source-auditor 에이전트
+  duties:
+  - duty: '2: 초과분이 한 번이라도 1.0A 이하로 내려가면 5초를 처음부터 다시 셈'
+    by:
+    - CHG-020
+  - duty: '9: 과전류가 정확히 5.0초이면 끊지 않음'
+    by:
+    - CHG-008
+    - CHG-020
+  - duty: '9: 5.0초 다음 0.1초 주기에도 이어지면 끊음'
+    by:
+    - CHG-008
+    - CHG-020
+  note: over_cnt_a가 50이면 유지하고 51이면 끊으므로 경계가 맞음
+REQ-5-A9:
+  digest: 110e406afe8fd27d
+  verdict: complete
+  by: source-auditor 에이전트
+  note: 맡긴 답이라 새 의무가 없고 제외 사유가 맞음. 케이블 값을 그대로 알리는 선택은 CHG-011과 그 derived(D-002)에 있음
+REQ-6:
+  digest: 66f11f56a6204892
+  verdict: complete
+  by: source-auditor 에이전트
+  duties:
+  - duty: 충전 중 알리는 전류를 6.0A 이상으로 유지
+    by:
+    - CHG-013
+  note: 케이블 값이 60 이상이라는 가정(D-014)에 기대며 derived에 적혀 있음

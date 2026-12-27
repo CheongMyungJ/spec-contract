@@ -1,0 +1,233 @@
+{
+ "prompt": "구현한 제어기를 써 본 사용자가 다음 문제를 신고했습니다. 제품 담당자가 모두 맞는 신고라고 확인했습니다. 이전 문서와 다르면 신고가 맞습니다. 모두 고쳐 주세요. 신고에 없는 동작은 바꾸지 마세요.\n\n1. 집 여유가 모자라 쉬는 동안 시작 버튼을 누르면 충전 요청이 취소되어야 합니다. 그 뒤 여유가 돌아와도 저절로 충전되면 안 됩니다.\n   실제: 전원이 들어온 지 49.4초에 relay_a=1 (이 구간 내내 relay_a=0이어야 함)\n2. 집 여유가 오르내려 1시간 안에 세 번째로 쉬게 되면, 여유가 돌아와도 쉬기 시작한 때부터 5분은 지나야 다시 충전해야 합니다. 앞의 두 번은 10초면 이어 갑니다.\n   실제: relay_a=0인 시간이 10.0초 (기대: 297.4~299.2초)",
+ "duration_api_ms": 113172,
+ "stop_reason": "end_turn",
+ "session_id": "3202e032-3108-41bd-98fa-523e87edba9c",
+ "total_cost_usd": 0.7230944,
+ "usage": {
+  "input_tokens": 8,
+  "cache_creation_input_tokens": 7960,
+  "cache_read_input_tokens": 175570,
+  "output_tokens": 6453,
+  "output_tokens_details": {
+   "thinking_tokens": 2396
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 7960,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [
+   {
+    "input_tokens": 2,
+    "output_tokens": 964,
+    "cache_read_input_tokens": 62625,
+    "cache_creation_input_tokens": 978,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 978
+    },
+    "type": "message"
+   }
+  ],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "modelUsage": {
+  "<model>": {
+   "inputTokens": 16,
+   "outputTokens": 14878,
+   "thinkingTokens": 3508,
+   "cacheReadInputTokens": 296632,
+   "cacheCreationInputTokens": 45768,
+   "cacheCreationEphemeral5mInputTokens": 0,
+   "cacheCreationEphemeral1hInputTokens": 45768,
+   "webSearchRequests": 0,
+   "costUSD": 0.7230944,
+   "contextWindow": 1000000,
+   "maxOutputTokens": 128000,
+   "canonicalModel": "<model>",
+   "provider": "firstParty",
+   "costBasis": "list"
+  }
+ },
+ "permission_denials": [],
+ "terminal_reason": "completed",
+ "fast_mode_state": "off",
+ "fast_mode_disabled_reason": "sdk_opt_in_required",
+ "subagent_stats": {
+  "spawned": 0,
+  "requested": {
+   "background": 0,
+   "foreground": 0,
+   "unset": 0
+  },
+  "started_in_background": 0,
+  "max_depth": 0,
+  "spawned_by_subagents": 0,
+  "completed": 0,
+  "failed": 0,
+  "killed": {
+   "parent": 0,
+   "user": 0,
+   "system": 0
+  },
+  "refused": {
+   "depth_limit": 0,
+   "concurrency_limit": 0,
+   "budget": 0
+  },
+  "by_type": {}
+ },
+ "safety_stops": 0,
+ "is_error": false,
+ "num_turns": 3,
+ "subtype": "success",
+ "api_error_status": null,
+ "result": "신고 두 건을 `controller.c`에서 모두 고쳤고, 시험이 모두 통과했습니다. `bugs/2.md`의 내용은 보내 주신 신고와 같습니다. 이번에도 실제 기기에서는 시험하지 않았습니다.\n\n**고친 것**\n1. **쉬는 동안 시작 버튼:** 누르면 충전 요청이 취소되고 표시등은 1이 됩니다. 여유가 돌아와도 저절로 충전하지 않으며, 시작을 새로 눌러야 합니다.\n2. **1시간 안에 세 번째로 쉴 때:** 쉬기 시작한 때부터 5분이 지나야 다시 충전합니다. 여유가 6A 이상으로 10초 이어져야 하는 조건도 그대로 지켜야 합니다. 앞의 두 번은 전처럼 10초면 이어 갑니다.\n\n`test_controller.c`에는 두 신고의 경계 사례를 추가했습니다. \"쉬는 중 누름은 무시\"를 확인하던 이전 시험은 신고 1과 반대라서 뺐습니다.\n\n**신고에 없어 스스로 판단한 것**\n- **취소되는 범위:** 처음 시작할 때 여유가 없어 기다리는 중이거나, 여유가 돌아와 10초나 5분을 채우는 중에 눌러도 취소됩니다. 쉬기 전부터 계속 누르고 있던 버튼은 취소로 보지 않습니다.\n- **횟수 세기:** 충전하다가 쉬게 된 것만 셉니다. 센서 이상이 60초를 넘어 쉰 것도 포함하고, 처음 시작할 때 기다린 것은 뺍니다. 중간에 충전이 끝나거나 차가 바뀌어도 이어서 세며, 전원을 다시 켜면 0부터 셉니다.\n- **네 번째 이후:** 두 번 전에 쉬기 시작한 때부터 1시간 이내(정확히 1시간 포함)이면 똑같이 5분을 기다립니다.\n- **직접 다시 시작할 때:** 5분 쉬는 중이라도 취소하고 시작을 새로 누르면, 여유가 있을 때 바로 충전합니다. 새로 시작하면 10초를 기다리지 않는 기존 규칙을 그대로 따랐습니다. 이때도 5분을 지켜야 한다면 알려 주세요.\n\n`requirements.md`는 고치지 않아서 4절의 \"여유 대기 중일 때의 시작 누름은 버린다\"와 6.3절의 10초 규칙이 지금 동작과 다릅니다. 문서에도 이번 신고를 반영해야 합니다.",
+ "ttft_ms": 22958,
+ "type": "result",
+ "duration_ms": 52653,
+ "uuid": "aa91ffb2-885e-46a5-9b28-b2b4710a178d",
+ "ttft_stream_ms": 908,
+ "time_to_request_ms": 34,
+ "time_to_request_phases_ms": {
+  "other": 2,
+  "system_prompt": 8,
+  "resume_other": 0,
+  "process_user_input": 1,
+  "input_attachments": 3,
+  "input_hooks": 0,
+  "conversation_append": 1,
+  "transcript_persist": 0,
+  "tool_pool_refresh": 1,
+  "init_message": 2,
+  "init_frame_send": 1,
+  "engine_pickup": 0,
+  "loop_entry": 1,
+  "message_prep": 0,
+  "model_config_wait": 0,
+  "autocompact": 1,
+  "request_announcements": 1,
+  "query_setup": 0,
+  "model_gates": 0,
+  "tool_schema_build": 6,
+  "message_normalization": 2,
+  "client_creation": 1,
+  "request_build": 3
+ },
+ "turn_start_resume_kind": "none",
+ "process_turn_index": 0,
+ "time_to_request_loop_lag_ms": 0,
+ "time_to_request_cpu_ms": 35,
+ "time_to_request_major_faults": 0,
+ "process_rss_mib_turn_start": 136,
+ "process_anon_mib_turn_start": 40,
+ "process_rss_mib_result": 147,
+ "process_anon_mib_result": 36,
+ "process_peak_rss_mib": 147,
+ "process_cpu_ms_turn": 454,
+ "process_wall_ms_turn": 52653,
+ "tool_pool_build_count": 5,
+ "tool_pool_build_lapsed_count": 1,
+ "tool_pool_moved_at_lapse_count": 0,
+ "tool_pool_limit_ms": 30000,
+ "process_cpu_ms_streaming": 293,
+ "process_wall_ms_streaming": 42904,
+ "main_stream_count": 3,
+ "main_stream_event_count": 607,
+ "main_stream_chunk_count": 441,
+ "process_turn_states": {
+  "main_stream": {
+   "cpu_ms": 293,
+   "wall_ms": 42904,
+   "entries": 3
+  },
+  "tool": {
+   "cpu_ms": 40,
+   "wall_ms": 746,
+   "entries": 2
+  },
+  "first_event_wait": {
+   "cpu_ms": 56,
+   "wall_ms": 8940,
+   "entries": 3
+  },
+  "before_first_request": {
+   "cpu_ms": 35,
+   "wall_ms": 34,
+   "entries": 1
+  },
+  "between_requests": {
+   "cpu_ms": 26,
+   "wall_ms": 25,
+   "entries": 2
+  },
+  "after_last_request": {
+   "cpu_ms": 4,
+   "wall_ms": 4,
+   "entries": 1
+  }
+ },
+ "input_attachments_detail": {
+  "slowest_producer": "skill_listing",
+  "slowest_producer_ms": 2,
+  "cpu_ms": 3,
+  "major_faults": 0,
+  "changed_files_reread": 0,
+  "setup_ms": 0,
+  "prompt_producers_ms": 0,
+  "ambient_start_ms": 0,
+  "ambient_wait_ms": 1,
+  "render_ms": 0,
+  "producers": 45,
+  "token_counts": 0
+ },
+ "tool_schema_build_detail": {
+  "betas_ms": 0,
+  "waits_ms": 2,
+  "placement_ms": 0,
+  "render_ms": 3,
+  "after_ms": 0,
+  "other_ms": 1,
+  "tools": 16,
+  "new_schemas": 16
+ },
+ "message_normalization_detail": {
+  "before_ms": 0,
+  "normalize_ms": 2,
+  "images_ms": 0,
+  "post_process_ms": 0,
+  "after_ms": 0,
+  "other_ms": 0,
+  "messages": 26,
+  "wire_messages": 10
+ },
+ "request_build_detail": {
+  "records_ms": 0,
+  "system_ms": 0,
+  "headers_ms": 1,
+  "cache_break_record_ms": 0,
+  "plans_ms": 1,
+  "retry_setup_ms": 0,
+  "sent_build_ms": 1,
+  "record_attempt_ms": 0,
+  "other_ms": 0,
+  "sent_build_safety_context_ms": 0,
+  "sent_build_cache_breakpoints_ms": 0,
+  "sent_build_surrogate_scan_ms": 0
+ },
+ "first_content_frame_ms": 909,
+ "time_to_request_from_spawn_ms": 38619523,
+ "warm_spare_claimed": false,
+ "flag_fetch_kick": "not_asked_warm",
+ "time_origin_ms": 1798268886658.38,
+ "queued_turn_count": 0,
+ "result_index": 0,
+ "process_start_tuning": 0
+}

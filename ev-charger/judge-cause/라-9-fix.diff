@@ -1,0 +1,126 @@
+--- first
++++ fixed
+@@ -122,4 +122,7 @@
+     bool cut_rest;
+     int32_t ext_left;
++    int32_t back_user;
++    bool back_tap;
++    int32_t back_ext;
+ } conn_t;
+ typedef struct {
+@@ -154,4 +157,5 @@
+     bool ask;
+     bool press;
++    bool rearm;
+     bool auth_held;
+     int32_t auth_age;
+@@ -253,4 +257,7 @@
+     c->cut_rest = false;
+     c->ext_left = 0;
++    c->back_user = 0;
++    c->back_tap = false;
++    c->back_ext = 0;
+ }
+ void ctrl_init(void)
+@@ -394,4 +401,37 @@
+     return j;
+ }
++static void judge_rearm(judge_t *j, conn_t *c, const conn_t *other, const conn_in_t *x, int32_t card,
++                        bool tap, int32_t passed_min)
++{
++    const bool over = on_cnt > BACK_WAIT && !(c->back_tap && c->cut_rest);
++    if (x->car == CAR_NONE || c->session == S_CHARGING || over) {
++        c->back_user = 0;
++    }
++    if (c->back_user == 0) {
++        c->back_tap = false;
++        return;
++    }
++    if (tap && card == c->back_user) {
++        c->back_tap = true;
++    } else if (x->stop_btn && (c->user == 0 || c->self_stop || j->own_stop)) {
++        c->back_tap = false;
++    }
++    if (!x->sched_on) {
++        c->back_ext = 0;
++    } else {
++        c->back_ext = is_active(c->session) ? c->ext_left : max_i32(c->back_ext - passed_min, 0);
++    }
++    const bool other_card = (tap && card != c->back_user)
++                            || (reader.pend != 0 && reader.pend != c->back_user);
++    const bool usable = c->user == c->back_user
++                        || (c->user == 0 && !other_card && other->user != c->back_user);
++    j->rearm = c->back_tap && j->press && !j->release && usable;
++    if (j->rearm) {
++        c->ext_left = c->back_ext;
++        if (reader.pend == c->back_user) {
++            reader.pend = 0;
++        }
++    }
++}
+ static bool is_prio_press(const judge_t *j, const conn_t *c, const conn_in_t *x)
+ {
+@@ -466,4 +506,8 @@
+         c->auth_cnt = j->auth_age;
+         c->day_min = j->day_age;
++    } else if (j->rearm) {
++        c->user = c->back_user;
++        c->auth_cnt = 0;
++        c->day_min = 0;
+     } else {
+         c->user = bind ? card : 0;
+@@ -510,5 +554,5 @@
+ {
+     const bool released = c->sched_ready && !x->sched_on && !j->stop;
+-    j->start_sig = c->user != 0 && !j->release && !j->back.session
++    j->start_sig = c->user != 0 && !j->release && !j->back.session && !j->rearm
+                    && ((j->press && !j->sched_block && j->recard_ok)
+                        || (j->sched_live && !is_active(c->session)) || released
+@@ -567,4 +611,6 @@
+     if (!home_ok) {
+         c->resume_cnt = 0;
++    } else if (j->rearm && c->session != S_PAUSED) {
++        c->resume_cnt = RESUME_CYCLES;
+     } else if (c->session == S_PAUSED) {
+         c->resume_cnt = count_up(c->resume_cnt, RESUME_CYCLES);
+@@ -692,9 +738,9 @@
+         return S_IDLE;
+     }
+-    if (j->back.session) {
+-        return S_PAUSED;
+-    }
+     if (j->enter) {
+         return j->attached;
++    }
++    if (j->back.session || j->rearm) {
++        return S_PAUSED;
+     }
+     if (c->session == S_PAUSED) {
+@@ -752,6 +798,10 @@
+ {
+     const bool pending = is_active(c->session) && c->session != S_CHARGING;
+-    c->cut_rest = (j->back.card || c->cut_rest)
++    c->cut_rest = (j->back.card || c->cut_rest || j->rearm)
+                   && (pending || (c->sched_ready && on_cnt < BACK_WAIT));
++    if (j->back.card && c->cut_rest) {
++        c->back_user = c->user;
++        c->back_ext = c->ext_left;
++    }
+ }
+ static void track_auth(conn_t *c, const conn_in_t *x, const judge_t *j)
+@@ -973,4 +1023,6 @@
+     judge_recard(&conn_a, &ja, card, tap);
+     judge_recard(&conn_b, &jb, card, tap);
++    judge_rearm(&ja, &conn_a, &conn_b, &xa, card, tap, passed_min);
++    judge_rearm(&jb, &conn_b, &conn_a, &xb, card, tap, passed_min);
+     judge_prio(&ja, &jb, &xa, &xb);
+     judge_modes(&ja, &conn_a, &xa);
+@@ -1057,6 +1109,6 @@
+     out->prio_a = conn_a.prio ? 1 : 0;
+     out->prio_b = conn_b.prio ? 1 : 0;
+-    conn_a.start_seen = ja.ask;
+-    conn_b.start_seen = jb.ask;
++    conn_a.start_seen = ja.ask && !(conn_a.back_tap && ja.release && ja.press);
++    conn_b.start_seen = jb.ask && !(conn_b.back_tap && jb.release && jb.press);
+     conn_a.prio_seen = xa.prio_btn;
+     conn_b.prio_seen = xb.prio_btn;

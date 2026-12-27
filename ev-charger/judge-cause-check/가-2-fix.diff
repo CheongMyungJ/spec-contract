@@ -1,0 +1,80 @@
+--- first
++++ fixed
+@@ -19,4 +19,6 @@
+ #define LOAD_HOLD_TICKS 600
+ #define RESUME_COUNT 101
++#define PAUSE_WINDOW_TICKS 36000
++#define PAUSE_LONG_TICKS 3000
+ #define SHARE_STEP_DA 1
+ typedef enum { ST_NONE, ST_WAIT, ST_CHARGE, ST_PAUSE } state_t;
+@@ -28,4 +30,7 @@
+ static int32_t s_home_count;
+ static int32_t s_resume_count;
++static int32_t s_pause_age;
++static int32_t s_pause_age2;
++static int s_pause_long;
+ static int32_t s_offer_da;
+ static int32_t s_share_da;
+@@ -42,4 +47,7 @@
+     s_home_count = 0;
+     s_resume_count = 0;
++    s_pause_age = PAUSE_WINDOW_TICKS + 1;
++    s_pause_age2 = PAUSE_WINDOW_TICKS + 1;
++    s_pause_long = 0;
+     s_offer_da = 0;
+     s_share_da = 0;
+@@ -85,4 +93,19 @@
+     return *count > OVER_ALLOWED;
+ }
++static void age_pauses(void)
++{
++    if (s_pause_age <= PAUSE_WINDOW_TICKS) {
++        s_pause_age++;
++    }
++    if (s_pause_age2 <= PAUSE_WINDOW_TICKS) {
++        s_pause_age2++;
++    }
++}
++static void note_pause(void)
++{
++    s_pause_long = (s_pause_age2 <= PAUSE_WINDOW_TICKS);
++    s_pause_age2 = s_pause_age;
++    s_pause_age = 0;
++}
+ static int resume_ready(int32_t spare)
+ {
+@@ -92,5 +115,6 @@
+         s_resume_count++;
+     }
+-    return s_resume_count >= RESUME_COUNT;
++    return s_resume_count >= RESUME_COUNT &&
++           (!s_pause_long || s_pause_age >= PAUSE_LONG_TICKS);
+ }
+ static state_t next_state(const ctrl_in_t *in, int32_t spare, int start, int stop)
+@@ -125,4 +149,7 @@
+     }
+     if (s_state == ST_PAUSE) {
++        if (pressed) {
++            return ST_NONE;
++        }
+         return (in->car_a == CAR_REQUEST && resume) ? ST_CHARGE : ST_PAUSE;
+     }
+@@ -158,6 +185,10 @@
+     const int stop = (in->stop_btn_a != 0);
+     const int32_t spare = update_spare(in);
+-    const int was_charging = (s_state == ST_CHARGE);
++    const state_t prev_state = s_state;
++    age_pauses();
+     s_state = next_state(in, spare, start, stop);
++    if (s_state == ST_PAUSE && prev_state != ST_PAUSE) {
++        note_pause();
++    }
+     s_prev_start = start;
+     out->relay_a = 0;
+@@ -165,5 +196,5 @@
+     if (s_state == ST_CHARGE) {
+         out->relay_a = 1;
+-        out->offer_a_da = charge_offer(in, spare, was_charging);
++        out->offer_a_da = charge_offer(in, spare, prev_state == ST_CHARGE);
+         out->lamp_a = LAMP_CHARGING;
+     } else if (s_state == ST_WAIT || s_state == ST_PAUSE) {

@@ -1,0 +1,18 @@
+--- first
++++ fixed
+@@ -9,4 +9,6 @@
+ #define MIN_OFFER_DA 60
+ #define RAMP_DA 1
++#define LIMIT_MIN_DA 100
++#define LIMIT_FALLBACK_DA 200
+ #define LOAD_MAX_DA 1000
+ #define BAD_LIMIT_MS 60000
+@@ -85,5 +87,7 @@
+         s.bad_ms = tick(p.bad_ms, BAD_NEVER_MS);
+     }
+-    const int32_t room_da = in->home_limit_da - s.last_load_da;
++    const int32_t limit_da = in->home_limit_da < LIMIT_MIN_DA ? LIMIT_FALLBACK_DA
++                                                             : in->home_limit_da;
++    const int32_t room_da = limit_da - s.last_load_da;
+     const bool room_ok = s.bad_ms <= BAD_LIMIT_MS && room_da >= MIN_OFFER_DA;
+     const bool over_draw = p.relay && in->meas_a_da > p.offer_da + OVER_MARGIN_DA;

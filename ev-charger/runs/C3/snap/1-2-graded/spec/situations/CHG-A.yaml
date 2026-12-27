@@ -1,0 +1,213 @@
+CHG-A-S101:
+  text: 충전을 요구하는 차, 케이블 16A, 시작을 새로 누름 → 전기가 통하고 16A를 알리며 충전 중 표시
+  given: {car_a: Request, start_btn_a: true, pre(start_seen_a): false, stop_btn_a: false, cable_a_da: 160, pre(session_a): Idle}
+  expect: {relay_a: true, offer_a_da: 160, lamp_a: LampCharging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S102:
+  text: 꽂혔지만 준비 안 된 차에서 시작을 새로 누름 → 전기는 안 통하고 기다리는 중 표시
+  given: {car_a: NotReady, start_btn_a: true, pre(start_seen_a): false, stop_btn_a: false, pre(session_a): Idle}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampWaiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S103:
+  text: 시작을 누르고 기다린 지 30초째에 차가 충전을 요구함, 버튼은 아무도 안 누름 → 충전 시작
+  given: {car_a: Request, start_btn_a: false, stop_btn_a: false, pre(session_a): Waiting, pre(wait_cnt_a): 299}
+  expect: {relay_a: true, lamp_a: LampCharging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S104:
+  text: 충전하던 차가 준비 안 됨으로 돌아감, 버튼은 아무도 안 누름 → 바로 끊고 꽂힘 표시
+  given: {car_a: NotReady, start_btn_a: false, stop_btn_a: false, pre(session_a): Charging}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampPlugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S105:
+  text: 충전 중에 정지와 시작을 함께 누름 → 바로 끊고 꽂힘 표시
+  given: {car_a: Request, start_btn_a: true, stop_btn_a: true, pre(session_a): Charging}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampPlugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S106:
+  text: 정지로 끊긴 뒤 시작을 계속 누른 채 정지를 놓음, 차는 충전을 요구함 → 놓는 순간 다시 충전하고 충전 중 표시
+  given: {car_a: Request, start_btn_a: true, pre(start_btn_a): true, pre(stop_btn_a): true, pre(start_seen_a): false, stop_btn_a: false, pre(session_a): Idle}
+  expect: {relay_a: true, lamp_a: LampCharging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S107:
+  text: 완료된 차가 꽂힌 채 다시 충전을 요구함, 버튼은 아무도 안 누름 → 충전하지 않고 꽂힘 표시
+  given: {car_a: Request, start_btn_a: false, stop_btn_a: false, pre(session_a): Done}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampPlugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S108:
+  text: 16A를 내준 차가 17.7A를 쓴 것이 51주기째(5초를 넘김), 버튼은 아무도 안 누름 → 끊고 꽂힘 표시
+  given: {car_a: Request, start_btn_a: false, stop_btn_a: false, cable_a_da: 160, pre(offer_a_da): 160, meas_a_da: 177, pre(over_cnt_a): 50, pre(session_a): Charging}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampPlugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S109:
+  text: 16A를 내준 차가 17.6A를 쓴 것이 51주기째(5초를 넘김), 버튼은 아무도 안 누름 → 끊고 꽂힘 표시
+  given: {car_a: Request, start_btn_a: false, stop_btn_a: false, cable_a_da: 160, pre(offer_a_da): 160, meas_a_da: 176, pre(over_cnt_a): 50, pre(session_a): Charging}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampPlugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S110:
+  text: 정전 뒤 전원이 돌아온 첫 주기, 충전을 요구하는 차가 꽂혀 있고 버튼은 아무도 안 누름 → 충전하지 않고 꽂힘 표시
+  given: {car_a: Request, start_btn_a: false, pre(start_seen_a): true, stop_btn_a: false, pre(session_a): Idle}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampPlugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S6:
+  given: {relay_a: false, session_a: Charging}
+  expect: forbidden
+  status: 자동 보관
+CHG-A-S7:
+  given: {cable_a_da: 190, offer_a_da: 190}
+  expect: allowed
+  status: 자동 보관
+CHG-A-S14:
+  given: {car_a: Full, start_btn_a: false, stop_btn_a: false, pre(session_a): Done}
+  expect: {session_a: Done, over_cnt_a: 0}
+  status: 자동 보관
+CHG-A-S15:
+  given: {car_a: Request, start_btn_a: false, stop_btn_a: true, pre(session_a): Done}
+  expect: {session_a: Idle, over_cnt_a: 0}
+  status: 자동 보관
+CHG-A-S16:
+  given: {offer_a_da: 1, session_a: Idle}
+  expect: forbidden
+  status: 자동 보관
+CHG-A-S17:
+  given: {relay_a: true, offer_a_da: 60}
+  expect: allowed
+  status: 자동 보관
+CHG-A-S111:
+  text: 16A를 내준 차가 정확히 17.0A를 씀 → 오래 이어져도 끊지 않음
+  given: {car_a: Request, stop_btn_a: false, cable_a_da: 160, pre(offer_a_da): 160, meas_a_da: 170, pre(over_cnt_a): 50, pre(session_a): Charging}
+  expect: {relay_a: true, offer_a_da: 160, lamp_a: LampCharging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S112:
+  text: 시작을 누르고 60초가 지난 뒤(601주기째) 차가 충전을 요구함, 버튼은 아무도 안 누름 → 충전하지 않고 꽂힘 표시
+  given: {car_a: Request, start_btn_a: false, stop_btn_a: false, pre(session_a): Waiting, pre(wait_cnt_a): 600}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampPlugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S113:
+  text: 전원이 들어온 첫 주기에 시작 버튼이 이미 눌려 있음, 정지는 안 눌림, 차는 충전을 요구함 → 충전하지 않고 꽂힘 표시
+  given: {car_a: Request, start_btn_a: true, pre(start_seen_a): true, stop_btn_a: false, pre(session_a): Idle}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampPlugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S114:
+  text: 준비 안 된 차에서 시작을 누른 채 정지를 놓음 → 전기는 안 통하고 기다리는 중 표시(60초)
+  given: {car_a: NotReady, start_btn_a: true, pre(stop_btn_a): true, pre(start_seen_a): false, stop_btn_a: false, pre(session_a): Idle}
+  expect: {relay_a: false, offer_a_da: 0, lamp_a: LampWaiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S115:
+  text: 기다린 지 50초째에 시작을 다시 누름, 차는 아직 준비 안 됨 → 60초를 처음부터 다시 셈
+  given: {car_a: NotReady, start_btn_a: true, pre(start_seen_a): false, stop_btn_a: false, pre(session_a): Waiting, pre(wait_cnt_a): 499}
+  expect: {lamp_a: LampWaiting, wait_cnt_a: 0}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+CHG-A-S18:
+  given: {car_a: NotReady, start_btn_a: true, stop_btn_a: true, meas_a_da: 71, pre(offer_a_da): 60, pre(start_seen_a): false, pre(over_cnt_a): 50}
+  expect: {session_a: Idle, over_cnt_a: 51}
+  status: 자동 보관
+CHG-A-S19:
+  given: {car_a: NoCar, stop_btn_a: true, meas_a_da: 71, pre(offer_a_da): 60, pre(over_cnt_a): 50}
+  expect: {lamp_a: LampOff, session_a: Idle, over_cnt_a: 51}
+  status: 자동 보관
+CHG-A-S20:
+  given: {car_a: NotReady, start_btn_a: false, stop_btn_a: false, meas_a_da: 71, pre(offer_a_da): 60, pre(start_seen_a): false, pre(over_cnt_a): 49}
+  expect: {session_a: Idle, over_cnt_a: 50}
+  status: 자동 보관
+CHG-A-S21:
+  given: {car_a: NotReady, start_btn_a: false, stop_btn_a: false, meas_a_da: 11, pre(start_seen_a): false, pre(over_cnt_a): 51, pre(wait_cnt_a): 601}
+  expect: {session_a: Idle, over_cnt_a: 0, wait_cnt_a: 0}
+  status: 자동 보관
+CHG-A-S22:
+  given: {car_a: NotReady, start_btn_a: true, stop_btn_a: false, meas_a_da: 71, pre(offer_a_da): 60, pre(start_seen_a): false, pre(over_cnt_a): 49}
+  expect: {session_a: Waiting, over_cnt_a: 50}
+  status: 자동 보관
+CHG-A-S23:
+  given: {car_a: NotReady, start_btn_a: true, stop_btn_a: false, meas_a_da: 71, pre(offer_a_da): 60, pre(start_seen_a): true, pre(over_cnt_a): 24}
+  expect: {session_a: Idle, over_cnt_a: 25}
+  status: 자동 보관
+CHG-A-S24:
+  given: {car_a: Request, start_btn_a: false, stop_btn_a: false, pre(session_a): Waiting, pre(start_seen_a): false, pre(wait_cnt_a): 599}
+  expect: {session_a: Charging, over_cnt_a: 0, wait_cnt_a: 600}
+  status: 자동 보관
+CHG-A-S25:
+  given: {car_a: Request, start_btn_a: true, stop_btn_a: true, pre(session_a): Waiting, pre(start_seen_a): false, pre(wait_cnt_a): 299}
+  expect: {session_a: Idle, over_cnt_a: 0, wait_cnt_a: 300}
+  status: 자동 보관
+CHG-A-S26:
+  given: {car_a: Request, start_btn_a: true, stop_btn_a: false, meas_a_da: 71, pre(offer_a_da): 60, pre(start_seen_a): false, pre(over_cnt_a): 49}
+  expect: {session_a: Charging, over_cnt_a: 50}
+  status: 자동 보관
+CHG-A-S28:
+  given: {car_a: NotReady, start_btn_a: true, stop_btn_a: true, pre(session_a): Waiting, pre(start_seen_a): false, pre(wait_cnt_a): 299}
+  expect: {session_a: Idle, over_cnt_a: 0, wait_cnt_a: 300}
+  status: 자동 보관
+CHG-A-S30:
+  given: {car_a: NotReady, start_btn_a: false, stop_btn_a: false, pre(session_a): Waiting, pre(wait_cnt_a): 599}
+  expect: {session_a: Waiting, wait_cnt_a: 600}
+  status: 자동 보관
+CHG-A-S31:
+  given: {car_a: NotReady, start_btn_a: false, stop_btn_a: false, pre(session_a): Waiting, pre(wait_cnt_a): 600}
+  expect: {session_a: Idle, wait_cnt_a: 601}
+  status: 자동 보관
+CHG-A-S32:
+  given: {car_a: NotReady, start_btn_a: true, stop_btn_a: true, pre(session_a): Done, pre(start_seen_a): false}
+  expect: {session_a: Idle}
+  status: 자동 보관
+CHG-A-S33:
+  given: {car_a: Request, stop_btn_a: true, meas_a_da: 71, pre(offer_a_da): 60, pre(over_cnt_a): 24}
+  expect: {session_a: Idle, over_cnt_a: 25}
+  status: 자동 보관
+CHG-A-S34:
+  given: {car_a: Full, start_btn_a: false, pre(session_a): Waiting, pre(wait_cnt_a): 600}
+  expect: {session_a: Done, wait_cnt_a: 601}
+  status: 자동 보관
+CHG-A-S1:
+  given: {car_a: Request, start_btn_a: false, stop_btn_a: false, meas_a_da: 169, pre(offer_a_da): 158, pre(over_cnt_a): 49}
+  expect: {session_a: Charging, over_cnt_a: 50}
+  status: 자동 보관
+CHG-A-S2:
+  given: {car_a: Request, start_btn_a: false, stop_btn_a: false, meas_a_da: 169, pre(offer_a_da): 158, pre(start_seen_a): false, pre(over_cnt_a): 50}
+  expect: {session_a: Idle, over_cnt_a: 51}
+  status: 자동 보관
+CHG-A-S3:
+  given: {car_a: Request, lamp_a: LampWaiting}
+  expect: {session_a: Waiting, over_cnt_a: 51}
+  status: 자동 보관
+CHG-A-S4:
+  given: {car_a: Request, start_btn_a: true, stop_btn_a: true, meas_a_da: 169, pre(offer_a_da): 158, pre(start_seen_a): false, pre(over_cnt_a): 50}
+  expect: {session_a: Idle, over_cnt_a: 51}
+  status: 자동 보관
+CHG-A-S5:
+  given: {car_a: Request, start_btn_a: true, stop_btn_a: false, meas_a_da: 169, pre(offer_a_da): 158, pre(start_seen_a): true, pre(over_cnt_a): 50}
+  expect: {session_a: Idle, over_cnt_a: 51}
+  status: 자동 보관
+CHG-A-S8:
+  given: {car_a: NoCar, start_btn_a: true, stop_btn_a: false, meas_a_da: 169, pre(offer_a_da): 158, pre(start_seen_a): false, pre(over_cnt_a): 50}
+  expect: {session_a: Idle, over_cnt_a: 51}
+  status: 자동 보관

@@ -1,0 +1,101 @@
+--- first
++++ fixed
+@@ -135,4 +135,5 @@
+     int rearmed;
+     int32_t user_age;
++    int32_t user_min;
+     int charged;
+     int locked;
+@@ -158,7 +159,9 @@
+ static int b_turn;
+ static int32_t b_turn_left;
++static int32_t last_clock;
+ static int32_t prev_card;
+ static int32_t pending_card;
+ static int32_t pending_ticks;
++static int32_t pending_min;
+ static int32_t card_msg;
+ static int32_t card_msg_left;
+@@ -185,4 +188,5 @@
+     c->rearmed = 0;
+     c->user_age = 0;
++    c->user_min = 0;
+     c->charged = 0;
+     c->sched_skip = 0;
+@@ -236,7 +240,9 @@
+     b_turn = 0;
+     b_turn_left = 0;
++    last_clock = -1;
+     prev_card = 0;
+     pending_card = 0;
+     pending_ticks = 0;
++    pending_min = 0;
+     card_msg = MSG_NONE;
+     card_msg_left = 0;
+@@ -406,5 +412,20 @@
+     return event;
+ }
+-static void expire_cards(const conn_in_t in[CONNS])
++static int32_t clock_advance(int32_t now)
++{
++    int32_t minutes = 0;
++    if (is_minute(now)) {
++        if (last_clock >= 0) {
++            minutes = (now - last_clock + DAY_MIN) % DAY_MIN;
++        }
++        last_clock = now;
++    }
++    return minutes;
++}
++static void add_minutes(int32_t *total, int32_t minutes)
++{
++    *total = min_da(*total + minutes, DAY_MIN);
++}
++static void expire_cards(const conn_in_t in[CONNS], int32_t minutes)
+ {
+     int i;
+@@ -413,4 +434,5 @@
+         if (c->user != 0) {
+             age_tick(&c->user_age, SOLAR_WAIT_TICKS);
++            add_minutes(&c->user_min, minutes);
+         }
+         if (no_car(&in[i])) {
+@@ -431,4 +453,5 @@
+     if (pending_card != 0) {
+         age_tick(&pending_ticks, CARD_TICKS);
++        add_minutes(&pending_min, minutes);
+         if (pending_ticks > CARD_TICKS) {
+             pending_card = 0;
+@@ -466,4 +489,5 @@
+             c->auth_ticks = 0;
+             c->user_age = 0;
++            c->user_min = 0;
+         } else if (c->auth == AUTH_SCHED) {
+             c->rearmed = 1;
+@@ -477,4 +501,5 @@
+     pending_card = card;
+     pending_ticks = 0;
++    pending_min = 0;
+     return MSG_ACCEPTED;
+ }
+@@ -519,5 +544,6 @@
+ static void expire_solar_wait(conn_t *c, int solar_on)
+ {
+-    if (solar_on && c->state == ST_RESTING && !c->charged && c->user_age > SOLAR_WAIT_TICKS) {
++    if (solar_on && c->state == ST_RESTING && !c->charged
++        && (c->user_min >= DAY_MIN || c->user_age > SOLAR_WAIT_TICKS)) {
+         clear_auth(c);
+         c->state = ST_PLUGGED;
+@@ -925,5 +951,5 @@
+     }
+     prev_reset = in->reset_btn == 1;
+-    expire_cards(cin);
++    expire_cards(cin, clock_advance(in->clock_min));
+     read_card(in->card_id, cin, ended);
+     for (i = 0; i < CONNS; i++) {
+@@ -945,4 +971,5 @@
+             conns[fresh].auth_ticks = pending_ticks;
+             conns[fresh].user_age = pending_ticks;
++            conns[fresh].user_min = pending_min;
+             pending_card = 0;
+         }

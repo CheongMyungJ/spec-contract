@@ -1,0 +1,1554 @@
+CHG-001:
+  digest: 028ac0eb97190310
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 이번 주기에 시작을 새로 눌렀고(StartPress), 시작을 받을 수 없는 상황(Blocked)이 아니고, 쉬는 중의 취소(Cancel)도 아니면 그 주기에 시작 요청(Request)이 참이다. StartPress는 시작 버튼이 직전 주기에는 눌려 있지 않다가 지금 눌려 있고, 정지 버튼은 눌려 있지 않으며, 직전 주기의 NeedTap이
+    참이면서 이번 CardAge가 6001인 때가 아닌 것이다. Blocked는 차가 없음 또는 다 참, StopOk, OverTrip, Shut, 이번 주기 User가 0, Release 가운데 하나라도 참인 것이다.
+  note: '의심으로 적힌 것: 고장(Fault), NeedReset, WaitOver는 조건에 없어, 고장 중이거나 리셋을 기다리는 중이거나 WaitCount가 601인 주기에도 시작 요청이 받아들여진다.'
+CHG-002:
+  digest: b2ae1074a7d9f7dd
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, Blocked, Cancel, 차가 요구를 거둠(Withdrawn), 기다림 끝(WaitOver, WaitCount가 601), 예약으로 시작(AutoStart), 기다리던 예약을 끔(SchedOff), 우선 버튼으로 시작(PrioStart), 시작을 누름(StartPress)이 이번 주기에 모두 거짓이면 시작 요청(Request)은
+    직전 주기 값 그대로이다. 이 가운데 하나라도 참이면 이 계약은 아무것도 정하지 않는다.
+CHG-003:
+  digest: 118c33f789d04613
+  verdict: match
+  by: back-translator 에이전트
+  back: 각 커넥터에서, 이번 주기에 받아들이는 정지이면(정지 버튼이 눌려 있고, 직전 주기에 인증되어 있던 카드를 지금 대고 있거나, 직전 주기에 잠겨 있지 않고 직전 주기의 Began도 거짓이며 이번 주기에 고장 상태가 아님), 충전 제어기는 이번 주기에 시작 요청을 지운다.
+CHG-004:
+  digest: 3c24906fb7851064
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 이번 주기에 차가 다 참(Full)이면 시작 요청은 거짓이다.
+CHG-005:
+  digest: bf517f6fc53a39b9
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 이번 주기에 차가 없으면(NoCar) 시작 요청은 거짓이다.
+CHG-006:
+  digest: 134aca5c56e953c1
+  verdict: match
+  by: back-translator 에이전트
+  back: '충전 제어기는 각 커넥터에서 과전류로 끝냄(OverTrip: 이번 주기의 OverCount가 51이거나, 두 커넥터가 직전 주기에 모두 통전 중이었고 측정 전류가 Obeyed보다 10 dA를 초과해 많으며 집 전체 실제 전류가 Limit을 초과함)이면 이번 주기의 시작 요청을 없앤다.'
+CHG-007:
+  digest: 58d23c244cbfd304
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 릴레이(Relay)는 다음이 이번 주기에 모두 참일 때, 그리고 그때만 붙는다. 고장이 없고(NoFault), 시작 요청이 살아 있고, 차가 충전을 요구하고(Wants), 집의 여유가 60 dA 이상이고(RoomOk), SunOk가 참이고, Yield가 거짓이고, 붙을 차례의 남은 주기 수(JoinLeft)가 0이며, 직전 주기에 전기가
+    통했거나 직전 주기에 쉬는 중이 아니었거나 쉼이 끝났다(RestDone).
+  note: '의심으로 적힌 것: 계약은 짝이 맞지만 Yield 안의 YieldSun은 A와 B가 다르다(둘 다 사 온 전기로 이어 갈 수 없거나 둘 다 새로 붙으려 하면 A가 먼저이며, 정의의 설명과는 일치). YieldPrio와 SpareOk는 식과 설명이 맞는다. Top은 설명에 ''집의 여유로 얼마나 받을 수 있는지는 따지지 않는다''고 했으나, 뜨거운
+    채 새로 붙는 경우의 식은 min(Cable, Room)의 절반이라 집의 여유를 쓴다(같은 설명의 뒷부분에는 그렇게 적혀 있어 설명 안에서 어긋남).'
+CHG-008:
+  digest: 0fba08e9f0e2f2d9
+  verdict: match
+  by: back-translator 에이전트
+  back: 충전 제어기는 이번 주기에 RelayA가 참이면 BaseA를 정확히 min(CapA, RiseA)로 하되, 전류를 둘로 나눌 때(Both)이고 이번 주기의 PrioA와 PrioB가 모두 거짓이면 RiseB까지 넣은 min(CapA, RiseA, RiseB)로 한다. RelayB가 참이면 BaseB도 같은 방식으로 정확히 min(CapB, RiseB)이고,
+    Both이면서 두 우선이 모두 거짓이면 min(CapB, RiseB, RiseA)이다. Both는 두 릴레이가 모두 붙어 있거나, 한쪽이 붙어 있고 다른 쪽 JoinLeft가 1 이상 10 이하인 때이다. Rise는 직전 주기에 그 커넥터의 릴레이가 떨어져 있었으면 320, 붙어 있었으면 직전 Base + 1이고, Both가 아니면 그 값이 60보다 작을
+    때 60이다.
+  note: '의심으로 적힌 것: 식이 정하는 것은 온도로 낮추기 전의 Base뿐이고, 차에 알리는 Offer는 직접 정하지 않는다. 릴레이가 떨어진 커넥터의 Base는 이 식이 정하지 않는다. Cap에는 하한이 없어 Room이 음수이면 Base의 범위(0..320)를 벗어난 값을 요구할 수 있으며, 그때 릴레이가 떨어진다는 보장은 이 식에 없다.'
+CHG-009:
+  digest: 54a78f1b6c022f02
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 이번 주기에 릴레이가 떨어져 있으면, 충전 제어기는 이번 주기의 Offer(내주는 전류)를 0, Base를 0, HeatCap(온도 때문에 정한 한계)을 320 dA로 한다.
+  note: '의심으로 적힌 것: 릴레이가 한 주기만 떨어져도 HeatCap이 곧바로 320(온도로 낮추지 않음)이 된다. 뜨거운 채로 쉬었다가 다시 붙으면 온도 때문에 낮추던 한계가 남지 않는다.'
+CHG-010:
+  digest: 554ef3c23d0fdcac
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 커넥터마다, 이번 주기에 릴레이가 붙어 있고 전류를 둘로 나눌 때(Both)가 아니면, 충전 제어기가 내주는 전류(Offer)는 6A(60 dA) 이상이다. Both는 두 릴레이가 모두 붙어 있거나, 한쪽만 붙어 있고 다른 쪽의 JoinLeft가 1 이상 10 이하인 때이다.
+  note: '의심으로 적힌 것: 둘로 나눌 때의 최솟값은 이 식이 정하지 않는다.'
+CHG-011:
+  digest: eb67d4c832602b67
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다 매 주기, StartSeen은 이번 주기의 시작 버튼 눌림 상태와 같다.
+CHG-012:
+  digest: a6cb2d2ba4072f6a
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 직전 주기에 전기가 통했고 이번 주기의 측정 전류가 직전 주기에 내준 전류보다 10 dA(1.0A)를 초과해 많으면, 충전 제어기는 OverCount를 직전 값에 1을 더한 값으로 하되 51을 넘기지 않는다.
+CHG-013:
+  digest: 732212efcfa89271
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 직전 주기에 전기가 통하지 않았거나 이번 주기의 측정 전류가 직전 주기에 내준 전류에 10 dA(1.0A)를 더한 값 이하이면, 충전 제어기는 OverCount를 0으로 한다. 딱 10 dA 많은 것은 0으로 하는 쪽이다.
+CHG-014:
+  digest: f0b720893efca9a3
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 이번 주기에 차가 다 찼으면(Full) Finished는 참이다.
+  note: '검토자의 의심: 충전한 적이 없어도 차가 Full이기만 하면 참이 된다.'
+CHG-015:
+  digest: ba15511f4fe62af1
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 이번 주기에 차가 없으면 Finished는 거짓이다.
+CHG-016:
+  digest: b7e6de7b960162c1
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 이번 주기에 시작을 눌렀고(StartPress) 시작을 받을 수 없는 상황(Blocked)이 아니며 쉬는 중의 취소(Cancel)도 아니면, 충전 제어기는 그 주기에 Finished를 거짓으로 한다. 차가 없거나 Full이거나, StopOk, OverTrip, Shut, Release이거나, User가 0이면 Blocked라서 적용되지
+    않는다.
+  note: '의심으로 적힌 것: Cancel의 식은 시작 버튼을 새로 누르기만 하면 되어, 설명에 적힌 정지 버튼뿐 아니라 NeedTap 뒤 카드 10분이 지난 경우도 무시한다. 설명에는 뒤의 경우가 없다.'
+CHG-017:
+  digest: b6279258f337047b
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 이번 주기에 차가 준비 안 됨(NotReady)이고, 시작을 누르지 않았거나(StartPress 거짓) 시작을 받을 수 없는 상황(Blocked)이거나 쉬는 중의 취소(Cancel)이면, 충전 제어기는 Finished를 직전 주기의 값 그대로 둔다.
+CHG-018:
+  digest: c4f269e625ad5d7f
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기에 커넥터에 차가 없으면 그 커넥터의 표시등은 Off이다. A와 B에 똑같이 적용된다.
+CHG-019:
+  digest: 3e406306f7c5da18
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기에 커넥터가 차가 다 차서 끝난 상태(Finished)이면 그 커넥터의 표시등은 Done이다. A와 B에 똑같이 적용된다.
+CHG-020:
+  digest: 483a30ee2b093c95
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 이번 주기에 릴레이가 붙어 있으면 표시등은 충전 중(Charging)이다.
+CHG-021:
+  digest: a40992244c042677
+  verdict: match
+  by: back-translator 에이전트
+  back: 충전 제어기는 각 커넥터에서 이번 주기에 시작 요청이 살아 있고 릴레이가 떨어져 있으면 표시등을 기다리는 중(Waiting)으로 한다.
+  note: '의심으로 적힌 것: 고장으로 릴레이가 떨어진 때에도 요청이 살아 있으면 Waiting으로 표시된다(고장은 따로 있는 출력 Fault가 나타냄).'
+CHG-022:
+  digest: bacd83eb84e5e9a0
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 이번 주기에 잠겨 있지 않고, 차가 없음이 아니며, 다 차서 끝남(Finished)이 아니고, 시작 요청이 살아 있지 않으며, 예약이 살아 있지도(Reserved) 않으면, 충전 제어기는 표시등을 Plugged(차가 꽂혀 있음)로 한다. Reserved는 예약이 켜져 있고 시작 시각과 끝 시각이 다르며 건너뛰는 중이 아니고 걸어 둔
+    상태(Armed)인 것이다.
+  note: '의심으로 적힌 것: 고장 상태는 조건에 없어, 고장 중에도 나머지가 맞으면 Plugged이다.'
+CHG-024:
+  digest: caad6f68cb3d8a92
+  verdict: match
+  by: back-translator 에이전트
+  back: 각 커넥터에서, 직전 주기에 릴레이가 붙어 있었고 이번 주기에 차가 NotReady이며 이번 주기에 StartPress가 아니면(Withdrawn), 충전 제어기는 이번 주기의 Request를 거짓으로 한다.
+  note: '의심으로 적힌 것: 정의 설명은 시작 버튼을 새로 누르지 않은 것이라 하지만, 식은 StartPress의 부정이라 정지 버튼과 함께 새로 눌렀거나 NeedTap 중 CardAge가 6001일 때 새로 누른 경우도 요구를 거둔 것으로 본다.'
+CHG-025:
+  digest: e2d4e6cf5a5171b1
+  verdict: match
+  by: back-translator 지침을 받은 에이전트
+  back: 커넥터마다, 기다린 주기 수(WaitCount)가 601이면 충전 제어기는 이번 주기에 그 커넥터의 시작 요청을 살려 두지 않는다. 이번 주기에 차가 요구하기 시작했어도 같다.
+CHG-026:
+  digest: 5b409e3591aaaf0f
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 커넥터마다, 직전 주기에 시작 요청이 살아 있었고, 전기가 통하지 않았고, 쉬는 중이 아니었고, JoinLeft가 0이었으며, 이번 주기에 시작을 누르지 않았고 예약 시간 안도 아니면, 충전 제어기는 WaitCount를 직전 값에 1을 더한 값으로 하되 601을 넘기지 않는다.
+  note: '의심으로 적힌 것: 이번 주기의 차 상태는 조건에 없다. 그래서 이번 주기에 차가 처음 요구해도 한 번 더 세며, 직전 값이 600이면 601이 되어 기다림이 끝난다.'
+CHG-027:
+  digest: da8ece9412c8215a
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 커넥터마다, 직전 주기에 시작 요청이 살아 있지 않았거나, 전기가 통했거나, 쉬는 중이었거나, JoinLeft가 0보다 컸거나, 이번 주기에 시작을 눌렀거나 예약 시간 안이면, 충전 제어기는 WaitCount를 0으로 한다.
+  note: '의심으로 적힌 것: StartPress만 보고 Blocked나 Cancel은 보지 않는다. 받아들여지지 않은 시작 누름도 기다림을 0으로 되돌린다.'
+CHG-028:
+  digest: aa0f0f02e4c70017
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 이번 주기에 차가 요구하면(Wants) Finished는 거짓이다.
+CHG-032:
+  digest: a856af45ffe612bd
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기에 A와 B 가운데 하나라도 릴레이가 붙어 있으면, 충전 제어기가 두 커넥터에 내주는 전류의 합(OfferA + OfferB)은 이번 주기의 집의 여유(Room) 이하이다. Room은 BadCount가 600 이하이면 Limit에서 LastLoad를 뺀 값이고, 600을 넘으면 0이다.
+CHG-033:
+  digest: 9cf6724e515a8094
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 커넥터마다, 충전 제어기는 매 주기 이번 주기에 시작 요청이 살아 있고 릴레이가 떨어져 있으며, 직전 주기에 이미 쉬는 중이었거나 이번 주기에 차가 충전을 요구하고 JoinLeft가 0일 때만 쉬는 중(Resting)을 참으로 하고, 아니면 거짓으로 한다. 한번 쉬기 시작하면 차 상태나 JoinLeft와 상관없이 요청이 끝나거나 전기가 통할 때까지
+    참이다.
+CHG-034:
+  digest: 7990ea481c34f09a
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기에 집 전류 센서가 정상(0 이상 1000 dA 이하)이고 집의 여유가 60 dA 이상이면 RoomCount는 직전 값+1이며 최대 100이다.
+CHG-035:
+  digest: 86f4115109f2b675
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기에 집 전류 센서가 정상이 아니거나 집의 여유가 60 dA 미만이면 RoomCount는 0이다.
+CHG-036:
+  digest: e881048f8dae300f
+  verdict: match
+  by: back-translator 에이전트
+  back: 매 주기, LastLoad는 이번 주기 집 전류 센서가 정상이면 이번 HomeLoad, 아니면 직전 LastLoad이다.
+CHG-037:
+  digest: 4ee032098be71bf6
+  verdict: match
+  by: back-translator 에이전트
+  back: 매 주기, BadCount는 이번 주기 집 전류 센서가 정상이면 0, 아니면 직전 값+1이며 최대 601이다.
+CHG-038:
+  digest: 0bf7a5cbf198c87a
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 커넥터마다, 이번 주기에 쉬는 중의 취소(Cancel)이면, 충전 제어기는 이번 주기에 시작 요청을 거짓으로 한다. Cancel은 직전 주기에 쉬는 중이었고, 직전 주기와 이번 주기에 모두 고장이 없으며, 시작을 눌렀거나(StartPress) 직전 주기에 눌려 있지 않던 시작 버튼이 이번 주기에 눌린 것이다. 정지 버튼이 함께 눌려 있어도 같다.
+  note: '의심으로 적힌 것: Cancel의 둘째 갈래(시작 버튼을 새로 누름)가 StartPress를 모두 포함하므로 StartPress 갈래는 군더더기이다. NeedTap과 카드 10분 조건도 취소에는 적용되지 않는다.'
+CHG-039:
+  digest: 6eff30bb913b8852
+  verdict: match
+  by: back-translator 에이전트
+  back: JoinLeft는 두 커넥터가 모두 충전할 수 있는 것(CanA와 CanB)이 아니거나 자기가 직전 주기에 전기가 통했으면 0이다. 그렇지 않고 다른 커넥터가 직전 주기에 전기가 통했으면, 직전 JoinLeft가 0보다 클 때는 거기서 1을 뺀 값, 0일 때는 자기 RefillLeft와 10 가운데 큰 값이다. 다른 커넥터도 직전 주기에 전기가
+    통하지 않았으면, A는 RefillLeftA가 0보다 클 때 RefillLeftA와 10 가운데 큰 값이고 아니면 0이며, B는 RefillLeftB가 0보다 클 때 RefillLeftB와 10 가운데 큰 값, 아니고 RefillLeftA가 0보다 크면 0, 아니고 두 커넥터의 시작을 같은 주기에 눌렀고 직전 주기에 둘 다 쉬는 중이 아니었으면 300,
+    아니고 집의 여유가 120 dA 이상이면 100, 그 밖에는 0이다.
+  note: '의심으로 적힌 것: 두 커넥터의 규칙이 다르다. 둘 다 새로 붙을 때 300과 100의 늦춤은 B에만 있어 A가 먼저 붙는다. 또 집의 여유가 120 dA 이상이면 B를 100주기 늦추는데 120보다 적으면 0이라, 여유가 적을 때 오히려 두 커넥터가 같은 주기에 붙을 수 있다.'
+CHG-040:
+  digest: 9171c901bd28eb2a
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 커넥터마다, 충전 제어기는 매 주기 RestAge를 이번 주기에 차가 없으면 36001, 아니고 이번 주기에 횟수에 넣는 쉼을 시작했으면(ShortStart) 0, 그 밖에는 직전 값에 1을 더하되 36001을 넘기지 않는 값으로 한다. ShortStart는 이번 주기에 쉬기 시작했고, 직전 주기에 전기가 통했으며, BadCount가 600 이하이고,
+    직전 주기의 Limit에서 이번 주기의 LastLoad를 뺀 값이 60 dA 미만인 것이다.
+CHG-041:
+  digest: 0db0e47662c4ada9
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 커넥터마다, 충전 제어기는 매 주기 PrevRestAge를 이번 주기에 차가 없으면 36001로 한다. 차가 있으면, 이번 주기에 횟수에 넣는 쉼을 시작했을 때(ShortStart)는 직전 주기의 RestAge에 1을 더한 값, 아닐 때는 직전 주기의 PrevRestAge에 1을 더한 값으로 하되, 36001을 넘기지 않는다.
+CHG-042:
+  digest: 5e0bdbeebdc915ab
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 커넥터마다, 충전 제어기는 매 주기 LongRest를 이번 주기에 차가 없으면 거짓으로 한다. 차가 있고 이번 주기에 쉬기 시작했으면(RestStart), 그 쉼이 횟수에 넣는 쉼(ShortStart)이고 직전 주기의 PrevRestAge에 1을 더한 값이 36000 이하일 때만 참으로 하고 아니면 거짓으로 한다. 이번 주기에 쉬기 시작하지 않았으면
+    직전 주기 값을 그대로 둔다. 곧 두 번 앞의 횟수에 넣는 쉼이 시작된 지 딱 1시간(36000주기)인 것까지 참이다.
+CHG-043:
+  digest: a5581c01649046f6
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 직전 주기에 전기가 통했고, 이번 주기에 시작 요청이 살아 있으면서 차가 충전을 요구하고(Demand), 집의 여유가 60 dA 이상이고, 고장이 없고, SunOk가 참이고, Yield가 거짓이면 이번 주기에도 릴레이가 붙어 있다.
+CHG-044:
+  digest: ff9ec38689de1e7b
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 이번 주기에 다른 커넥터에 전기가 통하고, 자기 쪽은 시작 요청이 살아 있으면서 차가 충전을 요구하고(Demand), 고장이 없고, SunOk가 참이고, Yield가 거짓이며, 직전 주기에 쉬는 중이 아니었거나 쉼이 끝났으면(RestDone), 자기 릴레이가 붙어 있거나 붙을 차례를 기다리는 중(Queued, JoinLeft가 0보다
+    큼)이다.
+CHG-045:
+  digest: 1649ee417770e56c
+  verdict: match
+  by: back-translator 에이전트
+  back: 매 주기, 지키는 집 한도(Limit)는 이번 주기 HomeLimit이 100 dA 이상이면 그 값, 100 미만이면 200 dA이다.
+  note: '검토자의 의심: 입력 한도가 100 미만(예: 99나 0)이면 오히려 더 큰 200을 쓰므로, 실제로 낮은 한도였다면 한도를 넘길 수 있다(사전에는 잘못된 입력으로 본다고 적혀 있음).'
+CHG-046:
+  digest: 3291316024d1e74c
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 예약이 켜져 있는데 이번 주기가 예약 시간 안이 아니고(Closed) 우선으로 다루지도 않으면(Urgent가 거짓), 즉 Shut이면, 그 주기의 시작 요청(Request)은 거짓이다. 직전 주기에 요청이 살아 있었거나 전기가 통하고 있었어도 같다.
+CHG-047:
+  digest: 5a01b9e9ecc94b9d
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기에 예약 시간 안이고 예약 건너뜀이 거짓이며 차가 충전을 요구하고, 직전 주기에 시작 요청이 없었고, 이번 주기 인증 카드가 0이 아니면서 다른 커넥터의 인증 카드와 다르면, 이번 주기에 그 커넥터의 시작 요청이 살아 있다. A와 B에 똑같이 적용된다.
+CHG-048:
+  digest: 5c5a80f8ebdca277
+  verdict: match
+  by: back-translator 지침을 받은 에이전트
+  back: 커넥터마다, 충전 제어기는 언제나 Window를 다음과 똑같이 정한다. 예약이 켜져 있고, 시작 시각이 끝 시각 이하이면 현재 시각이 시작 시각 이상이고 끝 시각 미만일 때, 시작 시각이 끝 시각보다 크면(자정을 넘김) 현재 시각이 시작 시각 이상이거나 끝 시각 미만일 때만 참이다. 이번 주기의 값만 쓴다.
+CHG-049:
+  digest: 55c3e2607fad95b8
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 충전 제어기는 매 주기 Skip을 다음 순서로 정한다. 받아들인 정지(StopOk), 쉬는 중의 취소(Cancel), LatchMiss, Shut이 아닌 때의 과전류 종료(OverTrip), 또는 Closed가 아닌 때의 Withdrawn이나 Release나 (이번 주기 Charged가 참이고 직전 주기 Request가 참이며 차가
+    Full) 가운데 하나라도 있으면 참이다. 그렇지 않고 예약이 꺼져 있거나, 차가 없거나, 차가 Full이 아닌데 StartPress이거나, 예약 시작 또는 끝 시각이 직전 주기와 다르거나, 직전 주기에는 예약 시간 안이었는데 이번 주기에는 아니면 거짓이고, 어느 것도 아니면 직전 주기의 값을 유지한다.
+  note: '의심으로 적힌 것: 참으로 만드는 조건이 먼저라서 예약이 꺼져 있거나 차가 없거나 예약 시각이 바뀐 주기라도 정지 등이 겹치면 참이 되고, 바로 다음 주기에 예약을 켜면 그 값이 남을 수 있다. 과전류는 Shut으로, 거둠과 카드 끝냄과 다 참은 Closed로 가려, 예약 시간 밖에서 우선으로 충전하다 끝나면 과전류만 Skip을 참으로 만든다.
+    Withdrawn의 설명은 ''시작 버튼을 새로 누르지도 않았다''이지만, 식은 StartPress가 거짓인 것이라 정지 버튼을 함께 눌렀거나 카드 10분이 지난 새 누름도 거둠으로 친다.'
+CHG-050:
+  digest: 2fdf29937ed7d8b2
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터 A, B 각각, 이번 주기에 예약이 살아 있고(예약이 켜져 있고 시작과 끝 시각이 다르며 건너뛰는 중이 아니고 걸어 둔 상태) 차가 있으며 완료 상태가 아니고 시작 요청이 살아 있지 않으면, 충전 제어기는 그 커넥터의 표시등을 '기다리는 중'으로 한다.
+  note: '의심으로 적힌 것: 예약 시간 밖인지는 조건에 없어 예약 시간 안에도 적용된다. 차가 다 참(Full)이어도 완료 상태가 아니면 ''기다리는 중''이 되는데, CHG-P40-A는 차가 준비 안 됨이거나 요구할 때만 말한다.'
+CHG-051:
+  digest: 2e02a07cf9a64d9f
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 매 주기 차가 마지막으로 지킨 전류(Obeyed)는, 직전 주기에 릴레이가 붙어 있었고 이번 주기의 측정 전류가 직전 주기에 내준 전류(Offer)보다 10 dA(1.0A)를 초과해 많으면 직전 주기의 Obeyed와 직전 주기의 Offer 가운데 큰 값이고, 그렇지 않으면(차이가 정확히 10 dA인 때 포함) 직전 주기의 Offer이다.
+CHG-052:
+  digest: 3cb1bf813ddb5982
+  verdict: match
+  by: back-translator 지침을 받은 에이전트
+  back: 커넥터마다, 충전 제어기는 언제나 WasFull을 다음과 똑같이 정한다. 이번 주기에 차가 다 참이면 참이고, 그렇지 않고 차가 없거나 직전 주기에 전기가 통했으면 거짓이며, 그 밖에는 직전 주기의 값을 지킨다.
+CHG-053:
+  digest: 23c77aa46ec3d8a6
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 매 주기 다 찼던 차의 남은 10분(RefillLeft)을 다음 순서로 정한다. (1) 이번 주기에 두 커넥터 가운데 하나라도 시작 요청이 살아 있지 않거나, 직전 주기에 이 커넥터의 릴레이가 붙어 있었으면 0이다. (2) 그렇지 않고, 이 커넥터의 시작 요청이 직전 주기에는 없다가 이번 주기에 생겼고, 이번 주기에 WasFull이
+    참이며, 직전 주기에 다른 커넥터의 릴레이가 붙어 있었으면 6000주기(10분)이다. (3) 나머지는 직전 주기의 값에서 1을 뺀 값이고 0보다 작아지지 않는다.
+CHG-054:
+  digest: fe5bcb5255b65f85
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 이번 주기가 예약 시간 안이고(Window) 예약을 건너뛰는 중이 아니며(Skip이 거짓), 자기 User가 0이 아니면서 다른 커넥터의 User와 다르고, 차가 충전을 요구하고, 집의 여유가 60 dA 이상이고, 고장이 없고, Yield가 거짓이며, 직전 주기에 쉬는 중이 아니었거나 쉼이 끝났으면(RestDone), 릴레이가 붙어
+    있거나 붙을 차례를 기다리는 중(Queued)이다.
+  note: '의심으로 적힌 것: 시작 요청(Request)이 조건에 없고 StopOk, Release, OverTrip, Cancel, WaitOver도 빼지 않는다. 이런 주기에 Skip이 참이 되거나 다른 조건이 깨지지 않으면, 요청이 없어도 붙거나 기다리라는 뜻이 되어 CHG-007과 부딪칠 수 있다. Skip을 정하는 식은 이 묶음에 없어 확인할 수
+    없다.'
+CHG-055:
+  digest: bc18fda04853d684
+  verdict: match
+  by: back-translator 지침을 받은 에이전트
+  back: 충전 제어기는 매 주기, 조건 없이 언제나 커넥터마다 Charged를 다음과 같이 정한다. 이번 주기에 예약 시간 안이고(Window가 참. 예약이 켜져 있고 지금 시각이 시작 시각 이상, 끝 시각 미만), 이번 주기에 차가 꽂혀 있으며(Car가 NoCar가 아님), 직전 주기에 그 커넥터의 릴레이가 붙어 있었거나 직전 주기의 Charged가 참이었으면
+    참이고, 그 밖에는 모두 거짓이다. 이번 주기의 릴레이 값은 보지 않으므로 릴레이가 처음 붙은 주기가 아니라 그다음 주기부터 참이 된다.
+CHG-056:
+  digest: 8529ab2eb712e059
+  verdict: match
+  by: back-translator 에이전트
+  back: 매 주기 CardSeen은 이번 주기의 CardId와 같다.
+CHG-057:
+  digest: 0483a8c2651334f7
+  verdict: match
+  by: back-translator 에이전트
+  back: 언제나 UserA는 함께 걸린 카드를 B로 정했으면(ChooseB) 0이고 아니면 KeptA이며, UserB는 A로 정했으면(ChooseA) 0이고 아니면 KeptB이다. 고르는 일은 두 Kept가 0이 아니면서 같고 직전 주기에 두 커넥터 모두 잠김도 시작 요청도 없었을 때(SharedCard)만 생긴다. A의 시작을 눌렀거나, B의 시작을 누르지
+    않았는데 A의 예약 시작 시각이 되었으면 A이고, A로 정하지 않았으면서 B의 시작을 눌렀거나 B의 예약 시작 시각이 되었으면 B이다.
+  note: '의심으로 적힌 것: 두 커넥터의 규칙은 짝이 맞지만 ChooseA와 ChooseB의 정의는 대칭이 아니다. 두 시작을 같은 주기에 누르거나 두 예약 시각이 같은 주기에 되면 A가 가져간다(정의의 설명과는 일치).'
+CHG-058:
+  digest: dba6baf6dbe1a5be
+  verdict: match
+  by: back-translator 에이전트
+  back: 매 주기 각 커넥터에서, 충전 제어기는 CardAge를 다음 순서로 정한다. 주인이 멈춤(OwnerStop)이면 6001, 아니고 새 카드를 인증했거나 직전 주기에 인증되어 있던 카드를 새로 댔으면 0, 그 밖에는 직전 값에 1을 더하되 6001을 넘지 않게 한다.
+  note: '의심으로 적힌 것: 시작 요청 없이 잠겨만 있을 때 카드로 잠금을 풀면(Release) OwnerStop이 아니므로 0이 된다. 그러면 NeedTap이 참이 되어도 카드를 다시 대지 않고 10분 안에 시작할 수 있다. 카드를 계속 대고 있어도 처음 댄 주기부터 센다.'
+CHG-059:
+  digest: aad11deab50586a2
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터 A, B 각각, 이번 주기에 그 커넥터의 인증 카드가 없으면(0), 충전 제어기는 그 커넥터의 시작 요청을 살려 두지 않는다.
+CHG-060:
+  digest: 24829807c96b250b
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 기다리던 예약을 끈 주기(SchedOff)이고 Blocked가 아니면 그 주기에 시작 요청(Request)이 참이다. SchedOff는 직전 주기에 예약한 시각을 기다리는 중(Awaiting)이었고 쉬는 중(Resting)은 아니었으며, 이번 주기에 예약이 꺼져 있고 차가 충전을 요구하며(Wants) 두 커넥터의 이번 User가 서로
+    다른 것이다.
+  note: '의심으로 적힌 것: 시작 버튼이 없어도 요청이 생긴다. StartPress와 PrioTap은 주인이 멈춘 뒤 카드를 다시 대지 않은 경우(직전 NeedTap이 참이고 CardAge가 6001)를 막는데, SchedOff에는 그 조건도 Skip 조건도 없다.'
+CHG-061:
+  digest: a8d9412387727c54
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다 언제나, Awaiting은 다음이 모두 이번 주기에 참일 때만 참이고 아니면 거짓이다. 예약이 켜져 있는데 예약 시간 밖이고, 예약 시작 시각과 끝 시각이 다르며, 예약을 건너뛰는 중이 아니고, User가 0이 아니면서 다른 커넥터의 User와 다르며, 차가 있고, 다 차서 끝난 상태(Finished)가 아니며, 시작 요청이 살아 있지
+    않다.
+  note: '의심으로 적힌 것: 차 조건은 NoCar만 빼므로, CarA가 Full이어도 Finished가 거짓이면 Awaiting이 참이다. 신호 설명에는 건너뜀, 시작과 끝 시각이 같음, Finished, 두 User가 같음을 빼는 조건이 적혀 있지 않다.'
+CHG-062:
+  digest: ab78bef88b262b2b
+  verdict: match
+  by: back-translator 에이전트
+  back: 충전 제어기는 언제나 각 커넥터를, 이번 주기에 릴레이가 붙어 있거나, 직전 주기에 잠겨 있었고 이번 주기에 카드로 끝냄(Release)이 아니며 차가 있고 고장이 없을(NoFault) 때만 잠근다.
+  note: '의심으로 적힌 것: 받아들인 정지, 다 참, 요구를 거둠, 과전류로 끝난 뒤에도 잠금은 풀리지 않는다. 고장이 나면 카드 없이 풀린다.'
+CHG-063:
+  digest: fcf408fb379ff973
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기에 커넥터가 잠겨 있고 전기가 통하지 않으며 차가 다 차서 끝난 상태가 아니면 표시등은 Waiting이다. A와 B에 똑같이 적용된다.
+  note: '의심으로 적힌 것: 까닭을 가리지 않으므로, 정지나 과전류로 끝나 카드로 풀기만 기다리는 때에도 Waiting이다.'
+CHG-064:
+  digest: 62f573da9c3ca6ad
+  verdict: match
+  by: back-translator 에이전트
+  back: 카드가 없으면 Quiet, 직전 주기와 같은 카드이면 직전 안내 그대로, 등록 카드를 새로 댔고 어느 커넥터에든 새로 인증했거나 인증되어 있던 카드이면 Accepted, 나머지는 Rejected이다
+CHG-065:
+  digest: 7188b257fcb8905b
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 직전 주기에 잠겨 있었거나 지금 요청으로 전기가 통한 적이 있고(Lock 또는 Began), 직전 주기에 시작 요청이 살아 있었고 User가 0이 아니었으며, 이번 주기에 그 인증된 카드를 대고 있지 않으면(OwnerHere가 거짓) 시작 요청(Request)은 이번 주기에도 참이다. 다만 이번 주기에 차가 없거나 다 찼거나, OverTrip,
+    Shut, Withdrawn, WaitOver, Cancel 가운데 하나라도 참이면 적용되지 않는다.
+  note: '의심으로 적힌 것: 정지 버튼은 식에 직접 나오지 않는다. 다만 이 조건에서는 StopOk가 참이 될 수 없어, 카드 없이 누른 정지 버튼으로는 요청이 끝나지 않는다는 뜻이 된다.'
+CHG-066:
+  digest: c4267c9eee710303
+  verdict: match
+  by: back-translator 에이전트
+  back: 충전 제어기는 매 주기 각 커넥터의 Armed를, 이번 주기의 User가 0이 아니고 다른 커넥터의 이번 주기 User와 다르며, 직전 주기에 Armed였거나 직전 주기에 잠겨 있었거나 이번 주기에 StartPress이고 차가 Full이 아닐 때에만 참으로 하고, 그 밖에는 거짓으로 한다.
+  note: '의심으로 적힌 것: Blocked나 Cancel을 보지 않으므로 예약 시간 밖, 과전류로 끝냄, 쉬는 중의 취소처럼 시작을 받아들이지 않는 때에 누른 시작으로도 Armed가 참이 된다.'
+CHG-067:
+  digest: 86f52cf07c4cde00
+  verdict: match
+  by: back-translator 에이전트
+  back: '충전 제어기는 각 커넥터에서 카드로 끝냄(Release: 직전 주기에 인증되어 있던 등록 카드를 이번 주기에 새로 댔고, 직전 주기에 잠겨 있었거나 시작 요청이 살아 있었음)이면 이번 주기의 시작 요청을 없앤다.'
+CHG-068:
+  digest: 74d40e961628f303
+  verdict: match
+  by: back-translator 에이전트
+  back: 매 주기 각 커넥터에서, 충전 제어기는 고장 표시를 다음 순서로 정한다. 이번 주기에 누설이 감지되면 누설, 아니고 온도가 90.0도를 넘으면(딱 90.0도는 제외) 과열, 둘 다 아니고 이번 주기에 리셋을 기다리거나 FaultLeft가 0보다 크면 직전 주기의 표시 그대로, 그 밖에는 고장 없음이다.
+CHG-069:
+  digest: b2bc9ee2904ea844
+  verdict: match
+  by: back-translator 에이전트
+  back: 충전 제어기는 언제나 각 커넥터의 FaultLeft를, 이번 주기에 고장 원인(누설이거나 온도가 900 dC 초과)이 있으면 601로, 아니고 받아들이는 리셋(ResetOk)이면 0으로, 그 밖에는 직전 값에서 1을 빼되 0보다 작지 않게 한다.
+CHG-070:
+  digest: cf0639dfca4bbef7
+  verdict: match
+  by: back-translator 에이전트
+  back: 매 주기 각 커넥터에서, 충전 제어기는 고장 횟수를 다음 순서로 정한다. 받아들이는 리셋이거나, 이번 주기에 차가 없고 직전 주기에 리셋을 기다리고 있지 않았으면 0, 아니고 이번 주기에 고장이 새로 났고(직전 주기에는 고장 상태가 아니었음) 직전 주기에 릴레이가 붙어 있었으면 직전 값에 1을 더하되 3을 넘지 않게 하고, 그 밖에는 직전 값 그대로
+    둔다.
+CHG-071:
+  digest: 6fef2731c504211e
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 매 주기 각 커넥터에서, 이번 주기에 받아들이는 리셋이 아니고, 직전 주기에 리셋을 기다리고 있었거나 이번 주기의 고장 횟수가 3이면, 그리고 그때만, 충전 제어기는 이번 주기에 사람의 리셋을 기다리는 상태로 둔다.
+CHG-072:
+  digest: 1a51215e40139fcd
+  verdict: match
+  by: back-translator 에이전트
+  back: 충전 제어기는 언제나 ResetSeen을 이번 주기에 리셋 버튼이 눌려 있는지와 같게 한다.
+CHG-073:
+  digest: 94a64c6cb4c46e48
+  verdict: match
+  by: back-translator 에이전트
+  back: 충전 제어기는 언제나 각 커넥터의 뜨거움(Hot)을, 이번 주기의 온도가 800 dC를 초과하면 참으로, 750 dC 미만이면 거짓으로, 750 이상 800 이하이면 직전 값 그대로 한다.
+CHG-074:
+  digest: 1876bb3c183b67fd
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 커넥터마다, 이번 주기에 릴레이가 붙어 있으면(Relay) 내주는 전류(Offer)는 이번 주기의 Base와 HeatCap 가운데 작은 값과 정확히 같다.
+  note: '의심으로 적힌 것: 릴레이가 떨어져 있을 때의 Offer 값(0인지)은 이 식이 정하지 않는다.'
+CHG-075:
+  digest: 3c49da610d1d2c4e
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 이번 주기에 릴레이가 붙어 있을 때 온도 한계(HeatCap)를 다음과 같이 정한다. (1) 직전 주기에 릴레이가 떨어져 있었고 이번 주기에 뜨거우면(Hot), 이번 주기 Base의 절반(버림)이고 60 dA보다 작으면 60 dA이다. (2) 직전 주기에도 붙어 있었고 이번 주기에 새로 뜨거워졌으면(직전 주기에는 아님), 직전 주기
+    Offer의 절반(버림)이고 60 dA보다 작으면 60 dA이다. (3) 직전 주기에도 붙어 있었고 직전 주기와 이번 주기에 모두 뜨거우면, 직전 주기의 값 그대로이다. (4) 직전 주기에도 붙어 있었고 이번 주기에 뜨겁지 않으면, 직전 주기의 값에 1 dA를 더한 값이고 320 dA를 넘지 않는다. (5) 직전 주기에 떨어져 있었고 이번 주기에 뜨겁지
+    않으면 320 dA이다.
+  note: '의심으로 적힌 것: 릴레이가 떨어져 있는 주기의 HeatCap은 이 계약이 정하지 않는다. 식은 뒤 한계가 아직 320 dA로 돌아오지 않았어도, 릴레이가 한 주기 떨어졌다가 뜨겁지 않을 때 다시 붙으면 곧바로 320 dA가 된다.'
+CHG-076:
+  digest: 391fdb2e8f9c8755
+  verdict: match
+  by: back-translator 에이전트
+  back: 매 주기 각 커넥터에서, 이번 주기에 인증된 카드가 있고 시작 요청이 살아 있지 않으며, 직전 주기에 NeedTap이 참이었거나 이번 주기에 주인이 멈췄거나 카드로 끝냈으면(Release), 그리고 그때만, 충전 제어기는 NeedTap을 참으로 둔다.
+  note: '의심으로 적힌 것: NeedTap이 참이면 카드를 다시 대고 누른 시작만 받는다고 신호 사전에 적혀 있으나, StartPress의 HeldStart 갈래는 NeedTap을 보지 않아 정지 버튼만 떼어도 다시 시작될 수 있다.'
+CHG-077:
+  digest: 43e1abd2f48d03da
+  verdict: match
+  by: back-translator 에이전트
+  back: 매 주기 각 커넥터에서, 이번 주기에 시작 요청이 살아 있고, 이번 주기에 릴레이가 붙어 있거나 직전 주기에 Began이 참이었으면, 그리고 그때만, 충전 제어기는 Began을 참으로 둔다.
+  note: '의심으로 적힌 것: 한 주기 안에서 요청이 끝나고 새 요청이 받아들여져 Request가 계속 참이면, 새 요청에서 전기가 통한 적이 없어도 Began이 참으로 남는다.'
+CHG-078:
+  digest: 2dcfab3ac7acf0c3
+  verdict: match
+  by: back-translator 에이전트(그 뒤 더한 까닭은 작성자 확인)
+  back: 매 주기, 두 커넥터가 함께 쓰는 세 값을 정한다. SunCount는 이번 주기에 태양광에서 남는 전기가 60 dA(6A) 이상이면 직전 값에 1을 더하고(최대 600) 아니면 0이다. PairCount는 이번 주기에 집의 여유가 60 dA 이상이고 남는 전기가 PairNeed(120 dA와 집의 여유 가운데 작은 값) 이상이면 직전 값에 1을
+    더하고(최대 600) 아니면 0이다. WideCount는 이번 주기에 집 전류 센서가 정상이고(HomeLoad가 0 이상 1000 이하) 집의 여유가 120 dA(12A) 이상이면 직전 값에 1을 더하고(최대 600) 아니면 0이다.
+  note: '의심으로 적힌 것: WideCount만 센서 정상(HomeOk)을 요구한다. PairCount는 센서가 이상해도 60초까지는 마지막 정상값으로 구한 여유로 계속 센다. 역번역한 뒤 식과 문장은 그대로이고 까닭만 더했다.'
+CHG-079:
+  digest: 69ffdf127da8c400
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, Bridge는 이번 주기에 시작 요청이 없으면 0이고, 요청이 있으면서 사 온 전기를 보태는 중(Buying)이면 직전 값에 1을 더하되 6001을 넘지 않으며, 요청은 있지만 Buying이 아니면 직전 값 그대로이다. Buying은 태양광으로 제한하는 중이고(SunOn) 직전 주기에 전기가 통했고 옆 차와 나눠야 하는 때(Tight)가
+    아니면서, 태양광에서 남는 전기가 60 dA보다(Pair이면 PairNeed보다) 적은 것이다.
+  note: '의심으로 적힌 것: Buying은 직전 주기의 릴레이로 정하므로, 이번 주기에 릴레이가 떨어져도 요청이 살아 있으면 그 주기까지 센다.'
+CHG-080:
+  digest: c08bfae189a5d1ad
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 태양광으로 제한하는 중(SunOn)이고 이번 주기에 릴레이가 붙어 있으면, 충전 제어기는 그 커넥터의 Offer를 SolarSpare와 60 dA 가운데 큰 값 이하로 한다. 또 이 Offer에 다른 커넥터의 Offer(다른 커넥터도 SunOn일 때만 더하고 아니면 0)를 더한 값이 SolarSpare를 초과하면, 그 커넥터는 사 온
+    전기를 보태는 중(Buying)이고 Bridge가 6000주기(10분) 이하여야 한다. 합이 SolarSpare와 같으면 이 뒤쪽 조건은 걸리지 않는다.
+  note: '의심으로 적힌 것: 다른 커넥터가 SunOn이 아니면 그쪽 Offer는 합에 들어가지 않아, 두 대의 합이 SolarSpare를 넘어도 이 식은 막지 않는다. 다른 커넥터의 릴레이가 붙어 있는지는 묻지 않고 SunOn만 본다. Buying은 직전 주기의 릴레이가 참이고 Tight가 아니어야 하므로, 새로 붙은 주기나 옆 차와 나눠야 하는 때에는
+    합이 SolarSpare를 조금도 넘을 수 없다.'
+CHG-082:
+  digest: af3539a73e74a1d6
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 자기만 태양광으로 제한하는 중이고(자기 SunOn 참, 상대 SunOn 거짓) 상대에 우선(Prio)이 걸려 있지 않으며, 자기 릴레이가 이번 주기에 붙어 있고 자기 RefillLeft가 0일 때 적용된다. Room이 120 dA 미만이면 충전 제어기는 상대의 릴레이를 떼어 둔다. Room이 120 dA 이상이면 상대의 릴레이가 떨어져
+    있거나, 두 커넥터의 Base가 같고 상대의 Base가 SolarSpare와 60 dA 가운데 큰 값 이하여야 한다.
+  note: '의심으로 적힌 것: 제한은 온도로 낮추기 전의 Base에만 걸리고 실제로 내주는 Offer는 다를 수 있다. Base는 케이블로도 정해지는데 두 값이 정확히 같아야 하므로, 케이블이 서로 다르면 작은 쪽에 둘 다 맞춰야 한다. 태양광 모드가 아닌 상대까지 태양광에서 남는 전기로 제한된다.'
+CHG-083:
+  digest: 7c44f4ca860d1f92
+  verdict: match
+  by: back-translator 에이전트
+  back: 두 커넥터가 모두 태양광으로 제한하는 중이고(SunOn) 모두 충전할 수 있는데(Ready), SolarSpare가 PairNeed(120 dA와 Room 가운데 작은 값) 미만이고, 두 커넥터가 모두 사 온 전기로 이어 갈 수 있는(SunOwn) 것은 아닐 때 적용된다. 충전 제어기는 YieldA가 참이면 B의 릴레이만 붙이고 A는 떼며, YieldA가
+    거짓이면 A의 릴레이만 붙이고 B는 뗀다. SolarSpare가 PairNeed와 같으면 적용되지 않는다.
+  note: '의심으로 적힌 것: 조건이 맞는 그 주기에 정확히 한쪽 릴레이가 붙어 있어야 하고, JoinLeft나 RefillLeft로 기다리는 경우의 예외가 없다. YieldSunA의 설명은 ''둘 다 이어 갈 수 없으면 A가 먼저''라고 하지만, 식으로는 둘 다 SunOwn이 거짓이어도 직전 주기에 B만 통했으면 A가 비켜 B가 먼저이다. 두 커넥터가
+    모두 SunOn이면 YieldMixA와 YieldPrioA는 참이 될 수 없어 실제로는 YieldSunA만 작용한다.'
+CHG-084:
+  digest: 2c4e3d0de169325d
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 24시간을 기다리기만 한 상태(DayOver)이면 충전 제어기는 그 주기에 인증된 카드를 지우고(User가 0) 시작 요청도 없앤다(Request 거짓). DayOver는 SunOn이고 SunCount가 600 미만이며, 직전 주기에 Request는 참, Relay는 거짓, JoinLeft는 0, Served와 Lock과 Began은
+    모두 거짓이고, CardMin이 0이면 CardDay가 864001, CardMin이 0이 아니면 CardMin이 1440인 때이다.
+  note: '의심으로 적힌 것: 시계가 한 번이라도 움직인 뒤 멈추어 CardMin이 1 이상 1439 이하에 머물면 CardDay가 864001이어도 DayOver가 되지 않는다. 직전 주기에 시작 요청이 없던 카드나 SunOn이 아닌 때에는 24시간이 지나도 이 식이 지우지 않는다.'
+CHG-085:
+  digest: 6abe8555ea61bf3a
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 커넥터마다, 매 주기 CardDay는 새 카드를 인증했거나(Grant) 이미 인증된 카드를 새로 댔으면(TapCard이고 OwnerHere) 0이고, 아니면 직전 값에 1을 더하되 864001에서 멈춘다. Served는 이번 주기에 인증된 카드가 있고(User가 0이 아님), 이번 주기에 릴레이가 붙어 있거나 직전 주기의 Served가 참일 때만
+    참이다.
+CHG-086:
+  digest: a10c5205e34360c8
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 매 주기 PrioSeen은 이번 주기의 우선 버튼 눌림(PrioBtn)과 같다.
+CHG-087:
+  digest: 5fd16e52a23c0307
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 충전 제어기는 매 주기 Prio를 이번 주기에 우선으로 다루고(Urgent) 이번 주기에 시작 요청이 살아 있을(Request) 때에만 참으로 하고, 둘 중 하나라도 아니면 거짓으로 한다.
+  note: '의심으로 적힌 것: Prio의 식은 두 커넥터가 같지만 Urgent의 정의는 대칭이 아니다. 두 커넥터의 우선 버튼을 같은 주기에 받아들이면 A만 Urgent가 되며, 이는 정의의 설명과 맞는다.'
+CHG-088:
+  digest: 7c2195e2d61fdf11
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 우선 버튼으로 시작함(PrioStart)이고 시작을 받을 수 없는 상황(Blocked)이 아니면, 충전 제어기는 그 주기에 시작 요청(Request)을 참으로 한다. PrioStart는 이번 주기에 받아들인 우선 버튼으로 Urgent이고, 직전 주기에 Awaiting이었으며 Relay와 Resting은 모두 거짓이었고, 이번 주기에
+    두 User가 서로 다른 때이다.
+CHG-089:
+  digest: bf45750d5967fd6d
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 우선 쪽이고(Lead) 이번 주기에 두 릴레이가 모두 붙어 있으며 자기 Offer가 자기 Cable과도 자기 HeatCap과도 같지 않으면, 다음 둘 가운데 하나여야 한다. 자기 Offer가 상대 Offer의 2배 이상이거나, 직전 주기에 자기 릴레이가 붙어 있었고 자기 Base가 직전 주기보다 정확히 1 dA 늘었으며 상대 Offer가
+    60 dA 이하이다.
+  note: '의심으로 적힌 것: 자기 Offer가 Cable이나 HeatCap과 같기만 하면 2배 규칙이 통째로 빠지고, 상대 Offer의 크기를 묶는 조건도 이 식에는 없다. 두 릴레이가 모두 붙어 있다는 조건이 있어 Lead 안의 Both는 늘 참이고, 붙기 1초 전 구간에는 적용되지 않는다.'
+CHG-090:
+  digest: 96b52142bc2d7136
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 매 주기 CardMin은 새 카드를 인증했거나(Grant) 이미 인증된 카드를 새로 댔으면(TapCard이고 OwnerHere) 0이다. 아니면 직전 값에 시계가 직전 주기보다 간 분을 더하되(이번 Clock이 직전보다 작으면 차이에 1440을 더함) 1440에서 멈춘다.
+  note: '의심으로 적힌 것: 시계가 뒤로 1분만 고쳐져도 자정을 넘긴 것으로 보아 1439분이 더해지므로, 24시간이 지난 것으로 잘못 볼 수 있다.'
+CHG-091:
+  digest: dd5c98b15956c527
+  verdict: match
+  by: back-translator 에이전트
+  back: 커넥터마다, 우선이 걸려 있고(Prio) 이번 주기에 두 릴레이가 모두 붙어 있으며 우선 쪽의 RefillLeft가 0이면, Room이 180 dA 이상이거나 Room에서 우선 쪽의 Offer를 뺀 값이 60 dA 이상이어야 한다.
+  note: '의심으로 적힌 것: SpareOk는 우선 쪽이 받을 수 있는 최대(Top)를 빼지만 이 식은 실제 Offer를 뺀다. 우선 쪽 Offer를 낮게 내주기만 해도 만족하므로 SpareOk보다 느슨하다.'
+CHG-092:
+  digest: 6378b55c052190ca
+  verdict: match
+  by: back-translator 에이전트
+  back: 충전 제어기는 매 주기, HomeLoad가 0 이상 1000 이하로 정상(HomeOk)이고, A에 우선이 걸려 있으면서 SpareOkB가 참이거나 B에 우선이 걸려 있으면서 SpareOkA가 참이면, SpareCount를 직전 주기 값에 1을 더하되 100을 넘지 않게 한다. 그렇지 않으면 0으로 한다.
+  note: '의심으로 적힌 것: 우선이 한 커넥터에서 다른 커넥터로 옮겨 가도 조건이 끊기지 않으면 0으로 돌아가지 않아, 앞의 우선에서 센 값이 이어진다. 센서가 한 주기만 이상해도 0이 되는데, Room은 60초까지 마지막 정상값을 쓴다.'
+CHG-093:
+  digest: 24953c133b8b4e89
+  verdict: match
+  by: back-translator 에이전트
+  back: 충전 제어기는 어느 주기에도 PrioA와 PrioB를 동시에 참으로 하지 않는다. 둘 다 거짓인 것은 허용한다.
+CHG-P1-A:
+  digest: 2de878e9c6950a60
+  verdict: match
+  by: back-translator 에이전트
+  back: 매 주기, 이번 주기에 커넥터 A가 내주는 전류(OfferA)는 이번 주기의 A 케이블 허용 전류(CableA) 이하이다.
+CHG-P1-B:
+  digest: 2c91758f0ca6d044
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: '커넥터 A의 역번역에서 A와 B를 서로 바꾼 것과 같다. A의 역번역: 매 주기, 이번 주기에 커넥터 A가 내주는 전류(OfferA)는 이번 주기의 A 케이블 허용 전류(CableA) 이하이다.'
+CHG-P10:
+  digest: 152fd4152c3b8ae7
+  verdict: match
+  by: back-translator 에이전트
+  back: 모든 주기에서 커넥터마다 Offer는 0이거나 60 dA 이상이고, Both가 참이면 30 dA 이상도 된다. 릴레이가 붙어 있으면 Base는 30 dA 이상이다. JoinLeft가 0보다 크면 같은 커넥터의 RefillLeft 이상이다. 모두 이번 주기의 값이다.
+  note: '의심으로 적힌 것: Base 하한은 혼자일 때도 30이라 Offer 하한 60보다 느슨하고, 릴레이와 Offer의 관계는 말하지 않는다'
+CHG-P11-A:
+  digest: 5b2616f61cbf2cc6
+  verdict: match
+  by: back-translator 에이전트
+  back: 직전 주기에 A의 표시등이 Done이었고, 이번 주기에 차가 NotReady나 Full이며 시작 버튼이 눌려 있지 않으면, 표시등은 계속 Done이다.
+CHG-P11-B:
+  digest: c660bbd30d12a88d
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 직전 주기에 A의 표시등이 Done이었고, 이번 주기에 차가 NotReady나 Full이며 시작 버튼이 눌려 있지 않으면, 표시등은 계속 Done이다.
+  note: 커넥터 A의 식과 이름의 A, B만 맞바꾼 것임을 기계로 대조함. back은 A의 역번역이다
+CHG-P12-A:
+  digest: dcb40ff48780b9f9
+  verdict: match
+  by: back-translator 에이전트
+  back: A가 예약 시간 밖(예약은 켜짐)이 아니고, 직전 주기에 A에 전기가 통했는데 이번 주기에 차가 NotReady이고 시작 버튼이 눌려 있지 않으면, A에 전기가 통하지 않으며 표시등은 잠겨 있으면 Waiting, 풀려 있으면 Plugged이다.
+CHG-P12-B:
+  digest: dd9e5511d2b2b5e7
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: A가 예약 시간 밖(예약은 켜짐)이 아니고, 직전 주기에 A에 전기가 통했는데 이번 주기에 차가 NotReady이고 시작 버튼이 눌려 있지 않으면, A에 전기가 통하지 않으며 표시등은 잠겨 있으면 Waiting, 풀려 있으면 Plugged이다.
+  note: 커넥터 A의 식과 이름의 A, B만 맞바꾼 것임을 기계로 대조함. back은 A의 역번역이다
+CHG-P13-A:
+  digest: a52fecf9ea658ccc
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 이번 주기에 A의 예약이 꺼져 있고 A 시작 버튼이 눌려 있지 않으며, 직전 주기에 A의 시작 요청이 살아 있었고 릴레이는 떨어져 있었고 쉬는 중이 아니었고 JoinLeftA가 0이었고 WaitCountA가 600 이상(60.0초 이상)이었으면, 이번 주기에 A 릴레이는 떨어져 있고, A가 잠겨 있거나 A 표시등이 기다리는 중(Waiting)이
+    아니다.
+  note: '의심으로 적힌 것: 이번 주기의 차 상태(CarA)를 조건에 넣지 않아, 바로 이번 주기에 차가 충전을 요구해도 붙이지 못한다. 잠겨 있으면 표시등이 Waiting이어도 허용된다. 시작 버튼은 새로 누른 것인지 가리지 않고, 눌려 있기만 하면 조건에서 빠진다.'
+CHG-P13-B:
+  digest: f4db29600f87f431
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: '커넥터 A의 역번역에서 A와 B를 서로 바꾼 것과 같다. A의 역번역: 이번 주기에 A의 예약이 꺼져 있고 A 시작 버튼이 눌려 있지 않으며, 직전 주기에 A의 시작 요청이 살아 있었고 릴레이는 떨어져 있었고 쉬는 중이 아니었고 JoinLeftA가 0이었고 WaitCountA가 600 이상(60.0초 이상)이었으면, 이번 주기에 A 릴레이는 떨어져
+    있고, A가 잠겨 있거나 A 표시등이 기다리는 중(Waiting)이 아니다.'
+CHG-P15-A:
+  digest: 47b9d89be10513a8
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기가 A의 예약 시간 안이 아니고, A의 시작 버튼이 직전 주기부터 계속 눌려 있으며(직전 StartSeenA와 이번 StartBtnA가 참), 직전 주기에 시작 요청도 예약 대기도 없었으면, 이번 주기에 A 릴레이는 떨어져 있다.
+  note: '의심으로 적힌 것: 예약 시간 안에서 버튼을 계속 누르고 있는 경우는 말하지 않는다.'
+CHG-P15-B:
+  digest: c262aea2720863a7
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P15-A)에서 A와 B를 서로 바꾼 식과 같다. 이번 주기가 A의 예약 시간 안이 아니고, A의 시작 버튼이 직전 주기부터 계속 눌려 있으며(직전 StartSeenA와 이번 StartBtnA가 참), 직전 주기에 시작 요청도 예약 대기도 없었으면, 이번 주기에 A 릴레이는 떨어져 있다.
+CHG-P17:
+  digest: ff00ae5da2c31f5f
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기에 A와 B 가운데 하나라도 릴레이가 붙어 있으면, 집의 다른 전류(이번 HomeLoad가 0 이상 1000 이하로 정상이면 이번 값, 아니면 직전 주기의 LastLoad)와 이번 주기의 OfferA, OfferB를 합친 값이 집 한도(이번 HomeLimit이 100 dA 이상이면 그 값, 100 미만이면 200 dA) 이하이다.
+  note: '의심으로 적힌 것: 측정 전류가 아니라 내준 전류의 합만 제한한다. 센서 이상이 얼마나 오래 이어졌는지는 따지지 않는다.'
+CHG-P19-A:
+  digest: 870365dbfb74d9c1
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기 HomeLoad가 0 미만이거나 1000 초과이고 직전 주기 BadCount가 600 이상이면 A 릴레이는 떨어져 있다.
+CHG-P19-B:
+  digest: baca619174a11c7f
+  verdict: match
+  by: back-translator 에이전트
+  back: P19-A와 대칭으로, 같은 조건이면 B 릴레이는 떨어져 있다.
+CHG-P2-A:
+  digest: 2194a431cdb7575a
+  verdict: match
+  by: back-translator 에이전트
+  back: 직전 주기의 OverCountA가 50 이상이었고 직전 주기에 A 릴레이가 붙어 있었으며 이번 주기의 측정 전류 MeasA가 직전 주기의 OfferA보다 10 dA(1.0A)를 초과해 많으면, 이번 주기에 A 릴레이는 떨어져 있다.
+CHG-P2-B:
+  digest: ab6ec1eb54e3432f
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: '커넥터 A의 역번역에서 A와 B를 서로 바꾼 것과 같다. A의 역번역: 직전 주기의 OverCountA가 50 이상이었고 직전 주기에 A 릴레이가 붙어 있었으며 이번 주기의 측정 전류 MeasA가 직전 주기의 OfferA보다 10 dA(1.0A)를 초과해 많으면, 이번 주기에 A 릴레이는 떨어져 있다.'
+CHG-P20-A:
+  digest: add47a6fb56ee26e
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기에 A에 전기가 통하고 LeadA와 LeadB가 모두 거짓이면, OfferA는 다음 값 가운데 적어도 하나와 정확히 같다. Both와 관계없이 HeatCapA, SunLimitA, CableA가 되고, Both이면 SunLimitB, CableB, 또는 두 배에 집의 다른 전류를 더해 집 한도이거나 한도보다 1 작은 값도 되며, Both가
+    아니면 집의 다른 전류를 더해 집 한도와 같은 값도 된다. 직전 주기에 A에 전기가 통했다면 직전 OfferA보다 1 큰 값도 되고, Both가 아니면서 직전 OfferA가 59 미만이었다면 60도 되며, Both이고 직전 주기에 B에 전기가 통했다면 직전 BaseB보다 1 큰 값도 된다. 집의 다른 전류는 HomeLoad가 0 이상 1000 이하이면
+    그 값, 아니면 직전 주기의 LastLoad이고, 집 한도는 HomeLimit이 100 이상이면 그 값, 아니면 200이다.
+  note: '의심으로 적힌 것: 후보 가운데 하나와 같기만 하면 되고 가장 작은 값이어야 한다고는 하지 않으므로, 다른 한계를 넘는 값도 이 식만으로는 통과한다. A 쪽은 직전 OfferA에 1을 더하는데 B 쪽은 직전 BaseB에 1을 더해 기준이 서로 다르다.'
+CHG-P20-B:
+  digest: d751f94932e983d1
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P20-A)에서 A와 B를 서로 바꾼 식과 같다. 이번 주기에 A에 전기가 통하고 LeadA와 LeadB가 모두 거짓이면, OfferA는 다음 값 가운데 적어도 하나와 정확히 같다. Both와 관계없이 HeatCapA, SunLimitA, CableA가 되고, Both이면 SunLimitB, CableB, 또는 두 배에 집의
+    다른 전류를 더해 집 한도이거나 한도보다 1 작은 값도 되며, Both가 아니면 집의 다른 전류를 더해 집 한도와 같은 값도 된다. 직전 주기에 A에 전기가 통했다면 직전 OfferA보다 1 큰 값도 되고, Both가 아니면서 직전 OfferA가 59 미만이었다면 60도 되며, Both이고 직전 주기에 B에 전기가 통했다면 직전 BaseB보다 1 큰 값도
+    된다. 집의 다른 전류는 HomeLoad가 0 이상 1000 이하이면 그 값, 아니면 직전 주기의 LastLoad이고, 집 한도는 HomeLimit이 100 이상이면 그 값, 아니면 200이다.
+CHG-P21-A:
+  digest: 6897bb28061b6a4c
+  verdict: match
+  by: back-translator 에이전트
+  back: 직전 주기에 A가 쉬는 중이었고, 이번 주기에 ClosedA와 DayOverA가 거짓이며, 차가 Wants이거나 NotReady이고, 이번에 댄 CardId가 직전 주기의 UserA와 다르고, 시작 버튼이 눌려 있지 않으며, 직전 주기에 잠겨 있었거나 이번에 정지 버튼이 눌려 있지 않다고 하자. 그러면 이번 주기에 RelayA가 붙어 있거나, 아니면
+    RestingA가 참이면서 LampA가 Waiting이다.
+  note: '의심으로 적힌 것: 시작 버튼은 새로 누른 것이 아니라 계속 누르고 있기만 해도 조건에서 빠지므로, CancelA가 보는 ''새로 누름''보다 좁다. 직전에 잠겨 있지 않은 채 정지 버튼을 누른 경우를 모두 빼므로, StopOkA가 받아들이지 않는 정지(BeganA가 참이거나 고장 상태)인 때는 보장하지 않는다. 고장 상태에도 똑같이 적용되고,
+    차가 NotReady인데 RelayA가 붙는 결과도 식은 허용한다.'
+CHG-P21-B:
+  digest: 4dc3b742daffbd2f
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P21-A)에서 A와 B를 서로 바꾼 식과 같다. 직전 주기에 A가 쉬는 중이었고, 이번 주기에 ClosedA와 DayOverA가 거짓이며, 차가 Wants이거나 NotReady이고, 이번에 댄 CardId가 직전 주기의 UserA와 다르고, 시작 버튼이 눌려 있지 않으며, 직전 주기에 잠겨 있었거나 이번에 정지 버튼이 눌려
+    있지 않다고 하자. 그러면 이번 주기에 RelayA가 붙어 있거나, 아니면 RestingA가 참이면서 LampA가 Waiting이다.
+CHG-P22-A:
+  digest: 2f1b44636cdfbb7c
+  verdict: match
+  by: back-translator 에이전트
+  back: 직전 주기에 A가 쉬는 중이었고, 직전 주기의 RoomCount가 99 이상이며, 직전 주기의 LongRestA가 거짓이거나 직전 RestAgeA가 2999 이상이고, 직전 주기에 B에 전기가 통하지 않았다고 하자. 이번 주기에는 A가 고장이 아니고, ClosedA, DayOverA, CanB가 거짓이며, 차가 Wants이고, CardId가 0이고,
+    A의 시작 버튼과 정지 버튼이 눌려 있지 않고, HomeLoad가 0 이상 1000 이하이며, 집 한도(HomeLimit이 100 이상이면 그 값, 아니면 200)에서 HomeLoad를 뺀 값이 60 이상이라고 하자. 여기에 SolarOnA가 꺼져 있거나, WindowA가 참이거나, 이번 SolarSpare가 60 이상이면서 직전 SunCount가 599
+    이상이면, 이번 주기에 RelayA가 붙어 있다.
+  note: '의심으로 적힌 것: 태양광 모드에서 우선이 걸려 태양광 제한이 풀린 경우는 조건에 없어 보장하지 않는다. CardId가 0일 때만 다루므로 다른 카드를 대고 있는 주기도 보장하지 않는다.'
+CHG-P22-B:
+  digest: fdd464d8e1c2617a
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P22-A)에서 A와 B를 서로 바꾼 식과 같다. 직전 주기에 A가 쉬는 중이었고, 직전 주기의 RoomCount가 99 이상이며, 직전 주기의 LongRestA가 거짓이거나 직전 RestAgeA가 2999 이상이고, 직전 주기에 B에 전기가 통하지 않았다고 하자. 이번 주기에는 A가 고장이 아니고, ClosedA, DayOverA,
+    CanB가 거짓이며, 차가 Wants이고, CardId가 0이고, A의 시작 버튼과 정지 버튼이 눌려 있지 않고, HomeLoad가 0 이상 1000 이하이며, 집 한도(HomeLimit이 100 이상이면 그 값, 아니면 200)에서 HomeLoad를 뺀 값이 60 이상이라고 하자. 여기에 SolarOnA가 꺼져 있거나, WindowA가 참이거나, 이번
+    SolarSpare가 60 이상이면서 직전 SunCount가 599 이상이면, 이번 주기에 RelayA가 붙어 있다.
+CHG-P23-A:
+  digest: d1991398e9bf9aac
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 직전 주기의 NeedTapA가 참이면서 이번 주기의 CardAgeA가 6001인 경우가 아니고, 이번 주기에 A가 예약 시간 밖이 아니고, 직전 주기에 A가 쉬는 중이 아니었고, 이번 주기에 UserA가 0이 아니고, 카드로 끝내는 동작(ReleaseA)이 아니고, A 차가 충전을 요구하고, A 정지 버튼은 눌려 있지 않고 시작 버튼은 눌려 있으며
+    직전 주기에는 시작 버튼이 눌려 있지 않았고(StartSeenA 거짓), HomeLoad가 정상(0 이상 1000 이하)이고 집 한도(HomeLimit이 100 이상이면 그 값, 아니면 200)에서 HomeLoad를 뺀 값이 60 dA 미만이며, A가 과전류로 끝난 것(OverTripA)이 아니면, 이번 주기에 A 릴레이는 떨어져 있고 A는 쉬는 중이며
+    표시등은 Waiting이다.
+  note: '의심으로 적힌 것: UserA와 UserB가 같아 카드를 어느 커넥터에 쓸지 정해지지 않은 경우와, 이번 주기에 고장이 있는 경우도 조건에서 빼지 않는다.'
+CHG-P23-B:
+  digest: 61503d681ce92560
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: '커넥터 A의 역번역에서 A와 B를 서로 바꾼 것과 같다. A의 역번역: 직전 주기의 NeedTapA가 참이면서 이번 주기의 CardAgeA가 6001인 경우가 아니고, 이번 주기에 A가 예약 시간 밖이 아니고, 직전 주기에 A가 쉬는 중이 아니었고, 이번 주기에 UserA가 0이 아니고, 카드로 끝내는 동작(ReleaseA)이 아니고, A 차가
+    충전을 요구하고, A 정지 버튼은 눌려 있지 않고 시작 버튼은 눌려 있으며 직전 주기에는 시작 버튼이 눌려 있지 않았고(StartSeenA 거짓), HomeLoad가 정상(0 이상 1000 이하)이고 집 한도(HomeLimit이 100 이상이면 그 값, 아니면 200)에서 HomeLoad를 뺀 값이 60 dA 미만이며, A가 과전류로 끝난 것(OverTripA)이
+    아니면, 이번 주기에 A 릴레이는 떨어져 있고 A는 쉬는 중이며 표시등은 Waiting이다.'
+CHG-P24-A:
+  digest: ee09ad63fdd71c04
+  verdict: match
+  by: back-translator 에이전트
+  back: 직전 주기에 A에 전기가 통했고, 이번 HomeLoad가 0 이상 1000 이하를 벗어났지만 직전 주기의 BadCount가 600 미만이라고 하자. 여유는 집 한도(HomeLimit이 100 이상이면 그 값, 아니면 200)에서 직전 주기의 LastLoad를 뺀 값으로 보며, 이 여유가 60 이상이고, PrioB가 거짓이거나 여유가 180 이상이고,
+    누설이 없고, TempA가 900 이하이고, ClosedA와 OverTripA가 거짓이고, 차가 Wants이고, 이번 CardId가 직전 주기의 UserA와 다르다고 하자. 또 SolarOnA가 꺼짐, WindowA가 참, SolarSpare가 60 이상, 또는 직전 BridgeA가 6000 미만이면서 (여유가 120 이상이거나 B가 RequestB와
+    Wants를 함께 만족하지 않음) 가운데 하나이고, SolarOnB가 꺼짐, WindowB가 참, 또는 여유가 120 이상이면서 (SolarOnA가 꺼짐, WindowA가 참, SolarSpare가 120 이상, 직전 BridgeA가 6000 미만 가운데 하나) 가운데 하나라고 하자. 그러면 이번 주기에도 RelayA가 붙어 있다.
+  note: '의심으로 적힌 것: 이번 주기까지 센서 이상이 600주기 이하인 동안만 보장하고, 601주기째에 끊는다고는 말하지 않는다. B의 태양광 모드나 우선이 걸려 있기만 하면 B가 실제로 충전할 수 있는지와 관계없이 여유 120 또는 180을 요구해 조건이 좁다.'
+CHG-P24-B:
+  digest: d015a0df5afa4f87
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P24-A)에서 A와 B를 서로 바꾼 식과 같다. 직전 주기에 A에 전기가 통했고, 이번 HomeLoad가 0 이상 1000 이하를 벗어났지만 직전 주기의 BadCount가 600 미만이라고 하자. 여유는 집 한도(HomeLimit이 100 이상이면 그 값, 아니면 200)에서 직전 주기의 LastLoad를 뺀 값으로 보며,
+    이 여유가 60 이상이고, PrioB가 거짓이거나 여유가 180 이상이고, 누설이 없고, TempA가 900 이하이고, ClosedA와 OverTripA가 거짓이고, 차가 Wants이고, 이번 CardId가 직전 주기의 UserA와 다르다고 하자. 또 SolarOnA가 꺼짐, WindowA가 참, SolarSpare가 60 이상, 또는 직전 BridgeA가
+    6000 미만이면서 (여유가 120 이상이거나 B가 RequestB와 Wants를 함께 만족하지 않음) 가운데 하나이고, SolarOnB가 꺼짐, WindowB가 참, 또는 여유가 120 이상이면서 (SolarOnA가 꺼짐, WindowA가 참, SolarSpare가 120 이상, 직전 BridgeA가 6000 미만 가운데 하나) 가운데 하나라고 하자.
+    그러면 이번 주기에도 RelayA가 붙어 있다.
+CHG-P25:
+  digest: cbb642b89f90a14e
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기에 A와 B에 모두 전기가 통하고 PrioA와 PrioB가 모두 거짓이면, OfferA와 OfferB가 같거나, OfferA가 HeatCapA와 같거나, OfferB가 HeatCapB와 같다. 또 OfferA와 OfferB는 각각 CableA 이하이면서 CableB 이하이다.
+  note: '의심으로 적힌 것: 두 값이 다를 때 온도 한계에 걸린 쪽이 더 작아야 한다고 하지 않으므로, 한쪽이 자기 HeatCap과 같기만 하면 다른 쪽은 더 작아도 통과한다. HeatCap이 320이면 온도로 낮추지 않는 것인데, 그때 Offer가 320이어도 예외로 인정된다.'
+CHG-P26-A:
+  digest: c59ec6b9b89146ac
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기에 RelayA가 참이고, RequestB가 참이고, CarB가 Wants이고, FaultB가 NoFault이고, SunOkB가 참이고, YieldB가 거짓이며, 직전 주기에 RestingB가 아니었거나 이번 주기에 RestDoneB가 참이면, 이번 주기에 RelayB가 참이거나, QueuedB(JoinLeftB가 0 초과)이면서 LampB가
+    Waiting이다.
+  note: '의심으로 적힌 것: ID는 -A인데 결론은 커넥터 B에 관한 것이다(A가 충전 중일 때의 B). 조건에 RoomOk가 없어 RelayA가 참이면 집의 여유가 60 dA 이상이라는 다른 성질에 기댄다. 얼마나 오래 기다려도 되는지는 제한하지 않는다.'
+CHG-P26-B:
+  digest: 45a95bf303209b99
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P26-A)에서 A와 B를 서로 바꾼 식과 같다. 이번 주기에 RelayA가 참이고, RequestB가 참이고, CarB가 Wants이고, FaultB가 NoFault이고, SunOkB가 참이고, YieldB가 거짓이며, 직전 주기에 RestingB가 아니었거나 이번 주기에 RestDoneB가 참이면, 이번 주기에 RelayB가
+    참이거나, QueuedB(JoinLeftB가 0 초과)이면서 LampB가 Waiting이다.
+CHG-P27-A:
+  digest: 4fe7496608e4a288
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기에 B에 전기가 통하고, JoinLeftA가 1 이상 10 이하이며, PrioA와 PrioB가 모두 거짓이면 다음이 모두 성립한다. 집의 다른 전류(HomeLoad가 0 이상 1000 이하이면 그 값, 아니면 직전 주기의 LastLoad)에 OfferB의 두 배를 더한 값이 집 한도(HomeLimit이 100 이상이면 그 값, 아니면 200)
+    이하이고, OfferB는 CableA 이하이면서 CableB 이하이다.
+  note: '의심으로 적힌 것: ID는 A이지만 실제로 제한하는 것은 이미 충전 중인 B의 전류이다. 우선이 걸린 경우는 아무것도 말하지 않는다.'
+CHG-P27-B:
+  digest: b886c9fa69a10402
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P27-A)에서 A와 B를 서로 바꾼 식과 같다. 이번 주기에 B에 전기가 통하고, JoinLeftA가 1 이상 10 이하이며, PrioA와 PrioB가 모두 거짓이면 다음이 모두 성립한다. 집의 다른 전류(HomeLoad가 0 이상 1000 이하이면 그 값, 아니면 직전 주기의 LastLoad)에 OfferB의 두 배를
+    더한 값이 집 한도(HomeLimit이 100 이상이면 그 값, 아니면 200) 이하이고, OfferB는 CableA 이하이면서 CableB 이하이다.
+CHG-P28-A:
+  digest: d9666cc761ddd16a
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 직전 주기와 이번 주기에 모두 A에 고장이 없고, 직전 주기에 A가 쉬는 중이었으며, 이번 주기에 A 시작 버튼이 눌려 있고 직전 주기에는 눌려 있지 않았으면(StartSeenA 거짓), 이번 주기에 A 릴레이는 떨어져 있고, A가 잠겨 있거나 표시등이 Waiting이 아니며, A는 쉬는 중이 아니다.
+  note: '의심으로 적힌 것: 쉬는 중에 시작 버튼을 새로 누르면 시작되는 것이 아니라 쉼이 끝나고 릴레이도 떨어져 있다는 뜻이다. 잠겨 있으면 표시등이 Waiting이어도 허용된다. 정지 버튼을 함께 눌렀는지, 카드가 유효한지는 따지지 않는다.'
+CHG-P28-B:
+  digest: 6b3a4a90776b5133
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: '커넥터 A의 역번역에서 A와 B를 서로 바꾼 것과 같다. A의 역번역: 직전 주기와 이번 주기에 모두 A에 고장이 없고, 직전 주기에 A가 쉬는 중이었으며, 이번 주기에 A 시작 버튼이 눌려 있고 직전 주기에는 눌려 있지 않았으면(StartSeenA 거짓), 이번 주기에 A 릴레이는 떨어져 있고, A가 잠겨 있거나 표시등이 Waiting이 아니며,
+    A는 쉬는 중이 아니다.'
+CHG-P3-A:
+  digest: 3904b6fd452225af
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기에 A 정지 버튼이 눌려 있고, (직전 주기에 A가 잠겨 있지 않았고 BeganA도 거짓이었음) 또는 (직전 주기의 UserA가 0이 아니었고 이번 CardId가 그 직전 UserA와 같음)이면, 이번 주기에 A 릴레이는 떨어져 있고 OfferA는 0이다.
+CHG-P3-B:
+  digest: 242b44bb1bd22064
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: '커넥터 A의 역번역에서 A와 B를 서로 바꾼 것과 같다. A의 역번역: 이번 주기에 A 정지 버튼이 눌려 있고, (직전 주기에 A가 잠겨 있지 않았고 BeganA도 거짓이었음) 또는 (직전 주기의 UserA가 0이 아니었고 이번 CardId가 그 직전 UserA와 같음)이면, 이번 주기에 A 릴레이는 떨어져 있고 OfferA는 0이다.'
+CHG-P31:
+  digest: 4b14d6d28f76ce2a
+  verdict: match
+  by: back-translator 에이전트
+  back: 직전 주기에 A와 B가 모두 쉬는 중이었고, 직전 RoomCount가 99 이상이며, 커넥터마다 직전 주기의 LongRest가 거짓이거나 직전 RestAge가 2999 이상이라고 하자. 이번 주기에는 두 커넥터 모두 고장이 아니고, 예약 시간 밖이 아니고, RefillLeft가 0이고, 차가 Wants이고, 시작 버튼과 정지 버튼이 눌려 있지 않고,
+    우선이 걸려 있지 않으며, 태양광 모드가 꺼져 있거나 Window가 참이라고 하자. 또 CardId가 0이고, HomeLoad가 0 이상 1000 이하이며, 집 한도(HomeLimit이 100 이상이면 그 값, 아니면 200)에서 HomeLoad를 뺀 값이 120 이상이라고 하자. 그러면 이번 주기에 RelayA는 붙어 있고, RelayB는 떨어져 있으며,
+    JoinLeftB는 정확히 100이다.
+  note: '의심으로 적힌 것: 여유가 60 이상 120 미만이거나 태양광으로 제한하는 중인 경우의 순서는 말하지 않는다.'
+CHG-P32-A:
+  digest: 42b194acc8ce320e
+  verdict: match
+  by: back-translator 에이전트
+  back: 직전 주기에 B에 전기가 통했고, 직전 주기의 JoinLeftA가 정확히 1이었으며, 이번 주기에 CanA와 CanB가 모두 참이면, 이번 주기에 RelayA가 붙어 있다.
+  note: '의심으로 적힌 것: 남은 주기 수가 1이었던 다음 주기에 붙는다는 것만 말하고, 그 전에는 붙지 않는다거나 얼마나 기다리는지는 말하지 않는다. 이번 주기에 B가 충전할 수 없게 된 경우(CanB 거짓)도 다루지 않는다.'
+CHG-P32-B:
+  digest: f3b510b3152a5ffd
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P32-A)에서 A와 B를 서로 바꾼 식과 같다. 직전 주기에 B에 전기가 통했고, 직전 주기의 JoinLeftA가 정확히 1이었으며, 이번 주기에 CanA와 CanB가 모두 참이면, 이번 주기에 RelayA가 붙어 있다.
+CHG-P35:
+  digest: a2b950ff02fea089
+  verdict: match
+  by: back-translator 에이전트
+  back: 두 커넥터가 모두 직전 주기에 쉬는 중이었고, 직전 주기의 RoomCount가 99 이상이며, 각 커넥터마다 직전 주기에 LongRest가 아니었거나 직전 주기의 RestAge가 2999 이상이고, 이번 주기에 HomeOk이면서 집 한도(HomeLimit이 100 이상이면 그 값, 미만이면 200)에서 HomeLoad를 뺀 값이 60 이상 120
+    미만이라고 하자. 또 이번 주기에 두 커넥터 모두 고장이 없고, 뜨겁지 않고, 예약 시간 밖(Closed)이 아니고, RefillLeft가 0이고, 차가 Wants이고, 시작과 정지 버튼이 눌려 있지 않고, 우선(Prio)이 아니고, 태양광 모드가 꺼져 있거나 예약 시간 안이며, CardId가 0이라고 하자. 그러면 이번 주기에 RelayA와 RelayB가
+    모두 참이고 OfferA와 OfferB가 같다.
+  note: '의심으로 적힌 것: 두 전류가 같다고만 할 뿐 크기는 정하지 않는다. 여유가 120 dA 미만이므로 합이 여유를 넘지 않으려면 한 대가 60 dA(6A) 미만을 받아야 하는데, 이것이 허용되는지 이 식만으로는 알 수 없다. 여유가 120 이상인 때는 다루지 않는다. 두 릴레이가 같은 주기에 붙어 있어야 한다고 하므로 JoinLeft로 차례를 늦추는
+    동작과 맞는지도 확인이 필요하다.'
+CHG-P36-A:
+  digest: 90864ae2e612085f
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 이번 주기에 A의 예약이 켜져 있고, 현재 시각이 예약 시간(시작 시각 이상, 끝 시각 미만이며 시작이 끝보다 크면 자정을 넘김) 안이 아니고, A에 우선이 걸려 있지 않으면, 이번 주기에 A 릴레이는 떨어져 있고 OfferA는 0이다.
+  note: '의심으로 적힌 것: 시작과 끝 시각이 같으면 온종일 예약 시간 밖이 된다(ClosedA의 설명과는 맞음).'
+CHG-P36-B:
+  digest: 4910a96b14cbd2d3
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 커넥터 A의 식(CHG-P36-A)에서 A와 B를 서로 바꾼 식과 같다. 이번 주기에 A의 예약이 켜져 있고, 현재 시각이 예약 시간(시작 시각 이상, 끝 시각 미만이며 시작이 끝보다 크면 자정을 넘김) 안이 아니고, A에 우선이 걸려 있지 않으면, 이번 주기에 A 릴레이는 떨어져 있고 OfferA는 0이다.
+CHG-P37-A:
+  digest: 42fb2823e3a1ffc0
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기에 FaultA가 NoFault이고, SchedOnA이고, 시각이 예약 시간 안이고, CarA가 Wants이고, SkipA가 거짓이고, UserA가 0이 아니며 UserB와 다르고, HomeOk이고, 집 한도(HomeLimit이 100 이상이면 그 값, 미만이면 200)에서 HomeLoad를 뺀 값이 60 이상이고, CanB가 거짓이며,
+    직전 주기에 RestingA와 RelayB가 모두 거짓이었으면, 이번 주기에 RelayA가 참이다. 예약 시간 안이란 시작이 끝 이하이면 Clock이 시작 이상이고 끝 미만인 것이고, 시작이 끝보다 크면 Clock이 시작 이상이거나 끝 미만인 것이다.
+  note: '의심으로 적힌 것: 시작과 끝이 같으면 예약 시간이 비어 조건이 성립하지 않는다. 정지 버튼, 카드, NeedResetA가 조건에 없어, 이런 때에도 SkipA가 참이 되거나 UserA가 0이 되지 않는 한 RelayA가 참이어야 한다. 예약 시간이 시작되는 순간만이 아니라 예약 시간 안의 모든 주기에 적용된다.'
+CHG-P37-B:
+  digest: 84c1b35fda839a8b
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P37-A)에서 A와 B를 서로 바꾼 식과 같다. 이번 주기에 FaultA가 NoFault이고, SchedOnA이고, 시각이 예약 시간 안이고, CarA가 Wants이고, SkipA가 거짓이고, UserA가 0이 아니며 UserB와 다르고, HomeOk이고, 집 한도(HomeLimit이 100 이상이면 그 값, 미만이면 200)에서
+    HomeLoad를 뺀 값이 60 이상이고, CanB가 거짓이며, 직전 주기에 RestingA와 RelayB가 모두 거짓이었으면, 이번 주기에 RelayA가 참이다. 예약 시간 안이란 시작이 끝 이하이면 Clock이 시작 이상이고 끝 미만인 것이고, 시작이 끝보다 크면 Clock이 시작 이상이거나 끝 미만인 것이다.
+CHG-P38-A:
+  digest: adbb2149bb15faa0
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 이번 주기에 A가 예약 시간 안(WindowA)이고, 예약 건너뜀(SkipA)이 아니고, UserA가 0이 아니면서 UserB와 다르고, A 차가 충전을 요구하면, 이번 주기에 A 릴레이가 붙어 있거나, A가 전기를 붙일 차례를 기다리는 중(JoinLeftA가 0 초과)이거나 쉬는 중이면서 표시등이 Waiting이다.
+CHG-P38-B:
+  digest: 77426f2f373a3233
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: '커넥터 A의 역번역에서 A와 B를 서로 바꾼 것과 같다. A의 역번역: 이번 주기에 A가 예약 시간 안(WindowA)이고, 예약 건너뜀(SkipA)이 아니고, UserA가 0이 아니면서 UserB와 다르고, A 차가 충전을 요구하면, 이번 주기에 A 릴레이가 붙어 있거나, A가 전기를 붙일 차례를 기다리는 중(JoinLeftA가 0 초과)이거나
+    쉬는 중이면서 표시등이 Waiting이다.'
+CHG-P39-A:
+  digest: bf72d4ce240ec445
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기에 WindowA가 참이고 CarA가 Wants이고 RestingA가 참이며 QueuedA가 거짓(JoinLeftA가 0)이면, 다음 가운데 적어도 하나가 참이다. FaultA가 NoFault가 아니거나, YieldA이거나, RoomOk가 거짓(Room이 60 미만)이거나, RoomCount가 100 미만이거나, LongRestA이면서
+    RestAgeA가 3000 미만이다. 모두 이번 주기의 값이다.
+  note: '의심으로 적힌 것: 쉬는 까닭이 이 목록 안에 있어야 한다는 것만 말하고, 까닭이 사라지면 전기가 붙는다는 것을 직접 말하지는 않는다. 예약 시간 안만 다루므로 예약을 끈 때는 빠진다. RoomOk가 거짓이면 RoomCount도 100 미만일 것이므로 두 항이 겹친다.'
+CHG-P39-B:
+  digest: b6a4f9219a7e958c
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P39-A)에서 A와 B를 서로 바꾼 식과 같다. 이번 주기에 WindowA가 참이고 CarA가 Wants이고 RestingA가 참이며 QueuedA가 거짓(JoinLeftA가 0)이면, 다음 가운데 적어도 하나가 참이다. FaultA가 NoFault가 아니거나, YieldA이거나, RoomOk가 거짓(Room이 60 미만)이거나,
+    RoomCount가 100 미만이거나, LongRestA이면서 RestAgeA가 3000 미만이다. 모두 이번 주기의 값이다.
+CHG-P4-A:
+  digest: c4e5e6dab5d76278
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기가 A의 예약 시간 안이 아니고, 직전 주기에 A가 예약 대기 중도 고장도 아니었고 정지 버튼이 눌려 있었으며, 직전 주기에 (잠겨 있지 않고 BeganA도 거짓)이었거나 (UserA가 0이 아니고 리더의 카드가 UserA와 같음)이었다. 또 이번에 시작 버튼이 새로 눌린 것이 아니다(안 눌렸거나 직전에도 눌려 있었음). 그러면 이번 주기에
+    A 릴레이는 떨어져 있다.
+  note: '의심으로 적힌 것: 정지 버튼, 카드, 잠금을 모두 직전 주기 값으로 보므로, 정지를 누른 바로 그 주기에 끊기는지는 말하지 않는다. 직전에 고장이었거나 이번이 예약 시간 안이면 정지해도 끊긴다고 말하지 않는다.'
+CHG-P4-B:
+  digest: 660040f5caaf8f5d
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P4-A)에서 A와 B를 서로 바꾼 식과 같다. 이번 주기가 A의 예약 시간 안이 아니고, 직전 주기에 A가 예약 대기 중도 고장도 아니었고 정지 버튼이 눌려 있었으며, 직전 주기에 (잠겨 있지 않고 BeganA도 거짓)이었거나 (UserA가 0이 아니고 리더의 카드가 UserA와 같음)이었다. 또 이번에 시작 버튼이 새로
+    눌린 것이 아니다(안 눌렸거나 직전에도 눌려 있었음). 그러면 이번 주기에 A 릴레이는 떨어져 있다.
+CHG-P40-A:
+  digest: fe86a9fdeaaf0970
+  verdict: match
+  by: back-translator 에이전트
+  back: 모든 주기에서, 이번 주기에 A의 예약이 켜져 있고 시작과 끝 시각이 다르며 건너뛰는 중이 아니고 걸어 둔 상태이며, A의 차가 준비 안 됨이거나 충전을 요구하고, 완료 상태가 아니며, A의 릴레이가 떨어져 있으면, A의 표시등은 '기다리는 중'이다.
+  note: '의심으로 적힌 것: 예약 시간 안인지 밖인지, 시작 요청이 살아 있는지는 따지지 않는다. CHG-050과 달리 차가 다 참인 경우는 빠져 있다. A만 있고 B에 대한 짝 성질은 입력에 없다.'
+CHG-P40-B:
+  digest: 87f50ecedd6617b1
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 모든 주기에서, 이번 주기에 A의 예약이 켜져 있고 시작과 끝 시각이 다르며 건너뛰는 중이 아니고 걸어 둔 상태이며, A의 차가 준비 안 됨이거나 충전을 요구하고, 완료 상태가 아니며, A의 릴레이가 떨어져 있으면, A의 표시등은 '기다리는 중'이다.
+  note: 커넥터 A의 식과 이름의 A, B만 맞바꾼 것임을 기계로 대조함. back은 A의 역번역이다
+CHG-P41-A:
+  digest: 6a08d1e6a1aa2eda
+  verdict: match
+  by: back-translator 에이전트
+  back: 모든 주기에서, SkipA와 RequestA는 같은 주기에 함께 참이 아니다. 또한 직전 주기에 SkipA가 참이었고, 이번 주기에 예약이 켜져 있고 예약 시작 시각과 끝 시각이 직전 주기와 같으며 차가 NoCar가 아니고, 이번 주기에 시작 버튼이 눌려 있지 않거나 직전 주기의 StartSeenA가 참이면(곧 시작 버튼을 새로 누른 것이 아니면),
+    이번 주기에 RelayA는 떨어져 있다.
+  note: '의심으로 적힌 것: 시작 버튼을 새로 눌렀으면 정지 버튼이 함께 눌려 있거나 그 시작이 받아들여지지 않아도 뒷부분은 적용되지 않는다. 커넥터 A만 다룬다.'
+CHG-P41-B:
+  digest: 0d29585fdd91eda8
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 모든 주기에서, SkipA와 RequestA는 같은 주기에 함께 참이 아니다. 또한 직전 주기에 SkipA가 참이었고, 이번 주기에 예약이 켜져 있고 예약 시작 시각과 끝 시각이 직전 주기와 같으며 차가 NoCar가 아니고, 이번 주기에 시작 버튼이 눌려 있지 않거나 직전 주기의 StartSeenA가 참이면(곧 시작 버튼을 새로 누른 것이 아니면),
+    이번 주기에 RelayA는 떨어져 있다.
+  note: CHG-P41-A의 식과 문장에서 A와 B를 바꾸면 이 성질과 같음을 기계로 확인했다
+CHG-P42-A:
+  digest: cb5a1bce49de070c
+  verdict: match
+  by: back-translator 에이전트
+  back: 모든 주기에서, 이번 주기에 커넥터 A의 정지 버튼이 눌려 있고, 직전 주기에 LockA와 BeganA가 모두 거짓이면서 이번 주기의 FaultA가 NoFault이거나, 직전 주기의 UserA가 0이 아니면서 이번 주기의 CardId가 그와 같으면, 이번 주기에 SkipA는 참이다.
+  note: '의심으로 적힌 것: 예약이 꺼져 있거나 차가 없어도 SkipA가 참이어야 한다. 커넥터 A만 다룬다.'
+CHG-P42-B:
+  digest: 38cb63639c1e1f7b
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 모든 주기에서, 이번 주기에 커넥터 B의 정지 버튼이 눌려 있고, 직전 주기에 LockA와 BeganA가 모두 거짓이면서 이번 주기의 FaultA가 NoFault이거나, 직전 주기의 UserA가 0이 아니면서 이번 주기의 CardId가 그와 같으면, 이번 주기에 SkipA는 참이다.
+  note: CHG-P42-A의 식과 문장에서 A와 B를 바꾸면 이 성질과 같음을 기계로 확인했다
+CHG-P43-A:
+  digest: 81e03cd213502de7
+  verdict: match
+  by: back-translator 에이전트
+  back: 직전 주기에 A와 B 릴레이가 모두 붙어 있었고, 이번 주기의 MeasA가 직전 주기의 ObeyedA와 직전 주기의 OfferA 가운데 큰 값보다 10 dA(1.0A)를 초과해 많고, 집의 다른 전류(이번 HomeLoad가 0 이상 1000 이하이면 이번 값, 아니면 직전 주기의 LastLoad)와 이번 MeasA, MeasB를 합친 값이 집 한도(이번
+    HomeLimit이 100 이상이면 그 값, 아니면 200)를 초과하면, 이번 주기에 A 릴레이는 떨어져 있다.
+  note: '의심으로 적힌 것: 정의 SurgeA는 이번 주기의 ObeyedA와 비교하는데, 이 식은 직전 주기의 ObeyedA와 OfferA 가운데 큰 값과 비교한다.'
+CHG-P43-B:
+  digest: 16db11e4bacdd9f8
+  verdict: match
+  by: back-translator 에이전트
+  back: 직전 주기에 A와 B의 릴레이가 모두 붙어 있었고, 이번 주기 MeasB가 [직전 주기 ObeyedB와 직전 주기 OfferB 가운데 큰 값]+10을 넘고(같으면 해당하지 않음), 이번 주기 HomeLoad(정상 범위 0 이상 1000 이하가 아니면 직전 주기 LastLoad)+MeasA+MeasB가 집 한도(이번 주기 HomeLimit이 100
+    이상이면 그 값, 100 미만이면 200)를 넘으면(같으면 해당하지 않음), 이번 주기 B의 릴레이는 떨어져 있다.
+CHG-P44-A:
+  digest: 9088363cc6f94782
+  verdict: match
+  by: back-translator 에이전트
+  back: 직전 주기에 RelayA가 참이었고 이번 주기에도 RelayA가 참이며 이번 주기에 SurgeB가 참이고, A가 이번 주기에 새로 뜨거워진 것이 아니면(직전 주기에 이미 HotA였거나 이번 주기에 HotA가 아님), 이번 주기의 OfferA는 네 값 가운데 가장 작은 값 이상이다. 네 값은 직전 주기의 OfferA, 이번 주기의 CableA, 이번
+    주기의 Room, 이번 주기의 SunLimitA이다. SurgeB는 직전 주기에 두 릴레이가 모두 붙어 있었고, MeasB가 ObeyedB + 10 dA를 초과하며, LastLoad + MeasA + MeasB가 Limit을 초과하는 것이다.
+  note: '의심으로 적힌 것: 하한만 정하고 상한은 말하지 않으므로 OfferA가 직전보다 커져도 위반이 아니다. 이번 주기에 RelayA가 떨어지는 경우와 새로 뜨거워진 경우는 아무것도 말하지 않는다. B가 어떻게 되는지도 말하지 않는다.'
+CHG-P44-B:
+  digest: 0efc6754a93e6c14
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P44-A)에서 A와 B를 서로 바꾼 식과 같다. 직전 주기에 RelayA가 참이었고 이번 주기에도 RelayA가 참이며 이번 주기에 SurgeB가 참이고, A가 이번 주기에 새로 뜨거워진 것이 아니면(직전 주기에 이미 HotA였거나 이번 주기에 HotA가 아님), 이번 주기의 OfferA는 네 값 가운데 가장 작은 값 이상이다.
+    네 값은 직전 주기의 OfferA, 이번 주기의 CableA, 이번 주기의 Room, 이번 주기의 SunLimitA이다. SurgeB는 직전 주기에 두 릴레이가 모두 붙어 있었고, MeasB가 ObeyedB + 10 dA를 초과하며, LastLoad + MeasA + MeasB가 Limit을 초과하는 것이다.
+CHG-P46-A:
+  digest: ef57ce59596a5d18
+  verdict: match
+  by: back-translator 에이전트
+  back: 직전 주기에 A와 B에 모두 전기가 통했고, 직전 OverCountA가 50 미만이며, 이번 주기에 HomeLoad가 0 이상 1000 이하이고, HomeLoad와 MeasA와 MeasB의 합이 집 한도(HomeLimit이 100 이상이면 그 값, 아니면 200) 이하라고 하자. 또 PrioB가 거짓이거나 여유(한도에서 HomeLoad를 뺀 값)가
+    180 이상이고, 누설이 없고, TempA가 900 이하이고, ClosedA가 거짓이고, 여유가 60 이상이고, 차가 Wants이고, 이번 CardId가 직전 주기의 UserA와 다르다고 하자. 여기에 SolarOnA가 꺼짐, WindowA가 참, SolarSpare가 60 이상, 또는 직전 BridgeA가 6000 미만이면서 (여유가 120 이상이거나
+    B가 RequestB와 Wants를 함께 만족하지 않음) 가운데 하나이고, SolarOnB가 꺼짐, WindowB가 참, 또는 여유가 120 이상이면서 (SolarOnA가 꺼짐, WindowA가 참, SolarSpare가 120 이상, 직전 BridgeA가 6000 미만 가운데 하나) 가운데 하나이면, 이번 주기에도 RelayA가 붙어 있다.
+  note: '의심으로 적힌 것: MeasA가 내준 전류를 넘는다는 조건은 식에 없으므로, 넘겨 쓰는 때만이 아니라 평소에도 적용된다. 합이 한도와 정확히 같으면 계속 통하는 쪽이다. B의 태양광 모드나 우선이 걸려 있기만 하면 B가 실제로 충전할 수 있는지와 관계없이 여유 120 또는 180을 요구해 조건이 좁다.'
+CHG-P46-B:
+  digest: a8216016139e4294
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P46-A)에서 A와 B를 서로 바꾼 식과 같다. 직전 주기에 A와 B에 모두 전기가 통했고, 직전 OverCountA가 50 미만이며, 이번 주기에 HomeLoad가 0 이상 1000 이하이고, HomeLoad와 MeasA와 MeasB의 합이 집 한도(HomeLimit이 100 이상이면 그 값, 아니면 200) 이하라고
+    하자. 또 PrioB가 거짓이거나 여유(한도에서 HomeLoad를 뺀 값)가 180 이상이고, 누설이 없고, TempA가 900 이하이고, ClosedA가 거짓이고, 여유가 60 이상이고, 차가 Wants이고, 이번 CardId가 직전 주기의 UserA와 다르다고 하자. 여기에 SolarOnA가 꺼짐, WindowA가 참, SolarSpare가 60 이상,
+    또는 직전 BridgeA가 6000 미만이면서 (여유가 120 이상이거나 B가 RequestB와 Wants를 함께 만족하지 않음) 가운데 하나이고, SolarOnB가 꺼짐, WindowB가 참, 또는 여유가 120 이상이면서 (SolarOnA가 꺼짐, WindowA가 참, SolarSpare가 120 이상, 직전 BridgeA가 6000 미만 가운데 하나)
+    가운데 하나이면, 이번 주기에도 RelayA가 붙어 있다.
+CHG-P47-A:
+  digest: 20930fd18fa8f6e0
+  verdict: match
+  by: back-translator 에이전트
+  back: A의 릴레이가 붙어 있는 주기에는 언제나 A의 인증 카드 번호(UserA)가 1 이상 50 이하이다.
+CHG-P47-B:
+  digest: 2a045f358fc0eda2
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: A의 릴레이가 붙어 있는 주기에는 언제나 A의 인증 카드 번호(UserA)가 1 이상 50 이하이다.
+  note: 커넥터 A의 식과 이름의 A, B만 맞바꾼 것임을 기계로 대조함. back은 A의 역번역이다
+CHG-P48-A:
+  digest: 46590c5ddb5b196c
+  verdict: match
+  by: back-translator 에이전트
+  back: A의 인증 카드 번호가 직전 주기와 달라졌고 0이 아니면, 그 번호는 이번 주기에 대고 있는 카드 번호와 같고 그 카드 번호는 50 이하이다.
+  note: '의심으로 적힌 것: 같은 번호가 유지되거나 다시 인증되는 경우와 0으로 지워지는 경우는 다루지 않는다.'
+CHG-P48-B:
+  digest: 8fea37f30c4a71a6
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: A의 인증 카드 번호가 직전 주기와 달라졌고 0이 아니면, 그 번호는 이번 주기에 대고 있는 카드 번호와 같고 그 카드 번호는 50 이하이다.
+  note: 커넥터 A의 식과 이름의 A, B만 맞바꾼 것임을 기계로 대조함. back은 A의 역번역이다
+CHG-P49-A:
+  digest: f416a90ff9b11da4
+  verdict: match
+  by: back-translator 에이전트
+  back: 직전 주기에 떨어져 있던 A의 릴레이가 이번 주기에 붙었다면, 직전 주기에 A의 인증 카드 번호가 0이 아니었거나 이번 주기에 1 이상 50 이하의 카드를 대고 있다.
+  note: '의심으로 적힌 것: 이번 주기에 댄 카드가 실제로 A의 인증(UserA)이 되었는지는 요구하지 않는다. 직전 인증이 이번 주기에도 유효한지도 묻지 않는다.'
+CHG-P49-B:
+  digest: 24245aaf6c59e431
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 직전 주기에 떨어져 있던 A의 릴레이가 이번 주기에 붙었다면, 직전 주기에 A의 인증 카드 번호가 0이 아니었거나 이번 주기에 1 이상 50 이하의 카드를 대고 있다.
+  note: 커넥터 A의 식과 이름의 A, B만 맞바꾼 것임을 기계로 대조함. back은 A의 역번역이다
+CHG-P5-A:
+  digest: fba4ebde12472446
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기가 A의 예약 시간 안이 아니고, 직전 주기에 A의 시작 요청도 예약 대기(Awaiting)도 없었으며, 이번에 A의 시작 버튼이 눌려 있지 않으면, 이번 주기에 A 릴레이는 떨어져 있다.
+  note: '의심으로 적힌 것: 예약 시간 안(WindowA 참)이면 시작 요청 없이 붙어도 이 식은 막지 않는다. 카드 인증 여부도 보지 않는다.'
+CHG-P5-B:
+  digest: 7c29acb81102394f
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P5-A)에서 A와 B를 서로 바꾼 식과 같다. 이번 주기가 A의 예약 시간 안이 아니고, 직전 주기에 A의 시작 요청도 예약 대기(Awaiting)도 없었으며, 이번에 A의 시작 버튼이 눌려 있지 않으면, 이번 주기에 A 릴레이는 떨어져 있다.
+CHG-P50-A:
+  digest: 32d68951bdf33bf2
+  verdict: match
+  by: back-translator 에이전트
+  back: 직전 주기의 CardAgeA가 6000 이상이고 직전 주기에 A의 시작 요청이 없었고 잠겨 있지 않았고 걸어 둔 상태(ArmedA)도 아니었으며, 이번 주기에 리더에 카드가 없으면, 이번 주기에 A의 인증은 0이고 A에 전기가 통하지 않는다.
+  note: '의심으로 적힌 것: 이 주기에 시작 버튼을 눌러도 인증이 지워진다. 등록되지 않은 카드라도 대고 있으면 보장에서 빠진다.'
+CHG-P50-B:
+  digest: 8b63e6f54f70ec09
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 직전 주기의 CardAgeA가 6000 이상이고 직전 주기에 B의 시작 요청이 없었고 잠겨 있지 않았고 걸어 둔 상태(ArmedB)도 아니었으며, 이번 주기에 리더에 카드가 없으면, 이번 주기에 B의 인증은 0이고 B에 전기가 통하지 않는다.
+  note: CHG-P50-A의 식과 문장에서 A와 B를 바꾸면 이 성질과 같음을 기계로 확인했다
+CHG-P51-A:
+  digest: 8be5874c78164e46
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기에 A에 전기가 통하면 A는 잠겨 있다.
+CHG-P51-B:
+  digest: fe4bf1eeede74799
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 이번 주기에 A에 전기가 통하면 A는 잠겨 있다.
+  note: 커넥터 A의 식과 이름의 A, B만 맞바꾼 것임을 기계로 대조함. back은 A의 역번역이다
+CHG-P52-A:
+  digest: 635b8f76d209198a
+  verdict: match
+  by: back-translator 에이전트
+  back: 언제나, 커넥터 A에서 직전 주기에 잠겨 있었고, 이번 주기에 고장 상태가 아니며, 대고 있는 카드가 직전 주기에 인증되어 있던 카드가 아니고, 차가 있으면, 이번 주기에도 A는 잠겨 있고 인증된 카드는 직전 주기와 같다.
+  note: '의심으로 적힌 것: 인증된 카드를 새로 댔을 때만이 아니라 계속 대고 있는 동안에도 조건에서 빠지므로, 그동안 잠금이 유지되는지는 이 식이 말하지 않는다.'
+CHG-P52-B:
+  digest: 3a8a7f33b55e0ea9
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 언제나, 커넥터 B에서 직전 주기에 잠겨 있었고, 이번 주기에 고장 상태가 아니며, 대고 있는 카드가 직전 주기에 인증되어 있던 카드가 아니고, 차가 있으면, 이번 주기에도 B는 잠겨 있고 인증된 카드는 직전 주기와 같다.
+  note: CHG-P52-A의 식과 문장에서 A와 B를 바꾸면 이 성질과 같음을 기계로 확인했다
+CHG-P53-A:
+  digest: d16eff092608ebb1
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기에 A가 잠겨 있으면, 표시등은 다 차서 끝난 상태일 때 Done이고 아니면 Charging이나 Waiting이다.
+  note: '의심으로 적힌 것: Charging과 Waiting을 전기가 통하는지에 따라 가리지 않는다.'
+CHG-P53-B:
+  digest: ff1fc9d01ea98d99
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 이번 주기에 A가 잠겨 있으면, 표시등은 다 차서 끝난 상태일 때 Done이고 아니면 Charging이나 Waiting이다.
+  note: 커넥터 A의 식과 이름의 A, B만 맞바꾼 것임을 기계로 대조함. back은 A의 역번역이다
+CHG-P54-A:
+  digest: bc30fd53c246060e
+  verdict: match
+  by: back-translator 에이전트
+  back: 직전 주기에 A가 잠겨 있었고, 직전 주기의 A 인증 번호가 0이 아니며 이번 주기에 그와 같은 카드를 대고 있고, 그 카드가 직전 주기에 대고 있던 카드와 다르면(새로 댄 것), 이번 주기에 A의 릴레이는 떨어지고 잠금도 풀린다.
+  note: '의심으로 적힌 것: 버튼 조건이 없으므로, 시작 버튼을 함께 눌러도 본인 카드를 새로 대는 것만으로 충전이 끝나고 풀린다.'
+CHG-P54-B:
+  digest: faf0ddc50dfab01a
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 직전 주기에 A가 잠겨 있었고, 직전 주기의 A 인증 번호가 0이 아니며 이번 주기에 그와 같은 카드를 대고 있고, 그 카드가 직전 주기에 대고 있던 카드와 다르면(새로 댄 것), 이번 주기에 A의 릴레이는 떨어지고 잠금도 풀린다.
+  note: 커넥터 A의 식과 이름의 A, B만 맞바꾼 것임을 기계로 대조함. back은 A의 역번역이다
+CHG-P55:
+  digest: b51f6567a307e0da
+  verdict: match
+  by: back-translator 에이전트
+  back: 언제나, 이번 주기에 A나 B 가운데 하나라도 잠겨 있거나 시작 요청이 살아 있으면 두 커넥터의 인증된 카드 값은 서로 다르고, A가 잠겨 있거나 요청이 살아 있으면 A에 인증된 카드가 있으며, B가 잠겨 있거나 요청이 살아 있으면 B에 인증된 카드가 있다.
+CHG-P56-A:
+  digest: b85c25840a5fb5b3
+  verdict: match
+  by: back-translator 에이전트
+  back: 직전 주기에 AwaitingA가 참이었고, 이번 주기에 A의 예약이 꺼져 있고, A가 고장이 아니며, 차가 Wants이고, CardId가 0이고, UserA가 0이 아니며, A와 B의 시작 버튼과 정지 버튼이 하나도 눌려 있지 않다고 하자. 또 HomeLoad가 0 이상 1000 이하이고, 집 한도(HomeLimit이 100 이상이면 그 값, 아니면
+    200)에서 HomeLoad를 뺀 값이 60 이상이며, 직전 주기에 B에 전기가 통하지 않았고 이번 주기에 CanB가 거짓이라고 하자. 여기에 SolarOnA가 꺼져 있거나, WindowA가 참이거나, 이번 SolarSpare가 60 이상이면서 직전 주기의 SunCount가 599 이상이면, 시작 버튼 없이 이번 주기에 RelayA가 붙어 있다.
+  note: '의심으로 적힌 것: NeedTapA와 CardAgeA를 따지지 않는다. 그래서 주인이 충전을 멈춘 뒤 카드를 다시 대지 않았어도 예약만 끄면 충전된다는 뜻이 되며, PrioTapA가 같은 경우를 제외하는 것과 다르다. 설명대로면 WindowA는 예약이 켜져 있을 때만 참이므로, SchedOnA가 거짓인 이 식에서 WindowA 항은 쓸모가 없다.'
+CHG-P56-B:
+  digest: b0d71cd650ab1b58
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P56-A)에서 A와 B를 서로 바꾼 식과 같다. 직전 주기에 AwaitingA가 참이었고, 이번 주기에 A의 예약이 꺼져 있고, A가 고장이 아니며, 차가 Wants이고, CardId가 0이고, UserA가 0이 아니며, A와 B의 시작 버튼과 정지 버튼이 하나도 눌려 있지 않다고 하자. 또 HomeLoad가 0 이상 1000
+    이하이고, 집 한도(HomeLimit이 100 이상이면 그 값, 아니면 200)에서 HomeLoad를 뺀 값이 60 이상이며, 직전 주기에 B에 전기가 통하지 않았고 이번 주기에 CanB가 거짓이라고 하자. 여기에 SolarOnA가 꺼져 있거나, WindowA가 참이거나, 이번 SolarSpare가 60 이상이면서 직전 주기의 SunCount가 599
+    이상이면, 시작 버튼 없이 이번 주기에 RelayA가 붙어 있다.
+CHG-P57:
+  digest: dce96696ceded27c
+  verdict: match
+  by: back-translator 에이전트
+  back: 직전 주기에 A와 B의 인증 카드 번호가 서로 같고 0이 아니었으며(어느 커넥터에 쓸지 미정), 직전 주기에 두 커넥터 모두 잠겨 있지 않고 시작 요청도 없었고, 이번 주기에 A와 B 중 적어도 하나에 차가 없고(NoCar) 대고 있는 카드가 없으면, 이번 주기에 두 커넥터의 인증이 모두 0이 된다.
+  note: '의심으로 적힌 것: 차가 빠진 순간(직전에는 있었음)이 아니라 지금 차가 없기만 하면 성립한다. 따라서 한쪽이라도 빈 상태에서 미정 인증이 생기면 카드를 뗀 주기에 바로 지워진다. 이번 주기에 시작 버튼을 누른 경우도 제외하지 않는다.'
+CHG-P58-A:
+  digest: 164d3df7f737e61c
+  verdict: match
+  by: back-translator 에이전트
+  back: 직전 주기에 ArmedA가 참이었고, 직전 주기의 UserA가 0이 아니며 직전 주기의 UserB와 달랐고, 이번 주기에 CarA가 NoCar가 아니고, DayOverA가 거짓이고, CardId가 0이면, 이번 주기의 UserA는 직전 주기의 UserA와 같다.
+  note: '의심으로 적힌 것: 리더에 카드가 하나라도 있으면(등록되지 않은 카드나 다른 카드도) 아무것도 말하지 않는다. ArmedA의 설명은 차를 뽑을 때까지 인증을 지우지 않는다고 하지만, 식은 DayOverA인 때를 예외로 둔다.'
+CHG-P58-B:
+  digest: a76d2444b9f6824c
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P58-A)에서 A와 B를 서로 바꾼 식과 같다. 직전 주기에 ArmedA가 참이었고, 직전 주기의 UserA가 0이 아니며 직전 주기의 UserB와 달랐고, 이번 주기에 CarA가 NoCar가 아니고, DayOverA가 거짓이고, CardId가 0이면, 이번 주기의 UserA는 직전 주기의 UserA와 같다.
+CHG-P59-A:
+  digest: ed97bbbf6fbb0966
+  verdict: match
+  by: back-translator 에이전트
+  back: 직전 주기에 두 커넥터의 인증 카드가 0이 아닌 같은 번호였고, 직전 주기에 A와 B 모두 잠기지 않았고 시작 요청도 없었으며 두 커넥터의 CardAge가 모두 6000 미만이었고, 이번 주기에 A의 예약 시간이 새로 시작되었고(직전에는 안이 아니었음) B는 예약 시간 안이 아니며, A가 예약 건너뜀이 아니고, 두 차가 모두 충전을 요구하고, 두
+    커넥터의 시작과 정지 버튼이 모두 눌리지 않았고 리더에 카드가 없으면, 이번 주기에 A의 인증 카드는 직전 값 그대로이고 B의 인증은 0이 되며, A에 전기가 통하거나 A의 표시등이 기다림이다.
+  note: '의심으로 적힌 것: 차 B도 충전을 요구할 때만 말하므로, 차 B가 요구하지 않거나 없는 경우와 두 예약 시간이 동시에 시작되는 경우는 다루지 않는다.'
+CHG-P59-B:
+  digest: e9544fc6075965e2
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 직전 주기에 두 커넥터의 인증 카드가 0이 아닌 같은 번호였고, 직전 주기에 B와 A 모두 잠기지 않았고 시작 요청도 없었으며 두 커넥터의 CardAge가 모두 6000 미만이었고, 이번 주기에 B의 예약 시간이 새로 시작되었고(직전에는 안이 아니었음) A는 예약 시간 안이 아니며, B가 예약 건너뜀이 아니고, 두 차가 모두 충전을 요구하고, 두
+    커넥터의 시작과 정지 버튼이 모두 눌리지 않았고 리더에 카드가 없으면, 이번 주기에 B의 인증 카드는 직전 값 그대로이고 A의 인증은 0이 되며, B에 전기가 통하거나 B의 표시등이 기다림이다.
+  note: CHG-P59-A의 식과 문장에서 A와 B를 바꾸면 이 성질과 같음을 기계로 확인했다
+CHG-P6-A:
+  digest: 01bf069a37749d7d
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기에 A의 차가 충전을 요구하는 상태(Wants)가 아니면 A에 전기가 통하지 않는다.
+CHG-P6-B:
+  digest: 4be0d861fa257ebf
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 이번 주기에 A의 차가 충전을 요구하는 상태(Wants)가 아니면 A에 전기가 통하지 않는다.
+  note: 커넥터 A의 식과 이름의 A, B만 맞바꾼 것임을 기계로 대조함. back은 A의 역번역이다
+CHG-P60-A:
+  digest: 9e06c3c4d850f457
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기에 A에 차가 없으면(NoCar) A는 전기가 끊겨 있고 잠겨 있지 않으며 인증 카드는 0이고 표시등은 Off이다.
+CHG-P60-B:
+  digest: 2eb327c8ff2a68a5
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 이번 주기에 A에 차가 없으면(NoCar) A는 전기가 끊겨 있고 잠겨 있지 않으며 인증 카드는 0이고 표시등은 Off이다.
+  note: 커넥터 A의 식과 이름의 A, B만 맞바꾼 것임을 기계로 대조함. back은 A의 역번역이다
+CHG-P61-A:
+  digest: 964796a7ef6e835a
+  verdict: match
+  by: back-translator 에이전트
+  back: 모든 주기에서, 직전 주기에 A가 잠겨 있었고 직전 주기 A의 인증 카드가 0이 아니며 직전 주기 B의 인증 카드와 달랐고 이번 주기에 A에 차가 있으면, A의 인증 카드는 직전 주기와 같고 A는 걸어 둔 상태(Armed)이다.
+  note: '의심으로 적힌 것: A만 있고 B에 대한 짝 성질은 입력에 없다.'
+CHG-P61-B:
+  digest: d18dc57f29e681fc
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 모든 주기에서, 직전 주기에 A가 잠겨 있었고 직전 주기 A의 인증 카드가 0이 아니며 직전 주기 B의 인증 카드와 달랐고 이번 주기에 A에 차가 있으면, A의 인증 카드는 직전 주기와 같고 A는 걸어 둔 상태(Armed)이다.
+  note: 커넥터 A의 식과 이름의 A, B만 맞바꾼 것임을 기계로 대조함. back은 A의 역번역이다
+CHG-P62-A:
+  digest: cc99ab9281ce70a1
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기에 A에 누설이 감지되거나 A 온도가 90.0도(900)를 넘으면(900은 해당하지 않음), 이번 주기 A의 릴레이는 떨어져 있고 A의 허용 전류(OfferA)는 0이며 A의 고장 표시는 NoFault가 아니다.
+  note: '의심으로 적힌 것: 고장 표시가 NoFault가 아니라고만 하므로 누설인데 과열로, 또는 그 반대로 표시해도 통과한다.'
+CHG-P62-B:
+  digest: d2a70c23655ea9b2
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: '커넥터 A의 역번역에서 A와 B를 서로 바꾼 것과 같다. A의 역번역: 이번 주기에 A에 누설이 감지되거나 A 온도가 90.0도(900)를 넘으면(900은 해당하지 않음), 이번 주기 A의 릴레이는 떨어져 있고 A의 허용 전류(OfferA)는 0이며 A의 고장 표시는 NoFault가 아니다.'
+CHG-P63-A:
+  digest: e90a3d4bc196e059
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기에 A가 고장 상태이면 A에 전기가 통하지 않고 A는 잠겨 있지 않다.
+  note: '의심으로 적힌 것: OfferA가 0이라는 것은 말하지 않는다. 고장이면 누구나 차에서 뺄 수 있게 잠금이 풀린다.'
+CHG-P63-B:
+  digest: eccc1354d9743a15
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 이번 주기에 B가 고장 상태이면 B에 전기가 통하지 않고 B는 잠겨 있지 않다.
+  note: CHG-P63-A의 식과 문장에서 A와 B를 바꾸면 이 성질과 같음을 기계로 확인했다
+CHG-P64-A:
+  digest: 8862514bb1130397
+  verdict: match
+  by: back-translator 에이전트
+  back: 직전 주기에 A가 사람의 리셋을 기다리고 있었고, 이번 주기에 리셋 버튼이 새로 눌린 것(지금 눌려 있고 직전 주기에는 안 눌림)이 아니면, 이번 주기에도 A는 리셋을 기다리고 고장 상태이며 전기가 통하지 않는다.
+  note: '의심으로 적힌 것: 고장 원인이 남아 있을 때 리셋을 누르면 어떻게 되는지는 말하지 않는다.'
+CHG-P64-B:
+  digest: d490cf35f7641884
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 직전 주기에 B가 사람의 리셋을 기다리고 있었고, 이번 주기에 리셋 버튼이 새로 눌린 것(지금 눌려 있고 직전 주기에는 안 눌림)이 아니면, 이번 주기에도 B는 리셋을 기다리고 고장 상태이며 전기가 통하지 않는다.
+  note: CHG-P64-A의 식과 문장에서 A와 B를 바꾸면 이 성질과 같음을 기계로 확인했다
+CHG-P65-A:
+  digest: 14c7f4f74447a4e7
+  verdict: match
+  by: back-translator 에이전트
+  back: 언제나, 커넥터 A에서 직전 주기의 고장 횟수가 2 이상이고 직전 주기에 릴레이가 붙어 있었으며, 이번 주기에 차가 있고 누설이 감지되었거나 온도가 90.0도를 넘으면, 이번 주기에 A는 사람의 리셋을 기다린다.
+  note: '의심으로 적힌 것: 직전 주기에 고장 상태가 아니었다는 조건이 없어, 고장 상태에서는 릴레이가 붙지 않는다는 다른 계약에 기댄다. 차가 막 뽑힌 주기는 빠진다.'
+CHG-P65-B:
+  digest: a213619b05f1f76b
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 언제나, 커넥터 B에서 직전 주기의 고장 횟수가 2 이상이고 직전 주기에 릴레이가 붙어 있었으며, 이번 주기에 차가 있고 누설이 감지되었거나 온도가 90.0도를 넘으면, 이번 주기에 B는 사람의 리셋을 기다린다.
+  note: CHG-P65-A의 식과 문장에서 A와 B를 바꾸면 이 성질과 같음을 기계로 확인했다
+CHG-P66-A:
+  digest: 8870e830c36688a0
+  verdict: match
+  by: back-translator 에이전트
+  back: 직전 주기에 A가 고장 상태였고 사람의 리셋을 기다리지 않았으며 FaultLeftA가 1 이하였고, 이번 주기에 A에 누설이 없고 온도가 900 이하이면, 이번 주기에 A는 고장이 아니다.
+  note: '의심으로 적힌 것: 온도가 90.0도 이하이기만 하면 풀려 식은 폭의 여유가 없다. 남은 시간이 있을 때 고장이 유지되어야 한다는 것은 말하지 않는다.'
+CHG-P66-B:
+  digest: 84dcb43c40b756bb
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 직전 주기에 B가 고장 상태였고 사람의 리셋을 기다리지 않았으며 FaultLeftA가 1 이하였고, 이번 주기에 B에 누설이 없고 온도가 900 이하이면, 이번 주기에 B는 고장이 아니다.
+  note: CHG-P66-A의 식과 문장에서 A와 B를 바꾸면 이 성질과 같음을 기계로 확인했다
+CHG-P67-A:
+  digest: ec7fadde9a770e23
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: '직전 주기에 A의 릴레이가 붙어 있었고, 이번 주기에 A에 누설이 감지되거나 A 온도가 90.0도(900)를 넘었고, 이번 주기 A의 차가 충전을 요구(Wants)하고, A가 예약 시간 밖(예약이 켜져 있는데 예약 시간 안이 아님)이 아니고, 이번 주기에 A가 과전류로 끝난 것(OverTripA: 이번 주기 OverCountA가 51이거나, 직전
+    주기에 두 릴레이가 모두 붙어 있었고 이번 주기 MeasA가 ObeyedA+10을 넘으면서 LastLoad+MeasA+MeasB가 Limit을 넘음)이 아니고, 이번 주기에 대고 있는 카드가 직전 주기 A에 인증된 카드와 다르면, 이번 주기 A는 쉬는 중(Resting)이고 A의 표시등은 기다리는 중(Waiting)이다.'
+  note: '의심으로 적힌 것: 정지 버튼에 대한 조건이 없어, 정지 버튼을 누른 주기에도 쉬는 중이어야 한다고 말한다.'
+CHG-P67-B:
+  digest: e345e0a71adb8c03
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: '커넥터 A의 역번역에서 A와 B를 서로 바꾼 것과 같다. A의 역번역: 직전 주기에 A의 릴레이가 붙어 있었고, 이번 주기에 A에 누설이 감지되거나 A 온도가 90.0도(900)를 넘었고, 이번 주기 A의 차가 충전을 요구(Wants)하고, A가 예약 시간 밖(예약이 켜져 있는데 예약 시간 안이 아님)이 아니고, 이번 주기에 A가 과전류로 끝난
+    것(OverTripA: 이번 주기 OverCountA가 51이거나, 직전 주기에 두 릴레이가 모두 붙어 있었고 이번 주기 MeasA가 ObeyedA+10을 넘으면서 LastLoad+MeasA+MeasB가 Limit을 넘음)이 아니고, 이번 주기에 대고 있는 카드가 직전 주기 A에 인증된 카드와 다르면, 이번 주기 A는 쉬는 중(Resting)이고 A의
+    표시등은 기다리는 중(Waiting)이다.'
+CHG-P68-A:
+  digest: f9d9ff88af042433
+  verdict: match
+  by: back-translator 에이전트
+  back: 두 가지를 함께 말한다. (1) 직전 주기와 이번 주기에 모두 A의 릴레이가 붙어 있고, 이번 주기 A 온도가 80.0도(800)를 넘고, 직전 주기에 A가 뜨거움(HotA) 상태가 아니었으면, 이번 주기 OfferA는 직전 주기 OfferA의 절반(소수점 아래 버림)과 60 가운데 큰 값 이하이다. (2) 직전 주기와 이번 주기에 모두 A의 릴레이가
+    붙어 있고, 직전 주기와 이번 주기에 모두 A가 뜨거움 상태이면, 이번 주기 HeatCapA는 직전 주기와 같고 이번 주기 OfferA는 이번 주기 HeatCapA 이하이다.
+CHG-P68-B:
+  digest: 7bde721d3195e700
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: '커넥터 A의 역번역에서 A와 B를 서로 바꾼 것과 같다. A의 역번역: 두 가지를 함께 말한다. (1) 직전 주기와 이번 주기에 모두 A의 릴레이가 붙어 있고, 이번 주기 A 온도가 80.0도(800)를 넘고, 직전 주기에 A가 뜨거움(HotA) 상태가 아니었으면, 이번 주기 OfferA는 직전 주기 OfferA의 절반(소수점 아래 버림)과 60
+    가운데 큰 값 이하이다. (2) 직전 주기와 이번 주기에 모두 A의 릴레이가 붙어 있고, 직전 주기와 이번 주기에 모두 A가 뜨거움 상태이면, 이번 주기 HeatCapA는 직전 주기와 같고 이번 주기 OfferA는 이번 주기 HeatCapA 이하이다.'
+CHG-P69-A:
+  digest: ea4503ffc47efb4c
+  verdict: match
+  by: back-translator 에이전트
+  back: 직전 주기와 이번 주기에 모두 A와 B에 전기가 통하고, 이번 주기에 HotB는 참이고 HotA는 거짓이며, PrioA와 PrioB가 직전 주기와 이번 주기에 모두 거짓이라고 하자. 그러면 이번 주기의 OfferA는 직전 OfferA, CableA, CableB, Room의 절반(소수 아래 버림), SunLimitA, SunLimitB 가운데 가장
+    작은 값 이상이다.
+  note: '의심으로 적힌 것: B가 새로 뜨거워진 주기만이 아니라 뜨거운 동안 내내 적용된다. A의 하한만 정하므로, B의 전류가 줄어드는지나 A의 전류가 늘지 않는지는 말하지 않는다.'
+CHG-P69-B:
+  digest: fe3019f2bff95b03
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P69-A)에서 A와 B를 서로 바꾼 식과 같다. 직전 주기와 이번 주기에 모두 A와 B에 전기가 통하고, 이번 주기에 HotB는 참이고 HotA는 거짓이며, PrioA와 PrioB가 직전 주기와 이번 주기에 모두 거짓이라고 하자. 그러면 이번 주기의 OfferA는 직전 OfferA, CableA, CableB, Room의
+    절반(소수 아래 버림), SunLimitA, SunLimitB 가운데 가장 작은 값 이상이다.
+CHG-P7-A:
+  digest: b24c7a9963684820
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기에 커넥터 A가 고장이 아니고(FaultA가 NoFault), 예약 시간 밖이 아니며(ClosedA 거짓), UserA가 0이 아니고, ReleaseA와 OverTripA가 모두 아니고, 차가 Wants이며, 정지 버튼은 안 눌리고 시작 버튼은 직전 주기에 눌려 있지 않다가 이번에 눌려 있고, '직전 주기의 NeedTapA가 참이면서 이번
+    CardAgeA가 6001'인 때가 아니라고 하자. 또 직전 주기에 A가 쉬는 중이 아니었고, 직전 주기에 B에 전기가 통하지 않았으며, 이번 주기에 CanB가 거짓이고, HomeLoad가 0 이상 1000 이하이며, 집 한도(HomeLimit이 100 이상이면 그 값, 아니면 200)에서 HomeLoad를 뺀 값이 60 이상이라고 하자. 여기에 A의
+    태양광 모드가 꺼져 있거나, WindowA가 참이거나, 이번 SolarSpare가 60 이상이면서 직전 주기의 SunCount가 599 이상이면, 바로 이번 주기에 RelayA가 붙어 있다.
+  note: '의심으로 적힌 것: 시작 버튼을 누른 그 주기에 바로 붙는다는 뜻이다. 태양광 모드에서 우선(UrgentA)이면 태양광 제한이 없는데, 식에는 그 예외가 없어 그 경우는 보장하지 않는다.'
+CHG-P7-B:
+  digest: 657db8fb482c1854
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P7-A)에서 A와 B를 서로 바꾼 식과 같다. 이번 주기에 커넥터 A가 고장이 아니고(FaultA가 NoFault), 예약 시간 밖이 아니며(ClosedA 거짓), UserA가 0이 아니고, ReleaseA와 OverTripA가 모두 아니고, 차가 Wants이며, 정지 버튼은 안 눌리고 시작 버튼은 직전 주기에 눌려 있지
+    않다가 이번에 눌려 있고, '직전 주기의 NeedTapA가 참이면서 이번 CardAgeA가 6001'인 때가 아니라고 하자. 또 직전 주기에 A가 쉬는 중이 아니었고, 직전 주기에 B에 전기가 통하지 않았으며, 이번 주기에 CanB가 거짓이고, HomeLoad가 0 이상 1000 이하이며, 집 한도(HomeLimit이 100 이상이면 그 값, 아니면 200)에서
+    HomeLoad를 뺀 값이 60 이상이라고 하자. 여기에 A의 태양광 모드가 꺼져 있거나, WindowA가 참이거나, 이번 SolarSpare가 60 이상이면서 직전 주기의 SunCount가 599 이상이면, 바로 이번 주기에 RelayA가 붙어 있다.
+CHG-P70-A:
+  digest: a0e67d98b64389ac
+  verdict: match
+  by: back-translator 에이전트
+  back: 직전 주기에 NeedTapA가 참이고 CardAgeA가 6000 이상이었고 AwaitingA가 거짓이었으며, 이번 주기에 카드를 대고 있지 않다고 하자. 여기에 이번 주기가 A의 예약 시간 밖이거나, 직전 주기에 SkipA가 참이었고 예약 시작과 끝 시각이 직전 주기와 같으면, 이번 주기에 A 릴레이는 떨어져 있다.
+  note: '의심으로 적힌 것: 직전 주기에 예약 시각을 기다리는 중(AwaitingA)이었으면 아무것도 보장하지 않는다. 예약을 켜고 끄는 값(SchedOnA)의 변화는 따지지 않는다.'
+CHG-P70-B:
+  digest: 53d9c11e032e0398
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P70-A)에서 A와 B를 서로 바꾼 식과 같다. 직전 주기에 NeedTapA가 참이고 CardAgeA가 6000 이상이었고 AwaitingA가 거짓이었으며, 이번 주기에 카드를 대고 있지 않다고 하자. 여기에 이번 주기가 A의 예약 시간 밖이거나, 직전 주기에 SkipA가 참이었고 예약 시작과 끝 시각이 직전 주기와 같으면,
+    이번 주기에 A 릴레이는 떨어져 있다.
+CHG-P71-A:
+  digest: 5d2eb571eedc6f6e
+  verdict: match
+  by: back-translator 에이전트
+  back: 직전 주기에 A에 전기가 통했고, 지금 댄 카드가 직전 주기에 A에 인증된 카드이며, 그 카드를 직전 주기에는 대고 있지 않았거나 이번 주기에 정지 버튼 A가 눌려 있고, 차 A가 없는 상태가 아니면, 이번 주기에 NeedTapA가 참이고 CardAgeA는 6001이다.
+  note: '의심으로 적힌 것: 카드를 막 댔는데도 CardAge가 0이 아니라 6001이 되어, 마지막으로 댄 뒤 지난 주기 수라는 이름과 다르다. 직전 UserA가 0이 아니라는 조건은 적혀 있지 않다.'
+CHG-P71-B:
+  digest: eb087825bd90e011
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 직전 주기에 B에 전기가 통했고, 지금 댄 카드가 직전 주기에 B에 인증된 카드이며, 그 카드를 직전 주기에는 대고 있지 않았거나 이번 주기에 정지 버튼 B가 눌려 있고, 차 B가 없는 상태가 아니면, 이번 주기에 NeedTapA가 참이고 CardAgeA는 6001이다.
+  note: CHG-P71-A의 식과 문장에서 A와 B를 바꾸면 이 성질과 같음을 기계로 확인했다
+CHG-P72-A:
+  digest: 150f2a20d90be4dd
+  verdict: match
+  by: back-translator 에이전트
+  back: 언제나, 커넥터 A에서 이번 주기에 고장 상태인 것은 사람의 리셋을 기다리거나 FaultLeft가 0보다 큰 것과 같고, 사람의 리셋을 기다리는 것은 고장 횟수가 3인 것과 같다.
+CHG-P72-B:
+  digest: c5091397d3b2c432
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 언제나, 커넥터 B에서 이번 주기에 고장 상태인 것은 사람의 리셋을 기다리거나 FaultLeft가 0보다 큰 것과 같고, 사람의 리셋을 기다리는 것은 고장 횟수가 3인 것과 같다.
+  note: CHG-P72-A의 식과 문장에서 A와 B를 바꾸면 이 성질과 같음을 기계로 확인했다
+CHG-P73-A:
+  digest: 0cc1e15516465fc5
+  verdict: match
+  by: back-translator 에이전트
+  back: 직전 주기에 RequestA와 RestingA가 모두 참이었고, 이번 주기에 FaultA가 NoFault가 아니고, CarA가 NotReady나 Wants이고, ClosedA와 DayOverA가 모두 거짓이며, CardId가 직전 주기의 UserA와 다르면, 이번 주기에 RestingA가 참이고 LampA가 Waiting이다.
+  note: '의심으로 적힌 것: ClosedA이면 모두 빠지므로 우선이 걸려 예약 시간 밖에서 쉬는 중에 고장 난 경우는 다루지 않는다. 직전 주기의 UserA가 0이고 CardId도 0이면 조건에서 빠진다. 인증된 카드를 계속 대고만 있는 때(새로 대지 않음)도 빠진다.'
+CHG-P73-B:
+  digest: ddd90a5f79df04d2
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P73-A)에서 A와 B를 서로 바꾼 식과 같다. 직전 주기에 RequestA와 RestingA가 모두 참이었고, 이번 주기에 FaultA가 NoFault가 아니고, CarA가 NotReady나 Wants이고, ClosedA와 DayOverA가 모두 거짓이며, CardId가 직전 주기의 UserA와 다르면, 이번 주기에 RestingA가
+    참이고 LampA가 Waiting이다.
+CHG-P74-A:
+  digest: 16394d2309a2fa0c
+  verdict: match
+  by: back-translator 에이전트
+  back: 직전 주기와 이번 주기에 모두 NeedResetA가 참이고, 이번 주기에 WindowA가 참이고 StartBtnA가 거짓이며, 다음 둘 가운데 하나이면 이번 주기에 SkipA가 참이다. (가) 직전 주기에 WindowA와 RequestA가 모두 거짓이었다(예약 시간에 막 들어옴). (나) 직전 주기에 WindowA와 SkipA가 모두 참이었다.
+  note: '의심으로 적힌 것: 예약 시간에 들어올 때 직전 주기의 RequestA가 참이었던 경우와, 예약 시간 안에서 직전 주기의 SkipA가 거짓이었던 경우는 말하지 않는다. 시작 버튼은 새로 눌렀는지와 관계없이 눌려 있기만 하면 조건에서 빠진다.'
+CHG-P74-B:
+  digest: de7d126dd82524b2
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P74-A)에서 A와 B를 서로 바꾼 식과 같다. 직전 주기와 이번 주기에 모두 NeedResetA가 참이고, 이번 주기에 WindowA가 참이고 StartBtnA가 거짓이며, 다음 둘 가운데 하나이면 이번 주기에 SkipA가 참이다. (가) 직전 주기에 WindowA와 RequestA가 모두 거짓이었다(예약 시간에 막 들어옴).
+    (나) 직전 주기에 WindowA와 SkipA가 모두 참이었다.
+CHG-P75-A:
+  digest: 6f6be7e8771f6c23
+  verdict: match
+  by: back-translator 에이전트
+  back: 언제나, 커넥터 A에서 이번 주기에 차가 없고 직전 주기에 사람의 리셋을 기다리고 있지 않았으면 이번 주기의 고장 횟수는 0이고, 직전 주기에 릴레이가 떨어져 있었으면 이번 주기의 고장 횟수는 직전 주기보다 늘지 않는다.
+CHG-P75-B:
+  digest: e71dbab4738ca4b5
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 언제나, 커넥터 B에서 이번 주기에 차가 없고 직전 주기에 사람의 리셋을 기다리고 있지 않았으면 이번 주기의 고장 횟수는 0이고, 직전 주기에 릴레이가 떨어져 있었으면 이번 주기의 고장 횟수는 직전 주기보다 늘지 않는다.
+  note: CHG-P75-A의 식과 문장에서 A와 B를 바꾸면 이 성질과 같음을 기계로 확인했다
+CHG-P76-A:
+  digest: b929dfb27d4af7ef
+  verdict: match
+  by: back-translator 에이전트
+  back: 언제나, 커넥터 A에서 이번 주기에 Began이 참이면 이번 주기에 시작 요청이 살아 있다.
+  note: '의심으로 적힌 것: CHG-077의 정의에서 바로 따라 나오는 말이라 새로 확인하는 것이 없다.'
+CHG-P76-B:
+  digest: 123107a0a506d798
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 언제나, 커넥터 B에서 이번 주기에 Began이 참이면 이번 주기에 시작 요청이 살아 있다.
+  note: CHG-P76-A의 식과 문장에서 A와 B를 바꾸면 이 성질과 같음을 기계로 확인했다
+CHG-P77-A:
+  digest: fbb31955d1f3415f
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 이번 주기에 A의 태양광 모드가 켜져 있고, 예약 시간 밖이고, 우선이 걸려 있지 않으면, A가 내주는 전류(OfferA)는 SolarSpare와 60 dA 가운데 큰 값 이하이다.
+  note: '의심으로 적힌 것: SolarSpare가 60 미만이어도, 0이어도 60 dA까지 허용한다. A만 보므로 A와 B를 합친 전류가 남는 전기를 넘는 것은 막지 않는다.'
+CHG-P77-B:
+  digest: 231a7a3fbc4c5caa
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 커넥터 A의 식(CHG-P77-A)에서 A와 B를 서로 바꾼 식과 같다. 이번 주기에 A의 태양광 모드가 켜져 있고, 예약 시간 밖이고, 우선이 걸려 있지 않으면, A가 내주는 전류(OfferA)는 SolarSpare와 60 dA 가운데 큰 값 이하이다.
+CHG-P78-A:
+  digest: 94146f93d3c59ce9
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 이번 주기에 A 릴레이가 붙어 있고, A의 태양광 모드가 켜져 있고, 예약 시간 밖이고, 우선이 아니라고 하자. OfferA에 OfferB를 더한 값(OfferB는 B도 태양광 모드이고 예약 시간 밖이고 우선이 아닐 때만 더함)이 SolarSpare를 초과하면, BridgeA는 직전 주기보다 정확히 1 크고 6000 이하이다.
+  note: '의심으로 적힌 것: OfferA만으로는 SolarSpare 이하여도 B와 합쳐 넘으면 A의 시간이 센다. 합이 SolarSpare와 같거나 작을 때 BridgeA가 늘지 않는다는 보장은 없다.'
+CHG-P78-B:
+  digest: 5cb3cd0bfd55d95f
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 커넥터 A의 식(CHG-P78-A)에서 A와 B를 서로 바꾼 식과 같다. 이번 주기에 A 릴레이가 붙어 있고, A의 태양광 모드가 켜져 있고, 예약 시간 밖이고, 우선이 아니라고 하자. OfferA에 OfferB를 더한 값(OfferB는 B도 태양광 모드이고 예약 시간 밖이고 우선이 아닐 때만 더함)이 SolarSpare를 초과하면, BridgeA는
+    직전 주기보다 정확히 1 크고 6000 이하이다.
+CHG-P79-A:
+  digest: db22e966a93699eb
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 이번 주기에 A의 태양광 모드가 켜져 있고, 예약 시간 밖이고, 우선이 아니고, SolarSpare가 60 dA 미만이라고 하자. 직전 주기에 A 릴레이가 떨어져 있었거나 직전 주기의 BridgeA가 6000 이상이었으면, 이번 주기에 A 릴레이는 떨어져 있다.
+CHG-P79-B:
+  digest: 9dde0a08a13ec47b
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 커넥터 A의 식(CHG-P79-A)에서 A와 B를 서로 바꾼 식과 같다. 이번 주기에 A의 태양광 모드가 켜져 있고, 예약 시간 밖이고, 우선이 아니고, SolarSpare가 60 dA 미만이라고 하자. 직전 주기에 A 릴레이가 떨어져 있었거나 직전 주기의 BridgeA가 6000 이상이었으면, 이번 주기에 A 릴레이는 떨어져 있다.
+CHG-P8-A:
+  digest: b05ea685a58842d9
+  verdict: match
+  by: back-translator 에이전트
+  back: 직전 주기에 A에 전기가 통했고, 이번 주기에 PrioB가 거짓이거나 집의 여유(한도에서 HomeLoad를 뺀 값, 한도는 HomeLimit이 100 이상이면 그 값, 아니면 200)가 180 이상이며, 누설이 없고, TempA가 900 이하이고, ClosedA와 OverTripA가 거짓이고, 차가 Wants이고, HomeLoad가 0 이상 1000
+    이하이고, 여유가 60 이상이며, 이번에 댄 CardId가 직전 주기의 UserA와 다르다고 하자. A 쪽 태양광 조건은 SolarOnA가 꺼짐, WindowA가 참, SolarSpare가 60 이상, 또는 직전 주기의 BridgeA가 6000 미만이면서 (여유가 120 이상이거나 B가 RequestB와 Wants를 함께 만족하지 않음) 가운데 하나이다.
+    B 쪽 태양광 조건은 SolarOnB가 꺼짐, WindowB가 참, 또는 여유가 120 이상이면서 (SolarOnA가 꺼짐, WindowA가 참, SolarSpare가 120 이상, 직전 주기의 BridgeA가 6000 미만 가운데 하나) 가운데 하나이다. 이 모두가 맞으면 이번 주기에도 RelayA가 붙어 있다.
+  note: '의심으로 적힌 것: B의 태양광 모드나 우선이 걸려 있기만 하면 B가 실제로 충전할 수 있는지와 관계없이 여유 120 또는 180을 요구해 조건이 좁다. SpareOkA에는 ''여유에서 TopB를 빼고 60 이상''이라는 길도 있지만 식은 180 이상만 다룬다. 정지 버튼은 조건에 없어, 인증된 카드 없이 정지 버튼을 눌러도 계속 통한다는 뜻이
+    된다.'
+CHG-P8-B:
+  digest: 9491163c9389832c
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P8-A)에서 A와 B를 서로 바꾼 식과 같다. 직전 주기에 A에 전기가 통했고, 이번 주기에 PrioB가 거짓이거나 집의 여유(한도에서 HomeLoad를 뺀 값, 한도는 HomeLimit이 100 이상이면 그 값, 아니면 200)가 180 이상이며, 누설이 없고, TempA가 900 이하이고, ClosedA와 OverTripA가
+    거짓이고, 차가 Wants이고, HomeLoad가 0 이상 1000 이하이고, 여유가 60 이상이며, 이번에 댄 CardId가 직전 주기의 UserA와 다르다고 하자. A 쪽 태양광 조건은 SolarOnA가 꺼짐, WindowA가 참, SolarSpare가 60 이상, 또는 직전 주기의 BridgeA가 6000 미만이면서 (여유가 120 이상이거나 B가
+    RequestB와 Wants를 함께 만족하지 않음) 가운데 하나이다. B 쪽 태양광 조건은 SolarOnB가 꺼짐, WindowB가 참, 또는 여유가 120 이상이면서 (SolarOnA가 꺼짐, WindowA가 참, SolarSpare가 120 이상, 직전 주기의 BridgeA가 6000 미만 가운데 하나) 가운데 하나이다. 이 모두가 맞으면 이번 주기에도
+    RelayA가 붙어 있다.
+CHG-P80-A:
+  digest: 936d71cce59781f1
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 직전 주기에 A가 쉬는 중이었고, 이번 주기에 A의 태양광 모드가 켜져 있고, 예약 시간 밖이고, 우선이 아니고, 직전 주기의 SunCount가 599 미만이었으면, 이번 주기에 A 릴레이는 떨어져 있다.
+  note: '의심으로 적힌 것: 이번 주기의 SolarSpare는 따지지 않아, 직전 SunCount가 599 이상이고 이번 주기에 남는 전기가 60 dA 미만으로 떨어진 때는 이 식이 막지 않는다.'
+CHG-P80-B:
+  digest: e71737a4968d2853
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 커넥터 A의 식(CHG-P80-A)에서 A와 B를 서로 바꾼 식과 같다. 직전 주기에 A가 쉬는 중이었고, 이번 주기에 A의 태양광 모드가 켜져 있고, 예약 시간 밖이고, 우선이 아니고, 직전 주기의 SunCount가 599 미만이었으면, 이번 주기에 A 릴레이는 떨어져 있다.
+CHG-P81-A:
+  digest: e32ab51f2251c15e
+  verdict: match
+  by: back-translator 에이전트
+  back: '이번 주기에 A가 예약 시간 안이고, 이번 주기 A의 릴레이가 붙어 있고 직전 주기에는 떨어져 있었으며(막 붙음), 이번 주기가 전류를 둘로 나눌 때(Both: 두 릴레이가 모두 붙어 있거나, 한쪽이 붙어 있고 다른 쪽의 JoinLeft가 1 이상 10 이하)가 아니면, 이번 주기 BaseA(온도로 낮추기 전의 전류)는 CableA와 [집 한도(이번
+    주기 HomeLimit이 100 이상이면 그 값, 100 미만이면 200)에서 이번 주기 HomeLoad(정상 범위 0 이상 1000 이하가 아니면 직전 주기 LastLoad)를 뺀 값] 가운데 작은 값과 정확히 같다.'
+  note: '의심으로 적힌 것: 실제로 차에 알리는 OfferA가 아니라 내부 값 BaseA만 정한다.'
+CHG-P81-B:
+  digest: 7a3083d200f43283
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: '커넥터 A의 역번역에서 A와 B를 서로 바꾼 것과 같다. A의 역번역: 이번 주기에 A가 예약 시간 안이고, 이번 주기 A의 릴레이가 붙어 있고 직전 주기에는 떨어져 있었으며(막 붙음), 이번 주기가 전류를 둘로 나눌 때(Both: 두 릴레이가 모두 붙어 있거나, 한쪽이 붙어 있고 다른 쪽의 JoinLeft가 1 이상 10 이하)가 아니면, 이번
+    주기 BaseA(온도로 낮추기 전의 전류)는 CableA와 [집 한도(이번 주기 HomeLimit이 100 이상이면 그 값, 100 미만이면 200)에서 이번 주기 HomeLoad(정상 범위 0 이상 1000 이하가 아니면 직전 주기 LastLoad)를 뺀 값] 가운데 작은 값과 정확히 같다.'
+CHG-P82-A:
+  digest: 6fa3089006e59b82
+  verdict: match
+  by: back-translator 에이전트
+  back: 모든 주기에서 다음 두 가지가 함께 성립한다. 첫째, 직전 주기와 이번 주기에 모두 RelayA가 참이고, 집 한도(HomeLimit이 100 이상이면 그 값, 100 미만이면 200)에서 집 부하(HomeOk이면 이번 HomeLoad, 아니면 직전 주기의 LastLoad)를 뺀 값이 120 dA 이상이며, 직전 주기의 OfferA가 60 dA
+    이상이었으면, 이번 주기의 OfferA도 60 dA 이상이다. 둘째, 이번 주기의 JoinLeftB가 0보다 크면 JoinLeftB는 이번 주기의 RefillLeftB 이상이다.
+  note: '의심으로 적힌 것: 서로 다른 두 성질(A의 전류 하한과 B의 붙을 차례)이 한 ID에 묶여 있다. 직전 OfferA가 60 미만이었거나 A가 이번 주기에 새로 붙은 경우는 보장하지 않는다. JoinLeftB가 0이면 RefillLeftB가 남아 있어도 둘째 식은 아무것도 요구하지 않으므로, 10분이 남은 채 B가 붙는 것을 이 식만으로는 막지
+    못한다. 여유 계산에 BadCount가 없어, 센서 이상이 60초를 넘어 Room이 0이 된 때에도 마지막 정상값으로 계산한다.'
+CHG-P82-B:
+  digest: 41dae3aaec9555c7
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P82-A)에서 A와 B를 서로 바꾼 식과 같다. 모든 주기에서 다음 두 가지가 함께 성립한다. 첫째, 직전 주기와 이번 주기에 모두 RelayA가 참이고, 집 한도(HomeLimit이 100 이상이면 그 값, 100 미만이면 200)에서 집 부하(HomeOk이면 이번 HomeLoad, 아니면 직전 주기의 LastLoad)를
+    뺀 값이 120 dA 이상이며, 직전 주기의 OfferA가 60 dA 이상이었으면, 이번 주기의 OfferA도 60 dA 이상이다. 둘째, 이번 주기의 JoinLeftB가 0보다 크면 JoinLeftB는 이번 주기의 RefillLeftB 이상이다.
+CHG-P83-A:
+  digest: 9cb1a93ec8717492
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 첫째, 이번 주기에 A의 태양광 모드가 켜져 있고 A가 예약 시간 밖이고, A와 B 모두 우선이 아니고, B는 태양광 모드가 꺼져 있거나 예약 시간 안이고, A 릴레이가 붙어 있고, 집 한도(HomeLimit, 100 미만이면 200)에서 집 전류(센서가 정상이면 HomeLoad, 아니면 직전 주기의 LastLoad)를 뺀 값이 120 dA 미만이면,
+    B 릴레이는 떨어져 있다. 둘째, 이번 주기에 JoinLeftA가 0보다 크면 A의 시작 요청이 살아 있고 JoinLeftA는 RefillLeftA 이상이다.
+  note: '의심으로 적힌 것: 서로 관련 없어 보이는 두 성질이 한 ID에 묶여 있다. 센서 이상이 60초를 넘으면 Room 정의(0)와 여유 계산이 다르다.'
+CHG-P83-B:
+  digest: 1c554125a12261f3
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 커넥터 A의 식(CHG-P83-A)에서 A와 B를 서로 바꾼 식과 같다. 첫째, 이번 주기에 A의 태양광 모드가 켜져 있고 A가 예약 시간 밖이고, A와 B 모두 우선이 아니고, B는 태양광 모드가 꺼져 있거나 예약 시간 안이고, A 릴레이가 붙어 있고, 집 한도(HomeLimit, 100 미만이면 200)에서 집 전류(센서가 정상이면 HomeLoad,
+    아니면 직전 주기의 LastLoad)를 뺀 값이 120 dA 미만이면, B 릴레이는 떨어져 있다. 둘째, 이번 주기에 JoinLeftA가 0보다 크면 A의 시작 요청이 살아 있고 JoinLeftA는 RefillLeftA 이상이다.
+CHG-P84-A:
+  digest: acbb5c60f315e197
+  verdict: match
+  by: back-translator 에이전트
+  back: 직전 주기와 이번 주기에 모두 A의 시작 요청이 살아 있으면, 이번 주기의 BridgeA는 직전 주기의 값 이상이다.
+  note: '의심으로 적힌 것: 줄지 않는다고만 하고, 언제 늘거나 0이 되는지는 말하지 않는다. 한 주기 안에 요청이 끝나고 새로 시작된 경우에도 0으로 되돌릴 수 없다.'
+CHG-P84-B:
+  digest: fb5887ef7c714756
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P84-A)에서 A와 B를 서로 바꾼 식과 같다. 직전 주기와 이번 주기에 모두 A의 시작 요청이 살아 있으면, 이번 주기의 BridgeA는 직전 주기의 값 이상이다.
+CHG-P85-A:
+  digest: bf18b18f85ea96a6
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기에 SolarOnA가 참이고 WindowA와 UrgentA가 거짓이고 CardId가 0이며, SolarSpare가 60 미만이거나 직전 주기의 SunCount가 599 미만이고, 직전 주기에 RequestA가 참이고 RelayA, ServedA, LockA, BeganA가 모두 거짓이고 JoinLeftA가 0이었다고 하자. 여기에 이번
+    주기의 CardMinA가 0이면 CardDayA가 864001이고, 0이 아니면 CardMinA가 1440이면, 이번 주기에 UserA가 0이고 RequestA가 거짓이다.
+  note: '의심으로 적힌 것: ArmedA를 예외로 두지 않으므로, 시작 버튼까지 눌러 걸어 둔 카드도 지워진다. 이는 ArmedA의 설명(차를 뽑을 때까지 인증을 지우지 않음)과 맞지 않는다. 리더에 어떤 카드든 대고 있으면 이 식은 아무것도 말하지 않는다. CardMinA 1440은 설명상 카드를 댄 적이 없는 때의 값이기도 하다.'
+CHG-P85-B:
+  digest: 7b3b0a0222ccf099
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P85-A)에서 A와 B를 서로 바꾼 식과 같다. 이번 주기에 SolarOnA가 참이고 WindowA와 UrgentA가 거짓이고 CardId가 0이며, SolarSpare가 60 미만이거나 직전 주기의 SunCount가 599 미만이고, 직전 주기에 RequestA가 참이고 RelayA, ServedA, LockA, BeganA가
+    모두 거짓이고 JoinLeftA가 0이었다고 하자. 여기에 이번 주기의 CardMinA가 0이면 CardDayA가 864001이고, 0이 아니면 CardMinA가 1440이면, 이번 주기에 UserA가 0이고 RequestA가 거짓이다.
+CHG-P86-A:
+  digest: 8c3f631cec19ecd8
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기에 A가 잠겨 있거나(LockA) BeganA가 참이면, 이번 주기에 ServedA도 참이다.
+  note: '의심으로 적힌 것: ServedA는 인증이 지워지면 거짓이라고 되어 있으므로, 인증이 지워진 주기에는 잠금도 풀려 있고 BeganA도 거짓이어야 한다는 뜻이 된다.'
+CHG-P86-B:
+  digest: c4f435af7bdce0b7
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P86-A)에서 A와 B를 서로 바꾼 식과 같다. 이번 주기에 A가 잠겨 있거나(LockA) BeganA가 참이면, 이번 주기에 ServedA도 참이다.
+CHG-P87-A:
+  digest: 26f699383ddde147
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기에 SolarOnA가 참이고 WindowA와 PrioA가 거짓이고 RelayA가 참이며, 집 한도(HomeLimit이 100 이상이면 그 값, 미만이면 200)에서 집 부하(HomeOk이면 HomeLoad, 아니면 직전 주기의 LastLoad)를 뺀 값이 120 미만이라고 하자. 또 RequestB가 참이고 CarB가 Wants이고 FaultB가
+    NoFault이고 RefillLeftB가 0이며, 직전 주기에 RelayB가 참이었거나, SunOnB가 거짓이면서 직전 주기에 RestingB가 아니었거나 RestDoneB라고 하자. 그러면 이번 주기의 SolarSpare가 60 이상이다.
+  note: '의심으로 적힌 것: 제어 결과가 아니라 입력인 SolarSpare를 결론에 두었으므로, 실제로는 SolarSpare가 60 미만이면 이 조건에서 RelayA가 참일 수 없다는 뜻이다. 우선 여부를 UrgentA가 아니라 PrioA로 가른다. 직전 주기에 RelayB가 참이었으면 SunOnB인지는 따지지 않는다.'
+CHG-P87-B:
+  digest: d55931a940cdff69
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P87-A)에서 A와 B를 서로 바꾼 식과 같다. 이번 주기에 SolarOnA가 참이고 WindowA와 PrioA가 거짓이고 RelayA가 참이며, 집 한도(HomeLimit이 100 이상이면 그 값, 미만이면 200)에서 집 부하(HomeOk이면 HomeLoad, 아니면 직전 주기의 LastLoad)를 뺀 값이 120 미만이라고
+    하자. 또 RequestB가 참이고 CarB가 Wants이고 FaultB가 NoFault이고 RefillLeftB가 0이며, 직전 주기에 RelayB가 참이었거나, SunOnB가 거짓이면서 직전 주기에 RestingB가 아니었거나 RestDoneB라고 하자. 그러면 이번 주기의 SolarSpare가 60 이상이다.
+CHG-P88-A:
+  digest: 078cbe097b94cebd
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기에 RelayA와 RelayB가 모두 참이고 PrioA가 참이면, 다음 가운데 적어도 하나이다. OfferA가 OfferB의 2배 이상이거나, OfferA가 CableA와 같거나, OfferA가 HeatCapA와 같거나, 직전 주기에 RelayA가 참이었고 BaseA가 직전 주기의 BaseA보다 정확히 1 dA 크며 OfferB가 60
+    이하이다.
+  note: '의심으로 적힌 것: OfferA가 케이블이나 온도 한계와 같으면 OfferB의 크기는 전혀 제한되지 않는다. 전류를 올리는 중이면 OfferB가 60 이하인 한 2배가 되지 않아도 허용된다.'
+CHG-P88-B:
+  digest: 6e523cda8edf9e81
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P88-A)에서 A와 B를 서로 바꾼 식과 같다. 이번 주기에 RelayA와 RelayB가 모두 참이고 PrioA가 참이면, 다음 가운데 적어도 하나이다. OfferA가 OfferB의 2배 이상이거나, OfferA가 CableA와 같거나, OfferA가 HeatCapA와 같거나, 직전 주기에 RelayA가 참이었고 BaseA가
+    직전 주기의 BaseA보다 정확히 1 dA 크며 OfferB가 60 이하이다.
+CHG-P89-A:
+  digest: 1b7e3b6e4442a293
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기에 RelayA와 PrioA가 모두 참이면, 다음 가운데 적어도 하나이다. OfferA가 CableA와 같거나, HeatCapA와 같거나, 직전 주기에 RelayA가 참이었고 BaseA가 직전 주기의 BaseA보다 정확히 1 dA 크거나, Both가 거짓이고 OfferA가 60이거나, 여유에 따른 조건을 만족한다. 여유에 따른 조건은 Both가
+    참이면 OfferA의 3배가 여유의 2배 이상인 것이고, Both가 거짓이면 OfferA가 여유와 같은 것이다. 여유는 집 한도(HomeLimit이 100 이상이면 그 값, 미만이면 200)에서 집 부하(HomeOk이면 HomeLoad, 아니면 직전 주기의 LastLoad)를 뺀 값이다.
+  note: '의심으로 적힌 것: Both가 거짓일 때 OfferA가 60이면 여유가 커도 까닭을 묻지 않고 허용한다. 새로 붙은 첫 주기를 위한 예외라면 직전 주기의 RelayA가 거짓이었다는 조건이 없어 넓다. Both가 참일 때는 여유의 3분의 2 이상이라는 하한만 있고 상한이 없다.'
+CHG-P89-B:
+  digest: 28c94096ed9c59bf
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P89-A)에서 A와 B를 서로 바꾼 식과 같다. 이번 주기에 RelayA와 PrioA가 모두 참이면, 다음 가운데 적어도 하나이다. OfferA가 CableA와 같거나, HeatCapA와 같거나, 직전 주기에 RelayA가 참이었고 BaseA가 직전 주기의 BaseA보다 정확히 1 dA 크거나, Both가 거짓이고 OfferA가
+    60이거나, 여유에 따른 조건을 만족한다. 여유에 따른 조건은 Both가 참이면 OfferA의 3배가 여유의 2배 이상인 것이고, Both가 거짓이면 OfferA가 여유와 같은 것이다. 여유는 집 한도(HomeLimit이 100 이상이면 그 값, 미만이면 200)에서 집 부하(HomeOk이면 HomeLoad, 아니면 직전 주기의 LastLoad)를 뺀
+    값이다.
+CHG-P9-A:
+  digest: 2e3010cb21b8d54a
+  verdict: match
+  by: back-translator 에이전트
+  back: 이번 주기에 A의 차가 Full이면 A에 전기가 통하지 않고 표시등은 Done이다.
+  note: '의심으로 적힌 것: 충전한 적이 없거나 인증 카드가 없어도, 꽂을 때부터 Full이면 Done이다. CHG-022와 함께 맞으려면 Full일 때 Finished가 늘 참이어야 하는데, 그것을 정하는 계약은 이 pack에 보이지 않는다.'
+CHG-P9-B:
+  digest: 6ef6f39f796b1b09
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 이번 주기에 A의 차가 Full이면 A에 전기가 통하지 않고 표시등은 Done이다.
+  note: 커넥터 A의 식과 이름의 A, B만 맞바꾼 것임을 기계로 대조함. back은 A의 역번역이다
+CHG-P90-A:
+  digest: c84aca97c00017c7
+  verdict: match
+  by: back-translator 에이전트
+  back: 직전 주기에 PrioA와 RelayA가 모두 참이었고, 이번 주기에 LeakA가 거짓이고, TempA가 900(90.0도) 이하이고, CarA가 Wants이고, HomeOk이고, 집 한도(HomeLimit이 100 이상이면 그 값, 미만이면 200)에서 HomeLoad를 뺀 값이 60 이상이고, OverTripA가 거짓이고, PrioBtnB가 눌려
+    있지 않으며, CardId가 직전 주기의 UserA와 다르면, 이번 주기에 RelayA와 PrioA가 모두 참이다.
+  note: '의심으로 적힌 것: B의 우선 버튼은 받아들여지는지(PrioTapB)와 관계없이 눌려 있기만 하면 조건에서 빠지므로, 계속 누르고 있는 동안은 아무것도 보장하지 않는다. 정지 버튼, 예약 시간, 태양광은 조건에 없으므로 이런 것이 바뀌어도 충전과 우선이 이어져야 한다는 뜻이 된다. 센서가 이상한 동안은 다루지 않는다.'
+CHG-P90-B:
+  digest: e8f8134ae64d452f
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P90-A)에서 A와 B를 서로 바꾼 식과 같다. 직전 주기에 PrioA와 RelayA가 모두 참이었고, 이번 주기에 LeakA가 거짓이고, TempA가 900(90.0도) 이하이고, CarA가 Wants이고, HomeOk이고, 집 한도(HomeLimit이 100 이상이면 그 값, 미만이면 200)에서 HomeLoad를 뺀
+    값이 60 이상이고, OverTripA가 거짓이고, PrioBtnB가 눌려 있지 않으며, CardId가 직전 주기의 UserA와 다르면, 이번 주기에 RelayA와 PrioA가 모두 참이다.
+CHG-P91-A:
+  digest: cadfce63d3fc81e1
+  verdict: match
+  by: back-translator 에이전트
+  back: 모든 주기에서 다음 조건이 모두 맞으면 같은 주기에 RelayA와 PrioA가 모두 참이다. A는 이번 주기에 고장이 없고(NoFault), 리셋을 기다리지 않고, 차가 Wants이고, UserA가 0이 아니며, 직전 주기에는 AwaitingA가 참, NeedTapA가 거짓이었고, 우선 버튼은 이번에 눌려 있으나 직전에는 눌려 있지 않았다(pre(PrioSeenA)가
+    거짓). 이번 주기에 대고 있는 카드가 없고(CardId가 0), 두 커넥터의 시작과 정지 버튼, B의 우선 버튼이 모두 눌려 있지 않다. HomeOk가 참이고, 집 한도(HomeLimit이 100 이상이면 그 값, 100 미만이면 200)에서 이번 HomeLoad를 뺀 값이 60 dA 이상이며, 직전 주기에 RelayB가 거짓이었고 이번 주기에 CanB도
+    거짓이다.
+  note: '의심으로 적힌 것: 조건이 매우 좁다. B가 직전 주기에 충전 중이었거나 이번에 충전할 수 있는 경우, 카드를 대고 있거나 다른 버튼이 함께 눌린 경우, 직전에 NeedTapA가 참이었지만 카드를 다시 댄 경우에는 우선 버튼의 효과를 보장하지 않는다. UserA는 직전 값이 아니라 이번 주기의 값이다.'
+CHG-P91-B:
+  digest: 993d74b999b1a761
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P91-A)에서 A와 B를 서로 바꾼 식과 같다. 모든 주기에서 다음 조건이 모두 맞으면 같은 주기에 RelayA와 PrioA가 모두 참이다. A는 이번 주기에 고장이 없고(NoFault), 리셋을 기다리지 않고, 차가 Wants이고, UserA가 0이 아니며, 직전 주기에는 AwaitingA가 참, NeedTapA가 거짓이었고,
+    우선 버튼은 이번에 눌려 있으나 직전에는 눌려 있지 않았다(pre(PrioSeenA)가 거짓). 이번 주기에 대고 있는 카드가 없고(CardId가 0), 두 커넥터의 시작과 정지 버튼, B의 우선 버튼이 모두 눌려 있지 않다. HomeOk가 참이고, 집 한도(HomeLimit이 100 이상이면 그 값, 100 미만이면 200)에서 이번 HomeLoad를
+    뺀 값이 60 dA 이상이며, 직전 주기에 RelayB가 거짓이었고 이번 주기에 CanB도 거짓이다.
+CHG-P92-A:
+  digest: 9d49b9b776722250
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 이번 주기에 A의 차가 Full이거나 NoCar이면 A의 우선은 걸려 있지 않다. 또 이번 주기에 A의 우선이 걸려 있으면 A의 시작 요청이 살아 있다.
+  note: '의심으로 적힌 것: 차가 NotReady일 때는 우선이 걸려 있어도 된다.'
+CHG-P92-B:
+  digest: a08f3e428911bc1f
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 커넥터 A의 식(CHG-P92-A)에서 A와 B를 서로 바꾼 식과 같다. 이번 주기에 A의 차가 Full이거나 NoCar이면 A의 우선은 걸려 있지 않다. 또 이번 주기에 A의 우선이 걸려 있으면 A의 시작 요청이 살아 있다.
+CHG-P93-A:
+  digest: fea4e170c3983152
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: A의 우선이 직전 주기에는 걸려 있지 않았고 이번 주기에 걸려 있으면, 이번 주기에 A의 우선 버튼이 눌려 있고, 직전 주기의 PrioSeenA는 거짓이었고, 이번 주기의 UserA는 0이 아니다.
+  note: '의심으로 적힌 것: 새로 걸리기 위한 필요조건만 말한다. PrioTapA 정의에 있는 시작 요청, 시작 누름, 예약 대기 조건은 들어 있지 않다.'
+CHG-P93-B:
+  digest: 260d21f04b904f93
+  verdict: match
+  by: back-translator 에이전트(그 뒤 바뀐 설명과 까닭은 작성자 확인)
+  back: 커넥터 A의 식(CHG-P93-A)에서 A와 B를 서로 바꾼 식과 같다. A의 우선이 직전 주기에는 걸려 있지 않았고 이번 주기에 걸려 있으면, 이번 주기에 A의 우선 버튼이 눌려 있고, 직전 주기의 PrioSeenA는 거짓이었고, 이번 주기의 UserA는 0이 아니다.
+CHG-P94-A:
+  digest: a422c09a97e07703
+  verdict: match
+  by: back-translator 에이전트
+  back: 모든 주기에서 다음 두 가지가 함께 성립한다. 첫째, 이번 주기에 PrioA, RelayA, RelayB가 모두 참이면, 집 한도(HomeLimit이 100 이상이면 그 값, 100 미만이면 200)에서 집 부하(HomeOk이면 이번 HomeLoad, 아니면 직전 주기의 LastLoad)를 뺀 값이 180 dA 이상이거나, 그 값에서 이번 OfferA를
+    더 뺀 나머지가 60 dA 이상이다. 둘째, 이번 주기의 JoinLeftA가 0보다 크면 JoinLeftA는 이번 주기의 RefillLeftA 이상이다.
+  note: '의심으로 적힌 것: 서로 다른 두 성질이 한 ID에 묶여 있다. 정의 SpareOkB는 A가 받을 수 있는 최대 전류(TopA)를 빼지만 이 식은 지금의 OfferA를 빼므로 더 약하다. A의 전류가 아직 오르는 중이라 OfferA가 작으면 SpareOkB가 거짓인데 B가 붙어 있어도 통과할 수 있다. JoinLeftA가 0이면 RefillLeftA가
+    남아 있어도 둘째 식은 아무것도 요구하지 않는다. 여유 계산에 BadCount가 없어 센서 이상이 60초를 넘은 때에도 마지막 정상값으로 계산한다. 정의 대조(CHG-008의 CapA/CapB가 쓰는 TakeA/TakeB, FollowCapA/FollowCapB, TopA/TopB): 계산식과 설명은 A와 B 모두 일치한다. 다만 TakeA/TakeB
+    설명의 ''이번 주기의 Offer와 같다'', FollowCapA/FollowCapB 설명의 ''1초 동안에만 생기는 일''과 ''우선 쪽이 붙는 주기에 이 커넥터는 끊긴다''는 해당 정의식에 없는 주장이라 이 식만으로 확인되지 않는다. TopA/TopB 설명의 ''새로 붙으면''도 식에서는 직전 주기에 릴레이가 떨어져 있었다는 조건뿐이며, 이번 주기에
+    붙는지는 보지 않는다.'
+CHG-P94-B:
+  digest: 03ae462ea434fdaa
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P94-A)에서 A와 B를 서로 바꾼 식과 같다. 모든 주기에서 다음 두 가지가 함께 성립한다. 첫째, 이번 주기에 PrioA, RelayA, RelayB가 모두 참이면, 집 한도(HomeLimit이 100 이상이면 그 값, 100 미만이면 200)에서 집 부하(HomeOk이면 이번 HomeLoad, 아니면 직전 주기의 LastLoad)를
+    뺀 값이 180 dA 이상이거나, 그 값에서 이번 OfferA를 더 뺀 나머지가 60 dA 이상이다. 둘째, 이번 주기의 JoinLeftA가 0보다 크면 JoinLeftA는 이번 주기의 RefillLeftA 이상이다.
+CHG-P95-A:
+  digest: 91f67d4f9925cd22
+  verdict: match
+  by: back-translator 에이전트
+  back: 모든 주기에서 PrioA와 PrioB가 함께 참인 일이 없고, 같은 주기에 NeedResetA가 참이면 PrioA는 거짓이다.
+  note: '의심으로 적힌 것: NeedResetB와 PrioB의 관계는 이 식에 없으므로 B쪽 식이 따로 있어야 한다.'
+CHG-P95-B:
+  digest: 7ca89804226be1d2
+  verdict: match
+  by: back-translator 에이전트(A), 기계 대조(B)
+  back: 커넥터 A의 식(CHG-P95-A)에서 A와 B를 서로 바꾼 식과 같다. 모든 주기에서 PrioA와 PrioB가 함께 참인 일이 없고, 같은 주기에 NeedResetA가 참이면 PrioA는 거짓이다.

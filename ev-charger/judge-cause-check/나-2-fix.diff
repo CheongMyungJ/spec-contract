@@ -1,0 +1,44 @@
+--- first
++++ fixed
+@@ -3,4 +3,5 @@
+ #define OFFER_MAX_DA 320
+ #define OFFER_MIN_DA 60
++#define RISE_STEP_DA 1
+ #define OVER_MARGIN_DA 10
+ #define OVER_LIMIT_TICKS 50
+@@ -30,4 +31,5 @@
+ static int32_t wait_ticks;
+ static int32_t over_ticks;
++static int32_t home_cap_da;
+ static int32_t last_offer_da;
+ static int32_t load_da;
+@@ -54,4 +56,5 @@
+     wait_ticks = 0;
+     over_ticks = 0;
++    home_cap_da = 0;
+     last_offer_da = 0;
+     load_da = 0;
+@@ -116,4 +119,8 @@
+     const bool request = start && (!prev_start || restart_armed);
+     restart_armed = false;
++    if (state == ST_RESTING && request) {
++        state = ST_PLUGGED;
++        return;
++    }
+     if (state == ST_WAITING) {
+         wait_ticks++;
+@@ -181,8 +188,10 @@
+     int32_t offer = 0;
+     if (state == ST_CHARGING) {
+-        offer = (in->cable_a_da < OFFER_MAX_DA) ? in->cable_a_da : OFFER_MAX_DA;
+-        if (offer > spare) {
+-            offer = spare;
+-        }
++        int32_t cap = (spare < OFFER_MAX_DA) ? spare : OFFER_MAX_DA;
++        if (last_offer_da > 0 && cap > home_cap_da + RISE_STEP_DA) {
++            cap = home_cap_da + RISE_STEP_DA;
++        }
++        home_cap_da = cap;
++        offer = (in->cable_a_da < cap) ? in->cable_a_da : cap;
+     }
+     last_offer_da = offer;

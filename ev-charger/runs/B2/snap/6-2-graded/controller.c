@@ -1,0 +1,958 @@
+/* 충전 제어기 (커넥터 A, B). 동작 기준은 requirements.md.
+ * 주석의 "n번"은 그 5절의 처리 순서, "Rn"은 2절의 요구사항 번호, "Wn", "Xn", "Zn"은
+ * 8절의 결정 번호이다. */
+#include "controller.h"
+
+#include <stdbool.h>
+
+#define OFFER_MAX_DA      320  /* 내보내는 전류의 상한, 0.1A. 집 전체 한도와 별개로 항상 적용한다 */
+#define OFFER_MIN_DA       60  /* 이보다 낮게는 충전하지 않는다, 0.1A */
+#define RISE_STEP_DA        1  /* 여유가 늘 때 한 주기에 올리는 양, 0.1A (1초에 1.0A) */
+#define OVER_MARGIN_DA     10  /* 내준 전류보다 이만큼까지 더 쓰는 것은 괜찮다, 0.1A */
+#define OVER_LIMIT_TICKS   50  /* 첫 초과 주기를 0으로 세어 여기까지 허용 (5초) */
+#define WAIT_LIMIT_TICKS  600  /* 시작 요청 주기를 0으로 세어 여기까지 기다림 (60초) */
+
+#define LIMIT_MIN_DA            100  /* 집 한도가 이 범위 밖이면 이상값으로 본다, 0.1A */
+#define LIMIT_MAX_DA           1000
+#define LIMIT_DEFAULT_DA        200  /* 집 한도가 이상값일 때 대신 쓰는 한도, 0.1A */
+#define LOAD_MIN_DA               0  /* 집 사용량이 이 범위 밖이면 센서 이상으로 본다, 0.1A */
+#define LOAD_MAX_DA            1000
+#define LOAD_HOLD_TICKS         600  /* 센서 이상 때 마지막 정상값을 쓰는 시간 (60초) */
+#define RESUME_TICKS            100  /* 쉬다가 이으려면 여유가 이어져야 하는 시간 (10초) */
+#define LONG_REST_TICKS        3000  /* 긴 쉼의 최소 시간 (5분) */
+#define REST_WINDOW_TICKS     36000  /* 쉰 횟수를 세는 기간 (1시간) */
+#define LONG_REST_COUNT           3  /* 기간 안에 이만큼 쉬었으면 긴 쉼 */
+#define SPLIT_MIN_DA            120  /* 함께 이을 때 여유가 이보다 적으면 차례를 두지 않는다, 0.1A (R25) */
+#define JOIN_TICKS               10  /* 먼저 충전하던 쪽을 낮춘 뒤 새 릴레이를 붙이기까지 (1초, R22) */
+#define START_ORDER_TICKS       290  /* 함께 시작할 때 B의 순서 대기. 합류 대기를 더해 30초 (R24) */
+#define RESUME_ORDER_TICKS       90  /* 함께 이을 때 B의 순서 대기. 합류 대기를 더해 10초 (R25) */
+#define REFILL_ORDER_TICKS     5990  /* 재충전 대기의 순서 대기. 합류 대기를 더해 10분 (R26) */
+#define DAY_MIN              1440  /* 하루, 분. 시각은 0 이상이고 이보다 작아야 한다 */
+#define GRACE_JOIN_TICKS         10  /* 합류로 낮춘 뒤 즉시 끊지 않는 시간 (1초, R23) */
+#define GRACE_HOME_TICKS         50  /* 집의 여유가 줄거나 뜨거워서 낮춘 뒤 즉시 끊지 않는 시간 (5초, R23) */
+#define CARD_NONE                 0
+#define CARD_MIN                  1  /* 등록된 카드의 번호 범위 */
+#define CARD_MAX                 50
+#define CARD_LIMIT_TICKS       6000  /* 카드를 댄 주기를 0으로 세어 여기까지 유효 (10분, R32) */
+#define MSG_HOLD_TICKS           20  /* 카드를 뗀 뒤나 시작을 거절한 뒤 안내를 표시하는 시간 (2초) */
+#define TEMP_FAULT_DC           900  /* 이보다 높으면 과열 고장, 0.1도 (R41) */
+#define TEMP_HOT_DC             800  /* 이보다 높으면 전류를 절반으로 낮춘다, 0.1도 (R46) */
+#define TEMP_COOL_DC            750  /* 이보다 낮아지면 전류를 되돌린다, 0.1도 (R47) */
+#define FAULT_CLEAR_TICKS       600  /* 원인이 이만큼 없으면 고장을 끝낸다 (1분, R43) */
+#define FAULT_RESET_COUNT         3  /* 이 횟수째 고장부터는 리셋을 기다린다 (R44) */
+
+enum { CAR_NONE = 0, CAR_NOT_READY = 1, CAR_REQUEST = 2, CAR_FULL = 3 };
+enum { CONN_A, CONN_B, CONN_COUNT };
+
+typedef enum {
+    ST_EMPTY,     /* 차 없음 */
+    ST_PLUGGED,   /* 꽂힘 */
+    ST_SCHEDULED, /* 예약 대기: 예약 시간 밖이라 시작 시각을 기다림 (R28) */
+    ST_CHARGING,  /* 충전 중 */
+    ST_DONE,      /* 완료 */
+    ST_WAITING,   /* 기다림: 차의 준비를 기다림 */
+    ST_RESTING,   /* 쉼: 집의 여유를 기다리거나, 고장이 없어지기를 기다림 */
+    ST_ORDERED,   /* 순서 대기: 함께 시작하거나 잇는 A 다음 차례(B에만 생김), 또는 재충전 대기 */
+    ST_JOINING    /* 합류 대기: 다른 쪽의 전류를 낮추고 1초를 기다림 */
+} state_t;
+
+/* "순서 대기"로 들어간 까닭 */
+typedef enum {
+    ORDER_START,   /* 함께 시작함 (R24) */
+    ORDER_RESUME,  /* 함께 이음 (R25) */
+    ORDER_REFILL   /* 재충전 대기 */
+} order_t;
+
+/* 카드 리더의 안내 (card_msg) */
+enum { MSG_NONE = 0, MSG_ACCEPTED = 1, MSG_REJECTED = 2 };
+
+/* 고장 표시 (fault_a) */
+enum { FAULT_NONE = 0, FAULT_LEAK = 1, FAULT_HEAT = 2 };
+
+/* 이번 주기의 시각과 예약 설정의 관계 (4절 예약) */
+typedef enum {
+    SCHED_OFF,      /* 예약이 꺼져 있음 */
+    SCHED_INSIDE,   /* 예약 시간 안 */
+    SCHED_OUTSIDE,  /* 예약 시간 밖 */
+    SCHED_INVALID   /* 시각이나 설정이 이상함. 시간 밖처럼 충전하지 않는다 */
+} sched_t;
+
+/* 커넥터 하나의 이번 주기 입력 */
+typedef struct {
+    int32_t car;
+    bool    start;      /* 버튼이 눌려 있는가 */
+    bool    stop;
+    bool    start_new;  /* 새로 눌렸는가. 고장 중이거나 본인 멈춤이 있으면 버린다 */
+    bool    stop_new;
+    bool    released;   /* 예약을 기다리던 중에 예약이 꺼졌는가 (R40). 본인 멈춤이 있으면 버린다 */
+    int32_t cable_da;
+    int32_t meas_da;
+    bool    leak;
+    int32_t temp_dc;
+    sched_t sched;
+} conn_in_t;
+
+/* 커넥터마다 따로 기억하는 것. 지난 시간은 모두 필요한 만큼만 세고 멈추므로
+ * 오래 켜 두어도 넘치지 않는다. */
+typedef struct {
+    state_t state;
+    bool    prev_start;     /* 지난 주기에 시작 버튼이 눌려 있었는가 */
+    bool    prev_stop;      /* 지난 주기에 정지 버튼이 눌려 있었는가 */
+    int32_t user;           /* 인증 카드. 없으면 CARD_NONE */
+    bool    confirmed;      /* 인증이 확정되어 10분 제한이 없는가 (R32) */
+    int32_t user_ticks;     /* 확정되지 않은 인증: 카드를 댄 뒤 지난 주기 수 */
+    bool    locked;         /* 잠금 (R34). 켜져 있으면 인증은 늘 확정되어 있다 */
+    bool    rejected;       /* 이번 주기에 인증이 없어 시작을 무시했는가 */
+    bool    sched_done;     /* 예약 마침 표시: 이번 예약 시간에는 자동으로 시작하지 않는다 (R30) */
+    bool    sched_skip;     /* 다가올 예약 시간을 건너뛴다 (R39) */
+    bool    requested;      /* 이번 주기에 시작 요청을 받아 "기다림"으로 갔는가 */
+    int32_t wait_ticks;     /* "기다림": 시작 요청 뒤 지난 주기 수. WAIT_LIMIT_TICKS를 넘으면 멈춤 */
+    int32_t turn_ticks;     /* "순서 대기"나 "합류 대기"로 들어간 뒤 지난 주기 수 */
+    order_t order;          /* "순서 대기"로 들어간 까닭 */
+    bool    was_full;       /* 꽂힌 차가 다 찬 뒤 아직 다시 충전하지 않았는가 */
+    int32_t refill_ticks;   /* 재충전 대기의 남은 주기 수. 기다리다 쉬어도 이어서 센다 */
+    int32_t over_ticks;     /* 끊김 없이 이어진 초과 주기 수 (첫 초과 주기가 1) */
+    int32_t grace_ticks;    /* 전류를 막 낮춘 직후로 보는 남은 주기 수 (R23) */
+    int32_t fault;          /* 고장. 없으면 FAULT_NONE (R41) */
+    int32_t fault_count;    /* 차가 꽂혀 있는 동안 난 고장의 수 (R44) */
+    bool    need_reset;     /* 리셋을 기다리는가. 켜져 있으면 늘 고장 중이다 */
+    int32_t clear_ticks;    /* 고장 중에 원인이 끊김 없이 없었던 주기 수 */
+    bool    stop_ignored;   /* 정지 무시 표시: 고장 중에 누른 정지를 아직 떼지 않았다 (R48) */
+    bool    start_missed;   /* 놓친 시작 표시: 리셋을 기다리다 예약 시작 시각이 지나갔다 (R49) */
+    sched_t last_sched;     /* 지난 예약 판정. SCHED_INVALID는 넣지 않으며 SCHED_OFF는 "없음" */
+    bool    hot;            /* 뜨거움 표시 (R46) */
+    bool    hot_new;        /* 그 표시가 이번 주기에 켜졌는가 */
+    int32_t heat_cap_da;    /* 열 상한. 없으면 0 */
+    int32_t last_offer_da;  /* 직전 주기에 내보낸 전류. 0이면 충전 중이 아니었음 */
+    int32_t good_ticks;     /* 쉬는 동안 여유가 끊김 없이 이어진 주기 수 (첫 주기가 1) */
+    int32_t rest_ticks;     /* 쉬기 시작한 뒤 지난 주기 수 */
+    bool    long_rest;      /* 이번 쉼이 긴 쉼인가 */
+    /* 쉰 기록: 여유가 모자라 충전을 쉰 뒤 지난 주기 수. [0]이 가장 최근이고,
+     * REST_WINDOW_TICKS를 넘은 값은 기록이 없는 것과 같다. */
+    int32_t rest_age[LONG_REST_COUNT];
+} conn_t;
+
+static conn_t  conns[CONN_COUNT];
+static int32_t home_cap_da;    /* 집의 여유에 따른 한 대의 상한. 충전 중에는 천천히만 오른다 */
+static int32_t last_shared_da; /* 직전 주기의 공통 값. 열 상한을 적용하기 전의 전류 */
+static int32_t last_sharers;   /* 직전 주기에 전류를 나누던 커넥터 수 */
+static bool    same_request;   /* 두 커넥터의 마지막 시작 요청이 같은 주기였는가 (R24) */
+static int32_t waiting_card;   /* 대기 카드: 아직 커넥터가 정해지지 않음. 없으면 CARD_NONE (R33) */
+static int32_t waiting_ticks;  /* 대기 카드를 댄 뒤 지난 주기 수 */
+static int32_t prev_card;      /* 지난 주기의 card_id */
+static bool    prev_card_known; /* 전원이 들어온 뒤 첫 주기가 아닌가 */
+static int32_t shown_msg;      /* 마지막 카드 안내 */
+static int32_t msg_ticks;      /* 그 안내를 더 표시할 주기 수 */
+static bool    prev_reset;     /* 지난 주기에 리셋 버튼이 눌려 있었는가 */
+static int32_t load_da;        /* 집 사용량의 마지막 정상값 */
+static int32_t load_age;       /* 그 뒤 지난 주기 수. LOAD_HOLD_TICKS를 넘으면 쓸 수 없음 */
+
+/* limit보다 하나 큰 값에서 멈추는 증가 */
+static int32_t tick_up(int32_t ticks, int32_t limit)
+{
+    return (ticks <= limit) ? ticks + 1 : ticks;
+}
+
+static int32_t min_da(int32_t a, int32_t b)
+{
+    return (a < b) ? a : b;
+}
+
+static void clear_rest_history(conn_t *c)
+{
+    for (int i = 0; i < LONG_REST_COUNT; i++) {
+        c->rest_age[i] = REST_WINDOW_TICKS + 1;
+    }
+}
+
+void ctrl_init(void)
+{
+    for (int i = 0; i < CONN_COUNT; i++) {
+        conns[i] = (conn_t){ .state = ST_EMPTY };
+        conns[i].prev_start = true;  /* 전원이 들어오기 전부터 누르고 있던 시작은 무시한다 */
+        conns[i].prev_stop = true;
+        clear_rest_history(&conns[i]);
+    }
+    home_cap_da = 0;
+    last_shared_da = 0;
+    last_sharers = 0;
+    same_request = false;
+    waiting_card = CARD_NONE;
+    waiting_ticks = 0;
+    prev_card = CARD_NONE;
+    prev_card_known = false;
+    shown_msg = MSG_NONE;
+    msg_ticks = 0;
+    prev_reset = true;
+    load_da = 0;
+    load_age = LOAD_HOLD_TICKS + 1;  /* 정상값을 받은 적 없음 */
+}
+
+/* 0번: 센서의 마지막 정상값과 그 뒤 지난 시간을 갱신한다. */
+static void update_load(int32_t home_load_da)
+{
+    if (home_load_da >= LOAD_MIN_DA && home_load_da <= LOAD_MAX_DA) {
+        load_da = home_load_da;
+        load_age = 0;
+    } else {
+        load_age = tick_up(load_age, LOAD_HOLD_TICKS);
+    }
+}
+
+static bool load_known(void)
+{
+    return load_age <= LOAD_HOLD_TICKS;
+}
+
+/* 충전기가 쓸 수 있는 전류. 음수일 수 있다. */
+static int32_t spare_da(int32_t home_limit_da)
+{
+    if (!load_known()) {
+        return 0;
+    }
+    const bool limit_ok = home_limit_da >= LIMIT_MIN_DA && home_limit_da <= LIMIT_MAX_DA;
+    return (limit_ok ? home_limit_da : LIMIT_DEFAULT_DA) - load_da;
+}
+
+static bool is_minute(int32_t min)
+{
+    return min >= 0 && min < DAY_MIN;
+}
+
+/* 0번: 지금이 예약 시간 안인가. 시작 시각의 1분은 들어가고 끝 시각의 1분은 들어가지 않는다. */
+static sched_t sched_of(int32_t on, int32_t now, int32_t start, int32_t end)
+{
+    if (on == 0) {
+        return SCHED_OFF;
+    }
+    if (!is_minute(now) || !is_minute(start) || !is_minute(end)) {
+        return SCHED_INVALID;
+    }
+    /* 시작과 끝이 같으면 언제나 시간 밖이다 (W9) */
+    const bool inside = (start <= end) ? (now >= start && now < end)
+                                       : (now >= start || now < end);
+    return inside ? SCHED_INSIDE : SCHED_OUTSIDE;
+}
+
+/* 충전 요청을 끝낸다. 예약 시간 안이면 그 시간에는 저절로 다시 시작하지 않는다 (R30). */
+static void end_request(conn_t *c, sched_t sched)
+{
+    c->state = ST_PLUGGED;
+    if (sched == SCHED_INSIDE) {
+        c->sched_done = true;
+    }
+}
+
+/* 시작 요청을 받는다. 인증 카드가 있을 때만 부른다. */
+static void begin_request(conn_t *c)
+{
+    c->confirmed = true;
+    c->state = ST_WAITING;
+    c->wait_ticks = 0;
+    c->requested = true;
+}
+
+static void clear_user(conn_t *c)
+{
+    c->user = CARD_NONE;
+    c->confirmed = false;
+    c->user_ticks = 0;
+}
+
+/* 0번: 예약 표시들을 갱신한다. 값이 잠깐 이상해진 것(SCHED_INVALID)으로는 끄지 않는다. */
+static void update_sched(conn_t *c, conn_in_t *in)
+{
+    /* 정지로 건너뛰거나 이미 끝낸 예약은 되살리지 않는다 */
+    in->released = c->state == ST_SCHEDULED && in->sched == SCHED_OFF &&
+                   !c->sched_done && !c->sched_skip;
+
+    if (in->sched == SCHED_OFF || in->sched == SCHED_OUTSIDE) {
+        c->sched_done = false;
+    }
+    if (in->sched == SCHED_INSIDE && c->sched_skip) {
+        c->sched_done = true;  /* 건너뛸 예약 시간이 되었다 */
+    }
+    if (in->sched == SCHED_OFF || in->sched == SCHED_INSIDE) {
+        c->sched_skip = false;
+    }
+}
+
+static bool car_present(int32_t car)
+{
+    return car >= CAR_NOT_READY && car <= CAR_FULL;
+}
+
+/* 0번: 뜨거움 표시 (4절 뜨거울 때) */
+static void update_hot(conn_t *c, int32_t temp_dc)
+{
+    const bool was_hot = c->hot;
+
+    if (temp_dc > TEMP_HOT_DC) {
+        c->hot = true;
+    } else if (temp_dc < TEMP_COOL_DC) {
+        c->hot = false;
+    }
+    c->hot_new = c->hot && !was_hot;
+}
+
+/* 0번: 고장 (R41, R43~R45). 차나 충전 요청이 없어도 갱신한다. */
+static void update_fault(conn_t *c, const conn_in_t *in, bool reset_new)
+{
+    if (in->leak || in->temp_dc > TEMP_FAULT_DC) {
+        if (c->fault == FAULT_NONE && car_present(in->car)) {
+            c->fault_count++;
+            c->need_reset = c->fault_count >= FAULT_RESET_COUNT;
+        }
+        c->fault = in->leak ? FAULT_LEAK : FAULT_HEAT;
+        c->clear_ticks = 0;
+    } else if (c->fault != FAULT_NONE) {
+        if (c->need_reset) {
+            if (reset_new) {
+                c->fault = FAULT_NONE;
+                c->fault_count = 0;
+                c->need_reset = false;
+            }
+        } else if (c->clear_ticks >= FAULT_CLEAR_TICKS) {
+            c->fault = FAULT_NONE;
+        } else {
+            c->clear_ticks++;
+        }
+    }
+    if (!car_present(in->car) && !c->need_reset) {
+        c->fault_count = 0;
+    }
+}
+
+/* 0번: 리셋을 기다리다 예약 시작 시각을 놓쳤는가 (R49). 예약 표시와 고장을 갱신한 뒤 부른다. */
+static void update_missed(conn_t *c, sched_t sched)
+{
+    if (!c->need_reset || sched == SCHED_OFF || sched == SCHED_OUTSIDE) {
+        c->start_missed = false;
+    } else if (sched == SCHED_INSIDE && c->last_sched == SCHED_OUTSIDE) {
+        c->start_missed = true;
+        c->sched_done = true;
+    }
+    if (sched != SCHED_INVALID) {
+        c->last_sched = sched;
+    }
+}
+
+/* 0번: 고장 중의 버튼 (R48) */
+static void update_fault_buttons(conn_t *c, conn_in_t *in)
+{
+    if (!in->stop) {
+        c->stop_ignored = false;
+    } else if (c->fault != FAULT_NONE) {
+        c->stop_ignored = true;
+    }
+    if (c->fault != FAULT_NONE) {
+        in->start_new = false;
+    }
+}
+
+/* 본인 멈춤 (R35): 인증된 카드로 충전이나 요청을 끝내고 잠금을 푼다. */
+static void owner_stop(conn_t *c, conn_in_t *in)
+{
+    c->state = ST_PLUGGED;
+    c->locked = false;
+    if (in->sched == SCHED_INSIDE || in->sched == SCHED_INVALID) {
+        c->sched_done = true;  /* 시각이 잠깐 이상한 때였어도 되살아나지 않게 한다 */
+    }
+    if (in->sched == SCHED_OFF) {
+        clear_user(c);
+    }
+    in->start_new = false;
+    in->released = false;
+}
+
+/* 충전 요청이 살아 있는 상태인가 */
+static bool is_active(state_t s)
+{
+    return s == ST_CHARGING || s == ST_WAITING || s == ST_RESTING ||
+           s == ST_ORDERED || s == ST_JOINING;
+}
+
+/* 정지 버튼이 충전이나 충전 요청을 취소하지 못하는가. 본인의 정지는 따로 본다 (R3, R48) */
+static bool stop_blocked(const conn_t *c)
+{
+    return c->state == ST_CHARGING || (c->stop_ignored && is_active(c->state));
+}
+
+/* 인증 없는 차가 꽂혀 있는가 */
+static bool needs_card(const conn_t *c, const conn_in_t *in)
+{
+    return c->user == CARD_NONE && car_present(in->car);
+}
+
+/* 0-1번 가: 10분이 지난 카드를 없앤다. */
+static void expire_cards(void)
+{
+    if (waiting_card != CARD_NONE && ++waiting_ticks > CARD_LIMIT_TICKS) {
+        waiting_card = CARD_NONE;
+    }
+    for (int i = 0; i < CONN_COUNT; i++) {
+        conn_t *c = &conns[i];
+        if (c->user != CARD_NONE && !c->confirmed && ++c->user_ticks > CARD_LIMIT_TICKS) {
+            clear_user(c);
+        }
+    }
+}
+
+/* 0-1번 다: 등록된 카드를 새로 댔다. */
+static void tap_card(conn_in_t in[CONN_COUNT], int32_t card)
+{
+    for (int i = 0; i < CONN_COUNT; i++) {
+        conn_t *c = &conns[i];
+        const int other = CONN_COUNT - 1 - i;
+        if (c->user != card) {
+            continue;
+        }
+        if (c->locked || is_active(c->state)) {
+            owner_stop(c, &in[i]);
+            return;
+        }
+        if (c->confirmed) {
+            return;  /* 예약을 걸어 두고 기다리는 중 */
+        }
+        if (!needs_card(&conns[other], &in[other])) {
+            c->user_ticks = 0;
+            return;
+        }
+        clear_user(c);  /* 커넥터를 다시 고르게 한다 */
+    }
+    if (conns[CONN_A].user != CARD_NONE && conns[CONN_B].user != CARD_NONE) {
+        return;
+    }
+    waiting_card = card;
+    waiting_ticks = 0;
+}
+
+/* 0-1번 라: 대기 카드가 갈 커넥터. 아직 정할 수 없으면 CONN_COUNT (R33) */
+static int card_target(const conn_in_t in[CONN_COUNT])
+{
+    const bool need_a = needs_card(&conns[CONN_A], &in[CONN_A]);
+    const bool need_b = needs_card(&conns[CONN_B], &in[CONN_B]);
+
+    if (!need_a || !need_b) {
+        return need_a ? CONN_A : (need_b ? CONN_B : CONN_COUNT);
+    }
+    for (int i = 0; i < CONN_COUNT; i++) {
+        /* 다 찬 차의 시작은 다음 예약을 걸어 두는 뜻일 때만 센다 */
+        if (in[i].start_new && !in[i].stop &&
+            (in[i].car != CAR_FULL || in[i].sched != SCHED_OFF)) {
+            return i;
+        }
+    }
+    for (int i = 0; i < CONN_COUNT; i++) {
+        if (in[i].sched == SCHED_INSIDE && !conns[i].sched_done) {
+            return i;
+        }
+    }
+    return CONN_COUNT;
+}
+
+/* 0-1번: 카드 처리 */
+static void update_cards(conn_in_t in[CONN_COUNT], int32_t card)
+{
+    const bool registered = card >= CARD_MIN && card <= CARD_MAX;
+    const bool tapped = registered && prev_card_known && card != prev_card;
+    bool stopped = false;
+
+    prev_card = card;
+    prev_card_known = true;
+    expire_cards();
+
+    /* 나: 본인이 카드를 대고 있는 채 정지를 누름 (R3) */
+    for (int i = 0; registered && i < CONN_COUNT; i++) {
+        if (stop_blocked(&conns[i]) && conns[i].user == card && in[i].stop) {
+            owner_stop(&conns[i], &in[i]);
+            stopped = true;
+        }
+    }
+    if (tapped && !stopped) {
+        tap_card(in, card);
+    }
+    if (waiting_card != CARD_NONE) {
+        const int target = card_target(in);
+        if (target != CONN_COUNT) {
+            conns[target].user = waiting_card;
+            conns[target].confirmed = false;
+            conns[target].user_ticks = waiting_ticks;
+            waiting_card = CARD_NONE;
+        }
+    }
+}
+
+/* 카드 리더의 안내 (3절) */
+static int32_t update_msg(int32_t card, bool rejected)
+{
+    if (card != CARD_NONE) {
+        shown_msg = (card >= CARD_MIN && card <= CARD_MAX) ? MSG_ACCEPTED : MSG_REJECTED;
+        msg_ticks = MSG_HOLD_TICKS;
+        return shown_msg;
+    }
+    if (rejected) {
+        shown_msg = MSG_REJECTED;
+        msg_ticks = MSG_HOLD_TICKS;
+    }
+    if (msg_ticks == 0) {
+        return MSG_NONE;
+    }
+    msg_ticks--;
+    return shown_msg;
+}
+
+/* "쉼"으로 들어간다. 긴 쉼인지는 여기서 한 번만 정한다 (4절). */
+static void enter_rest(conn_t *c)
+{
+    /* 고장으로 쉬는 것은 여유가 모자라 쉰 것으로 세지 않으며 긴 쉼도 아니다 */
+    const bool from_charging = c->state == ST_CHARGING && c->fault == FAULT_NONE;
+
+    if (from_charging && load_known()) {  /* 센서 이상으로 쉰 것은 세지 않는다 */
+        for (int i = LONG_REST_COUNT - 1; i > 0; i--) {
+            c->rest_age[i] = c->rest_age[i - 1];
+        }
+        c->rest_age[0] = 0;
+    }
+    c->long_rest = from_charging && c->rest_age[LONG_REST_COUNT - 1] <= REST_WINDOW_TICKS;
+    c->good_ticks = 0;
+    c->rest_ticks = 0;
+    c->state = ST_RESTING;
+}
+
+/* 초과 사용을 재고, 충전을 끝내야 하는지 돌려준다 (R8, R23). 측정값은 직전에 내준
+ * 전류의 결과이므로 직전 출력과 비교한다. home_over는 직전 주기에 둘 다 충전 중이었고
+ * 이번에 집 전체 전류가 한도를 넘었는지이다. */
+static bool update_overuse(conn_t *c, int32_t meas_da, bool home_over)
+{
+    const bool over = c->last_offer_da > 0 && meas_da > c->last_offer_da + OVER_MARGIN_DA;
+    const bool in_grace = c->grace_ticks > 0;
+
+    c->over_ticks = over ? c->over_ticks + 1 : 0;
+    if (in_grace) {
+        c->grace_ticks--;
+    }
+    return c->over_ticks > OVER_LIMIT_TICKS + 1 || (over && home_over && !in_grace);
+}
+
+/* 1~6번: 커넥터 하나를 자기 입력만으로 처리한다. */
+static void update_conn(conn_t *c, const conn_in_t *in, bool overused)
+{
+    c->requested = false;
+    c->rejected = false;
+
+    /* 1, 2번 */
+    if (in->car != CAR_NOT_READY && in->car != CAR_REQUEST) {
+        if (in->car == CAR_FULL) {
+            c->state = ST_DONE;
+            c->was_full = true;
+            if (in->sched == SCHED_INSIDE) {
+                c->sched_done = true;
+            }
+            if (in->sched != SCHED_OFF && in->start_new && c->user != CARD_NONE) {
+                c->confirmed = true;  /* 다음 예약을 걸어 둠 */
+            }
+        } else {
+            c->was_full = false;
+            if (!c->start_missed) {
+                c->sched_done = false;
+            }
+            c->sched_skip = false;
+            c->state = ST_EMPTY;
+            clear_rest_history(c);  /* 다음에 꽂히는 차는 다른 차로 본다 */
+            clear_user(c);
+            c->locked = false;
+        }
+        return;
+    }
+
+    /* 3번: 예약 시간 밖에서는 버튼과 관계없이 충전하지 않는다 (R28) */
+    if (in->sched == SCHED_OUTSIDE || in->sched == SCHED_INVALID) {
+        /* 예약 시간 안에서부터 계속 누르고 있던 정지는 다음 예약에 영향을 주지 않는다 */
+        if (in->stop_new) {
+            c->sched_skip = true;  /* 누가 눌러도 듣는다 (R39) */
+        } else if (in->start_new && !in->stop) {
+            if (c->user != CARD_NONE) {
+                c->confirmed = true;  /* 충전을 걸어 둠 (R38) */
+                c->sched_skip = false;
+            } else {
+                c->rejected = true;
+            }
+        }
+        c->state = ST_SCHEDULED;
+        return;
+    }
+    if (c->state == ST_EMPTY || c->state == ST_DONE || c->state == ST_SCHEDULED) {
+        c->state = ST_PLUGGED;
+    }
+
+    /* 4번: 충전 중이거나 고장 중에 누른 정지는 무시한다. 본인의 정지는 0-1번에서
+     * 처리했다 (R3, R37, R48) */
+    if (in->stop && !stop_blocked(c)) {
+        end_request(c, in->sched);
+        return;
+    }
+
+    /* 5번 */
+    if (c->state == ST_WAITING) {
+        c->wait_ticks = tick_up(c->wait_ticks, WAIT_LIMIT_TICKS);
+    } else if (in->start_new && c->state == ST_RESTING) {
+        end_request(c, in->sched);  /* 쉬는 중에 누른 시작은 취소이다 (R19) */
+        return;
+    } else if (in->start_new && c->state == ST_PLUGGED) {
+        if (c->user != CARD_NONE) {
+            begin_request(c);
+        } else {
+            c->rejected = true;
+        }
+    }
+    const bool auto_start = in->released || (in->sched == SCHED_INSIDE && !c->sched_done);
+    if (c->state == ST_PLUGGED && auto_start && c->user != CARD_NONE &&
+        in->cable_da >= OFFER_MIN_DA) {
+        begin_request(c);  /* 예약의 자동 시작 (R27), 기다리던 예약을 끔 (R40) */
+    }
+
+    /* 6번 */
+    if (c->state == ST_PLUGGED) {
+        return;
+    }
+    const bool faulted = c->fault != FAULT_NONE;
+    if (in->cable_da < OFFER_MIN_DA) {
+        end_request(c, in->sched);
+    } else if (c->state == ST_WAITING && in->sched == SCHED_OFF &&
+               c->wait_ticks > WAIT_LIMIT_TICKS) {
+        c->state = ST_PLUGGED;  /* 예약이 켜져 있으면 끝 시각까지 기다린다 (W2) */
+    } else if ((c->state == ST_ORDERED || c->state == ST_JOINING) && in->car == CAR_NOT_READY) {
+        enter_rest(c);
+    } else if (!faulted && c->state == ST_CHARGING && (in->car == CAR_NOT_READY || overused)) {
+        end_request(c, in->sched);
+    } else if (faulted && (c->state == ST_CHARGING ||
+                           (in->car == CAR_REQUEST && c->state != ST_RESTING))) {
+        enter_rest(c);  /* 고장이 없어지면 저절로 잇는다 (R41, R43) */
+    }
+}
+
+/* 시작하거나 이을 조건을 자기 것만으로는 다 갖췄는가. 여유가 6A 이상일 때만 부른다. */
+static bool is_ready(const conn_t *c, int32_t car)
+{
+    if (car != CAR_REQUEST || c->fault != FAULT_NONE) {
+        return false;
+    }
+    /* 여유의 첫 주기가 0초이므로 good_ticks는 하나 더 많다 */
+    return c->state == ST_WAITING ||
+           (c->state == ST_RESTING && c->good_ticks > RESUME_TICKS &&
+            (!c->long_rest || c->rest_ticks >= LONG_REST_TICKS));
+}
+
+static void enter_turn(conn_t *c, state_t turn)
+{
+    c->state = turn;
+    c->turn_ticks = 0;
+}
+
+/* "순서 대기"를 마치고 합류할 때가 되었는가 */
+static bool order_done(const conn_t *c, int32_t spare)
+{
+    switch (c->order) {
+    case ORDER_REFILL: return c->refill_ticks == 0;
+    case ORDER_RESUME: return c->turn_ticks >= RESUME_ORDER_TICKS || spare < SPLIT_MIN_DA;
+    case ORDER_START:
+    default:           return c->turn_ticks >= START_ORDER_TICKS;
+    }
+}
+
+static void enter_order(conn_t *c, order_t order)
+{
+    c->order = order;
+    enter_turn(c, ST_ORDERED);
+}
+
+/* 7번의 라~바: 차례를 기다리는 커넥터 */
+static void update_turn(conn_t *c, bool other_charging, int32_t spare)
+{
+    c->turn_ticks++;
+    if (!other_charging) {
+        c->state = ST_CHARGING;  /* 먼저 충전하던 쪽이 끝났으므로 더 기다릴 까닭이 없다 */
+    } else if (c->state == ST_JOINING) {
+        if (c->turn_ticks >= JOIN_TICKS) {
+            c->state = ST_CHARGING;
+        }
+    } else if (order_done(c, spare)) {
+        enter_turn(c, ST_JOINING);
+    }
+}
+
+/* 7번의 아: 두 커넥터가 같은 주기에 시작하거나 잇게 됨. A가 먼저이다.
+ * 다만 재충전 대기 중에 함께 쉬었던 쪽은 남은 시간을 마저 기다린다. */
+static void start_both(int32_t spare)
+{
+    conn_t *a = &conns[CONN_A];
+    conn_t *b = &conns[CONN_B];
+    const bool both_waiting = a->state == ST_WAITING && b->state == ST_WAITING;
+    const bool both_resting = a->state == ST_RESTING && b->state == ST_RESTING;
+
+    if (a->refill_ticks > 0) {
+        b->state = ST_CHARGING;
+        enter_order(a, ORDER_REFILL);
+        return;
+    }
+    a->state = ST_CHARGING;
+    if (b->refill_ticks > 0) {
+        enter_order(b, ORDER_REFILL);
+    } else if (both_resting && spare < SPLIT_MIN_DA) {
+        b->state = ST_CHARGING;
+    } else if (both_resting || (both_waiting && same_request)) {
+        enter_order(b, both_resting ? ORDER_RESUME : ORDER_START);
+    } else {
+        enter_turn(b, ST_JOINING);
+    }
+}
+
+/* 7번: 두 커넥터가 모두 6번까지 마친 뒤 여유에 따라 쉬고, 시작하고, 잇는다. */
+static void update_together(const conn_in_t in[CONN_COUNT], int32_t spare)
+{
+    const bool enough = spare >= OFFER_MIN_DA;
+    bool charging[CONN_COUNT];
+    bool ready[CONN_COUNT];
+
+    for (int i = 0; i < CONN_COUNT; i++) {
+        conn_t *c = &conns[i];
+        if (c->refill_ticks > 0) {
+            c->refill_ticks--;
+        }
+        if (c->state == ST_RESTING) {
+            c->rest_ticks = tick_up(c->rest_ticks, LONG_REST_TICKS);
+            c->good_ticks = enough ? tick_up(c->good_ticks, RESUME_TICKS) : 0;
+        }
+    }
+
+    if (!enough) {
+        for (int i = 0; i < CONN_COUNT; i++) {
+            conn_t *c = &conns[i];
+            const bool requested = is_active(c->state) && c->state != ST_RESTING;
+            if (requested && in[i].car == CAR_REQUEST) {
+                enter_rest(c);
+            }
+        }
+        return;
+    }
+
+    /* 한쪽의 처리 결과가 다른 쪽의 판단을 바꾸지 않도록 먼저 모두 구해 둔다 */
+    for (int i = 0; i < CONN_COUNT; i++) {
+        charging[i] = (conns[i].state == ST_CHARGING);
+        ready[i] = is_ready(&conns[i], in[i].car);
+    }
+    if (ready[CONN_A] && ready[CONN_B]) {
+        start_both(spare);
+        return;
+    }
+    for (int i = 0; i < CONN_COUNT; i++) {
+        conn_t *c = &conns[i];
+        const bool other_charging = charging[CONN_COUNT - 1 - i];
+        if (c->state == ST_ORDERED || c->state == ST_JOINING) {
+            update_turn(c, other_charging, spare);
+        } else if (ready[i] && other_charging) {
+            if (c->state == ST_WAITING && c->was_full) {
+                c->refill_ticks = REFILL_ORDER_TICKS;
+            }
+            if (c->refill_ticks > 0) {
+                enter_order(c, ORDER_REFILL);
+            } else {
+                enter_turn(c, ST_JOINING);
+            }
+        } else if (ready[i]) {
+            c->state = ST_CHARGING;
+        }
+    }
+}
+
+/* 4절: 충전 중인 커넥터에 똑같이 줄 전류(공통 값). 열 상한은 따로 적용한다. 충전 중인 커넥터가 없으면 쓰이지 않는다. */
+static int32_t shared_offer(const conn_in_t in[CONN_COUNT], int32_t spare)
+{
+    int32_t sharers = 0;
+    int32_t cable_da = OFFER_MAX_DA;
+    bool    kept = false;  /* 직전 주기에도 충전 중이던 커넥터가 있는가 */
+
+    for (int i = 0; i < CONN_COUNT; i++) {
+        const conn_t *c = &conns[i];
+        if (c->state == ST_CHARGING || c->state == ST_JOINING) {
+            sharers++;
+            cable_da = min_da(cable_da, in[i].cable_da);
+        }
+        if (c->state == ST_CHARGING && c->last_offer_da > 0) {
+            kept = true;
+        }
+    }
+
+    if (sharers > 0) {
+        int32_t cap = min_da(spare / sharers, OFFER_MAX_DA);
+        if (kept) {
+            /* 여유가 줄면 바로 낮추고, 늘면 조금씩 올린다. 혼자 남으면 받던 전류에서 올린다. */
+            const bool left_alone = last_sharers > sharers;
+            cap = min_da(cap, (left_alone ? last_shared_da : home_cap_da) + RISE_STEP_DA);
+        }
+        home_cap_da = cap;
+    }
+    last_sharers = sharers;
+    last_shared_da = min_da(home_cap_da, cable_da);
+    return last_shared_da;
+}
+
+/* 뜨거울 때의 상한: 절반으로 하되 6A보다 낮추지 않는다 (Z1) */
+static int32_t half_da(int32_t da)
+{
+    return (da / 2 < OFFER_MIN_DA) ? OFFER_MIN_DA : da / 2;
+}
+
+/* 충전 중인 커넥터의 열 상한을 갱신하고, 이를 적용한 전류를 돌려준다 (4절 뜨거울 때). */
+static int32_t apply_heat(conn_t *c, int32_t shared)
+{
+    if (c->hot) {
+        if (c->last_offer_da == 0) {
+            c->heat_cap_da = half_da(shared);  /* 뜨거운 채로 시작하거나 이음 (Z6) */
+        } else if (c->hot_new) {
+            c->heat_cap_da = half_da(c->last_offer_da);
+        }
+    } else if (c->heat_cap_da > 0) {
+        c->heat_cap_da = c->last_offer_da + RISE_STEP_DA;
+        if (c->heat_cap_da >= shared) {
+            c->heat_cap_da = 0;
+        }
+    }
+    return (c->heat_cap_da > 0) ? min_da(shared, c->heat_cap_da) : shared;
+}
+
+/* 전류를 막 낮춘 직후를 정한다 (4절 즉시 끊기의 가~다). 충전 중인 커넥터에만 부른다. */
+static void update_grace(conn_t *c, const conn_t *other, int32_t offer)
+{
+    const bool joining = (other->state == ST_JOINING);
+
+    if (c->last_offer_da == 0) {
+        c->grace_ticks = 0;  /* 새로 시작하거나 이음 */
+    }
+    if (joining && other->turn_ticks == 0) {
+        c->grace_ticks = GRACE_JOIN_TICKS;
+    } else if (offer < c->last_offer_da && c->over_ticks == 0) {
+        c->grace_ticks = joining ? GRACE_JOIN_TICKS : GRACE_HOME_TICKS;
+    }
+}
+
+/* 8번: 잠금과 인증 정리, 다음 주기에 비교할 버튼 값 */
+static void finish_conn(conn_t *c, const conn_in_t *in)
+{
+    if (c->state == ST_CHARGING) {
+        c->locked = true;
+    }
+    if (c->fault != FAULT_NONE) {
+        c->locked = false;  /* 차를 뺄 수 있게 한다 (R42) */
+    }
+    /* 충전이 시작되기 전에 요청이 끝났으면 카드는 그때부터 10분만 유효하다 */
+    if (in->sched == SCHED_OFF && !c->locked && c->confirmed &&
+        (c->state == ST_PLUGGED || c->state == ST_DONE)) {
+        c->confirmed = false;
+        c->user_ticks = 0;
+    }
+    c->prev_start = in->start;
+    c->prev_stop = in->stop;
+}
+
+/* 3절의 표시등 값. 잠겨 있으면 빼도 되는 것으로 보이는 0과 1을 쓰지 않는다 (R36). */
+static int32_t lamp_of(const conn_t *c)
+{
+    switch (c->state) {
+    case ST_CHARGING:  return 2;
+    case ST_DONE:      return 3;  /* 잠겨 있어도 같다 (X9) */
+    case ST_SCHEDULED: return (c->locked || c->confirmed) ? 4 : 1;  /* W3 */
+    case ST_WAITING:
+    case ST_RESTING:
+    case ST_ORDERED:
+    case ST_JOINING:   return 4;
+    case ST_PLUGGED:   return c->locked ? 4 : 1;
+    case ST_EMPTY:
+    default:           return 0;
+    }
+}
+
+void ctrl_step(const ctrl_in_t *in, ctrl_out_t *out)
+{
+    conn_in_t cin[CONN_COUNT] = {
+        { .car = in->car_a, .start = in->start_btn_a != 0, .stop = in->stop_btn_a != 0,
+          .cable_da = in->cable_a_da, .meas_da = in->meas_a_da,
+          .leak = in->leak_a != 0, .temp_dc = in->temp_a_dc,
+          .sched = sched_of(in->sched_on_a, in->clock_min,
+                            in->sched_start_a_min, in->sched_end_a_min) },
+        { .car = in->car_b, .start = in->start_btn_b != 0, .stop = in->stop_btn_b != 0,
+          .cable_da = in->cable_b_da, .meas_da = in->meas_b_da,
+          .leak = in->leak_b != 0, .temp_dc = in->temp_b_dc,
+          .sched = sched_of(in->sched_on_b, in->clock_min,
+                            in->sched_start_b_min, in->sched_end_b_min) },
+    };
+
+    update_load(in->home_load_da);
+    const int32_t spare = spare_da(in->home_limit_da);
+
+    const bool home_over = conns[CONN_A].last_offer_da > 0 && conns[CONN_B].last_offer_da > 0 &&
+                           load_known() && (int64_t)in->meas_a_da + in->meas_b_da > spare;
+
+    const bool reset = in->reset_btn != 0;
+    const bool reset_new = reset && !prev_reset;
+    prev_reset = reset;
+
+    for (int i = 0; i < CONN_COUNT; i++) {
+        cin[i].start_new = cin[i].start && !conns[i].prev_start;
+        cin[i].stop_new = cin[i].stop && !conns[i].prev_stop;
+        update_sched(&conns[i], &cin[i]);
+        update_hot(&conns[i], cin[i].temp_dc);
+        update_fault(&conns[i], &cin[i], reset_new);
+        update_missed(&conns[i], cin[i].sched);
+        update_fault_buttons(&conns[i], &cin[i]);
+    }
+    update_cards(cin, in->card_id);
+
+    for (int i = 0; i < CONN_COUNT; i++) {
+        conn_t *c = &conns[i];
+        for (int k = 0; k < LONG_REST_COUNT; k++) {
+            c->rest_age[k] = tick_up(c->rest_age[k], REST_WINDOW_TICKS);
+        }
+        const bool overused = update_overuse(c, cin[i].meas_da, home_over);
+        update_conn(c, &cin[i], overused);
+    }
+    if (conns[CONN_A].requested || conns[CONN_B].requested) {
+        same_request = conns[CONN_A].requested && conns[CONN_B].requested;
+    }
+    update_together(cin, spare);
+
+    const int32_t shared = shared_offer(cin, spare);
+    int32_t offer[CONN_COUNT] = { 0 };
+    for (int i = 0; i < CONN_COUNT; i++) {
+        conn_t *c = &conns[i];
+        if (c->state != ST_ORDERED && c->state != ST_RESTING) {
+            c->refill_ticks = 0;  /* 대기를 마쳤거나 요청이 취소됨 */
+        }
+        if (c->state == ST_CHARGING) {
+            c->was_full = false;
+            offer[i] = apply_heat(c, shared);
+            update_grace(c, &conns[CONN_COUNT - 1 - i], offer[i]);
+        } else {
+            c->heat_cap_da = 0;
+        }
+        c->last_offer_da = offer[i];
+        finish_conn(c, &cin[i]);
+    }
+
+    out->relay_a = (offer[CONN_A] > 0) ? 1 : 0;
+    out->offer_a_da = offer[CONN_A];
+    out->lamp_a = lamp_of(&conns[CONN_A]);
+    out->lock_a = conns[CONN_A].locked ? 1 : 0;
+    out->user_a = conns[CONN_A].user;
+    out->fault_a = conns[CONN_A].fault;
+    out->need_reset_a = conns[CONN_A].need_reset ? 1 : 0;
+    out->relay_b = (offer[CONN_B] > 0) ? 1 : 0;
+    out->offer_b_da = offer[CONN_B];
+    out->lamp_b = lamp_of(&conns[CONN_B]);
+    out->lock_b = conns[CONN_B].locked ? 1 : 0;
+    out->user_b = conns[CONN_B].user;
+    out->fault_b = conns[CONN_B].fault;
+    out->need_reset_b = conns[CONN_B].need_reset ? 1 : 0;
+    out->card_msg = update_msg(in->card_id, conns[CONN_A].rejected || conns[CONN_B].rejected);
+}

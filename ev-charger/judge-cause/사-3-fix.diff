@@ -1,0 +1,106 @@
+--- first
++++ fixed
+@@ -5,4 +5,5 @@
+ enum { CONN_A = 0, CONN_B = 1, CONN_COUNT = 2 };
+ #define OVER_MARGIN_DA 10
++#define SURGE_MARGIN_DA 50
+ #define OVER_TRIP_STEPS 51
+ #define WAIT_OVER_STEPS 601
+@@ -21,4 +22,5 @@
+ #define JOIN_RESUME_STEPS 100
+ #define JOIN_PRESS_STEPS 300
++#define REFILL_STEPS 6000
+ #define JOIN_RESUME_ROOM_DA 120
+ typedef struct {
+@@ -32,6 +34,9 @@
+     int32_t offer_da;
+     int32_t over_count;
++    int32_t obeyed_da;
+     int32_t wait_count;
+     int32_t join_left;
++    bool was_full;
++    int32_t refill_left;
+     int32_t rest_age;
+     int32_t prev_rest_age;
+@@ -101,13 +106,24 @@
+     return room_da;
+ }
+-static void update_request(conn_t *c, const conn_t *prev, cycle_t *now)
++static bool is_surge(const conn_t *c, const conn_t *prev, const conn_t *other_prev,
++                     int32_t meas_da, int32_t room_da)
++{
++    return prev->relay && other_prev->relay
++           && meas_da >= c->obeyed_da + SURGE_MARGIN_DA
++           && other_prev->offer_da + meas_da > room_da;
++}
++static void update_request(conn_t *c, const conn_t *prev, const conn_t *other_prev,
++                           cycle_t *now, int32_t room_da)
+ {
+     now->press = now->start && !now->stop && (!prev->start_seen || prev->held_start);
+     if (prev->relay && now->meas_da > prev->offer_da + OVER_MARGIN_DA) {
+         c->over_count = count_up(prev->over_count, OVER_TRIP_STEPS);
++        c->obeyed_da = max_i32(prev->obeyed_da, prev->offer_da);
+     } else {
+         c->over_count = 0;
+-    }
+-    now->over_trip = c->over_count >= OVER_TRIP_STEPS;
++        c->obeyed_da = prev->offer_da;
++    }
++    now->over_trip = c->over_count >= OVER_TRIP_STEPS
++                     || is_surge(c, prev, other_prev, now->meas_da, room_da);
+     if (prev->request && !prev->relay && !prev->resting && prev->join_left == 0 && !now->press) {
+         c->wait_count = count_up(prev->wait_count, WAIT_OVER_STEPS);
+@@ -131,4 +147,14 @@
+         c->finished = false;
+     }
++    if (now->car == CAR_FULL) {
++        c->was_full = true;
++    } else if (now->car == CAR_NONE) {
++        c->was_full = false;
++    }
++    if (accepted && !prev->request && c->was_full && other_prev->relay) {
++        c->refill_left = REFILL_STEPS;
++    } else if (prev->refill_left > 0) {
++        c->refill_left = prev->refill_left - 1;
++    }
+ }
+ static bool can_charge(const conn_t *c, const conn_t *prev, const cycle_t *now, int32_t room_da)
+@@ -147,5 +173,12 @@
+     }
+     if (prev[other].relay) {
+-        return (prev[id].join_left > 0) ? prev[id].join_left - 1 : JOIN_STEPS;
++        return (prev[id].join_left > 0) ? prev[id].join_left - 1
++                                        : max_i32(conns[id].refill_left, JOIN_STEPS);
++    }
++    if (conns[id].refill_left > 0) {
++        return max_i32(conns[id].refill_left, JOIN_STEPS);
++    }
++    if (conns[other].refill_left > 0) {
++        return 0;
+     }
+     if (id == CONN_A) {
+@@ -244,10 +277,23 @@
+                             && prev_limit_da - home.last_load_da < MIN_OFFER_DA;
+     for (int i = 0; i < CONN_COUNT; i++) {
+-        update_request(&conns[i], &prev[i], &now[i]);
++        update_request(&conns[i], &prev[i], &prev[CONN_COUNT - 1 - i], &now[i], room_da);
+         now[i].can = can_charge(&conns[i], &prev[i], &now[i], room_da);
++    }
++    for (int i = 0; i < CONN_COUNT; i++) {
++        if (!conns[i].request || !conns[CONN_COUNT - 1 - i].request) {
++            conns[i].refill_left = 0;
++        }
+     }
+     for (int i = 0; i < CONN_COUNT; i++) {
+         conns[i].join_left = next_join_left(i, prev, now, room_da);
+         conns[i].relay = now[i].can && conns[i].join_left == 0;
++        if (conns[i].relay) {
++            conns[i].was_full = false;
++        }
++    }
++    for (int i = 0; i < CONN_COUNT; i++) {
++        if (conns[i].relay) {
++            conns[i].refill_left = 0;
++        }
+     }
+     update_offers(prev, now, room_da);

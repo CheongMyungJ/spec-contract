@@ -1,0 +1,37 @@
+--- first
++++ fixed
+@@ -63,4 +63,5 @@
+     bool fresh;
+     bool no_auto;
++    bool skip_next;
+     uint32_t over_cycles;
+     uint32_t lowered_age;
+@@ -218,6 +219,11 @@
+     const bool start_edge = in->start && !p->prev_start;
+     const bool restart = p->restart && in->start;
+-    const bool auto_start = in->sched == SCHED_INSIDE && !p->no_auto;
++    const bool sched_dropped = in->sched == SCHED_OFF && p->state == ST_SCHEDULED && !p->skip_next;
+     state_t next;
++    if (in->sched == SCHED_INSIDE && p->skip_next) {
++        p->no_auto = true;
++        p->skip_next = false;
++    }
++    const bool auto_start = (in->sched == SCHED_INSIDE && !p->no_auto) || sched_dropped;
+     p->restart = false;
+     p->requested = false;
+@@ -234,4 +240,7 @@
+         p->restart = restart || (is_active(p->state) && in->start && p->prev_start);
+         p->no_auto = true;
++        if (p->state == ST_SCHEDULED && in->sched != SCHED_INSIDE) {
++            p->skip_next = true;
++        }
+         return ST_PLUGGED;
+     }
+@@ -272,4 +281,7 @@
+     if (!window_open || p->requested || next == ST_NONE) {
+         p->no_auto = false;
++    }
++    if (sched == SCHED_OFF || next == ST_NONE) {
++        p->skip_next = false;
+     }
+ }

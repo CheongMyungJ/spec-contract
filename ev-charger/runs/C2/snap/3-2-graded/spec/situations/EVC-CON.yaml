@@ -1,0 +1,779 @@
+EVC-CON-S101:
+  text: 충전 중에 정지 버튼과 시작 버튼을 함께 새로 누름 → 바로 끊기고 표시등은 차가 꽂혀 있음
+  given: {CarA: Request, StartBtnA: true, StopBtnA: true, pre(StartHeldA): false, pre(SessionA): true, pre(RelayA): true}
+  expect: {RelayA: false, OfferA: 0, LampA: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S102:
+  text: 시작 버튼을 계속 누른 채 정지로 멈췄다가 정지 버튼을 뗌. 케이블은 16A이고 집 여유는 60A(한도 100A, 다른 제품 40A)이며 길게 쉬는 중이 아니고 차는 계속 충전을 요구함. B에는 차가 없음 → 떼는 순간 16A로 다시 충전
+  given: {CarA: Request, StartBtnA: true, StopBtnA: false, CableA: 160, HomeLimit: 1000, HomeLoad: 400, pre(StopBtnA): true, pre(StartHeldA): true, pre(RelayA): false, pre(StoppedA): true, pre(LongRestA): false,
+    CarB: NoCar}
+  expect: {RelayA: true, OfferA: 160, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S103:
+  text: 차가 꽂혔지만 아직 준비가 안 됐는데 시작 버튼을 새로 누름. 충전하다가 쉬던 중은 아님 → 전기는 통하지 않고 기다리는 중 표시
+  given: {CarA: NotReady, StartBtnA: true, StopBtnA: false, pre(StartHeldA): false, pre(RelayA): false, pre(PausedA): false}
+  expect: {SessionA: true, RelayA: false, OfferA: 0, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S104:
+  text: 시작 버튼을 누르고 30초 기다린 차가 충전을 요구함. 케이블은 16A이고 집 여유는 60A(한도 100A, 다른 제품 40A)이며 그동안 집 전기가 모자란 적이 없고 버튼은 누르지 않음. B에는 차가 없음 → 저절로 16A로 충전
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 160, HomeLimit: 1000, HomeLoad: 400, pre(CarA): NotReady, pre(SessionA): true, pre(RelayA): false, pre(WaitCountA): 299, pre(HoldCountA): 0,
+    pre(LongRestA): false, CarB: NoCar}
+  expect: {RelayA: true, OfferA: 160, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S105:
+  text: 충전 중 차가 준비 안 됨으로 바뀜. 시작 버튼은 누르지 않음 → 끊기고 차가 꽂혀 있음 표시
+  given: {CarA: NotReady, StartBtnA: false, pre(SessionA): true, pre(RelayA): true}
+  expect: {SessionA: false, RelayA: false, OfferA: 0, LampA: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S106:
+  text: 완료 표시 중이던 차가 꽂힌 채 다시 충전을 요구함. 시작 버튼은 누르지 않음 → 충전하지 않고 차가 꽂혀 있음 표시
+  given: {CarA: Request, StartBtnA: false, pre(CarA): Full, pre(LampA): Done, pre(SessionA): false}
+  expect: {RelayA: false, OfferA: 0, LampA: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S107:
+  text: 16A를 내주는 중 17.1A가 4.9초(49주기) 이어지다가 16.0A로 내려옴. 집 여유는 60A(한도 100A, 다른 제품 40A)이고 버튼은 누르지 않음. B에는 차가 없음 → 계속 충전하고 처음부터 다시 셈
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 160, HomeLimit: 1000, HomeLoad: 400, MeasA: 160, pre(OfferA): 160, pre(OverCountA): 49, pre(RelayA): true, pre(SessionA): true, pre(RoomA): 600,
+    CarB: NoCar}
+  expect: {OverCountA: 0, RelayA: true, OfferA: 160, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S108:
+  text: 과전류로 막 끊긴 다음 주기에 시작 버튼을 새로 누름. 케이블은 16A이고 집 여유는 60A(한도 100A, 다른 제품 40A)이며 길게 쉬는 중이 아니고 차가 충전을 요구함. B에는 차가 없음 → 쉬는 시간 없이 바로 다시 충전
+  given: {CarA: Request, StartBtnA: true, StopBtnA: false, CableA: 160, HomeLimit: 1000, HomeLoad: 400, pre(StartHeldA): false, pre(OverCountA): 51, pre(SessionA): false, pre(RelayA): false, pre(LongRestA): false,
+    CarB: NoCar}
+  expect: {RelayA: true, OfferA: 160, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S109:
+  text: 차를 꽂자마자 다 찼다고 함. 충전한 적 없음 → 전기는 통하지 않고 완료 표시
+  given: {CarA: Full, pre(CarA): NoCar, pre(RelayA): false}
+  expect: {RelayA: false, OfferA: 0, LampA: Done}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S110:
+  text: 16A를 내주는 중 측정 전류가 정확히 17.0A → 과전류로 세지 않음
+  given: {MeasA: 170, pre(OfferA): 160, pre(RelayA): true}
+  expect: {OverCountA: 0}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S111:
+  text: 16A를 내주는 중 17.1A가 50주기(5.0초)째 이어짐. 집 여유는 60A(한도 100A, 다른 제품 40A)이고 차는 계속 충전을 요구하고 버튼은 누르지 않음 → 아직 끊지 않음
+  given: {CableA: 160, CarA: Request, HomeLimit: 1000, HomeLoad: 400, MeasA: 171, StartBtnA: false, StopBtnA: false, pre(OfferA): 160, pre(OverCountA): 49, pre(RelayA): true, pre(SessionA): true}
+  expect: {LampA: Charging, OverCountA: 50, RelayA: true}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S112:
+  text: 16A를 내주는 중 17.1A가 51주기(5.1초)째 이어짐. 차는 계속 충전을 요구함 → 끊기고 차가 꽂혀 있음 표시
+  given: {CarA: Request, MeasA: 171, pre(OfferA): 160, pre(OverCountA): 50, pre(RelayA): true, pre(SessionA): true}
+  expect: {LampA: Plugged, OfferA: 0, OverCountA: 51, RelayA: false}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S113:
+  text: 충전한 적 없이 직전 주기까지 준비 안 됨이던 차가 시작한 지 60.1초가 지난 주기에 충전을 요구함. 버튼은 누르지 않음 → 취소되어 충전하지 않고 차가 꽂혀 있음 표시
+  given: {CarA: Request, StartBtnA: false, pre(CarA): NotReady, pre(RelayA): false, pre(SessionA): true, pre(PausedA): false, pre(WaitCountA): 600}
+  expect: {LampA: Plugged, OfferA: 0, RelayA: false, SessionA: false}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S114:
+  text: 50초째 기다리는 중에 시작 버튼을 뗐다 다시 누름. 충전하다가 쉬던 중은 아니고 차는 아직 준비 안 됨 → 그때부터 60초를 다시 셈
+  given: {CarA: NotReady, StartBtnA: true, StopBtnA: false, pre(StartHeldA): false, pre(SessionA): true, pre(RelayA): false, pre(WaitCountA): 500, pre(PausedA): false}
+  expect: {WaitCountA: 0, SessionA: true, RelayA: false, LampA: Waiting}
+  status: 자동 보관
+  note: 담당자가 보고 정한 것이 없다며 맡겼다(2026-12-26). 승인이 아니다. 결정 D-025
+EVC-CON-S115:
+  text: 전원을 켠 첫 주기에 시작 버튼이 이미 눌려 있고 차가 충전을 요구함 → 충전하지 않고 차가 꽂혀 있음 표시
+  given: {CarA: Request, StartBtnA: true, StopBtnA: false, pre(RelayA): false, pre(SessionA): false, pre(StartHeldA): true, pre(StoppedA): false}
+  expect: {LampA: Plugged, OfferA: 0, RelayA: false}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S116:
+  text: 충전 중이 아닐 때 시작 버튼이 눌린 채 정지 버튼을 눌렀다 뗌. 차는 충전을 요구함 → 충전하지 않고 차가 꽂혀 있음 표시
+  given: {CarA: Request, StartBtnA: true, StopBtnA: false, pre(StopBtnA): true, pre(StartHeldA): true, pre(StoppedA): false, pre(SessionA): false}
+  expect: {RelayA: false, OfferA: 0, LampA: Plugged}
+  status: 자동 보관
+  note: 담당자가 정한 것이 없다며 맡긴 경우이다(2026-12-26). 승인이 아니다. 결정 D-026
+EVC-CON-S1:
+  given: {CarA: NoCar, StartBtnA: true, StopBtnA: false, MeasA: 71, pre(StartHeldA): false, pre(OverCountA): 24, pre(OfferA): 60}
+  expect: {SessionA: false, OverCountA: 25, LampA: Dark}
+  status: 자동 보관
+EVC-CON-S2:
+  given: {CarA: NotReady, StartBtnA: false, StopBtnA: false, MeasA: 71, pre(StartHeldA): false, pre(OverCountA): 24, pre(OfferA): 60}
+  expect: {SessionA: false, OverCountA: 25}
+  status: 자동 보관
+EVC-CON-S3:
+  given: {CarA: NotReady, StartBtnA: true, StopBtnA: true, MeasA: 71, pre(StartHeldA): false, pre(OverCountA): 24, pre(OfferA): 60}
+  expect: {SessionA: false, OverCountA: 25}
+  status: 자동 보관
+EVC-CON-S5:
+  given: {CarA: Request, StartBtnA: true, StopBtnA: false, MeasA: 71, pre(StartHeldA): false, pre(OverCountA): 50, pre(OfferA): 60}
+  expect: {SessionA: false, OverCountA: 51}
+  status: 자동 보관
+EVC-CON-S6:
+  given: {RelayA: true, OfferA: 60}
+  expect: allowed
+  status: 자동 보관
+EVC-CON-S7:
+  given: {WaitCountA: 600, LampA: Waiting}
+  expect: {SessionA: true}
+  status: 자동 보관
+EVC-CON-S8:
+  given: {CarA: NotReady, StartBtnA: true, StopBtnA: false, pre(StartHeldA): true, pre(StoppedA): false, pre(RelayA): true}
+  expect: {SessionA: false}
+  status: 자동 보관
+EVC-CON-S10:
+  given: {pre(WaitCountA): 601}
+  expect: {WaitCountA: 0}
+  status: 자동 보관
+EVC-CON-S12:
+  given: {StopBtnA: false, StoppedA: true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S13:
+  given: {StopBtnA: false, StoppedA: false, OverCountA: 51}
+  expect: allowed
+  status: 자동 보관
+EVC-CON-S14:
+  given: {StopBtnA: false, StoppedA: true, OverCountA: 51}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S118:
+  text: 집 한도 40A에서 충전 중 다른 전기 제품이 34.0A를 써서 여유가 정확히 6A. B에는 차가 없음 → 6A로 줄여 계속 충전
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, HomeLimit: 400, pre(RelayA): true, pre(SessionA): true, pre(OverCountA): 0, HomeLoad: 340, MeasA: 60, pre(OfferA): 60, pre(RoomA): 60,
+    CarB: NoCar}
+  expect: {RelayA: true, OfferA: 60, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S120:
+  text: 집 한도 40A에서 다른 전기 제품이 35A를 쓰는데 시작 버튼을 새로 누름. 차는 충전을 요구함 → 신청만 받고 기다리는 중 표시
+  given: {CarA: Request, StartBtnA: true, StopBtnA: false, HomeLimit: 400, HomeLoad: 350, pre(StartHeldA): false, pre(SessionA): false, pre(RelayA): false}
+  expect: {SessionA: true, RelayA: false, OfferA: 0, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S121:
+  text: 집 전기가 모자라 쉬던 중 여유가 돌아온 지 5초째. 한도 40A이고 다른 전기 제품은 10A이며 차는 충전을 요구함 → 아직 기다림
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, HomeLimit: 400, pre(CarA): Request, pre(RelayA): false, pre(SessionA): true, pre(PausedA): true, HomeLoad: 100, pre(HoldCountA): 51}
+  expect: {SessionA: true, RelayA: false, OfferA: 0, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S122:
+  text: 집 전기가 모자라 쉬던 중 여유가 돌아온 지 10초째이고 1시간 안에 세 번째 쉼이 아님. 한도 40A이고 다른 전기 제품은 10A이며 버튼은 누르지 않음. B에는 차가 없음 → 저절로 30A로 이어서 충전
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, HomeLimit: 400, pre(CarA): Request, pre(RelayA): false, pre(SessionA): true, pre(PausedA): true, HomeLoad: 100, pre(HoldCountA): 1,
+    pre(LongRestA): false, CarB: NoCar}
+  expect: {RelayA: true, OfferA: 300, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S123:
+  text: 한도 40A에서 20A로 충전 중 집 전류 센서가 처음으로 범위를 벗어난 값(-0.1A)을 줌. 마지막 정상값은 20A. B에는 차가 없음 → 끊지 않고 마지막 정상값으로 20A를 계속 내줌
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, HomeLimit: 400, pre(RelayA): true, pre(SessionA): true, pre(OverCountA): 0, HomeLoad: -1, MeasA: 200, pre(OfferA): 200, pre(LastLoad): 200,
+    pre(BadCount): 0, pre(RoomA): 200, CarB: NoCar}
+  expect: {RelayA: true, OfferA: 200, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S124:
+  text: 충전하다가 집 전기가 모자라 쉬는 중에 차가 준비 안 됨으로 바뀜. 버튼은 누르지 않음 → 신청을 살려 두고 기다리는 중 표시
+  given: {CarA: NotReady, StartBtnA: false, StopBtnA: false, pre(CarA): Request, pre(SessionA): true, pre(RelayA): false, pre(PausedA): true}
+  expect: {SessionA: true, PausedA: true, RelayA: false, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S117:
+  text: 집 한도 40A에서 케이블 32A로 32A를 쓰며 충전 중 다른 전기 제품이 8A에서 20A로 늚. B에는 차가 없음 → 끊지 않고 그 주기에 20A로 줄임
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, HomeLimit: 400, pre(RelayA): true, pre(SessionA): true, pre(OverCountA): 0, HomeLoad: 200, pre(HomeLoad): 80, MeasA: 320, pre(OfferA): 320,
+    pre(RoomA): 320, CarB: NoCar}
+  expect: {RelayA: true, OfferA: 200, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S119:
+  text: 집 한도 40A에서 충전 중 다른 전기 제품이 34.1A를 써서 여유가 5.9A → 바로 끊고 신청을 살려 둔 채 기다리는 중 표시
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, HomeLimit: 400, pre(RelayA): true, pre(SessionA): true, pre(OverCountA): 0, HomeLoad: 341, MeasA: 60, pre(OfferA): 60, pre(RoomA): 60}
+  expect: {SessionA: true, RelayA: false, OfferA: 0, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S125:
+  text: 집 한도 40A에서 다른 전기 제품이 20A이고 차에 20A를 내주는데 차가 20.5A를 씀. B에는 차가 없음 → 과전류로 세지 않고 20A로 계속 충전
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, HomeLimit: 400, pre(RelayA): true, pre(SessionA): true, HomeLoad: 200, MeasA: 205, pre(OfferA): 200, pre(RoomA): 200, CarB: NoCar}
+  expect: {OverCountA: 0, RelayA: true, OfferA: 200, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S126:
+  text: 한도 40A에서 20A로 충전 중 다른 전기 제품이 20A에서 10A로 줆. B에는 차가 없음 → 그 주기에 20.1A로 올림 (1초에 1.0A씩 올라 10초 뒤 30A)
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, HomeLimit: 400, pre(RelayA): true, pre(SessionA): true, pre(OverCountA): 0, HomeLoad: 100, MeasA: 200, pre(OfferA): 200, pre(RoomA): 200,
+    CarB: NoCar}
+  expect: {RelayA: true, OfferA: 201}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S127:
+  text: 충전 중 센서의 정상값이 60.1초째 없음 → 끊고 신청을 살려 둔 채 기다리는 중 표시
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, HomeLimit: 400, pre(RelayA): true, pre(SessionA): true, pre(OverCountA): 0, HomeLoad: -1, MeasA: 200, pre(OfferA): 200, pre(BadCount): 600,
+    pre(RoomA): 200}
+  expect: {SessionA: true, RelayA: false, OfferA: 0, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S128:
+  text: 켜진 뒤 센서의 정상값이 한 번도 없었는데 시작 버튼을 새로 누름. 차는 충전을 요구함 → 충전하지 않고 기다리는 중 표시
+  given: {CarA: Request, StartBtnA: true, StopBtnA: false, HomeLoad: -1, pre(StartHeldA): false, pre(SessionA): false, pre(RelayA): false, pre(BadCount): 601}
+  expect: {SessionA: true, RelayA: false, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S129:
+  text: 센서가 30초째 이상하고 마지막 정상값은 10A, 한도는 40A인데 시작 버튼을 새로 누름. 케이블은 32A이고 차는 충전을 요구하며 길게 쉬는 중이 아님. B에는 차가 없음 → 마지막 정상값을 믿고 30A로 충전
+  given: {CarA: Request, StartBtnA: true, StopBtnA: false, CableA: 320, HomeLimit: 400, HomeLoad: -1, pre(LastLoad): 100, pre(BadCount): 299, pre(StartHeldA): false, pre(SessionA): false, pre(RelayA): false,
+    pre(LongRestA): false, CarB: NoCar}
+  expect: {RelayA: true, OfferA: 300, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S130:
+  text: 50분 전과 20분 전에 쉬었던 차가 충전 중 집 전기가 모자라 다시 쉼 → 세 번째이므로 5분은 쉼
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, HomeLimit: 400, pre(RelayA): true, pre(SessionA): true, pre(OverCountA): 0, HomeLoad: 341, MeasA: 60, pre(OfferA): 60, pre(RestAge1A): 11999,
+    pre(RestAge2A): 29999, pre(RoomA): 60}
+  expect: {LongRestA: true, RestAge1A: 0, RelayA: false, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S131:
+  text: 1시간 안에 세 번째로 쉬기 시작한 지 4분 59.9초. 여유는 오래전에 돌아왔고 차는 충전을 요구함 → 아직 기다림
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, HomeLimit: 400, pre(CarA): Request, pre(RelayA): false, pre(SessionA): true, pre(PausedA): true, HomeLoad: 100, pre(HoldCountA): 0,
+    pre(LongRestA): true, pre(RestAge1A): 2998}
+  expect: {SessionA: true, RelayA: false, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S132:
+  text: 1시간 안에 세 번째로 쉬기 시작한 지 5분. 한도 40A이고 다른 전기 제품은 10A이며 여유가 돌아온 지 10초가 넘었고 차는 충전을 요구함. B에는 차가 없음 → 저절로 30A로 충전
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, HomeLimit: 400, pre(CarA): Request, pre(RelayA): false, pre(SessionA): true, pre(PausedA): true, HomeLoad: 100, pre(HoldCountA): 0,
+    pre(LongRestA): true, pre(RestAge1A): 2999, CarB: NoCar}
+  expect: {RelayA: true, OfferA: 300, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S133:
+  text: 1시간 안에 세 번째로 쉬기 시작한 지 2분에 사람이 정지했다가 시작 버튼을 새로 누름. 차는 충전을 요구함. B에는 차가 없음 → 5분이 될 때까지 기다리는 중 표시
+  given: {CarA: Request, StartBtnA: true, StopBtnA: false, pre(StartHeldA): false, pre(SessionA): false, pre(RelayA): false, pre(LongRestA): true, pre(RestAge1A): 1199, CarB: NoCar}
+  expect: {SessionA: true, RelayA: false, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S4:
+  given: {CableA: 190, HomeLimit: 500, LastLoad: 339, RelayA: true, OfferA: 160, pre(RelayA): false}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S9:
+  given: {CarA: Request, StopBtnA: true, MeasA: 71, HomeLimit: 500, HomeLoad: 1001, pre(OverCountA): 24, pre(LastLoad): 440, pre(BadCount): 299, pre(RestAge1A): 36000, pre(RestAge2A): 36000, pre(LongRestA): false,
+    pre(OfferA): 60}
+  expect: {SessionA: false, OverCountA: 25, LastLoad: 440, BadCount: 300, HoldCountA: 0, RestAge1A: 36001, RestAge2A: 36001, LongRestA: false, RelayA: false}
+  status: 자동 보관
+EVC-CON-S19:
+  given: {HomeLoad: 0}
+  expect: {LastLoad: 0, BadCount: 0}
+  status: 자동 보관
+EVC-CON-S20:
+  given: {HomeLoad: 1001, pre(LastLoad): 500, pre(BadCount): 299}
+  expect: {LastLoad: 500, BadCount: 300}
+  status: 자동 보관
+EVC-CON-S22:
+  given: {HomeLimit: 500, SessionA: true, LastLoad: 440, BadCount: 300, HoldCountA: 50, pre(HoldCountA): 50}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S23:
+  given: {CarA: NotReady, RestAge1A: 100, pre(RestAge1A): 100}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S24:
+  given: {CarA: NotReady, RestAge2A: 100, pre(RestAge2A): 100}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S26:
+  given: {CarA: NoCar, BadCount: 601, LongRestA: false}
+  expect: allowed
+  status: 자동 보관
+EVC-CON-S28:
+  given: {CarA: NoCar, HomeLimit: 500, LastLoad: 440, LongRestA: false}
+  expect: allowed
+  status: 자동 보관
+EVC-CON-S31:
+  given: {CarA: NoCar, OverCountA: 51, LongRestA: false}
+  expect: allowed
+  status: 자동 보관
+EVC-CON-S32:
+  given: {CarA: NotReady, OverCountA: 51, LongRestA: false, pre(LongRestA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S33:
+  given: {CarA: Request, StopBtnA: false, HomeLimit: 500, SessionA: true, OverCountA: 25, LastLoad: 500, PausedA: false, RelayA: false, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S34:
+  given: {CarA: NotReady, SessionA: true, BadCount: 601, PausedA: false, RelayA: false, pre(PausedA): false}
+  expect: allowed
+  status: 자동 보관
+EVC-CON-S35:
+  given: {CarA: Request, StopBtnA: false, SessionA: true, OverCountA: 25, BadCount: 601, PausedA: false, RelayA: false, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S36:
+  given: {HomeLimit: 500, SessionA: true, LastLoad: 440, BadCount: 300, PausedA: false, RelayA: false, pre(PausedA): false}
+  expect: allowed
+  status: 자동 보관
+EVC-CON-S37:
+  given: {CarA: Request, StopBtnA: false, HomeLimit: 500, SessionA: true, OverCountA: 25, LastLoad: 441, PausedA: false, RelayA: false, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S38:
+  given: {CarA: NotReady, SessionA: true, OverCountA: 50, PausedA: false, RelayA: false, pre(PausedA): false}
+  expect: allowed
+  status: 자동 보관
+EVC-CON-S39:
+  given: {CarA: Request, StopBtnA: false, HomeLimit: 500, SessionA: true, OverCountA: 50, LastLoad: 500, PausedA: false, RelayA: false, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S16:
+  given: {CableA: 190, RoomA: 161, RelayA: true, OfferA: 160}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S40:
+  given: {HomeLimit: 500, LastLoad: 1, RoomA: 500, RelayA: true, pre(RelayA): false}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S301:
+  text: 충전 중에 집 한도 입력이 5A로 들어옴. 다른 전기 제품은 0A, 케이블은 32A, 20A로 충전 중이었고 B에는 차가 없음 → 한도를 20A로 보고 20A로 계속 충전
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, pre(RelayA): true, pre(SessionA): true, CarB: NoCar, HomeLimit: 50, HomeLoad: 0, MeasA: 200, pre(OfferA): 200, pre(RoomA): 200, pre(OverCountA): 0}
+  expect: {RelayA: true, OfferA: 200}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S302:
+  text: 집 한도 입력이 정확히 10.0A이고 10A로 충전 중. 다른 전기 제품은 0A이고 B에는 차가 없음 → 10A로 계속 충전
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, pre(RelayA): true, pre(SessionA): true, CarB: NoCar, HomeLimit: 100, HomeLoad: 0, MeasA: 100, pre(OfferA): 100, pre(RoomA): 100,
+    pre(OverCountA): 0}
+  expect: {RelayA: true, OfferA: 100}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S303:
+  text: 충전하다가 집 여유가 모자라 쉬는 중에 시작 버튼을 새로 누름 → 신청이 취소되고 차가 꽂혀 있음 표시
+  given: {CarA: Request, StartBtnA: true, StopBtnA: false, pre(StartHeldA): false, pre(PausedA): true}
+  expect: {SessionA: false, RelayA: false, LampA: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S201:
+  text: 집 한도 40A, 다른 제품 10A, 두 케이블 32A. A가 혼자 30A로 충전 중인데 B에서 시작 버튼을 누름 → A를 바로 15A로 낮추고 B는 1초 뒤에 붙임
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, CarB: Request, StartBtnB: true, StopBtnB: false, CableB: 320, pre(RelayA): true, pre(SessionA): true, pre(RelayB): false, HomeLimit: 400,
+    HomeLoad: 100, MeasA: 300, pre(OfferA): 300, pre(RoomA): 300, pre(OverCountA): 0, pre(OverCountB): 0, pre(StartHeldB): false, pre(PausedB): false, pre(Both): false, pre(SessionB): false, pre(LongRestB): false}
+  expect: {OfferA: 150, RelayA: true, RelayB: false, LampB: Waiting, JoinWait: 10}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S202:
+  text: 집 한도 60A, 다른 제품 0A, 케이블은 A 32A와 B 16A. A가 32A로 충전 중인데 B에서 시작 버튼을 누름 → A를 바로 16A로 낮추고 B는 1초 뒤에 붙임
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, CarB: Request, StartBtnB: true, StopBtnB: false, CableB: 160, pre(RelayA): true, pre(SessionA): true, pre(RelayB): false, HomeLimit: 600,
+    HomeLoad: 0, MeasA: 320, pre(OfferA): 320, pre(RoomA): 600, pre(OverCountA): 0, pre(OverCountB): 0, pre(StartHeldB): false, pre(PausedB): false, pre(Both): false, pre(SessionB): false, pre(LongRestB): false}
+  expect: {OfferA: 160, RelayB: false, JoinWait: 10}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S203:
+  text: 집 한도 40A, 남는 것이 10A. A가 혼자 10A로 충전 중인데 B에서 시작 버튼을 누름 → A를 바로 5A로 낮추고 B는 1초 뒤에 붙임
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, CarB: Request, StartBtnB: true, StopBtnB: false, CableB: 320, pre(RelayA): true, pre(SessionA): true, pre(RelayB): false, HomeLimit: 400,
+    HomeLoad: 300, MeasA: 100, pre(OfferA): 100, pre(RoomA): 100, pre(OverCountA): 0, pre(OverCountB): 0, pre(StartHeldB): false, pre(PausedB): false, pre(Both): false, pre(SessionB): false, pre(LongRestB): false}
+  expect: {OfferA: 50, RelayA: true, LampA: Charging, RelayB: false, JoinWait: 10}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S204:
+  text: 둘이 10A씩 충전 중 다른 제품이 늘어 남는 것이 정확히 12.0A가 됨 → 둘 다 6A로 줄여 계속 충전
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, CarB: Request, StartBtnB: false, StopBtnB: false, CableB: 320, pre(RelayA): true, pre(SessionA): true, pre(RelayB): true, pre(SessionB): true,
+    HomeLimit: 400, HomeLoad: 280, pre(RoomA): 100, pre(RoomB): 100, pre(OfferA): 100, pre(OfferB): 100, MeasA: 100, MeasB: 100}
+  expect: {OfferA: 60, OfferB: 60}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S205:
+  text: 둘이 6A씩 충전 중 다른 제품이 늘어 남는 것이 11.9A가 됨 → 둘 다 5.9A로 계속 충전
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, CarB: Request, StartBtnB: false, StopBtnB: false, CableB: 320, pre(RelayA): true, pre(SessionA): true, pre(RelayB): true, pre(SessionB): true,
+    HomeLimit: 400, HomeLoad: 281, pre(RoomA): 60, pre(RoomB): 60, pre(OfferA): 60, pre(OfferB): 60, MeasA: 60, MeasB: 60}
+  expect: {OfferA: 59, OfferB: 59, LampA: Charging, LampB: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S206:
+  text: 집 한도 40A, 다른 제품 10A, 두 케이블 32A에서 둘이 15A씩 충전 중 B의 정지 버튼을 누름 → B만 끊기고 A는 15.1A부터 1초에 1A씩 올라감
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, CarB: Request, StartBtnB: false, StopBtnB: true, CableB: 320, pre(RelayA): true, pre(SessionA): true, pre(RelayB): true, pre(SessionB): true,
+    HomeLimit: 400, HomeLoad: 100, pre(RoomA): 150, pre(RoomB): 150, pre(OfferA): 150, pre(OfferB): 150, MeasA: 150, MeasB: 150}
+  expect: {RelayB: false, OfferB: 0, RelayA: true, OfferA: 151}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S207:
+  text: 집 한도 40A, 다른 제품 10A, 케이블 32A. A가 1시간 안에 세 번째로 쉬기 시작한 지 2분(5분을 채워야 함). B에서 새로 시작 → B는 바로 30A로 시작하고 A만 기다림
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, CarB: Request, StartBtnB: true, StopBtnB: false, CableB: 320, pre(CarA): Request, pre(SessionA): true, pre(RelayA): false, pre(RelayB): false,
+    HomeLimit: 400, HomeLoad: 100, pre(LongRestA): true, pre(RestAge1A): 1199, pre(OverCountA): 0, pre(OverCountB): 0, pre(StartHeldB): false, pre(PausedB): false, pre(SessionB): false, pre(LongRestB): false}
+  expect: {RelayA: false, LampA: Waiting, RelayB: true, OfferB: 300}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S208:
+  text: 집 한도 40A, 다른 제품 10A, 두 케이블 32A. B가 5분 쉬는 중에 정지됐고 2분째인데 A가 혼자 30A로 충전 중. B에서 다시 시작 → B는 5분을 더 기다리지 않음. A를 바로 15A로 낮추고 B는 1초 뒤에 붙임
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, CarB: Request, StartBtnB: true, StopBtnB: false, CableB: 320, pre(RelayA): true, pre(SessionA): true, pre(RelayB): false, HomeLimit: 400,
+    HomeLoad: 100, MeasA: 300, pre(OfferA): 300, pre(RoomA): 300, pre(LongRestB): true, pre(RestAge1B): 1199, pre(OverCountA): 0, pre(OverCountB): 0, pre(StartHeldB): false, pre(PausedB): false, pre(Both): false,
+    pre(SessionB): false}
+  expect: {OfferA: 150, RelayB: false, LongRestB: false, JoinWait: 10}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S209:
+  text: 집 한도 40A, 다른 제품 0A, 케이블 32A로 둘이 20A씩 충전 중 두 차가 모두 21A를 써서 집 전체가 42A → 끊지 않고 20A씩 계속 충전
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 320, CarB: Request, StartBtnB: false, StopBtnB: false, CableB: 320, pre(RelayA): true, pre(SessionA): true, pre(RelayB): true, pre(SessionB): true,
+    HomeLimit: 400, HomeLoad: 0, pre(RoomA): 200, pre(RoomB): 200, pre(OfferA): 200, pre(OfferB): 200, MeasA: 210, MeasB: 210}
+  expect: {OfferA: 200, OfferB: 200, OverCountA: 0, OverCountB: 0}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S210:
+  text: 시작할 때부터 집 전기가 모자라 한 번도 충전하지 못하고 기다리는 중에 시작 버튼을 다시 누름. 여유는 아직 5A → 취소되지 않고 계속 기다리는 중 표시
+  given: {CarA: Request, StartBtnA: true, StopBtnA: false, HomeLimit: 400, HomeLoad: 350, pre(SessionA): true, pre(RelayA): false, pre(StartHeldA): false, pre(PausedA): false}
+  expect: {SessionA: true, RelayA: false, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S211:
+  text: A를 15A로 낮춘 지 1초. 집 한도 40A, 다른 제품 10A, 두 케이블 32A → B를 15A로 붙여 둘 다 15A
+  given: {CarA: Request, CarB: Request, StartBtnA: false, StartBtnB: false, StopBtnA: false, StopBtnB: false, CableA: 320, CableB: 320, HomeLimit: 400, HomeLoad: 100, MeasA: 150, pre(OfferA): 150, pre(RoomA): 150,
+    pre(RelayA): true, pre(SessionA): true, pre(RelayB): false, pre(SessionB): true, pre(CarB): Request, pre(Both): true, pre(JoinWait): 1, pre(OverCountA): 0, pre(HoldCountB): 0, pre(LongRestB): false}
+  expect: {OfferA: 150, OfferB: 150, RelayB: true}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S212:
+  text: A를 16A로 낮춘 지 1초. 집 한도 60A, 다른 제품 0A, 케이블은 A 32A와 B 16A → 둘 다 16A
+  given: {CarA: Request, CarB: Request, StartBtnA: false, StartBtnB: false, StopBtnA: false, StopBtnB: false, CableA: 320, CableB: 160, HomeLimit: 600, HomeLoad: 0, MeasA: 160, pre(OfferA): 160, pre(RoomA): 160,
+    pre(RelayA): true, pre(SessionA): true, pre(RelayB): false, pre(SessionB): true, pre(CarB): Request, pre(Both): true, pre(JoinWait): 1, pre(OverCountA): 0, pre(HoldCountB): 0, pre(LongRestB): false}
+  expect: {OfferA: 160, OfferB: 160}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S213:
+  text: 집 한도 40A, 남는 것이 10A. A를 5A로 낮춘 지 1초 → 둘 다 5A로 충전하고 둘 다 충전 중 표시
+  given: {CarA: Request, CarB: Request, StartBtnA: false, StartBtnB: false, StopBtnA: false, StopBtnB: false, CableA: 320, CableB: 320, HomeLimit: 400, HomeLoad: 300, MeasA: 50, pre(OfferA): 50, pre(RoomA): 50,
+    pre(RelayA): true, pre(SessionA): true, pre(RelayB): false, pre(SessionB): true, pre(CarB): Request, pre(Both): true, pre(JoinWait): 1, pre(OverCountA): 0, pre(HoldCountB): 0, pre(LongRestB): false}
+  expect: {OfferA: 50, OfferB: 50, LampA: Charging, LampB: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S214:
+  text: 함께 쉬던 두 대의 여유가 돌아온 지 10초(남는 것 30A) → A만 먼저 붙고 B는 10초를 더 기다림
+  given: {CarA: Request, CarB: Request, StartBtnA: false, StartBtnB: false, StopBtnA: false, StopBtnB: false, CableA: 320, CableB: 320, HomeLimit: 400, HomeLoad: 100, pre(CarA): Request, pre(CarB): Request,
+    pre(SessionA): true, pre(SessionB): true, pre(RelayA): false, pre(RelayB): false, pre(PausedA): true, pre(PausedB): true, pre(HoldCountA): 1, pre(HoldCountB): 1, pre(LongRestA): false, pre(LongRestB): false,
+    pre(Both): false}
+  expect: {RelayA: true, RelayB: false, JoinWait: 100}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S220:
+  text: 함께 쉬던 두 대의 여유가 돌아온 지 10초인데 남는 것이 10A → A만 먼저 10A로 붙고 B는 10초를 더 기다림 (B가 붙기 1초 전에 A를 5A로 낮춤)
+  given: {CarA: Request, CarB: Request, StartBtnA: false, StartBtnB: false, StopBtnA: false, StopBtnB: false, CableA: 320, CableB: 320, HomeLimit: 400, HomeLoad: 300, pre(CarA): Request, pre(CarB): Request,
+    pre(SessionA): true, pre(SessionB): true, pre(RelayA): false, pre(RelayB): false, pre(PausedA): true, pre(PausedB): true, pre(HoldCountA): 1, pre(HoldCountB): 1, pre(LongRestA): false, pre(LongRestB): false,
+    pre(Both): false}
+  expect: {RelayA: true, OfferA: 100, RelayB: false, LampB: Waiting, JoinWait: 100}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S221:
+  text: 남는 것이 10A라 둘이 5A씩 충전 중 B의 정지 버튼을 누름 → A는 바로 6A가 되고 그 뒤 1초에 1A씩 10A까지 오름
+  given: {CarA: Request, CarB: Request, StartBtnA: false, StartBtnB: false, StopBtnA: false, StopBtnB: true, CableA: 320, CableB: 320, HomeLimit: 400, HomeLoad: 300, MeasA: 50, pre(OfferA): 50, pre(RoomA): 50,
+    pre(RelayA): true, pre(SessionA): true, pre(RelayB): true, pre(SessionB): true, pre(CarB): Request, pre(Both): true, pre(JoinWait): 0, pre(OverCountA): 0, pre(HoldCountB): 0, pre(LongRestB): false,
+    pre(OfferB): 50, pre(RoomB): 50}
+  expect: {OfferA: 60, RelayB: false}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S222:
+  text: 남는 것이 10A라 둘이 5A씩 충전 중 B의 차가 못 받고 준비 안 됨으로 바뀜 → B의 충전은 끝나고 차가 꽂혀 있음 표시. A는 계속 충전
+  given: {CarA: Request, CarB: NotReady, StartBtnA: false, StartBtnB: false, StopBtnA: false, StopBtnB: false, CableA: 320, CableB: 320, HomeLimit: 400, HomeLoad: 300, MeasA: 50, pre(OfferA): 50, pre(RoomA): 50,
+    pre(RelayA): true, pre(SessionA): true, pre(RelayB): true, pre(SessionB): true, pre(CarB): Request, pre(Both): true, pre(JoinWait): 0, pre(OverCountA): 0, pre(HoldCountB): 0, pre(LongRestB): false,
+    pre(OfferB): 50, pre(RoomB): 50}
+  expect: {SessionB: false, RelayB: false, LampB: Plugged, RelayA: true}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S223:
+  text: A가 30A로 충전 중이고 B는 5분 쉬는 중 2분째 (정지하지 않고 그대로 쉼) → B는 남은 3분을 채우고 A는 30A로 계속 충전
+  given: {CarA: Request, CarB: Request, StartBtnA: false, StartBtnB: false, StopBtnA: false, StopBtnB: false, CableA: 320, CableB: 320, HomeLimit: 400, HomeLoad: 100, pre(CarA): Request, pre(CarB): Request,
+    pre(SessionA): true, pre(SessionB): true, pre(RelayA): true, pre(RelayB): false, pre(PausedA): false, pre(PausedB): true, pre(HoldCountA): 0, pre(HoldCountB): 0, pre(LongRestA): false, pre(LongRestB): true,
+    pre(Both): false, pre(RestAge1B): 1199, pre(OfferA): 300, pre(RoomA): 300, MeasA: 300, pre(OverCountA): 0}
+  expect: {RelayB: false, LampB: Waiting, OfferA: 300}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S224:
+  text: 남는 것이 8A라 둘이 4A씩 받은 지 5초가 넘었는데 A의 차가 6A를 써서 집 전체가 42A가 됨 → A만 바로 끊기고 차가 꽂혀 있음 표시. B는 계속 충전
+  given: {CarA: Request, CarB: Request, StartBtnA: false, StartBtnB: false, StopBtnA: false, StopBtnB: false, CableA: 320, CableB: 320, HomeLimit: 400, HomeLoad: 320, MeasA: 60, pre(OfferA): 40, pre(RoomA): 40,
+    pre(RelayA): true, pre(SessionA): true, pre(RelayB): true, pre(SessionB): true, pre(CarB): Request, pre(Both): true, pre(JoinWait): 0, pre(OverCountA): 0, pre(HoldCountB): 0, pre(LongRestB): false,
+    pre(OfferB): 40, pre(RoomB): 40, pre(DropAgeA): 51, MeasB: 40, pre(OverCountB): 0}
+  expect: {SessionA: false, RelayA: false, LampA: Plugged, RelayB: true}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S225:
+  text: 남는 것이 8A라 A를 4A로 낮춘 지 1초인데 A의 차가 아직 6A를 써서 집 전체가 42A → 줄일 시간을 주느라 아직 끊지 않음 (낮춘 지 5초가 지나면 끊음)
+  given: {CarA: Request, CarB: Request, StartBtnA: false, StartBtnB: false, StopBtnA: false, StopBtnB: false, CableA: 320, CableB: 320, HomeLimit: 400, HomeLoad: 320, MeasA: 60, pre(OfferA): 40, pre(RoomA): 40,
+    pre(RelayA): true, pre(SessionA): true, pre(RelayB): true, pre(SessionB): true, pre(CarB): Request, pre(Both): true, pre(JoinWait): 0, pre(OverCountA): 9, pre(HoldCountB): 0, pre(LongRestB): false,
+    pre(OfferB): 40, pre(RoomB): 40, pre(DropAgeA): 10, MeasB: 40, pre(OverCountB): 0}
+  expect: {RelayA: true, OfferA: 40, RelayB: true}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S226:
+  text: 남는 것이 10A라 둘이 5A씩 충전 중 다른 제품이 꺼져 남는 것이 30A가 됨 → 둘 다 5.1A가 되고 1초에 1A씩 15A까지 오름
+  given: {CarA: Request, CarB: Request, StartBtnA: false, StartBtnB: false, StopBtnA: false, StopBtnB: false, CableA: 320, CableB: 320, HomeLimit: 400, HomeLoad: 100, MeasA: 50, pre(OfferA): 50, pre(RoomA): 50,
+    pre(RelayA): true, pre(SessionA): true, pre(RelayB): true, pre(SessionB): true, pre(CarB): Request, pre(Both): true, pre(JoinWait): 0, pre(OverCountA): 0, pre(HoldCountB): 0, pre(LongRestB): false,
+    pre(OfferB): 50, pre(RoomB): 50, MeasB: 50, pre(OverCountB): 0}
+  expect: {OfferA: 51, OfferB: 51}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S227:
+  text: B에는 차가 없고 A가 혼자 20A로 충전한 지 오래됨. 집 한도 40A, 다른 제품 20A인데 A의 차가 갑자기 21.1A를 써서 집 전체가 41.1A → 바로 끊지 않고 과전류로 세기 시작
+  given: {CarA: Request, CarB: NoCar, StartBtnA: false, StopBtnA: false, CableA: 320, HomeLimit: 400, HomeLoad: 200, MeasA: 211, MeasB: 0, pre(OfferA): 200, pre(RoomA): 200, pre(RelayA): true, pre(SessionA): true,
+    pre(OverCountA): 0, pre(DropAgeA): 51, pre(RelayB): false}
+  expect: {OverCountA: 1, RelayA: true, OfferA: 200}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S228:
+  text: B에는 차가 없고 A가 혼자 20A로 충전 중. 집 한도 40A, 다른 제품 20A인데 A의 차가 21.1A를 쓴 지 5.1초째 → 끊고 차가 꽂혀 있음 표시
+  given: {CarA: Request, CarB: NoCar, StartBtnA: false, StopBtnA: false, CableA: 320, HomeLimit: 400, HomeLoad: 200, MeasA: 211, MeasB: 0, pre(OfferA): 200, pre(RoomA): 200, pre(RelayA): true, pre(SessionA): true,
+    pre(OverCountA): 50, pre(DropAgeA): 51, pre(RelayB): false}
+  expect: {SessionA: false, RelayA: false, LampA: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S11:
+  given: {CarA: Request, StartBtnA: true, StopBtnA: false, CableA: 190, MeasA: 11, HomeLimit: 560, HomeLoad: -1, CarB: Request, StartBtnB: true, StopBtnB: false, CableB: 189, MeasB: 200, pre(StartHeldA): false,
+    pre(StoppedA): false, pre(DropAgeA): 50, pre(LastLoad): 500, pre(BadCount): 599, pre(RestAge1A): 3000, pre(RestAge2A): 36001, pre(LongRestA): false, pre(PausedA): false, pre(Both): true, pre(JoinWait): 2,
+    pre(StartHeldB): false, pre(StoppedB): false, pre(OverCountB): 49, pre(DropAgeB): 50, pre(RestAge1B): 2999, pre(RestAge2B): 36000, pre(OfferB): 189}
+  expect: {StoppedA: false, SessionA: true, OverCountA: 0, DropAgeA: 51, LastLoad: 500, BadCount: 600, HoldCountA: 0, RestAge1A: 3001, RestAge2A: 36001, LongRestA: false, PausedA: false, LimitUse: 560,
+    Both: true, JoinWait: 1, RelayA: false, OfferA: 0, StoppedB: false, SessionB: true, WaitCountB: 0, OverCountB: 50, DropAgeB: 0, HoldCountB: 0, RestAge1B: 3000, RestAge2B: 36001, LongRestB: false, RoomB: 30,
+    RelayB: true, OfferB: 30}
+  status: 자동 보관
+EVC-CON-S15:
+  given: {CarA: NotReady, StartBtnA: true, StopBtnA: false, MeasA: 11, HomeLimit: 550, HomeLoad: 1001, CarB: Request, StartBtnB: true, StopBtnB: false, MeasB: 40, pre(StartHeldA): false, pre(OverCountA): 24,
+    pre(DropAgeA): 50, pre(LastLoad): 500, pre(BadCount): 299, pre(RestAge1A): 36001, pre(RestAge2A): 35999, pre(LongRestA): false, pre(RelayA): true, pre(OfferA): 0, pre(StartHeldB): true, pre(StoppedB): true,
+    pre(OverCountB): 50, pre(DropAgeB): 49, pre(RestAge1B): 3000, pre(RestAge2B): 36001, pre(LongRestB): false, pre(RelayB): true}
+  expect: {SessionA: false, OverCountA: 25, LastLoad: 500, BadCount: 300, RestAge1A: 36001, RestAge2A: 36000, LongRestA: false, LimitUse: 550, Both: false, JoinWait: 0, StoppedB: false, SessionB: false,
+    WaitCountB: 0, OverCountB: 51, RestAge1B: 3001, RestAge2B: 36001, LongRestB: false}
+  status: 자동 보관
+EVC-CON-S17:
+  given: {CableA: 190, MeasA: 200, HomeLimit: 560, HomeLoad: 1001, StartHeldA: true, OfferA: 60, CableB: 189, MeasB: 200, LampB: Waiting, pre(StartHeldA): false, pre(DropAgeA): 51, pre(BadCount): 599, pre(RestAge1A): 99,
+    pre(RelayA): true, pre(StartHeldB): true, pre(OverCountB): 51, pre(DropAgeB): 51, pre(RestAge1B): 36000, pre(RestAge2B): 35999, pre(LongRestB): false, pre(OfferB): 190}
+  expect: {SessionA: true, OverCountA: 0, LastLoad: 500, BadCount: 600, HoldCountA: 0, RestAge1A: 100, LongRestA: false, RoomA: 60, LimitUse: 560, Both: false, JoinWait: 0, RelayA: true, SessionB: true,
+    OverCountB: 0, DropAgeB: 51, HoldCountB: 0, RestAge1B: 36001, RestAge2B: 36000, LongRestB: false, PausedB: false, RelayB: false, OfferB: 0}
+  status: 자동 보관
+EVC-CON-S18:
+  given: {CarA: NotReady, StartBtnA: true, StopBtnA: false, MeasA: 200, HomeLimit: 899, HomeLoad: 1001, CarB: Request, StartBtnB: true, StopBtnB: false, MeasB: 200, pre(StartHeldA): false, pre(StoppedA): false,
+    pre(OverCountA): 49, pre(DropAgeA): 49, pre(LastLoad): 500, pre(BadCount): 299, pre(RestAge1A): 99, pre(RestAge2A): 99, pre(OfferA): 189, pre(StartHeldB): false, pre(OverCountB): 24, pre(DropAgeB): 50,
+    pre(RestAge1B): 36001, pre(RestAge2B): 99, pre(RelayB): true}
+  expect: {StoppedA: false, SessionA: true, OverCountA: 50, LastLoad: 500, BadCount: 300, HoldCountA: 0, RestAge1A: 100, RestAge2A: 100, LongRestA: false, PausedA: false, LimitUse: 899, Both: false, JoinWait: 0,
+    RelayA: false, SessionB: false, OverCountB: 25, RestAge1B: 36001, RestAge2B: 100}
+  status: 자동 보관
+EVC-CON-S29:
+  given: {MeasA: 200, HomeLoad: 1001, LampA: Waiting, MeasB: 200, StartHeldB: true, RoomB: 400, pre(StartHeldA): true, pre(OverCountA): 24, pre(DropAgeA): 51, pre(LastLoad): 500, pre(BadCount): 299, pre(OfferA): 160,
+    pre(StartHeldB): false, pre(OverCountB): 24, pre(DropAgeB): 51, pre(RestAge1B): 99, pre(RoomB): 400}
+  expect: {SessionA: true, OverCountA: 25, LastLoad: 500, BadCount: 300, LimitUse: 900, Both: false, JoinWait: 0, SessionB: true, OverCountB: 25, HoldCountB: 0, RestAge1B: 100, LongRestB: false, RelayB: true}
+  status: 자동 보관
+EVC-CON-S41:
+  given: {MeasA: 200, HomeLimit: 564, HomeLoad: 1001, LampA: Waiting, RelayB: true, pre(OverCountA): 24, pre(DropAgeA): 51, pre(LastLoad): 500, pre(BadCount): 299, pre(RestAge1A): 99, pre(OfferA): 160,
+    pre(RestAge1B): 99}
+  expect: {SessionA: true, OverCountA: 25, LastLoad: 500, BadCount: 300, HoldCountA: 0, RestAge1A: 100, LongRestA: false, LimitUse: 564, Both: false, RelayA: false, SessionB: true, HoldCountB: 0, RestAge1B: 100,
+    LongRestB: false}
+  status: 자동 보관
+EVC-CON-S42:
+  given: {HomeLimit: 560, HomeLoad: 1001, OfferA: 1, pre(LastLoad): 500, pre(BadCount): 599, pre(RestAge1A): 99, pre(RelayA): false, pre(RestAge1B): 99}
+  expect: {SessionA: true, LastLoad: 500, BadCount: 600, HoldCountA: 0, RestAge1A: 100, LongRestA: false, LimitUse: 560, Both: true, JoinWait: 0, RelayA: true, SessionB: true, HoldCountB: 0, RestAge1B: 100,
+    LongRestB: false}
+  status: 자동 보관
+EVC-CON-S43:
+  given: {CarA: Request, MeasA: 10, HomeLimit: 560, HomeLoad: 1001, LampA: Waiting, RelayB: true, pre(LastLoad): 500, pre(BadCount): 299, pre(HoldCountA): 2, pre(RestAge1A): 99, pre(LongRestA): false, pre(PausedA): false,
+    pre(RestAge1B): 99}
+  expect: {SessionA: true, OverCountA: 0, LastLoad: 500, BadCount: 300, HoldCountA: 1, RestAge1A: 100, LongRestA: false, PausedA: false, LimitUse: 560, Both: false, JoinWait: 0, RelayA: false, SessionB: true,
+    HoldCountB: 0, RestAge1B: 100, LongRestB: false}
+  status: 자동 보관
+EVC-CON-S44:
+  given: {LampA: Charging, RelayB: true, pre(RelayA): false}
+  expect: {Both: true, JoinWait: 0, RelayA: true}
+  status: 자동 보관
+EVC-CON-S45:
+  given: {HomeLoad: 1000}
+  expect: {LastLoad: 1000, BadCount: 0}
+  status: 자동 보관
+EVC-CON-S46:
+  given: {LastLoad: 500, RoomA: 500, LimitUse: 999, Both: false, RelayA: true, pre(RoomA): 500}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S47:
+  given: {HomeLimit: 99}
+  expect: {LimitUse: 200}
+  status: 자동 보관
+EVC-CON-S48:
+  given: {Both: false, JoinWait: 1}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S49:
+  given: {DropAgeA: 25, RelayA: true, OfferA: 160, pre(DropAgeA): 25, pre(RelayA): true, pre(OfferA): 160}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S50:
+  given: {CarA: Request, StartBtnA: true, StopBtnA: true, MeasA: 200, HomeLimit: 550, HomeLoad: 1001, CarB: NotReady, StartBtnB: false, StopBtnB: false, MeasB: 200, pre(StartHeldA): false, pre(OverCountA): 24,
+    pre(DropAgeA): 25, pre(LastLoad): 500, pre(OfferA): 160, pre(StartHeldB): false, pre(OverCountB): 24, pre(DropAgeB): 25, pre(RelayB): true}
+  expect: {SessionA: false, OverCountA: 25, LastLoad: 500, LimitUse: 550, SessionB: false, OverCountB: 25}
+  status: 자동 보관
+EVC-CON-S51:
+  given: {CarA: Full, StartBtnA: true, StopBtnA: false, MeasA: 200, HomeLimit: 550, HomeLoad: 1001, CarB: NotReady, StartBtnB: true, StopBtnB: true, MeasB: 200, pre(StartHeldA): false, pre(OverCountA): 24,
+    pre(DropAgeA): 25, pre(LastLoad): 500, pre(OfferA): 160, pre(StartHeldB): false, pre(OverCountB): 24, pre(DropAgeB): 25, pre(RelayB): true}
+  expect: {SessionA: false, OverCountA: 25, LastLoad: 500, LimitUse: 550, SessionB: false, OverCountB: 25}
+  status: 자동 보관
+EVC-CON-S52:
+  given: {CarA: Request, StartBtnA: true, StopBtnA: false, MeasA: 200, HomeLimit: 550, HomeLoad: 1001, CarB: NotReady, StartBtnB: true, StopBtnB: false, MeasB: 200, pre(StartHeldA): false, pre(OverCountA): 51,
+    pre(DropAgeA): 25, pre(LastLoad): 500, pre(OfferA): 160, pre(StartHeldB): true, pre(StoppedB): false, pre(OverCountB): 24, pre(DropAgeB): 25, pre(RelayB): true}
+  expect: {SessionA: false, OverCountA: 51, LastLoad: 500, LimitUse: 550, SessionB: false, OverCountB: 25}
+  status: 자동 보관
+EVC-CON-S53:
+  given: {CableA: 160, RoomA: 161, CarB: Request, SessionB: true, pre(Both): true, pre(JoinWait): 12}
+  expect: {Both: true, JoinWait: 11, RelayA: true, OfferA: 160}
+  status: 자동 보관
+EVC-CON-S54:
+  given: {Both: false, RelayA: true, OfferA: 60}
+  expect: allowed
+  status: 자동 보관
+EVC-CON-S55:
+  given: {StopBtnA: false, MeasA: 39, StoppedA: false, LastLoad: 500, LimitUse: 550, MeasB: 11}
+  expect: allowed
+  status: 자동 보관
+EVC-CON-S56:
+  given: {StopBtnA: false, MeasA: 40, StoppedA: true, LastLoad: 500, LimitUse: 550, MeasB: 11}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S57:
+  given: {CarA: NotReady, StartBtnA: false, StopBtnA: false, HomeLimit: 550, HomeLoad: 1001, pre(WaitCountA): 599, pre(LastLoad): 500, pre(BadCount): 299, pre(HoldCountA): 2}
+  expect: {SessionA: true, LastLoad: 500, BadCount: 300, HoldCountA: 100, LimitUse: 550}
+  status: 자동 보관
+EVC-CON-S58:
+  given: {SessionA: true, LastLoad: 500, BadCount: 300, HoldCountA: 50, LimitUse: 560, pre(HoldCountA): 50}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S59:
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, OverCountA: 25, LastLoad: 500, BadCount: 300, LongRestA: false, LimitUse: 550, pre(DropAgeA): 25, pre(RestAge2A): 100, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S60:
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, OverCountA: 25, LastLoad: 500, BadCount: 600, LongRestA: false, LimitUse: 550, pre(DropAgeA): 25, pre(RestAge2A): 100, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S61:
+  given: {CarA: NoCar, LastLoad: 500, LongRestA: false, LimitUse: 559}
+  expect: allowed
+  status: 자동 보관
+EVC-CON-S62:
+  given: {CarA: Request, StartBtnA: false, LastLoad: 500, LongRestA: false, LimitUse: 560, pre(LongRestA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S63:
+  given: {CarA: Request, StartBtnA: false, OverCountA: 51, LongRestA: false, pre(LongRestA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S64:
+  given: {CarA: NoCar, MeasA: 40, LastLoad: 500, LongRestA: false, LimitUse: 550, MeasB: 11}
+  expect: allowed
+  status: 자동 보관
+EVC-CON-S65:
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, MeasA: 11, OverCountA: 25, LastLoad: 500, BadCount: 300, LongRestA: false, LimitUse: 550, MeasB: 40, pre(DropAgeA): 25, pre(RestAge2A): 100, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S66:
+  given: {CarA: Request, StartBtnA: false, BadCount: 601, LongRestA: false, pre(LongRestA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S67:
+  given: {CarA: Request, StopBtnA: false, SessionA: true, OverCountA: 25, LastLoad: 500, PausedA: false, LimitUse: 550, RelayA: false, pre(DropAgeA): 25, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S68:
+  given: {CarA: Request, StopBtnA: false, SessionA: true, OverCountA: 25, BadCount: 601, PausedA: false, RelayA: false, pre(DropAgeA): 25, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S69:
+  given: {CarA: NotReady, SessionA: true, LastLoad: 500, PausedA: false, LimitUse: 559, RelayA: false, pre(PausedA): false}
+  expect: allowed
+  status: 자동 보관
+EVC-CON-S70:
+  given: {CarA: Request, StopBtnA: false, SessionA: true, OverCountA: 25, LastLoad: 500, PausedA: false, LimitUse: 559, RelayA: false, pre(DropAgeA): 25, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S71:
+  given: {CarA: Request, StopBtnA: false, SessionA: true, OverCountA: 50, LastLoad: 500, PausedA: false, LimitUse: 550, RelayA: false, pre(DropAgeA): 25, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S72:
+  given: {CarA: NotReady, MeasA: 41, SessionA: true, LastLoad: 500, PausedA: false, LimitUse: 550, RelayA: false, MeasB: 10, pre(PausedA): false}
+  expect: allowed
+  status: 자동 보관
+EVC-CON-S73:
+  given: {CarA: Request, StopBtnA: false, MeasA: 41, SessionA: true, OverCountA: 25, LastLoad: 500, PausedA: false, LimitUse: 550, RelayA: false, MeasB: 10, pre(DropAgeA): 25, pre(RelayA): true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S74:
+  given: {CarA: NotReady, StartBtnA: false, StopBtnA: false, pre(StartHeldA): false, pre(PausedA): true}
+  expect: {SessionA: true}
+  status: 자동 보관
+EVC-CON-S75:
+  given: {StartBtnA: true, StopBtnA: true, pre(StartHeldA): false, pre(PausedA): true}
+  expect: {SessionA: false}
+  status: 자동 보관
+EVC-CON-S76:
+  given: {StartBtnA: true, StopBtnA: false, pre(StartHeldA): false, pre(StoppedA): false, pre(PausedA): true}
+  expect: {SessionA: false}
+  status: 자동 보관
+EVC-CON-S77:
+  given: {CarA: NotReady, StartBtnA: true, StopBtnA: false, pre(StartHeldA): true, pre(StoppedA): false, pre(PausedA): true}
+  expect: {SessionA: true}
+  status: 자동 보관
+EVC-CON-S78:
+  given: {StartBtnA: true, StopBtnA: false, pre(StartHeldA): true, pre(StoppedA): true, pre(PausedA): true}
+  expect: {SessionA: false}
+  status: 자동 보관
+EVC-CON-S79:
+  given: {HomeLimit: 560, HomeLoad: 1001, CarB: Request, LampB: Waiting, pre(LastLoad): 500, pre(BadCount): 299, pre(RestAge1A): 2999, pre(LongRestA): true, pre(HoldCountB): 0, pre(RestAge1B): 2999, pre(LongRestB): true}
+  expect: {SessionA: true, LastLoad: 500, BadCount: 300, HoldCountA: 0, RestAge1A: 3000, LongRestA: true, LimitUse: 560, Both: true, SessionB: true, HoldCountB: 0, RestAge1B: 3000, LongRestB: true}
+  status: 자동 보관

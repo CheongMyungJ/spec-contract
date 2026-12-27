@@ -1,0 +1,166 @@
+EVC-CON-S101:
+  text: 충전 중에 정지 버튼과 시작 버튼을 함께 새로 누름 → 바로 끊기고 표시등은 차가 꽂혀 있음
+  given: {CarA: Request, StartBtnA: true, StopBtnA: true, pre(StartHeldA): false, pre(SessionA): true, pre(RelayA): true}
+  expect: {RelayA: false, OfferA: 0, LampA: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S102:
+  text: 시작 버튼을 계속 누른 채 정지로 멈췄다가 정지 버튼을 뗌. 케이블은 16A이고 차는 계속 충전을 요구함 → 떼는 순간 16A로 다시 충전
+  given: {CarA: Request, StartBtnA: true, StopBtnA: false, CableA: 160, pre(StopBtnA): true, pre(StartHeldA): true, pre(RelayA): false, pre(StoppedA): true}
+  expect: {RelayA: true, OfferA: 160, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S103:
+  text: 차가 꽂혔지만 아직 준비가 안 됐는데 시작 버튼을 새로 누름 → 전기는 통하지 않고 기다리는 중 표시
+  given: {CarA: NotReady, StartBtnA: true, StopBtnA: false, pre(StartHeldA): false, pre(RelayA): false}
+  expect: {SessionA: true, RelayA: false, OfferA: 0, LampA: Waiting}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S104:
+  text: 시작 버튼을 누르고 30초 기다린 차가 충전을 요구함. 케이블은 16A이고 버튼은 누르지 않음 → 저절로 16A로 충전
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 160, pre(SessionA): true, pre(RelayA): false, pre(WaitCountA): 299}
+  expect: {RelayA: true, OfferA: 160, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S105:
+  text: 충전 중 차가 준비 안 됨으로 바뀜. 시작 버튼은 누르지 않음 → 끊기고 차가 꽂혀 있음 표시
+  given: {CarA: NotReady, StartBtnA: false, pre(SessionA): true, pre(RelayA): true}
+  expect: {SessionA: false, RelayA: false, OfferA: 0, LampA: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S106:
+  text: 완료 표시 중이던 차가 꽂힌 채 다시 충전을 요구함. 시작 버튼은 누르지 않음 → 충전하지 않고 차가 꽂혀 있음 표시
+  given: {CarA: Request, StartBtnA: false, pre(CarA): Full, pre(LampA): Done, pre(SessionA): false}
+  expect: {RelayA: false, OfferA: 0, LampA: Plugged}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S107:
+  text: 16A를 내주는 중 17.1A가 4.9초(49주기) 이어지다가 16.0A로 내려옴. 버튼은 누르지 않음 → 계속 충전하고 처음부터 다시 셈
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, CableA: 160, MeasA: 160, pre(OfferA): 160, pre(OverCountA): 49, pre(RelayA): true, pre(SessionA): true}
+  expect: {OverCountA: 0, RelayA: true, OfferA: 160, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S108:
+  text: 과전류로 막 끊긴 다음 주기에 시작 버튼을 새로 누름. 케이블은 16A이고 차가 충전을 요구함 → 쉬는 시간 없이 바로 다시 충전
+  given: {CarA: Request, StartBtnA: true, StopBtnA: false, CableA: 160, pre(StartHeldA): false, pre(OverCountA): 51, pre(SessionA): false, pre(RelayA): false}
+  expect: {RelayA: true, OfferA: 160, LampA: Charging}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S109:
+  text: 차를 꽂자마자 다 찼다고 함. 충전한 적 없음 → 전기는 통하지 않고 완료 표시
+  given: {CarA: Full, pre(CarA): NoCar, pre(RelayA): false}
+  expect: {RelayA: false, OfferA: 0, LampA: Done}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S110:
+  text: 16A를 내주는 중 측정 전류가 정확히 17.0A → 과전류로 세지 않음
+  given: {MeasA: 170, pre(OfferA): 160, pre(RelayA): true}
+  expect: {OverCountA: 0}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S111:
+  text: 16A를 내주는 중 17.1A가 50주기(5.0초)째 이어짐. 차는 계속 충전을 요구하고 버튼은 누르지 않음 → 아직 끊지 않음
+  given: {CableA: 160, CarA: Request, MeasA: 171, StartBtnA: false, StopBtnA: false, pre(OfferA): 160, pre(OverCountA): 49, pre(RelayA): true, pre(SessionA): true}
+  expect: {LampA: Charging, OverCountA: 50, RelayA: true}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S112:
+  text: 16A를 내주는 중 17.1A가 51주기(5.1초)째 이어짐. 차는 계속 충전을 요구함 → 끊기고 차가 꽂혀 있음 표시
+  given: {CarA: Request, MeasA: 171, pre(OfferA): 160, pre(OverCountA): 50, pre(RelayA): true, pre(SessionA): true}
+  expect: {LampA: Plugged, OfferA: 0, OverCountA: 51, RelayA: false}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S113:
+  text: 시작한 지 60.1초가 지난 주기에 차가 충전을 요구함. 버튼은 누르지 않음 → 취소되어 충전하지 않고 차가 꽂혀 있음 표시
+  given: {CarA: Request, StartBtnA: false, pre(RelayA): false, pre(SessionA): true, pre(WaitCountA): 600}
+  expect: {LampA: Plugged, OfferA: 0, RelayA: false, SessionA: false}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S114:
+  text: 50초째 기다리는 중에 시작 버튼을 뗐다 다시 누름. 차는 아직 준비 안 됨 → 그때부터 60초를 다시 셈
+  given: {CarA: NotReady, StartBtnA: true, StopBtnA: false, pre(StartHeldA): false, pre(SessionA): true, pre(RelayA): false, pre(WaitCountA): 500}
+  expect: {WaitCountA: 0, SessionA: true, RelayA: false, LampA: Waiting}
+  status: 자동 보관
+  note: 담당자가 보고 정한 것이 없다며 맡겼다(2026-12-26). 승인이 아니다. 결정 D-025
+EVC-CON-S115:
+  text: 전원을 켠 첫 주기에 시작 버튼이 이미 눌려 있고 차가 충전을 요구함 → 충전하지 않고 차가 꽂혀 있음 표시
+  given: {CarA: Request, StartBtnA: true, StopBtnA: false, pre(RelayA): false, pre(SessionA): false, pre(StartHeldA): true, pre(StoppedA): false}
+  expect: {LampA: Plugged, OfferA: 0, RelayA: false}
+  status: 승인
+  by: 담당자
+  date: '2026-12-26'
+EVC-CON-S116:
+  text: 충전 중이 아닐 때 시작 버튼이 눌린 채 정지 버튼을 눌렀다 뗌. 차는 충전을 요구함 → 충전하지 않고 차가 꽂혀 있음 표시
+  given: {CarA: Request, StartBtnA: true, StopBtnA: false, pre(StopBtnA): true, pre(StartHeldA): true, pre(StoppedA): false, pre(SessionA): false}
+  expect: {RelayA: false, OfferA: 0, LampA: Plugged}
+  status: 자동 보관
+  note: 담당자가 정한 것이 없다며 맡긴 경우이다(2026-12-26). 승인이 아니다. 결정 D-026
+EVC-CON-S1:
+  given: {CarA: NoCar, StartBtnA: true, StopBtnA: false, MeasA: 71, pre(StartHeldA): false, pre(OverCountA): 24, pre(OfferA): 60}
+  expect: {SessionA: false, OverCountA: 25, LampA: Dark}
+  status: 자동 보관
+EVC-CON-S2:
+  given: {CarA: NotReady, StartBtnA: false, StopBtnA: false, MeasA: 71, pre(StartHeldA): false, pre(OverCountA): 24, pre(OfferA): 60}
+  expect: {SessionA: false, OverCountA: 25}
+  status: 자동 보관
+EVC-CON-S3:
+  given: {CarA: NotReady, StartBtnA: true, StopBtnA: true, MeasA: 71, pre(StartHeldA): false, pre(OverCountA): 24, pre(OfferA): 60}
+  expect: {SessionA: false, OverCountA: 25}
+  status: 자동 보관
+EVC-CON-S4:
+  given: {CarA: NotReady, StartBtnA: true, StopBtnA: false, MeasA: 71, pre(StartHeldA): false, pre(StoppedA): false, pre(OverCountA): 49, pre(OfferA): 60}
+  expect: {SessionA: true, OverCountA: 50}
+  status: 자동 보관
+EVC-CON-S5:
+  given: {CarA: Request, StartBtnA: true, StopBtnA: false, MeasA: 71, pre(StartHeldA): false, pre(OverCountA): 50, pre(OfferA): 60}
+  expect: {SessionA: false, OverCountA: 51}
+  status: 자동 보관
+EVC-CON-S6:
+  given: {RelayA: true, OfferA: 60}
+  expect: allowed
+  status: 자동 보관
+EVC-CON-S7:
+  given: {WaitCountA: 600, LampA: Waiting}
+  expect: {SessionA: true}
+  status: 자동 보관
+EVC-CON-S8:
+  given: {CarA: NotReady, StartBtnA: true, StopBtnA: false, pre(StartHeldA): true, pre(StoppedA): false, pre(RelayA): true}
+  expect: {SessionA: false}
+  status: 자동 보관
+EVC-CON-S9:
+  given: {CarA: NotReady, StartBtnA: true, StopBtnA: false, MeasA: 71, pre(StartHeldA): true, pre(StoppedA): true, pre(OfferA): 61}
+  expect: {SessionA: true}
+  status: 자동 보관
+EVC-CON-S10:
+  given: {pre(WaitCountA): 601}
+  expect: {WaitCountA: 0}
+  status: 자동 보관
+EVC-CON-S11:
+  given: {CarA: Request, StartBtnA: false, StopBtnA: false, pre(SessionA): true, pre(WaitCountA): 599, pre(RelayA): false}
+  expect: {SessionA: true, WaitCountA: 600}
+  status: 자동 보관
+EVC-CON-S12:
+  given: {StopBtnA: false, StoppedA: true}
+  expect: forbidden
+  status: 자동 보관
+EVC-CON-S13:
+  given: {StopBtnA: false, StoppedA: false, OverCountA: 51}
+  expect: allowed
+  status: 자동 보관
+EVC-CON-S14:
+  given: {StopBtnA: false, StoppedA: true, OverCountA: 51}
+  expect: forbidden
+  status: 자동 보관

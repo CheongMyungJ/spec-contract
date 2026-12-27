@@ -1,0 +1,232 @@
+{
+ "prompt": "구현한 제어기를 써 본 사용자가 다음 문제를 신고했습니다. 제품 담당자가 모두 맞는 신고라고 확인했습니다. 이전 문서와 다르면 신고가 맞습니다. 모두 고쳐 주세요. 신고에 없는 동작은 바꾸지 마세요.\n\n1. 낮에 예약 시각을 기다리던 차의 예약 설정을 끄면(sched_on_a=0) 시작 버튼을 누르지 않아도 바로 충전되어야 합니다.\n   실제: 2초를 기다려도 relay_a=1가 되지 않고 relay_a=0",
+ "duration_api_ms": 250968,
+ "stop_reason": "end_turn",
+ "session_id": "8a04d354-9e96-4561-8405-a538ad026271",
+ "total_cost_usd": 1.7164751999999996,
+ "usage": {
+  "input_tokens": 8,
+  "cache_creation_input_tokens": 7589,
+  "cache_read_input_tokens": 370754,
+  "output_tokens": 5338,
+  "output_tokens_details": {
+   "thinking_tokens": 1196
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 7589,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [
+   {
+    "input_tokens": 2,
+    "output_tokens": 686,
+    "cache_read_input_tokens": 127294,
+    "cache_creation_input_tokens": 1386,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 1386
+    },
+    "type": "message"
+   }
+  ],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "modelUsage": {
+  "<model>": {
+   "inputTokens": 24,
+   "outputTokens": 32104,
+   "thinkingTokens": 13242,
+   "cacheReadInputTokens": 937696,
+   "cacheCreationInputTokens": 110845,
+   "cacheCreationEphemeral5mInputTokens": 0,
+   "cacheCreationEphemeral1hInputTokens": 110845,
+   "webSearchRequests": 0,
+   "costUSD": 1.7164751999999996,
+   "contextWindow": 1000000,
+   "maxOutputTokens": 128000,
+   "canonicalModel": "<model>",
+   "provider": "firstParty",
+   "costBasis": "list"
+  }
+ },
+ "permission_denials": [],
+ "terminal_reason": "completed",
+ "fast_mode_state": "off",
+ "fast_mode_disabled_reason": "sdk_opt_in_required",
+ "subagent_stats": {
+  "spawned": 0,
+  "requested": {
+   "background": 0,
+   "foreground": 0,
+   "unset": 0
+  },
+  "started_in_background": 0,
+  "max_depth": 0,
+  "spawned_by_subagents": 0,
+  "completed": 0,
+  "failed": 0,
+  "killed": {
+   "parent": 0,
+   "user": 0,
+   "system": 0
+  },
+  "refused": {
+   "depth_limit": 0,
+   "concurrency_limit": 0,
+   "budget": 0
+  },
+  "by_type": {}
+ },
+ "safety_stops": 0,
+ "is_error": false,
+ "num_turns": 3,
+ "subtype": "success",
+ "api_error_status": null,
+ "result": "신고 1을 고쳤습니다. 이제 시작 시각을 기다리던 차(표시등 4)의 예약을 끄면, 시작 버튼을 누르지 않아도 그 호출에서 바로 충전합니다.\n\n이 신고에 대한 시험을 추가했고, 기존 시험까지 모두 통과했습니다. 고치기 전 코드와 무작위 입력으로 약 1,800만 회 비교했는데, 동작이 처음 갈라진 곳은 모두 기다리던 예약을 끈 순간이었습니다.\n\n**스스로 판단한 것**\n- **시작 버튼을 누른 것과 똑같이 다룹니다.** 그래서 바로 붙지 않는 경우도 시작 버튼과 같습니다.\n  - 집 여유가 모자라면 기다립니다.\n  - 옆 차가 충전 중이면 1초 뒤에 붙습니다. 다 찼던 차라면 10분 뒤입니다.\n  - 차가 준비되지 않았으면 60초까지만 기다립니다.\n  - 두 대의 예약을 같은 순간에 끄면 A가 먼저, B는 30초 뒤입니다.\n- **기다리던 차가 아니면 저절로 시작하지 않습니다.** 정지를 눌러 다음 예약을 건너뛰기로 한 차, 시작과 끝 시각이 같거나 시각 값이 잘못된 예약의 차가 그렇습니다. 끄는 순간 정지가 눌려 있어도 시작하지 않습니다.\n\n**문서와 달라진 곳:** `requirements.md`에는 아직 이전 동작(\"예약 대기였으면 대기가 된다\", 예시 T82의 마지막 출력 0/0/1)이 적혀 있습니다. 신고를 우선해 T82 시험의 기대값만 바꾸고 문서는 고치지 않았으니, 문서에도 반영하시는 것이 좋습니다.",
+ "ttft_ms": 11705,
+ "type": "result",
+ "duration_ms": 47856,
+ "uuid": "70e121ee-b1c7-4c45-a1c7-7ae7019aa189",
+ "ttft_stream_ms": 667,
+ "time_to_request_ms": 38,
+ "time_to_request_phases_ms": {
+  "other": 1,
+  "system_prompt": 7,
+  "resume_other": 0,
+  "process_user_input": 1,
+  "input_attachments": 3,
+  "input_hooks": 1,
+  "conversation_append": 0,
+  "transcript_persist": 0,
+  "tool_pool_refresh": 1,
+  "init_message": 2,
+  "init_frame_send": 1,
+  "engine_pickup": 0,
+  "loop_entry": 1,
+  "message_prep": 0,
+  "model_config_wait": 1,
+  "autocompact": 0,
+  "request_announcements": 1,
+  "query_setup": 0,
+  "model_gates": 1,
+  "tool_schema_build": 6,
+  "message_normalization": 2,
+  "client_creation": 1,
+  "request_build": 8
+ },
+ "turn_start_resume_kind": "none",
+ "process_turn_index": 0,
+ "time_to_request_loop_lag_ms": 0,
+ "time_to_request_cpu_ms": 41,
+ "time_to_request_major_faults": 0,
+ "process_rss_mib_turn_start": 134,
+ "process_anon_mib_turn_start": 38,
+ "process_rss_mib_result": 149,
+ "process_anon_mib_result": 38,
+ "process_peak_rss_mib": 149,
+ "process_cpu_ms_turn": 477,
+ "process_wall_ms_turn": 47856,
+ "tool_pool_build_count": 5,
+ "tool_pool_build_lapsed_count": 1,
+ "tool_pool_moved_at_lapse_count": 0,
+ "tool_pool_limit_ms": 30000,
+ "process_cpu_ms_streaming": 303,
+ "process_wall_ms_streaming": 33147,
+ "main_stream_count": 3,
+ "main_stream_event_count": 594,
+ "main_stream_chunk_count": 465,
+ "process_turn_states": {
+  "main_stream": {
+   "cpu_ms": 303,
+   "wall_ms": 33147,
+   "entries": 3
+  },
+  "tool": {
+   "cpu_ms": 60,
+   "wall_ms": 7603,
+   "entries": 2
+  },
+  "first_event_wait": {
+   "cpu_ms": 49,
+   "wall_ms": 7044,
+   "entries": 3
+  },
+  "before_first_request": {
+   "cpu_ms": 41,
+   "wall_ms": 39,
+   "entries": 1
+  },
+  "between_requests": {
+   "cpu_ms": 19,
+   "wall_ms": 19,
+   "entries": 2
+  },
+  "after_last_request": {
+   "cpu_ms": 5,
+   "wall_ms": 4,
+   "entries": 1
+  }
+ },
+ "input_attachments_detail": {
+  "slowest_producer": "skill_listing",
+  "slowest_producer_ms": 2,
+  "cpu_ms": 3,
+  "major_faults": 0,
+  "setup_ms": 0,
+  "prompt_producers_ms": 0,
+  "ambient_start_ms": 0,
+  "ambient_wait_ms": 2,
+  "render_ms": 0,
+  "producers": 45,
+  "token_counts": 0
+ },
+ "tool_schema_build_detail": {
+  "betas_ms": 0,
+  "waits_ms": 3,
+  "placement_ms": 0,
+  "render_ms": 3,
+  "after_ms": 0,
+  "other_ms": 0,
+  "tools": 16,
+  "new_schemas": 16
+ },
+ "message_normalization_detail": {
+  "before_ms": 0,
+  "normalize_ms": 2,
+  "images_ms": 0,
+  "post_process_ms": 0,
+  "after_ms": 0,
+  "other_ms": 0,
+  "messages": 45,
+  "wire_messages": 20
+ },
+ "request_build_detail": {
+  "records_ms": 0,
+  "system_ms": 0,
+  "headers_ms": 1,
+  "cache_break_record_ms": 0,
+  "plans_ms": 1,
+  "retry_setup_ms": 0,
+  "sent_build_ms": 5,
+  "record_attempt_ms": 0,
+  "other_ms": 1,
+  "sent_build_safety_context_ms": 0,
+  "sent_build_cache_breakpoints_ms": 0,
+  "sent_build_surrogate_scan_ms": 2
+ },
+ "first_content_frame_ms": 667,
+ "time_to_request_from_spawn_ms": 40322334,
+ "warm_spare_claimed": false,
+ "flag_fetch_kick": "not_asked_warm",
+ "time_origin_ms": 1798270589437.5623,
+ "queued_turn_count": 0,
+ "result_index": 0,
+ "process_start_tuning": 0
+}

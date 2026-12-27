@@ -1,0 +1,72 @@
+--- first
++++ fixed
+@@ -16,4 +16,6 @@
+ #define LOAD_BAD_MAX_CYCLES 600u
+ #define RESUME_CYCLES 100u
++#define REST_WINDOW_CYCLES 36000u
++#define LONG_REST_CYCLES 3000u
+ typedef enum {
+     ST_NONE,
+@@ -32,4 +34,6 @@
+ static int32_t s_good_load_da;
+ static uint32_t s_bad_cycles;
++static uint32_t s_rest_age[2];
++static bool s_long_rest;
+ static uint32_t s_room_cycles;
+ void ctrl_init(void)
+@@ -44,4 +48,7 @@
+     s_bad_cycles = 0;
+     s_room_cycles = 0;
++    s_rest_age[0] = UINT32_MAX;
++    s_rest_age[1] = UINT32_MAX;
++    s_long_rest = false;
+ }
+ static uint32_t count_up(uint32_t n)
+@@ -60,4 +67,6 @@
+         s_bad_cycles = count_up(s_bad_cycles);
+     }
++    s_rest_age[0] = count_up(s_rest_age[0]);
++    s_rest_age[1] = count_up(s_rest_age[1]);
+     const int32_t room = limit - s_good_load_da;
+     s_room_cycles = (load_ok && room >= CHARGE_MIN_DA) ? count_up(s_room_cycles) : 0u;
+@@ -69,7 +78,19 @@
+     return ST_CHARGING;
+ }
++static state_t begin_resting(void)
++{
++    s_long_rest = false;
++    return ST_RESTING;
++}
++static state_t begin_resting_no_room(void)
++{
++    s_long_rest = s_rest_age[1] <= REST_WINDOW_CYCLES;
++    s_rest_age[1] = s_rest_age[0];
++    s_rest_age[0] = 0;
++    return ST_RESTING;
++}
+ static state_t try_start(void)
+ {
+-    return (s_room_cycles > 0u) ? begin_charging() : ST_RESTING;
++    return (s_room_cycles > 0u) ? begin_charging() : begin_resting();
+ }
+ static state_t continue_charging(const ctrl_in_t *in, int32_t room)
+@@ -86,6 +107,9 @@
+         return ST_PLUGGED;
+     }
+-    if (s_bad_cycles > LOAD_BAD_MAX_CYCLES + 1u || room < CHARGE_MIN_DA) {
+-        return ST_RESTING;
++    if (s_bad_cycles > LOAD_BAD_MAX_CYCLES + 1u) {
++        return begin_resting();
++    }
++    if (room < CHARGE_MIN_DA) {
++        return begin_resting_no_room();
+     }
+     return ST_CHARGING;
+@@ -96,5 +120,6 @@
+         return ST_PLUGGED;
+     }
+-    if (in->car_a == CAR_REQUEST && s_room_cycles > RESUME_CYCLES) {
++    const bool rested = !s_long_rest || s_rest_age[0] >= LONG_REST_CYCLES;
++    if (in->car_a == CAR_REQUEST && s_room_cycles > RESUME_CYCLES && rested) {
+         return begin_charging();
+     }
