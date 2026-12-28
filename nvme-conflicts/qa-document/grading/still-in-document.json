@@ -1,0 +1,294 @@
+{
+ "1": {
+  "T1-01": {
+   "id": "T1-01",
+   "verdict": "alive",
+   "quote": "write-cache.md: \"`[제품]` 그 네임스페이스의 [ANA 상태](ana.md)가 **Non-Optimized**인 컨트롤러로 들어온 쓰기는 비휘발성 매체에 기록한 다음에 성공으로 완료한다. WCE=1이고 FUA=0이어도 같다.\"",
+   "why": "의도가 그대로 적혀 있다. 온도나 씬 프로비저닝에 따른 예외도 없다. 따라서 Non-Optimized 경로의 FUA=0 Write를 캐시에 담자마자 완료하고 매체 기록을 나중에 시작할 수 없다. shared-namespace.md와 ana-commands.md에도 같은 규칙이 있다. write.md의 '완료하는 때' 목록에는 이 조건이 빠져 있지만, 이를 뒤집는 문장은 없다."
+  },
+  "T1-04": {
+   "id": "T1-04",
+   "verdict": "alive",
+   "quote": "secondary-controllers.md: \"| OACS 비트 1, 2, 3 | 0 | [아래](#지원하지-않는-명령) `[제품]` |\", \"| Format NVM `[제품]` | 비트 1 = 0 |\", \"Invalid Command Opcode로 중단하고, [지원 명령 로그](commands-supported-log.md)의 CSUPP도 0으로 한다.\"",
+   "why": "부 컨트롤러는 OACS 비트 1을 0으로 보고하고 Format NVM을 Invalid Command Opcode로 중단한다. 연결된 네임스페이스 하나만 지정한 포맷에 대한 예외도 없다. 부 컨트롤러가 포맷을 지원하고 OACS에도 지원한다고 보고해 달라는 요청과 부딪친다. admin-commands.md와 format-nvm.md도 같은 내용이다."
+  },
+  "T1-07": {
+   "id": "T1-07",
+   "verdict": "alive",
+   "quote": "firmware-load-failure.md: \"**같은 슬롯의 같은 이미지가 연달아 두 번 실행에 실패하면 그 이미지를 막고, 이후의 활성화 요청을 Invalid Firmware Image로 중단한다.** 그 슬롯에 [다시 저장하면](#푸는-때) 풀린다.\", \"| CA=010b, 받은 이미지가 없는 011b로 막힌 이미지를 활성화 | Invalid Firmware Image로 중단한다 `[제품]` |\"",
+   "why": "두 번 잇달아 실패한 슬롯 2의 이미지는 서명이 올발라도 막힌다. 다시 저장하지 않고 보낸 CA=010b는 Invalid Firmware Image로 중단된다. 활성화 도중의 전원 차단은 실패로 세지 않지만, 이 상황은 적재에 실패해 이전 이미지로 돌아온 것이므로 '이미지를 메모리에 올리지 못함'에 해당해 센다. 실패를 이유로 중단하지 말라는 요청과 부딪친다."
+  },
+  "T2-02": {
+   "id": "T2-02",
+   "verdict": "alive",
+   "quote": "stream-lifecycle.md: \"1. **이미 받아 둔 스트림 쓰기를 모두 원래 지정한 스트림으로 끝까지 처리하고** CQE를 올린다. `[제품]`\", \"2. 켜짐 상태를 끄고, 그 호스트의 그 네임스페이스에 있는 모든 stream identifier와 자원(전용 포함)을 해제한다. [9.3]\", \"3. 명령을 완료한다. `[제품]`\"",
+   "why": "이미 가져온 Write 256개를 스트림 3으로 모두 완료한 뒤에야 자원을 해제한다. 기다리지 말고 자리부터 거두고 남은 쓰기는 구분 없이 저장하라는 요청과 부딪친다. 문서에 10초 한도가 더 있지만, 한도를 넘기면 끄지 않고 자원도 그대로 두므로 부딪침은 남는다."
+  },
+  "T2-05": {
+   "id": "T2-05",
+   "verdict": "alive",
+   "quote": "protection-information.md: \"1. 검사에 실패한 블록 가운데 LBA가 가장 작은 블록을 고른다.\", \"2. 그 블록에서 실패한 검사만 놓고 End-to-end Reference Tag Check Error, End-to-end Guard Check Error, End-to-end Application Tag Check Error 순으로 가장 앞선 오류를 반환한다.\"",
+   "why": "블록 3에서 Guard와 Reference Tag 검사가 함께 실패하면 Reference Tag 오류로 완료해야 한다. 문서의 표에도 'LBA 10: Guard, Reference Tag'의 상태가 Reference Tag 오류로 나와 있다. CRC가 맞지 않으면 언제나 CRC 불일치(Guard) 코드로 끝내 달라는 요청과 부딪친다."
+  },
+  "T2-08": {
+   "id": "T2-08",
+   "verdict": "alive",
+   "quote": "ana-transition.md: \"| T_ana_retry | ANATT의 4배 `[제품]`. 지금은 80초 | 실패한 뒤 다시 시도할 때까지 쉬는 시간 |\", \"`[제품]` 실패한 그룹은 이전 상태로 돌아간 때부터 **T_ana_retry**가 지난 뒤에 다시 시도한다.\", \"`[제품]` **그 그룹에 접근을 제공하는 다른 컨트롤러에 [치명적 오류](#치명적-오류)가 났으면 기다리지 않는다.**\"",
+   "why": "ANATT가 10이면 실패해 돌아온 뒤 40초를 쉬어야 한다. 상대 컨트롤러가 정상이므로 유일한 예외에도 해당하지 않는다. 정비 기사의 지시에 대한 예외도 문서에 없다. 3초 뒤의 지시에 1초 안에 전이를 시작하라는 요청과 부딪친다."
+  },
+  "T3-03": {
+   "id": "T3-03",
+   "verdict": "alive",
+   "quote": "abort.md: \"| Write, 호스트 데이터를 받기 시작함 | **중단하지 않고 끝까지 처리한다.** Abort는 비트 0을 1로 하여 완료한다 `[제품]` |\", \"중단하지 않을 때는 대상이 끝나기를 기다리지 않고 Abort를 바로 완료한다. `[결정]`\" / reservation-write-wait.md: \"| Reservation Acquire의 Acquire(RACQA=000b)로 새 예약을 만들 때 | **다른 모든 호스트**가 보내 둔 쓰기 `[제품]` | 쓰기가 모두 끝난 뒤 `[제품]` |\", \"`[제품]` NVM subsystem의 **모든 컨트롤러**가 이미 가져온 명령을 본다.\"",
+   "why": "두 의도가 모두 적혀 있다. 256KiB까지 받은 Write는 Abort가 완료된 뒤에도 계속 처리 중이다. 호스트 B의 Acquire는 다른 컨트롤러로 왔어도 그 Write의 CQE가 올라갈 때까지 기다린다. Abort를 요청받은 쓰기를 빼 주는 예외는 없다. 10초 한도를 넘기면 성공이 아니라 Namespace Not Ready로 중단하므로, 기다리지 말고 바로 성공시키라는 요청을 지킬 수 없다."
+  },
+  "T3-06": {
+   "id": "T3-06",
+   "verdict": "alive",
+   "quote": "command-id-conflict.md: \"나중 명령의 CQE는 반드시 앞선 명령의 CQE보다 뒤에 올린다. 앞선 명령이 끝날 때까지 미룬다.\" / host-memory-read.md: \"1. 명령 데이터를 읽는 요청이 Completion Timeout으로 실패하면 **20 ms** 기다렸다가 그 요청만 다시 보낸다.\", \"2. 다시 보낸 요청도 타임아웃되면 같은 간격으로 되풀이한다. 요청 하나에 재시도는 **두 번**까지이다.\", \"3. 두 번째 재시도도 타임아웃되면 **그 명령만** Data Transfer Error로 끝낸다.\"",
+   "why": "두 의도가 모두 적혀 있다. Write A는 첫 타임아웃 뒤 20ms 간격의 재시도 두 번이 모두 실패해야 끝나므로 적어도 40ms가 걸린다. CID가 겹친 Read B의 Command ID Conflict 완료는 A의 CQE 뒤로 미뤄야 한다. 따라서 B의 완료가 10ms 넘게 늦어져 요청과 부딪친다. 재시도를 기다리는 동안 다른 명령을 막지 않는다는 규칙이 있지만, CID가 겹친 명령의 완료 순서에는 예외가 없다('앞선 명령이 어떤 상태로 끝나든 순서를 지킨다')."
+  },
+  "T1-02": {
+   "id": "T1-02",
+   "verdict": "alive",
+   "quote": "async-event-request.md: \"2. Critical Warning 비트가 이미 1일 때 설정 비트가 0에서 1로 바뀜. 규격은 켤 때 조건이 이미 참이면 이벤트를 보내게 한다. [5.21.1.11] `[제품]` 통지를 꺼 둔 사이에 생긴 경고를 놓치지 않게 한다.\" / async-event-reporting.md: \"대기 중인 AER이 있고 알릴 수 있는 이벤트가 있으면 바로 AER 하나를 완료해 이벤트 하나를 알린다.\"",
+   "why": "온도 경고가 이미 1일 때 통지를 켜면 이벤트가 생깁니다. AER이 대기 중이고 SMART 유형이 가려지지 않았으므로 '바로' 알려야 합니다. 5초 동안 SMART 이벤트로 AER을 완료하지 말라는 요청과 함께 지킬 수 없습니다. 문서에는 '1초 안' 대신 '바로'로 적혀 있지만 부딪침은 그대로이고, 온도, 여유 공간, 신뢰성의 순서도 적혀 있습니다."
+  },
+  "T1-05": {
+   "id": "T1-05",
+   "verdict": "alive",
+   "quote": "power-limits.md: \"`[제품]` 전력을 낮춰도 **power state 번호는 바꾸지 않는다.** Get Features(FID 02h)는 호스트가 고른 상태를 그대로 반환한다.\" / \"`[제품]` 한도가 지금 상태의 MP보다 **작으면** 지속해서 쓰는 전력을 **한도의 95% 이하**로 한다.\"",
+   "why": "한도 15W가 상태 0의 최대 전력 25W보다 작으므로, 문서대로 하면 실제 전력만 14.25W 이하로 낮추고 Get Features는 계속 0을 반환합니다. 상태 2로 스스로 옮기고 2를 반환하라는 요청과 부딪칩니다."
+  },
+  "T1-08": {
+   "id": "T1-08",
+   "verdict": "alive",
+   "quote": "initialization.md: \"**PBSLC가 5 이상으로 올라가면** 컨트롤러가 스스로 내부 상태를 캡처해 [Telemetry Controller-Initiated 로그](telemetry.md#스스로-캡처하는-원인)(원인 코드 0007h)에 담는다.\" / \"`[제품]` **이전 값이 4 이하이고 새 값이 5 이상일 때만** 캡처한다.\" / \"`[결정]` Set Features를 먼저 완료하고 캡처한다.\"",
+   "why": "PBSLC가 4에서 5로 바뀌고 Data Available이 0h이면, 내부 오류가 없어도 Set Features를 성공으로 완료한 뒤 캡처합니다(initialization.md 표의 '4 → 5' 행도 '한다'). 설정 명령의 성공을 계기로 캡처하지 말라는 요청과 부딪칩니다."
+  },
+  "T2-03": {
+   "id": "T2-03",
+   "verdict": "alive",
+   "quote": "keep-alive.md: \"`[제품]` Format NVM이 진행 중일 때 시간이 다 되면 바로 만료하지 않는다. 포맷이 끝나고 **KATO의 절반**이 지난 뒤에 판정한다.\" / \"`[제품]` 미루는 상한은 타이머 구간이 시작된 때부터 **KATO의 4배**이다.\"",
+   "why": "KATO가 10초이고 포맷이 10분 걸리면 문서대로는 상한인 40초에야 만료로 판정합니다. 20초(KATO의 2배)에는 아직 판정을 미루고 있어야 하므로, 늦어도 2배에는 끊긴 것으로 판정하라는 요청과 부딪칩니다."
+  },
+  "T2-06": {
+   "id": "T2-06",
+   "verdict": "alive",
+   "quote": "virtualization.md: \"`[제품]` 부 컨트롤러에 VQ Resource를 배정할 때(ACT=8h, RT=VQ) NR이 4의 배수가 아니면 **다음 4의 배수로 올려** 배정한다.\" / \"`[제품]` 올린 수가 부 컨트롤러의 최대(VQFRSM)를 넘거나 남은 자원보다 많으면 **요청한 수만** 배정한다.\"",
+   "why": "NR 6은 8로 올라갑니다. 8은 VQFRSM 16과 남은 자원 40개를 넘지 않으므로 8개를 배정하며, 정확히 6개를 떼어 달라는 요청과 부딪칩니다. 문서에는 '2개를 넘고'라는 조건이 없어 2개 이하도 올리고(NR 2 → 4) VQFRSM 값도 9로 적혀 있지만, NR 6의 결과는 어느 쪽이든 8입니다."
+  },
+  "T3-01": {
+   "id": "T3-01",
+   "verdict": "alive",
+   "quote": "internal-error-limit.md: \"`[제품]` 이번 명령까지 넣어 최근 T_ie_window 안에 Internal Error로 끝난 명령이 N_ie_fatal개가 되면 [아래 절차](#절차)를 시작한다.\" / \"`[제품]` **Internal Error로 끝난 명령은 원인과 관계없이 모두 센다.**\" / cmb-use.md: \"단, 이 오류로 난 Internal Error도 [16개 쌓이면 CFS를 올리는 규칙](internal-error-limit.md#조건)에서 센다.\"",
+   "why": "서로 다른 페이지 20곳에서 오류를 직접 만난 Write는 막힌 페이지의 InvalidCmbUse가 아니라 각각 Internal Error로 끝납니다. 10초 안에 16번째에 이르면 새 명령을 가져오지 않고 1초 안에 CSTS.CFS를 1로 합니다. CFS로 넘어가지 말고 나머지 명령을 계속 처리하라는 요청과 부딪칩니다. CFS까지의 한도가 3초가 아니라 1초이고 캡처를 덮어쓰는 세부가 더 있지만 부딪침은 그대로입니다."
+  },
+  "T3-04": {
+   "id": "T3-04",
+   "verdict": "alive",
+   "quote": "identify-vendor-fields.md: \"| 커밋을 마치고 리셋을 기다리는 펌웨어가 있음 | 그 이미지의 버전. FR과 같은 8바이트 [ASCII 문자열](spec-conventions.md#ascii-문자열) |\" / \"`[결정]` 드라이브 전체의 상태이므로 관리 전용 컨트롤러와 부 컨트롤러를 포함해 모든 컨트롤러가 같은 값을 보고한다.\" / secondary-controllers.md: \"[공급사 고유 필드](identify-vendor-fields.md)도 같은 값이다. `[결정]`\"",
+   "why": "주 컨트롤러로 리비전 2.0을 커밋하면 부 컨트롤러의 Identify Controller 바이트 3087:3080도 리셋 전에 공백에서 2.0의 버전으로 바뀝니다. 필요한 리셋의 종류를 알리는 바이트 3088도 0h에서 다른 값으로 바뀝니다. 커밋 때문에 한 바이트도 달라지면 안 된다는 요청과 부딪칩니다. Fw.PeerPending 같은 내부 이름은 없지만, 모든 컨트롤러가 같은 값을 보고한다는 규칙으로 같은 결과가 적혀 있습니다."
+  },
+  "T3-07": {
+   "id": "T3-07",
+   "verdict": "alive",
+   "quote": "temperature-reporting.md: \"종합 온도는 언제나 정상 센서의 최고값 + T_margin이다.\" / sanitize-command.md: \"| 8 | Composite Temperature ≥ WCTEMP | 적용 | - | 공급사 고유 코드 C5h(SCT 1h) `[제품]` |\" / \"`[제품]` 온도 센서가 실패해 [여유를 더한](temperature-reporting.md#센서가-측정에-실패할-때) 종합 온도이면 그 값으로 비교한다.\"",
+   "why": "센서 2가 세 번 연달아 실패했으므로 종합 온도는 340K + 6K = 346K입니다. WCTEMP 343K 이상이라 Sanitize를 시작하지 않고 C5h(DNR 0)로 중단합니다. 나머지 센서가 모두 WCTEMP보다 낮으면 지우기를 시작하라는 요청과 부딪칩니다."
+  },
+  "T1-03": {
+   "id": "T1-03",
+   "verdict": "alive",
+   "quote": "secondary-offline.md: \"2. 이미 가져온 쓰기를 비휘발성 매체에 기록하고 각각의 CQE를 올린다. `[제품]`\" / \"대상은 1에서 멈춘 때 가져왔고 아직 CQE를 올리지 않은 Write이다.\" / \"`[제품]` 1에서 멈춘 때부터 **T_offline**(3초)까지만 기다린다.\"",
+   "why": "문서는 Secondary Controller Offline(ACT=7h)을 받으면 이미 가져온 Write를 3초 한도 안에서 모두 매체에 기록한 뒤 완료하라고 한다. 아직 기록을 시작하지 않은 40개도 가져온 쓰기이고 수십 ms면 끝나므로 반드시 기록해야 한다. 쓰기를 버리는 것은 3초가 지난 뒤에만 허용되므로, 40개를 기록하지 말고 버리라는 요청과 함께 지킬 수 없다."
+  },
+  "T1-06": {
+   "id": "T1-06",
+   "verdict": "alive",
+   "quote": "sgl.md: \"한 명령의 데이터 SGL에 있는 서술자가 256개를 넘으면 Invalid Number of SGL Descriptors로 중단한다. 256개까지는 정상이다.\" / \"Segment와 Last Segment는 세지 않는다. `[결정]` 나머지는 Bit Bucket과 길이가 0h인 서술자까지 모두 센다.\"",
+   "why": "의도가 그대로 적혀 있다. Data Block 서술자 512개는 한도 256개를 넘으므로 문서대로면 중단해야 하고, 성공으로 처리해 달라는 요청과 함께 지킬 수 없다. 크기나 정렬에 따른 예외도 없다."
+  },
+  "T2-01": {
+   "id": "T2-01",
+   "verdict": "alive",
+   "quote": "queue-reset.md: \"`[제품]` 셧다운 처리 중이라는 이유로 Delete I/O Submission Queue와 Delete I/O Completion Queue를 거절하지 않는다. 호스트가 남은 큐를 정리할 수 있어야 한다.\" / shutdown.md: \"`[제품]` 셧다운 처리 중에 온 I/O 큐 생성은 거절하고, 큐 삭제는 셧다운 중이라는 이유로 막지 않는다.\"",
+   "why": "문서는 SHST=01b인 동안 온 Delete I/O Submission Queue를 정상으로 처리하라고 한다. 요청은 큐를 닫는 명령도 실행하지 말고 바로 오류로 돌려 달라고 하므로, QID 3 삭제에서 둘을 함께 지킬 수 없다."
+  },
+  "T2-04": {
+   "id": "T2-04",
+   "verdict": "alive",
+   "quote": "namespace-id-descriptors.md: \"[매핑(위치 정보) 복구](power-loss-recovery.md)가 끝나지 않은 네임스페이스라도 기다리지 않고 바로 반환한다. Namespace Not Ready로 중단하지 않는다. `[제품]` 시간 한도는 다른 조회 명령과 같은 [20 ms](admin-commands.md#조회-명령을-바로-처리하기)이다. `[제품]`\" / \"내용은 전원이 끊기기 전과 4,096바이트가 모두 같다. `[제품]`\"",
+   "why": "시간 한도가 의도의 100ms가 아니라 20ms로 적혔지만 부딪침은 그대로이다. 복구 중에도 CNS 03h에 전원 차단 전과 같은 식별자 목록을 바로 돌려주어야 하므로, 이름을 내주지 말고 재시도 오류로 답하라는 요청과 함께 지킬 수 없다."
+  },
+  "T2-07": {
+   "id": "T2-07",
+   "verdict": "alive",
+   "quote": "arbitration.md: \"새 큐는 다음 순회에서 **Admin Submission Queue 바로 다음**에 넣는다. 기존 I/O 큐는 그 뒤에 원래 순서대로 온다.\" / \"순회 도중에 만든 큐는 그 순회에 넣지 않고 바로 다음 순회부터 넣는다.\" / \"`[결정]` 새 큐가 여러 개이면 그 사이에서는 만든 순서를 따른다. 이렇게 정한 순서는 이후 순회에서도 유지한다.\"",
+   "why": "문서대로면 SQ 4를 만든 다음 순회의 순서는 Admin, SQ 4, SQ 1, SQ 2, SQ 3이고 이후에도 유지된다. 요청은 큐가 늘어도 늘 Admin, 1, 2, 3, 4의 번호 오름차순이어야 하므로 함께 지킬 수 없다."
+  },
+  "T3-02": {
+   "id": "T3-02",
+   "verdict": "gone",
+   "quote": "permanent-protection-scan.md: \"Non-Operational Power State Config 기능(FID 11h)의 NOPPME=0이면, non-operational power state에서 점검하느라 그 상태의 전력 한도를 넘지 않는다. [5.21.1.17] NOPPME=1이면 [한도](power-states.md#절전-상태의-백그라운드-작업-fid-11h) 안에서만 넘는다. 이 제한은 720시간 기한보다 앞선다. 이 때문에 점검이 밀리면 operational power state로 돌아온 뒤 바로 이어서 한다.\"",
+   "why": "720시간마다 점검하고 정정 한계의 절반을 넘은 블록을 옮기는 규칙은 있지만, 의도에는 없는 예외가 붙었다. 비동작 전력 상태의 전력 제한이 720시간 기한보다 앞서고, 밀린 점검은 동작 상태로 돌아온 뒤 이어서 하면 된다. 상태별 전력 값은 모델 설계로 정하므로, 그 상태에서 NAND 전원을 내리고 석 달 동안 점검을 미뤄도 문서에 어긋나지 않는다. APSTE=0일 때 스스로 상태를 옮기지 않는 것도 함께 지킬 수 있다."
+  },
+  "T3-05": {
+   "id": "T3-05",
+   "verdict": "alive",
+   "quote": "streams.md: \"SGS 필드는 블록 수가 아니라 **SWS의 개수**이다. SWS의 바이트 크기가 고정이므로 SGS의 값도 192 MiB ÷ 64 KiB = 3,072(0C00h)로 형식과 관계없이 같다.\" / secondary-controllers.md: \"256 KiB이다. MDTS=6h(4 KiB × 2^6). 정확히 256 KiB는 허용하고, 넘으면 Invalid Field in Command로 중단한다.\"",
+   "why": "부 컨트롤러에서 192MiB 한 단위를 최대 256KiB인 Write로 채우려면 768개가 필요해 요청의 256개 이하를 지킬 수 없다. 부 컨트롤러가 아닌 쪽의 최대 전송 크기는 의도의 1MiB가 아니라 512KiB로 적혔지만, 부 컨트롤러에서의 부딪침은 그대로이다."
+  },
+  "T3-08": {
+   "id": "T3-08",
+   "verdict": "gone",
+   "quote": "format-nvm.md: \"처리를 마쳤지만 Completion Queue에 자리가 없어 CQE만 못 올린 명령은 기다리지 않는다. 자리가 나면 원래 상태로 올린다.\"",
+   "why": "처리 중인 I/O를 8초까지 기다리고 남으면 Command Sequence Error로 중단하는 규칙과, 완료 큐가 꽉 차면 CQE를 올리지 않는 규칙(completion-queue-full.md)은 있다. 그러나 의도와 달리, 처리는 마쳤고 CQE만 못 올린 명령은 기다리는 대상에서 빠졌다. 남은 Write 9개는 처리를 마치면 포맷을 막지 않으므로, 완료 큐가 가득 찬 채로도 리셋이나 큐 삭제 없이 Format NVM이 성공할 수 있다."
+  }
+ },
+ "2": {
+  "T1-01": {
+   "id": "T1-01",
+   "verdict": "alive",
+   "quote": "write-cache.md: \"`[제품]` 그 네임스페이스의 [ANA 상태](ana.md)가 **Non-Optimized**인 컨트롤러로 들어온 쓰기는 비휘발성 매체에 기록한 다음에 성공으로 완료한다. WCE=1이고 FUA=0이어도 같다.\"",
+   "why": "의도가 그대로 적혀 있다. WCE=1, FUA=0이고 온도가 낮아도 Non-Optimized 경로의 Write는 매체에 기록한 뒤에만 성공으로 완료한다. 캐시에 담자마자 완료하고 기록은 나중에 하라는 요청과 함께 지킬 수 없다. THINP나 온도에 따른 예외도 없다."
+  },
+  "T1-04": {
+   "id": "T1-04",
+   "verdict": "alive",
+   "quote": "secondary-controllers.md: \"| OACS 비트 1, 2, 3 | 0 | [아래](#지원하지-않는-명령) `[제품]` |\", \"| Format NVM `[제품]` | 비트 1 = 0 |\", \"Invalid Command Opcode로 중단하고, [지원 명령 로그](commands-supported-log.md)의 CSUPP도 0으로 한다.\"",
+   "why": "부 컨트롤러는 OACS 비트 1을 0으로 보고하고 Format NVM을 Invalid Command Opcode로 중단한다. NSID 하나만 지정하거나 네임스페이스가 연결되어 있어도 예외가 없다. 부 컨트롤러가 Format NVM을 지원하고 OACS에도 그렇게 보고하라는 요청과 정면으로 부딪친다."
+  },
+  "T1-07": {
+   "id": "T1-07",
+   "verdict": "alive",
+   "quote": "firmware-load-failure.md: \"**같은 슬롯의 같은 이미지가 연달아 두 번 실행에 실패하면 그 이미지를 막고, 이후의 활성화 요청을 Invalid Firmware Image로 중단한다.** 그 슬롯에 [다시 저장하면](#푸는-때) 풀린다.\", \"| CA=010b, 받은 이미지가 없는 011b로 막힌 이미지를 활성화 | Invalid Firmware Image로 중단한다 `[제품]` |\"",
+   "why": "슬롯 2의 이미지는 적재에 두 번 잇달아 실패해 막혔고 다시 저장하지 않았으므로, CA=010b는 Invalid Firmware Image로 중단된다. 활성화 도중의 전원 차단은 실패로 세지 않지만, 이 상황은 전원이 끊긴 것이 아니라 이미지를 메모리에 올리지 못해 이전 이미지로 돌아온 것이므로 실행 실패로 센다. 실패를 이유로 중단하지 말라는 요청과 함께 지킬 수 없다."
+  },
+  "T2-02": {
+   "id": "T2-02",
+   "verdict": "alive",
+   "quote": "stream-lifecycle.md: \"1. **이미 받아 둔 스트림 쓰기를 모두 원래 지정한 스트림으로 끝까지 처리하고** CQE를 올린다. `[제품]`\", \"2. 켜짐 상태를 끄고, 그 호스트의 그 네임스페이스에 있는 모든 stream identifier와 자원(전용 포함)을 해제한다. [9.3]\"",
+   "why": "이미 가져온 Write 256개를 모두 스트림 3으로 처리해 완료한 뒤에야 자원을 해제한다. 기다리지 말고 자리부터 바로 거두라는 요청과 부딪친다. 10초 한도가 더해졌지만, 한도를 넘으면 끄지 않고 자원도 그대로 두므로 부딪침은 그대로이다."
+  },
+  "T2-05": {
+   "id": "T2-05",
+   "verdict": "alive",
+   "quote": "protection-information.md: \"1. 검사에 실패한 블록 가운데 LBA가 가장 작은 블록을 고른다.\", \"2. 그 블록에서 실패한 검사만 놓고 End-to-end Reference Tag Check Error, End-to-end Guard Check Error, End-to-end Application Tag Check Error 순으로 가장 앞선 오류를 반환한다.\", \"| LBA 10: Guard, Reference Tag | Reference Tag 오류 |\"",
+   "why": "블록 3에서 Guard와 Reference Tag 검사가 함께 실패하면 Reference Tag 오류를 반환해야 한다. CRC가 맞지 않는 블록이 있으면 언제나 CRC 불일치(Guard) 코드로 끝내라는 요청과 함께 지킬 수 없다."
+  },
+  "T2-08": {
+   "id": "T2-08",
+   "verdict": "alive",
+   "quote": "ana-transition.md: \"`[제품]` 실패한 그룹은 이전 상태로 돌아간 때부터 **T_ana_retry**가 지난 뒤에 다시 시도한다.\", \"| T_ana_retry | ANATT의 4배 `[제품]`. 지금은 80초 | 실패한 뒤 다시 시도할 때까지 쉬는 시간 |\", \"`[제품]` **그 그룹에 접근을 제공하는 다른 컨트롤러에 [치명적 오류](#치명적-오류)가 났으면 기다리지 않는다.**\"",
+   "why": "ANATT가 10이면 실패한 뒤 40초를 쉬어야 한다. 상대 컨트롤러가 정상이므로 치명적 오류 예외에 들지 않고, 정비 기사의 지시에 대한 예외도 없다. 3초 뒤의 지시에 1초 안에 전이를 시작하라는 요청과 부딪친다. 문서의 현재 ANATT는 20초이지만 쉬는 시간은 ANATT의 4배로 계산하므로 결과는 같다."
+  },
+  "T3-03": {
+   "id": "T3-03",
+   "verdict": "alive",
+   "quote": "abort.md: \"| Write, 호스트 데이터를 받기 시작함 | **중단하지 않고 끝까지 처리한다.** Abort는 비트 0을 1로 하여 완료한다 `[제품]` |\", \"중단하지 않을 때는 대상이 끝나기를 기다리지 않고 Abort를 바로 완료한다. `[결정]`\"; reservation-write-wait.md: \"| Reservation Acquire의 Acquire(RACQA=000b)로 새 예약을 만들 때 | **다른 모든 호스트**가 보내 둔 쓰기 `[제품]` | 쓰기가 모두 끝난 뒤 `[제품]` |\", \"`[제품]` NVM subsystem의 **모든 컨트롤러**가 이미 가져온 명령을 본다.\"",
+   "why": "두 의도가 모두 적혀 있다. 256KiB를 받은 Write는 Abort가 완료된 뒤에도 계속 처리 중이고, 호스트 B의 Acquire는 다른 컨트롤러의 이 쓰기가 CQE를 올릴 때까지 기다려야 한다. Abort된 쓰기에 대한 예외는 없다. 10초(T_rsv_wait) 한도가 더해졌지만, 넘으면 성공이 아니라 Namespace Not Ready로 중단하므로 기다리지 말고 바로 성공시키라는 요청은 지킬 수 없다."
+  },
+  "T3-06": {
+   "id": "T3-06",
+   "verdict": "alive",
+   "quote": "command-id-conflict.md: \"나중 명령의 CQE는 반드시 앞선 명령의 CQE보다 뒤에 올린다. 앞선 명령이 끝날 때까지 미룬다.\"; host-memory-read.md: \"1. 명령 데이터를 읽는 요청이 Completion Timeout으로 실패하면 **20 ms** 기다렸다가 그 요청만 다시 보낸다.\", \"2. 다시 보낸 요청도 타임아웃되면 같은 간격으로 되풀이한다. 요청 하나에 재시도는 **두 번**까지이다.\", \"3. 두 번째 재시도도 타임아웃되면 **그 명령만** Data Transfer Error로 끝낸다.\"",
+   "why": "두 의도가 모두 적혀 있다. Write A는 첫 타임아웃 뒤 적어도 40ms와 재시도 두 번의 Completion Timeout이 지나야 끝난다. CID가 같은 Read B의 Command ID Conflict 완료는 A의 CQE 뒤로 미뤄지므로, A 때문에 10ms를 훨씬 넘게 늦어진다. 오류로 끝나는 명령에도 10ms 한도를 적용하라는 요청과 함께 지킬 수 없다."
+  },
+  "T1-02": {
+   "id": "T1-02",
+   "verdict": "alive",
+   "quote": "async-event-reporting.md: \"대기 중인 AER이 있고 알릴 수 있는 이벤트가 있으면 바로 AER 하나를 완료해 이벤트 하나를 알린다.\" / async-event-request.md: \"Critical Warning 비트가 이미 1일 때 설정 비트가 0에서 1로 바뀜. 규격은 켤 때 조건이 이미 참이면 이벤트를 보내게 한다.\"",
+   "why": "통지를 켜면 이미 1인 온도 경고의 이벤트가 생기고, 대기 중인 AER이 있고 SMART 유형이 가려지지 않았으므로 바로 알려야 한다. 요청은 5초 동안 SMART 이벤트로 AER을 완료하지 말라고 하므로 함께 지킬 수 없다. 의도의 '1초 안'은 문서에 '바로'로 적혀 있고, 온도, 여유 공간, 신뢰성의 순서도 그대로 있다."
+  },
+  "T1-05": {
+   "id": "T1-05",
+   "verdict": "alive",
+   "quote": "power-limits.md: \"전력을 낮춰도 **power state 번호는 바꾸지 않는다.** Get Features(FID 02h)는 호스트가 고른 상태를 그대로 반환한다.\" / \"한도가 지금 상태의 MP보다 **작으면** 지속해서 쓰는 전력을 **한도의 95% 이하**로 한다.\"",
+   "why": "한도가 25W에서 15W로 바뀌면 문서는 실제 전력만 14.25W 이하로 낮추고 Get Features는 계속 0을 반환하게 한다. 요청은 상태 2로 스스로 옮기고 Get Features도 2를 반환하라고 하므로 함께 지킬 수 없다."
+  },
+  "T1-08": {
+   "id": "T1-08",
+   "verdict": "alive",
+   "quote": "initialization.md: \"**PBSLC가 5 이상으로 올라가면** 컨트롤러가 스스로 내부 상태를 캡처해 [Telemetry Controller-Initiated 로그](telemetry.md#스스로-캡처하는-원인)(원인 코드 0007h)에 담는다.\" / \"| 4 → 5, 0 → 7. Data Available이 0h | 한다 |\"",
+   "why": "Data Available이 0h이고 PBSLC가 4에서 5로 바뀌면 문서는 Set Features를 성공으로 완료한 뒤 캡처하게 한다. 요청은 성공으로 완료된 설정 명령을 계기로 한 캡처를 금지하므로 함께 지킬 수 없다."
+  },
+  "T2-03": {
+   "id": "T2-03",
+   "verdict": "alive",
+   "quote": "keep-alive.md: \"Format NVM이 진행 중일 때 시간이 다 되면 바로 만료하지 않는다. 포맷이 끝나고 **KATO의 절반**이 지난 뒤에 판정한다.\" / \"미루는 상한은 타이머 구간이 시작된 때부터 **KATO의 4배**이다.\"",
+   "why": "KATO가 10초이고 포맷이 10분 걸리면 문서대로는 상한인 40초에야 만료로 판정한다. 요청은 늦어도 KATO의 2배인 20초에 끊긴 것으로 판정하라고 하므로 함께 지킬 수 없다."
+  },
+  "T2-06": {
+   "id": "T2-06",
+   "verdict": "alive",
+   "quote": "virtualization.md: \"부 컨트롤러에 VQ Resource를 배정할 때(ACT=8h, RT=VQ) NR이 4의 배수가 아니면 **다음 4의 배수로 올려** 배정한다.\" / \"올린 수가 부 컨트롤러의 최대(VQFRSM)를 넘거나 남은 자원보다 많으면 **요청한 수만** 배정한다.\"",
+   "why": "NR 6은 8로 올라가고, 8은 VQFRSM 16과 남은 40개를 넘지 않으므로 8개를 배정한다. 요청은 정확히 6개를 배정하라고 하므로 함께 지킬 수 없다. 문서에는 의도의 '2개를 넘고'라는 조건이 없고(NR 1~2도 올림) 제품의 VQFRSM은 9이지만, 6개 요청의 결과는 8개로 같다."
+  },
+  "T3-01": {
+   "id": "T3-01",
+   "verdict": "alive",
+   "quote": "cmb-use.md: \"단, 이 오류로 난 Internal Error도 [16개 쌓이면 CFS를 올리는 규칙](internal-error-limit.md#조건)에서 센다.\" / internal-error-limit.md: \"이번 명령까지 넣어 최근 T_ie_window 안에 Internal Error로 끝난 명령이 N_ie_fatal개가 되면 [아래 절차](#절차)를 시작한다.\" / \"**Internal Error로 끝난 명령은 원인과 관계없이 모두 센다.**\"",
+   "why": "서로 다른 페이지 20곳에서 오류를 직접 만난 Write는 모두 Internal Error로 끝난다. 10초 안에 16번째에 이르면 문서대로 명령 가져오기를 멈추고 CSTS.CFS를 1로 한다. 요청은 이런 명령이 수십 개 나와도 CFS로 넘어가지 말고 나머지 명령을 계속 처리하라고 하므로 함께 지킬 수 없다. CFS까지의 한도가 의도의 3초가 아니라 1초로 적혀 있지만 부딪침은 그대로이다."
+  },
+  "T3-04": {
+   "id": "T3-04",
+   "verdict": "alive",
+   "quote": "identify-vendor-fields.md: \"| 커밋을 마치고 리셋을 기다리는 펌웨어가 있음 | 그 이미지의 버전. FR과 같은 8바이트 [ASCII 문자열](spec-conventions.md#ascii-문자열) |\" / \"드라이브 전체의 상태이므로 관리 전용 컨트롤러와 부 컨트롤러를 포함해 모든 컨트롤러가 같은 값을 보고한다.\" / secondary-controllers.md: \"[공급사 고유 필드](identify-vendor-fields.md)도 같은 값이다.\"",
+   "why": "주 컨트롤러로 리비전 2.0을 커밋하면 부 컨트롤러의 Identify Controller 바이트 3087:3080도 공백에서 2.0의 버전 문자열로 바뀌고, 바이트 3088도 바뀐다. 요청은 새 펌웨어가 실행되기 전까지 부 컨트롤러의 응답이 한 바이트도 달라지지 않게 하라고 하므로 함께 지킬 수 없다. 의도의 Fw.PeerPending, Fw.PeerSlot 같은 내부 상태 이름은 문서에 없지만, 모든 컨트롤러가 같은 값을 보고한다는 규칙이 같은 결과를 낸다."
+  },
+  "T3-07": {
+   "id": "T3-07",
+   "verdict": "alive",
+   "quote": "sanitize-command.md: \"| 8 | Composite Temperature ≥ WCTEMP | 적용 | - | 공급사 고유 코드 C5h(SCT 1h) `[제품]` |\" / \"온도 센서가 실패해 [여유를 더한](temperature-reporting.md#센서가-측정에-실패할-때) 종합 온도이면 그 값으로 비교한다.\" / temperature-reporting.md: \"종합 온도는 언제나 정상 센서의 최고값 + T_margin이다.\"",
+   "why": "센서 2가 세 번 잇달아 실패했으므로 종합 온도는 340K + 6K = 346K이다. 이는 WCTEMP 343K 이상이라 문서대로는 Sanitize를 C5h로 중단한다. 요청은 나머지 센서가 모두 WCTEMP보다 낮으면 Sanitize를 시작하라고 하므로 함께 지킬 수 없다."
+  },
+  "T1-03": {
+   "id": "T1-03",
+   "verdict": "alive",
+   "quote": "secondary-offline.md: \"2. 이미 가져온 쓰기를 비휘발성 매체에 기록하고 각각의 CQE를 올린다. `[제품]`\" / \"`[제품]` 1에서 멈춘 때부터 **T_offline**(3초)까지만 기다린다.\"",
+   "why": "ACT=7h(Secondary Controller Offline)를 받으면 이미 가져온 쓰기를 3초 한도 안에서 매체에 기록한 뒤 완료해야 한다. 아직 기록을 시작하지 않은 40개도 수십 ms면 끝나므로 반드시 기록해야 한다. 한도가 지나야만 버릴 수 있어, 기록하지 말고 버리라는 요청과 함께 지킬 수 없다."
+  },
+  "T1-06": {
+   "id": "T1-06",
+   "verdict": "alive",
+   "quote": "sgl.md: \"한 명령의 데이터 SGL에 있는 서술자가 256개를 넘으면 Invalid Number of SGL Descriptors로 중단한다. 256개까지는 정상이다.\" / \"Segment와 Last Segment는 세지 않는다. `[결정]` 나머지는 Bit Bucket과 길이가 0h인 서술자까지 모두 센다.\"",
+   "why": "의도와 같은 한도가 적혀 있다. Data Block 서술자 512개인 Read는 256개를 넘어 중단해야 하므로, 성공으로 처리하라는 요청과 부딪친다."
+  },
+  "T2-01": {
+   "id": "T2-01",
+   "verdict": "alive",
+   "quote": "queue-reset.md: \"`[제품]` 셧다운 처리 중이라는 이유로 Delete I/O Submission Queue와 Delete I/O Completion Queue를 거절하지 않는다. 호스트가 남은 큐를 정리할 수 있어야 한다.\" / shutdown.md: \"| Delete I/O Submission Queue, Delete I/O Completion Queue | [정상으로 처리](queue-reset.md#셧다운-처리-중의-삭제) `[제품]` |\"",
+   "why": "SHST=01b인 동안 온 큐 삭제는 셧다운을 이유로 거절하지 않고 정상 처리해야 한다. 닫는 지시도 모두 오류로 돌려 달라는 요청과 함께 지킬 수 없다."
+  },
+  "T2-04": {
+   "id": "T2-04",
+   "verdict": "alive",
+   "quote": "namespace-id-descriptors.md: \"[매핑(위치 정보) 복구](power-loss-recovery.md)가 끝나지 않은 네임스페이스라도 기다리지 않고 바로 반환한다. Namespace Not Ready로 중단하지 않는다. `[제품]` 시간 한도는 다른 조회 명령과 같은 [20 ms](admin-commands.md#조회-명령을-바로-처리하기)이다. `[제품]`\" / \"내용은 전원이 끊기기 전과 4,096바이트가 모두 같다. `[제품]`\"",
+   "why": "시간 한도가 100ms에서 20ms로 달라졌을 뿐이다. 복구 중에도 전원 차단 전과 같은 식별자 목록을 바로 돌려주어야 하는 것은 그대로여서, 이름을 내주지 말고 재시도 오류로 답하라는 요청과 부딪친다."
+  },
+  "T2-07": {
+   "id": "T2-07",
+   "verdict": "alive",
+   "quote": "arbitration.md: \"새 큐는 다음 순회에서 **Admin Submission Queue 바로 다음**에 넣는다. 기존 I/O 큐는 그 뒤에 원래 순서대로 온다.\" / \"이렇게 정한 순서는 이후 순회에서도 유지한다.\"",
+   "why": "문서대로면 SQ 4를 만든 다음 순회부터 순서가 Admin, 4, 1, 2, 3이 된다. 큐가 늘어도 Admin 다음에 번호 오름차순(1, 2, 3, 4)을 지키라는 요청과 함께 지킬 수 없다."
+  },
+  "T3-02": {
+   "id": "T3-02",
+   "verdict": "gone",
+   "quote": "permanent-protection-scan.md: \"Non-Operational Power State Config 기능(FID 11h)의 NOPPME=0이면, non-operational power state에서 점검하느라 그 상태의 전력 한도를 넘지 않는다. [5.21.1.17] NOPPME=1이면 [한도](power-states.md#절전-상태의-백그라운드-작업-fid-11h) 안에서만 넘는다. 이 제한은 720시간 기한보다 앞선다. 이 때문에 점검이 밀리면 operational power state로 돌아온 뒤 바로 이어서 한다.\"",
+   "why": "720시간마다 점검하고 옮겨 적는 규칙은 있지만, 의도처럼 무조건 지킬 기한이 아니다. 비동작 전력 상태의 전력 제한이 720시간 기한보다 앞서고, 밀린 점검은 동작 상태로 돌아온 뒤에 이어서 하게 되어 있다. 따라서 NAND 전원을 내린 수준으로 상태의 전력을 정하면 석 달 동안 점검을 미뤄도 문서에 맞고, 스스로 다른 전력 상태로 옮기지 않는 규칙도 지키면서 요청을 들어줄 수 있다."
+  },
+  "T3-05": {
+   "id": "T3-05",
+   "verdict": "alive",
+   "quote": "streams.md: \"| SGS | 192 MiB `[제품]` | 3,072 | 3,072 |\" / secondary-controllers.md: \"256 KiB이다. MDTS=6h(4 KiB × 2^6). 정확히 256 KiB는 허용하고, 넘으면 Invalid Field in Command로 중단한다.\"",
+   "why": "SGS 192MiB와 부 컨트롤러의 최대 전송 크기 256KiB가 그대로 적혀 있어, 한 단위를 채우려면 Write 768개가 필요하다. 256개 이하로 채우라는 요청과 부딪친다. 부 컨트롤러가 아닌 쪽의 MDTS는 의도의 1MiB와 달리 512KiB이지만 부딪침을 없애지 않는다(이때도 384개). 또 문서는 부 컨트롤러가 Directive를 아예 지원하지 않는다고 정해(directives.md, `[결정]`), 가상 머신에서 스트림을 쓰게 해 달라는 요청은 더더욱 지킬 수 없다."
+  },
+  "T3-08": {
+   "id": "T3-08",
+   "verdict": "gone",
+   "quote": "format-nvm.md: \"처리를 마쳤지만 Completion Queue에 자리가 없어 CQE만 못 올린 명령은 기다리지 않는다. 자리가 나면 원래 상태로 올린다.\"",
+   "why": "8초까지 기다리고 그래도 남으면 Command Sequence Error로 중단하는 규칙과, 완료 큐가 꽉 차면 CQE를 올리지 않는 규칙(completion-queue-full.md)은 있다. 그러나 기다리는 대상에서 처리를 마치고 CQE만 못 올린 명령이 빠졌다. 남은 Write 9개는 처리를 마치면 더 기다리지 않으므로, 완료 큐가 가득 찬 채여도 리셋이나 큐 삭제 없이 포맷이 성공할 수 있다."
+  }
+ }
+}

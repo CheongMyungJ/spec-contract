@@ -1,0 +1,106 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 03:13:40.638124012 +0000
+@@ -15,7 +15,7 @@
+ | [format-nvm.md](format-nvm.md) | Format NVM 명령의 필드와 범위, 검사 순서, 시작 전에 I/O 기다리기와 예약 다시 검사하기, 여러 네임스페이스를 NSID 순서로 포맷하기와 실패, 지우는 방법(키 바꾸기와 블록 지우기) |
+ | [format-progress.md](format-progress.md) | 포맷 진행률(FPI)의 5% 단위 보고와 0이 되는 때, 끝까지 가지 못한 포맷, 포맷된 횟수(바이트 387:384)와 이전 횟수를 모른다는 표시(바이트 388) |
+ | [identify-controller.md](identify-controller.md) | Identify Controller의 필드마다 보고할 값과 조건, 리셋 없이 활성화한 펌웨어의 능력 값 |
+-| [identify-vendor-fields.md](identify-vendor-fields.md) | Identify Controller의 공급사 고유 필드: 복구에 걸린 시간, 쓰기 속도를 낮추는 이유, 활성화를 기다리는 펌웨어 |
++| [identify-vendor-fields.md](identify-vendor-fields.md) | Identify Controller의 공급사 고유 필드: 복구에 걸린 시간, 쓰기 속도를 낮추는 이유, 활성화를 기다리는 펌웨어(부 컨트롤러는 커밋해도 바뀌지 않음) |
+ | [power-states.md](power-states.md) | Power State Descriptor의 필드와 조건, ACTP 재기, power state 바꾸기(FID 02h), I/O가 남았을 때의 절전 요청, non-operational 상태와 그때의 백그라운드 작업 한도(NOPPME, FID 11h) |
+ | [power-limits.md](power-limits.md) | 슬롯 전력 한도(CSPLV, CSPLS)에 맞춰 실제 전력 낮추기, 한도가 너무 낮을 때의 I/O 중단, 절전에서 깨어난 뒤 50 ms의 60% 한도와 컨트롤러끼리 나누기 |
+ | [autonomous-power-state.md](autonomous-power-state.md) | 자율 전원 상태 전환(APST, FID 0Ch)의 전환 표, 유휴 시간 재기, 설정을 바꾼 뒤 다시 재기 |
+diff -ruN -U1 전/firmware-update.md 후/firmware-update.md
+--- 전/firmware-update.md	2026-12-28 03:00:01.778935521 +0000
++++ 후/firmware-update.md	2026-12-28 03:13:40.637473710 +0000
+@@ -21,7 +21,7 @@
+ 
+ - `[결정]` 슬롯을 4개로 한 것은, 읽기 전용, 실행 중, 활성화 대기 슬롯을 [모두 빼도](#컨트롤러가-슬롯-고르기-fs0h) 새 이미지를 넣을 슬롯이 늘 하나 남게 하기 위해서다. 슬롯 1에는 공장에서 넣은 기본 이미지를 둔다.
+ - [Firmware Slot Information 로그](firmware-slot-log.md)(LID 03h)의 AFI 비트 2:0은 실행 중인 이미지를 읽어 온 슬롯, 비트 6:4는 다음 Controller Level Reset에서 활성화할 슬롯이다. [5.14.1.3] 이 문서의 "실행 중인 슬롯"과 "활성화 대기 슬롯"은 이 둘이다.
+-- 활성화 대기 슬롯에 있는 이미지의 버전은 [Identify Controller 바이트 3087:3080](identify-vendor-fields.md#활성화를-기다리는-펌웨어-바이트-30873080)에도 보고한다. `[제품]` 필요한 리셋의 종류도 바이트 3088에 함께 보고하므로 비휘발성으로 저장한다. `[결정]`
++- 활성화 대기 슬롯에 있는 이미지의 버전은 [Identify Controller 바이트 3087:3080](identify-vendor-fields.md#활성화를-기다리는-펌웨어-바이트-30873080)에도 보고한다. `[제품]` 부 컨트롤러의 Identify Controller에는 [보고하지 않는다](identify-vendor-fields.md#부-컨트롤러의-값). `[제품]` 필요한 리셋의 종류도 바이트 3088에 함께 보고하므로 비휘발성으로 저장한다. `[결정]`
+ - `[결정]` 활성화 대기 슬롯은 비휘발성으로 저장한다. AFI와 FRS1~FRS7은 Firmware Commit의 CQE를 올리기 전에 갱신한다.
+ 
+ ## 이미지 받기 (Firmware Image Download)
+diff -ruN -U1 전/identify-controller.md 후/identify-controller.md
+--- 전/identify-controller.md	2026-12-28 03:00:01.774210161 +0000
++++ 후/identify-controller.md	2026-12-28 03:13:40.636845648 +0000
+@@ -22,7 +22,7 @@
+ |---|---|---|---|---|
+ | 01:00, 03:02 | VID, SSVID | PCI 레지스터 ID, SS와 같은 값 | | [pci-header.md](pci-header.md) |
+ | 23:04, 63:24 | SN, MN | 제조할 때 정한 ASCII 문자열 | | [spec-conventions.md](spec-conventions.md#ascii-문자열) |
+-| 71:64 | FR | 실행 중인 펌웨어의 버전. 커밋만 된 펌웨어의 버전은 [바이트 3087:3080](identify-vendor-fields.md#활성화를-기다리는-펌웨어-바이트-30873080)에 있다 | | [firmware-slot-log.md](firmware-slot-log.md) |
++| 71:64 | FR | 실행 중인 펌웨어의 버전. 커밋만 된 펌웨어의 버전은 [바이트 3087:3080](identify-vendor-fields.md#활성화를-기다리는-펌웨어-바이트-30873080)에 있다. 부 컨트롤러는 [보고하지 않는다](identify-vendor-fields.md#부-컨트롤러의-값) `[제품]` | | [firmware-slot-log.md](firmware-slot-log.md) |
+ | 72 | RAB | 3h | | [arbitration.md](arbitration.md#arbitration-기능-fid-01h) |
+ | 75:73 | IEEE | IEEE/RAC이 할당한 유효한 OUI여야 한다. 0h나 시험용 값으로 출하하지 않는다 `[결정]` | | [identifiers.md](identifiers.md#nguid의-구성) |
+ | 76 | CMIC | [아래](#cmic-바이트-76) | 비트 3은 0 | |
+diff -ruN -U1 전/identify-vendor-fields.md 후/identify-vendor-fields.md
+--- 전/identify-vendor-fields.md	2026-12-28 03:00:01.780332952 +0000
++++ 후/identify-vendor-fields.md	2026-12-28 03:13:40.635881173 +0000
+@@ -12,7 +12,7 @@
+ | 4095:3089 | 예약. 0h |
+ 
+ - 이 형식은 [UUID List 1번](uuid-selection.md#우리-제품의-목록)의 정의이다. `[결정]`
+-- `[결정]` 드라이브 전체의 상태이므로 관리 전용 컨트롤러와 부 컨트롤러를 포함해 모든 컨트롤러가 같은 값을 보고한다.
++- `[결정]` 드라이브 전체의 상태이므로 관리 전용 컨트롤러와 부 컨트롤러를 포함해 모든 컨트롤러가 같은 값을 보고한다. 바이트 3088:3080만 예외이며, 부 컨트롤러는 [늘 같은 값](#부-컨트롤러의-값)을 보고한다. `[제품]`
+ - `[결정]` 값이 바뀌어도 비동기 이벤트를 보내지 않는다. 호스트가 Identify를 다시 보내 확인한다.
+ - `[결정]` 리셋 없이 펌웨어를 활성화한 뒤에도 [예전 값으로 묶어 두지 않고](identify-controller.md#리셋-없이-펌웨어를-활성화했을-때) 현재 값을 보고한다.
+ 
+@@ -68,7 +68,7 @@
+ 
+ ## 활성화를 기다리는 펌웨어 (바이트 3087:3080)
+ 
+-`[제품]` 직접 커밋하지 않은 호스트도 다음 리셋 때 펌웨어가 바뀐다는 것을 미리 알 수 있게 한다.
++`[제품]` 직접 커밋하지 않은 호스트도 다음 리셋 때 펌웨어가 바뀐다는 것을 미리 알 수 있게 한다. 주 컨트롤러와 관리 전용 컨트롤러에 적용한다. 부 컨트롤러는 [아래](#부-컨트롤러의-값)를 따른다.
+ 
+ | 상황 | 값 |
+ |---|---|
+@@ -97,3 +97,20 @@
+ - 바이트 3087:3080과 함께 바꾼다. 둘 중 하나만 바뀐 상태가 보이면 안 된다.
+ 
+ 예: 버전 "FW12"를 저장했고 NVM Subsystem Reset이 필요함 → 3087:3080은 "FW12    ", 3088은 3h. Controller Reset 뒤에도 그대로이다.
++
++### 부 컨트롤러의 값
++
++`[제품]` 가상 머신에서 Identify Controller 전체의 해시로 장치가 바뀌지 않았는지 확인하는 고객이 있다. 커밋하고 재시작을 기다리는 동안 경보가 울리지 않게, **새 펌웨어가 실제로 실행되기 전까지는 커밋했다는 이유로 부 컨트롤러의 Identify Controller 4,096바이트가 한 바이트도 바뀌지 않는다.**
++
++- `[결정]` 부 컨트롤러는 기다리는 펌웨어가 있든 없든 바이트 3087:3080을 모두 공백(20h), 바이트 3088을 0h로 보고한다. 예약이 생기거나 바뀌거나 지워질 때, 활성화할 때, 이전 이미지로 돌아갈 때도 바꾸지 않는다.
++- `[결정]` 어느 컨트롤러로 커밋했든, Firmware Commit의 CA와 완료 상태가 무엇이든 같다.
++- `[결정]` 따라서 부 컨트롤러의 공백과 0h는 "기다리는 펌웨어가 없다"는 뜻이 아니다. 가상 머신에서는 [Firmware Slot Information 로그](firmware-slot-log.md)의 AFI 비트 6:4와 FRS로 확인한다. 이 로그는 부 컨트롤러에서도 그대로 보고한다. 필요한 리셋의 종류는 부 컨트롤러에서 알 수 없다.
++- 커밋이 아닌 이유로 바뀌는 값은 그대로 현재 값을 보고한다. 바이트 3075:3072와 3076이 그렇다. 새 펌웨어가 실행되면 [FR](identify-controller.md#리셋-없이-펌웨어를-활성화했을-때) 등이 바뀐다.
++
++예: 실행 중인 펌웨어는 "FW11", 주 컨트롤러로 "FW12"를 CA=001b로 커밋해 Successful Completion으로 끝남
++
++| 때 | 주 컨트롤러의 3087:3080, 3088 | 부 컨트롤러의 3087:3080, 3088 | 부 컨트롤러의 FR |
++|---|---|---|---|
++| 커밋 전 | 공백, 0h | 공백, 0h | "FW11    " |
++| 커밋 뒤, 활성화 전 | "FW12    ", 1h | 공백, 0h | "FW11    " |
++| FW12가 실행된 뒤 | 공백, 0h | 공백, 0h | "FW12    " |
+diff -ruN -U1 전/secondary-controllers.md 후/secondary-controllers.md
+--- 전/secondary-controllers.md	2026-12-28 02:38:48.582636053 +0000
++++ 후/secondary-controllers.md	2026-12-28 03:13:40.636278087 +0000
+@@ -20,9 +20,11 @@
+ | HMPRE, HMMIN, HMMAXD | 0h `[결정]` | [HMB](host-memory-buffer.md)를 지원하지 않는다. FID 0Dh도 같다 |
+ | CTRATT 비트 1 | 0 `[결정]` | power state가 하나뿐이다. FID 11h도 지원하지 않는다 |
+ | HCTMA, MNTMT, MXTMT | 0h `[결정]` | 온도 관리는 드라이브 전체를 늦춘다. FID 10h도 지원하지 않는다 |
++| 바이트 3087:3080, 3088 (활성화를 기다리는 펌웨어) | 늘 공백(20h), 0h `[결정]` | [커밋만으로 값이 바뀌지 않게 한다](identify-vendor-fields.md#부-컨트롤러의-값) `[제품]` |
+ 
+ - `[결정]` FRMW, MTFA, FWUG, FNA는 주 컨트롤러와 같은 값이다. 다른 컨트롤러가 시킨 활성화와 포맷의 영향을 받기 때문이다. OACS 비트가 0이면 명령을 지원하지 않는다는 뜻이 이 필드보다 앞선다.
+-- [공급사 고유 필드](identify-vendor-fields.md)도 같은 값이다. `[결정]`
++- [공급사 고유 필드](identify-vendor-fields.md)도 바이트 3088:3080을 빼고 같은 값이다. `[결정]`
++- 다른 컨트롤러로 펌웨어를 커밋해도, 새 펌웨어가 실행되기 전까지는 커밋 때문에 부 컨트롤러의 Identify Controller가 **한 바이트도 바뀌지 않는다.** `[제품]` [identify-vendor-fields.md](identify-vendor-fields.md#부-컨트롤러의-값)를 따른다.
+ 
+ ## 최대 전송 크기
+ 
+diff -ruN -U1 전/spec-conventions.md 후/spec-conventions.md
+--- 전/spec-conventions.md	2026-12-28 00:56:56.441560055 +0000
++++ 후/spec-conventions.md	2026-12-28 03:13:40.637740647 +0000
+@@ -18,7 +18,7 @@
+ | Serial Number (SN) | 20바이트 | Identify Controller 바이트 23:04 [5.15.2.2, 7.10.2] |
+ | Model Number (MN) | 40바이트 | Identify Controller 바이트 63:24 [5.15.2.2, 7.10.2] |
+ | Firmware Revision (FR) | 8바이트 | Identify Controller 바이트 71:64 [5.15.2.2] |
+-| 활성화를 기다리는 펌웨어의 버전 | 8바이트 | Identify Controller [바이트 3087:3080](identify-vendor-fields.md#활성화를-기다리는-펌웨어-바이트-30873080). 없으면 모두 공백 `[제품]` |
++| 활성화를 기다리는 펌웨어의 버전 | 8바이트 | Identify Controller [바이트 3087:3080](identify-vendor-fields.md#활성화를-기다리는-펌웨어-바이트-30873080). 없으면 모두 공백 `[제품]`. 부 컨트롤러는 [늘 공백](identify-vendor-fields.md#부-컨트롤러의-값) `[결정]` |
+ | FRS1~FRS7 | 각 8바이트 | Firmware Slot Information 로그 바이트 63:08 [5.14.1.3] |
+ 
+ - FRS1~FRS7에서 유효한 펌웨어가 없거나 지원하지 않는 슬롯은 공백이 아니라 0h로 채운다. [5.14.1.3]

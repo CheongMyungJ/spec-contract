@@ -1,0 +1,93 @@
+diff -ruN -U1 전/abort.md 후/abort.md
+--- 전/abort.md	2026-12-28 02:38:48.587451310 +0000
++++ 후/abort.md	2026-12-28 03:10:47.129332526 +0000
+@@ -41,7 +41,7 @@
+ | 시작을 기다리는 Sanitize, Format NVM, 쓰기 보호 변경 | [sanitize-command.md](sanitize-command.md#기다리는-동안-상황이-바뀌면), [format-nvm.md](format-nvm.md#기다리거나-포맷하는-동안-생기는-일), [write-protection-state.md](write-protection-state.md#전환-중에-생기는-일)를 따른다 |
+ | Security Send를 [기다리는 Security Receive](security-commands.md#처리-중인-security-send-기다리기), [스캔 중인 Get LBA Status](get-lba-status.md#스캔-중에-생기는-일) | 중단한다 `[결정]` |
+ | RPMB 인증 쓰기로 [3초 지연](rpmb.md#인증-실패가-거듭될-때)이나 [Boot Partition 쓰기의 완료](rpmb.md#쓰는-중인-boot-partition을-잠글-때)를 기다리는 Security Send | 중단하고 아무것도 바꾸지 않는다 `[결정]` |
+-| 차례나 [먼저 보낸 쓰기](reservation-write-wait.md#기다리는-동안-생기는-일)를 기다리는 예약 명령 | 등록과 예약을 바꾸기 전이면 중단하고 아무것도 바꾸지 않는다 `[결정]`. [상태를 바꾼 Preempt](reservation-commands.md#기다리는-동안-생기는-일)는 중단하지 않는다 |
++| 차례나 [먼저 보낸 쓰기](reservation-write-wait.md#기다리는-동안-생기는-일)를 기다리는 예약 명령 | 등록과 예약을 바꾸기 전이면 중단하고 아무것도 바꾸지 않는다 `[결정]`. 상태를 바꾼 [Preempt](reservation-commands.md#기다리는-동안-생기는-일)와 [Release](reservation-commands.md#reservation-release-15h)는 중단하지 않는다 |
+ | [Streams 끄기와 Release Identifier](stream-lifecycle.md) | 끄거나 닫기 전이면 중단한다 `[결정]` |
+ | 부 컨트롤러를 [Offline으로 내리는 Virtualization Management](secondary-offline.md#기다리는-동안-생기는-일) | 가져오기를 멈췄으면 중단하지 않는다 `[결정]` |
+ | 그 밖의 Admin 명령 | 비휘발성 상태를 바꾸기 시작했으면 중단하지 않고, 아니면 중단하고 아무것도 바꾸지 않는다 `[결정]` |
+diff -ruN -U1 전/reservation-commands.md 후/reservation-commands.md
+--- 전/reservation-commands.md	2026-12-28 03:05:42.705702140 +0000
++++ 후/reservation-commands.md	2026-12-28 03:10:47.129134279 +0000
+@@ -196,6 +196,8 @@
+ | 7 | 나머지 Release | 예약을 푼다. 등록은 남긴다. WE-AR, EA-AR이면 어느 등록자든 풀 수 있다 |
+ 
+ - `[결정]` 5와 6에 모두 해당하면 5를 따른다. 규격에서 5는 필수(shall)이고 6은 권장(should)이다. 그래서 5에서는 RTYPE이 다르거나 예약 값이어도 성공이다. [필드의 예약 값](reserved-fields.md#예약-값)을 중단하는 규칙의 예외이다.
++- `[제품]` 7로 예약이 풀려 다른 등록자에게 Reservation Released를 보낼 때는 [알림 로그 페이지를 모두 만든 뒤에](reservation-notification.md#만드는-순서) 이 명령의 CQE를 올린다. WE와 EA는 [알림이 없으므로](reservation.md#예약이-풀리는-때) [8.8.6] 바로 올린다.
++- `[결정]` 7에서 상태를 바꾼 뒤에는 Abort가 와도 중단하지 않는다.
+ 
+ 예: A가 WE의 보유자, B는 등록자
+ 
+diff -ruN -U1 전/reservation-notification.md 후/reservation-notification.md
+--- 전/reservation-notification.md	2026-12-28 02:27:55.445860673 +0000
++++ 후/reservation-notification.md	2026-12-28 03:10:47.128296970 +0000
+@@ -12,22 +12,45 @@
+ 
+ ### 만드는 순서
+ 
+-`[제품]` 권한을 잃은 호스트는 새 보유자가 움직이기 전에 알아야 하고, 남은 등록자는 새 예약이 확정된 다음에 알아야 헛된 획득 요청을 보내지 않는다.
++`[제품]` 권한을 잃은 호스트는 새 보유자가 움직이기 전에 알아야 하고, 빼앗기에서 남은 등록자는 새 예약이 확정된 다음에 알아야 헛된 획득 요청을 보내지 않는다. Release 동작은 새 예약을 만들지 않으므로, 대기 노드가 예약이 풀린 것을 늦지 않게 알도록 완료보다 먼저 알린다.
+ 
+ | 알림 | 일으키는 명령 | 만드는 때 `[제품]` |
+ |---|---|---|
+ | Registration Preempted | Preempt, Preempt and Abort | 명령의 CQE를 올리기 **전에** 모두 만든다 |
+ | Reservation Preempted | Clear | 위와 같음 |
+-| Reservation Released | 종류가 바뀐 Preempt와 Preempt and Abort, Release, 등록 해제 | 명령의 CQE를 올린 **뒤에** 만든다 |
++| Reservation Released | Reservation Release의 Release 동작(RRELA=000b) | 명령의 CQE를 올리기 **전에** 모두 만든다. 예전에는 뒤에 만들었으나 바뀌었다 |
++| Reservation Released | 종류가 바뀐 Preempt와 Preempt and Abort, 등록 해제 | 명령의 CQE를 올린 **뒤에** 만든다 |
+ 
+-- `[결정]` CQE 전의 알림은 상태를 바꾼 뒤 바로 만든다. Preempt and Abort가 [대상 명령을 기다리기](reservation-commands.md#preempt-and-abort) 전이다. 다른 컨트롤러의 대기열까지 모두 넣은 것을 확인하고 CQE를 올린다.
+-- `[결정]` 마스크했거나 대기열이 꽉 차 [버린](#대기열이-꽉-찼을-때) 알림은 만든 것으로 친다. 이벤트를 알리는 AER의 CQE는 기다리지 않는다. AER이 없는 호스트 때문에 명령이 끝나지 않으면 안 된다.
+-- `[결정]` Reservation Released는 CQE를 올린 뒤 미루지 않고 바로 만든다. 받을 컨트롤러의 Host Identifier가 그사이 바뀌었으면 만들지 않는다.
+-- `[결정]` 상태를 바꾼 명령이 CQE 없이 없어지면(리셋, 큐 삭제 등) 없어진 때에 Reservation Released를 만든다. 규격은 CQE와 관계없이 알림이 생기게 한다. [8.8.4, 8.8.6, 8.8.7]
++- **확인 필요:** 보유자의 등록 해제로 예약이 풀릴 때도 CQE 전에 만들지는 제품 담당자의 답을 기다린다. 그 전에는 위 표대로 CQE 뒤에 만든다.
++
++CQE 전에 만드는 알림
++
++- `[결정]` 상태를 바꾼 뒤 바로 만든다. 알림을 읽은 호스트가 곧바로 보낸 명령에는 이미 새 상태가 적용되어야 한다. Preempt and Abort가 [대상 명령을 기다리기](reservation-commands.md#preempt-and-abort) 전이다. 다른 컨트롤러의 대기열까지 모두 넣은 것을 확인하고 CQE를 올린다.
++- 마스크했거나 대기열이 꽉 차 [버린](#대기열이-꽉-찼을-때) 알림은 만든 것으로 친다. 자리가 나기를 기다리지 않는다. `[제품]` Release 동작, `[결정]` 나머지 명령. `[결정]` 컨트롤러마다 판단한다. 한 호스트의 컨트롤러 하나가 꽉 찼어도 나머지 컨트롤러의 알림은 CQE 전에 만든다. 꽉 찬 대기열의 Log Page Count도 CQE 전에 올린다.
++- `[결정]` 이벤트를 알리는 AER의 CQE는 기다리지 않는다. AER이 없는 호스트 때문에 명령이 끝나지 않으면 안 된다.
++- `[결정]` Release 동작은 알림을 모두 만들 때까지 [차례](reservation-commands.md#공통-검사)를 놓지 않는다. 다 만들면 CQE를 아직 못 올렸어도 차례를 놓는다.
++- `[결정]` Release 동작으로 상태를 바꾼 뒤 그 명령이 CQE 없이 없어지거나(리셋, 큐 삭제 등) Completion Queue에 자리가 없어 CQE가 밀려도, 알림은 그대로 바로 만든다. 없어진 때나 자리가 난 때에 또 만들지 않는다.
++
++CQE 뒤에 만드는 알림(Preempt, Preempt and Abort, 등록 해제의 Reservation Released)
++
++- `[결정]` CQE를 올린 뒤 미루지 않고 바로 만든다.
++- `[결정]` 상태를 바꾼 명령이 CQE 없이 없어지면(리셋, 큐 삭제 등) 없어진 때에 만든다. 규격은 CQE와 관계없이 알림이 생기게 한다. [8.8.4, 8.8.6, 8.8.7]
+ - `[제품]` Completion Queue에 자리가 없어 CQE를 못 올리면 자리가 나서 **올린 뒤에** 만든다. 시간이 지났다고 먼저 만들지 않는다.
+-- `[결정]` 그동안 다음 예약 명령을 막지 않으며, 그 명령의 알림이 먼저 대기열에 들어갈 수 있다. 대기열의 순서와 Log Page Count는 알림을 만든 순서이다. 호스트는 알림을 읽은 뒤 Reservation Report로 지금 상태를 확인한다.
++- `[결정]` 그동안 다음 예약 명령을 막지 않으며, 그 명령의 알림이 먼저 대기열에 들어갈 수 있다.
++
++공통
++
++- `[결정]` 상태를 바꾼 뒤 알림을 만들기 전에 받을 컨트롤러의 Host Identifier가 바뀌었으면 그 컨트롤러에는 만들지 않는다.
++- `[결정]` 대기열의 순서와 Log Page Count는 알림을 만든 순서이다. 호스트는 알림을 읽은 뒤 Reservation Report로 지금 상태를 확인한다.
++
++예: WE-RO의 보유자 A, 등록자 B와 C(key가 모두 다름)
+ 
+-예: WE-RO의 보유자 A, 등록자 B와 C(key가 모두 다름). B가 A의 key로 RTYPE=EA인 Preempt를 보냄 → 상태 변화 → A에 Registration Preempted → B의 CQE → C에 Reservation Released
++| 명령 | 순서 |
++|---|---|
++| B가 A의 key로 RTYPE=EA인 Preempt를 보냄 | 상태 변화 → A에 Registration Preempted → B의 CQE → C에 Reservation Released |
++| A가 Release를 보냄 | 상태 변화 → B와 C에 Reservation Released → A의 CQE |
++| A가 Release를 보냄. B는 Reservation Released를 마스크했고 C의 대기열은 꽉 참 | 상태 변화 → C의 마지막 알림의 Log Page Count만 올림 → A의 CQE |
++| A가 Release를 보냄. A의 Completion Queue가 꽉 참 | 상태 변화 → B와 C에 Reservation Released → 자리가 나면 A의 CQE |
+ 
+ ### 마스크
+ 
+diff -ruN -U1 전/reservation.md 후/reservation.md
+--- 전/reservation.md	2026-12-28 02:27:55.445678492 +0000
++++ 후/reservation.md	2026-12-28 03:10:47.128764047 +0000
+@@ -159,7 +159,7 @@
+ 
+ - 알림은 해당하는 호스트의 **모든 컨트롤러**에 생긴다. **명령을 보낸 호스트의 컨트롤러에는 생기지 않는다.** 네임스페이스가 연결되지 않은 컨트롤러와 [마스크한](reservation-notification.md#마스크) 컨트롤러에는 만들지 않는다. [5.14.1.16.1, 8.8.1]
+ - 알림을 받을 호스트는 상태를 바꾸기 전의 등록으로 정한다. `[결정]`
+-- Registration Preempted와 Reservation Preempted는 명령의 CQE보다 먼저, Reservation Released는 CQE 뒤에 [만든다](reservation-notification.md#만드는-순서). `[제품]`
++- Registration Preempted와 Reservation Preempted, 그리고 Release 동작의 Reservation Released는 명령의 CQE보다 먼저, Preempt와 등록 해제의 Reservation Released는 CQE 뒤에 [만든다](reservation-notification.md#만드는-순서). `[제품]`
+ - 등록 해제는 그 호스트가 먼저 보낸 쓰기가 [끝난 뒤](reservation-write-wait.md)에 적용한다. `[제품]`
+ 
+ ## 전원, 리셋과 다른 명령
