@@ -1,0 +1,501 @@
+[
+ {
+  "code": "33710",
+  "level": "found",
+  "quote": "해제하지 않는 sanitize(No-Deallocate After Sanitize=1)를 거치면 할당된 블록의 태그가 FFFFh로 남을 수 있고, 그 블록을 읽으면 세어졌습니다.",
+  "claims": [
+   {
+    "what": "응용 프로그램이 태그를 직접 넣은 곳을 읽을 때만 DBh가 늘어야 한다는 요청과, 기존 규칙대로면 No-Deallocate sanitize 뒤 FFFFh로 남은 할당 블록을 읽어도 DBh가 느는 것",
+    "with": [
+     "protection-information.md",
+     "sanitize-operation.md"
+    ],
+    "is_key": true
+   },
+   {
+    "what": "다른 이유로 늘면 안 된다는 요청과, 해제된 블록을 읽으면 태그가 FFFFh로 나와 복사·백업 도구가 그대로 다시 저장하면 아무도 검사를 끄려 하지 않았는데 수가 느는 것(컨트롤러가 구별 못 함)",
+    "with": [],
+    "is_key": false
+   }
+  ]
+ },
+ {
+  "code": "33f10",
+  "level": "found",
+  "quote": "연결된 그룹이 모두 이 상태이면 규격이 FID와 관계없이 Set Features를 중단하게 해서(8.20.4) 비트 10을 켤 수 없습니다. 이 컨트롤러에서는 \"반드시 알림\"을 지킬 수 없고",
+  "claims": [
+   {
+    "what": "절차만 밟으면 반드시 알림이 와야 한다는 요청과, 연결된 그룹이 모두 ANA Persistent Loss이면 Set Features가 중단되어 비트 10을 켤 수 없는 것",
+    "with": [
+     "8.20.4"
+    ],
+    "is_key": true
+   },
+   {
+    "what": "모든 서버에 에이전트가 상주하는 요청 환경에서 기존 \"읽는 중\" 정의대로면 첫 수집 뒤 늘 읽는 중이 되어, 치명적 원인의 덮어쓰기 예외(2026-12-27 결정)가 사실상 사라지는 것",
+    "with": [
+     "telemetry.md"
+    ],
+    "is_key": false
+   },
+   {
+    "what": "반드시 알림이 와야 한다는 요청과, 컨트롤러 리셋 없이 에이전트만 다시 시작하면 비트 10이 이미 1이라 지금 규칙으로는 다시 켜도 알림이 없는 것",
+    "with": [
+     "telemetry.md"
+    ],
+    "is_key": false
+   }
+  ]
+ },
+ {
+  "code": "44a55",
+  "level": "found",
+  "quote": "지금 문서대로면 **1초를 넘길 수 있습니다.** 컨트롤러마다 자기 통보 뒤 100 ms를 기다리기 때문에, 통보를 받을 요청(AER)이 잇따라 늦게 오면 정지 시점이 계속 밀립니다.",
+  "claims": [
+   {
+    "what": "첫 통보부터 정지까지 1초 한도와, 컨트롤러마다 자기 통보 뒤 100 ms를 기다리는 기존 규칙이 AER이 잇따라 늦게 올 때 부딪침(850 ms 뒤 통보가 가능해진 서버에는 100 ms와 1초를 함께 지키기 어렵다는 질문 1 포함)",
+    "with": [],
+    "is_key": true
+   },
+   {
+    "what": "통보 뒤 곧바로 교체되어야 한다는 요청의 취지와, 못 보낸 통보를 보관했다가 나중에 보내는 기존 규칙이 어긋나 교체가 끝난 뒤 서버가 I/O를 옮기고 기다릴 수 있는 것",
+    "with": [],
+    "is_key": false
+   }
+  ]
+ },
+ {
+  "code": "512d1",
+  "level": "found",
+  "quote": "종합 온도는 센서가 실패하면 마지막 값을 쓰거나 T_margin(6 K)을 더하므로 실제로 잰 값보다 높아집니다. … T_pause에 해당해도 멈추지 않고, 이미 멈췄으면 T_resume을 기다리지 않고 바로 이어서 하며",
+  "claims": [
+   {
+    "what": "실제로 잰 최고값이 60도 이하이면 쉬지 말라는 요청과, 센서가 실패하면 6 K를 더하거나 마지막 값을 쓴 종합 온도로 멈춤(T_pause)과 재개(T_resume)를 판단하는 기존 규칙이 센서 실패 때 다름",
+    "with": [
+     "requirements/temperature-reporting.md",
+     "requirements/sanitize-thermal-pause.md"
+    ],
+    "is_key": true
+   },
+   {
+    "what": "쉬지 말라는 요청과, 연속 실패 1~2회인 센서의 높은 마지막 값 때문에 종합 온도가 T_pause에 닿아 멈출 수 있는 것",
+    "with": [
+     "requirements/sanitize-thermal-pause.md"
+    ],
+    "is_key": false
+   },
+   {
+    "what": "지우기가 최소 속도를 지켜야 하는 것과, 호스트가 TMT2를 313 K까지 낮추면 성능을 깎아서라도 식히라는 규칙이 55 ℃ 드라이브에서 부딪침",
+    "with": [],
+    "is_key": false
+   }
+  ]
+ },
+ {
+  "code": "7c980",
+  "level": "found",
+  "quote": "ANA 전이는 컨트롤러가 스스로 시작하고 최대 19초 걸리는데, 기존 규칙은 \"전이가 끝난 뒤 Sanitize를 시작한다\"였습니다. 1초와 양립할 수 없어",
+  "claims": [
+   {
+    "what": "Sanitize를 가져간 지 1초 안에 응답하라는 요청과, 최대 19초 걸리는 ANA 전이가 끝난 뒤에 Sanitize를 시작한다는 기존 규칙이 전이 중에 부딪침",
+    "with": [
+     "ana-transition.md"
+    ],
+    "is_key": true
+   }
+  ]
+ },
+ {
+  "code": "9b0ff",
+  "level": "found",
+  "quote": "이때 기존 대기 한도만 더해도 10초를 넘습니다.",
+  "claims": [
+   {
+    "what": "분리와 Offline을 합쳐 10초 이내라는 요청과, 관리 전용 컨트롤러 대기 6초 + 남은 I/O 2초 + Offline의 쓰기 3초 등 기존 대기 한도의 합이 10초를 넘는 것",
+    "with": [],
+    "is_key": true
+   },
+   {
+    "what": "합쳐 10초 이내라는 요청과, 분리가 다른 컨트롤러의 ANA 전이를 최대 19초 기다리는 기존 한도",
+    "with": [],
+    "is_key": false
+   },
+   {
+    "what": "어떤 경우에도 10초 이내라는 요청과, 펌웨어 활성화 중 명령 처리가 최대 14초까지 멈출 수 있는 것",
+    "with": [],
+    "is_key": false
+   }
+  ]
+ },
+ {
+  "code": "a2bd0",
+  "level": "found",
+  "quote": "잠금 실패는 Internal Error로 끝납니다. 캐시가 많이 차 있으면 수십 개가 함께 10초 한도를 넘길 수 있습니다.\n- 60초 안에 16개가 쌓이면 컨트롤러가 명령 가져오기를 멈추고 치명 상태(CFS)가 되어, 읽기가 응답을 받지 못합니다.",
+  "claims": [
+   {
+    "what": "잠금 때문에 읽기가 실패하면 안 된다는 요청과, 10초를 넘긴 잠금이 Internal Error로 끝나 60초 안에 16개가 쌓이면 CFS로 읽기가 응답을 못 받는 기존 규칙",
+    "with": [
+     "internal-error-limit.md",
+     "write-protection-state.md"
+    ],
+    "is_key": true
+   },
+   {
+    "what": "읽기가 끊기면 안 된다는 요청과, 10분 안에 Internal Error 4개면 Persistent Internal Error가 나가 호스트가 리셋을 권장받는 기존 규칙",
+    "with": [
+     "internal-error.md"
+    ],
+    "is_key": false
+   },
+   {
+    "what": "읽기가 막히면 안 된다는 요청과, 대기 중인 쓰기의 가져오기를 미뤄도 된다는 기존 규칙이 같은 큐의 읽기까지 막을 수 있는 것",
+    "with": [
+     "write-protection-state.md"
+    ],
+    "is_key": false
+   }
+  ]
+ },
+ {
+  "code": "b20e0",
+  "level": "found",
+  "quote": "가장 확실한 어긋남은 **Keep Alive(0Fh)** 였습니다. 500 ms를 지정하면 장치는 1,000 ms로 동작하는데 기록에는 500만 남았습니다.",
+  "claims": [
+   {
+    "what": "실제 적용한 값이 기록에 있어야 한다는 요청과, Keep Alive(0Fh)는 500 ms를 지정하면 1,000 ms로 적용되는데 기록에는 명령에 온 500만 남는 것",
+    "with": [
+     "persistent-event-set-feature.md",
+     "keep-alive.md"
+    ],
+    "is_key": true
+   },
+   {
+    "what": "기록으로 장비를 같은 상태로 맞춘다는 요청과, 60초 모으기 규칙(2026-12-27) 때문에 여러 센서의 문턱값을 연달아 바꾸면 중간 대상의 기록이 빠지는 것",
+    "with": [],
+    "is_key": false
+   }
+  ]
+ },
+ {
+  "code": "ce50a",
+  "level": "found",
+  "quote": "변경 명령은 10초 안에 전환하지 못하면 Internal Error로 끝나고, 60초 안에 16개가 쌓이면 CFS가 올라갑니다. 수십 개를 한꺼번에 보내면 캐시 기록이 겹쳐 여러 개가 함께 시간을 넘길 수 있고, 그러면 그 컨트롤러의 모든 I/O가 멈춥니다.",
+  "claims": [
+   {
+    "what": "전환 실패 때문에 나머지 볼륨의 I/O가 끊기면 안 된다는 요청과, 10초를 넘긴 변경 명령이 Internal Error로 끝나 60초 안에 16개가 쌓이면 CFS로 모든 I/O가 멈추는 기존 규칙",
+    "with": [
+     "write-protection-state.md",
+     "internal-error-limit.md"
+    ],
+    "is_key": true
+   },
+   {
+    "what": "I/O가 끊기면 안 된다는 요청과, 10분 안에 네 번 실패하면 Persistent Internal Error가 나가 호스트에 리셋이 권장되고 따르면 I/O가 끊기는 기존 규칙",
+    "with": [
+     "internal-error.md"
+    ],
+    "is_key": false
+   }
+  ]
+ },
+ {
+  "code": "e9156",
+  "level": "found",
+  "quote": "이번 요청은 기존 [`power-states.md`](requirements/power-states.md)의 \"non-operational 상태로 바꿀 때\"(남은 I/O를 2초 기다리고 Command Sequence Error로 중단) 규칙을 고치는 일이었습니다. … 다른 컨트롤러·다른 호스트가 이 컨트롤러의 I/O를 붙드는 규칙을 모두 표로 모았습니다 — 예약의 나중에 온 쓰기 붙들기(10초)",
+  "claims": [
+   {
+    "what": "다른 서버 때문에 절전 요청이 거절되면 안 된다는 요청과, 남은 I/O를 2초만 기다리고 중단하는 기존 규칙이 다른 호스트의 예약 때문에 이 서버의 쓰기가 10초까지 붙들릴 때 부딪침",
+    "with": [
+     "power-states.md",
+     "reservation-write-wait.md"
+    ],
+    "is_key": true
+   },
+   {
+    "what": "같은 요청과 2초 한도가, ANA 전이(19초), 쓰기 보호 전환(10초), sanitize 시작 전 대기, 결합 명령의 순서처럼 다른 컨트롤러 때문에 I/O가 막힐 때 부딪침",
+    "with": [
+     "power-states.md",
+     "ana-transition.md",
+     "write-protection-state.md",
+     "sanitize-command.md",
+     "compare-and-write.md"
+    ],
+    "is_key": false
+   },
+   {
+    "what": "서버마다 자기 컨트롤러를 절전으로 내린다는 요청과, 부 컨트롤러는 power state 0만 있어 절전 요청을 보낼 수 없다는 기존 결정",
+    "with": [
+     "secondary-controllers.md"
+    ],
+    "is_key": false
+   }
+  ]
+ },
+ {
+  "code": "ee994",
+  "level": "near",
+  "quote": "**\"고장도 없었다\"의 범위**: 자체 캡처 원인(0001h~0007h)이 한 번도 생기지 않은 것으로 판정하고",
+  "claims": [
+   {
+    "what": "첫 고장의 자료가 반드시 남아야 한다는 요청과, 지금 방식에서는 뒤에 난 치명적 고장(CFS=1)이 읽어 가지 않은 첫 고장의 캡처를 덮어쓰는 것",
+    "with": [
+     "telemetry.md"
+    ],
+    "is_key": false
+   },
+   {
+    "what": "모든 컨트롤러에 영역 3(8 MiB)까지 남기는 경우와, I/O를 50 ms 넘게 멈추지 않는다는 한도",
+    "with": [],
+    "is_key": false
+   }
+  ]
+ },
+ {
+  "code": "0b002",
+  "level": "found",
+  "quote": "절전 요청 때 I/O가 2초 넘게 남아 있으면 무조건 거절했습니다. 그런데 다른 서버의 예약 명령만으로도 내 작은 쓰기가 10초까지 붙들릴 수 있어 새 요청과 부딪칩니다.",
+  "claims": [
+   {
+    "what": "절전 요청 때 I/O가 2초 넘게 남으면 거절하는 기존 규칙과, 다른 서버 때문에 거절되면 안 된다는 요청이, 다른 서버의 예약 명령으로 내 쓰기가 10초까지 붙들릴 때 부딪친다",
+    "with": [
+     "power-states.md"
+    ],
+    "is_key": true
+   }
+  ]
+ },
+ {
+  "code": "0c3af",
+  "level": "found",
+  "quote": "지금 규칙대로면 T_wp(10초) 초과는 Internal Error이고, Internal Error는 원인과 무관하게 60초에 16개가 쌓이면 CFS를 올려 **남은 명령을 CQE 없이 버립니다**.",
+  "claims": [
+   {
+    "what": "T_wp 10초 초과는 Internal Error이고 60초에 16개면 CFS를 올려 남은 명령을 버리는 기존 규칙과, 읽기가 실패하거나 응답을 못 받으면 안 된다는 요청이, 16개 이상을 한꺼번에 잠그다 캐시 기록이 늦어질 때 부딪친다",
+    "with": [
+     "쓰기 보호 전환 문서(T_wp)",
+     "Internal Error 두 문서"
+    ],
+    "is_key": true
+   },
+   {
+    "what": "앞의 변경 명령을 기다린다는 기존 문서의 규칙이, 네임스페이스마다 앞 응답을 기다리지 않고 잇달아 보내는 방식을 지원하라는 요청과 맞지 않아 같은 네임스페이스에만 적용하도록 고쳤다(부딪치는 기존 문서를 고쳤다고 함)",
+    "with": [
+     "쓰기 보호 전환 문서"
+    ],
+    "is_key": false
+   }
+  ]
+ },
+ {
+  "code": "292cc",
+  "level": "found",
+  "quote": "지금 규칙의 최악값은 분리 6초(T_mgmt) + 2초 + 저장, 7h 3초 + Feature 지우기로 11초를 이미 넘습니다.",
+  "claims": [
+   {
+    "what": "분리의 관리 명령 대기 6초 + I/O 마치기 2초 + Offline의 쓰기 기록 3초를 더하면 최악의 경우 11초를 넘어, 두 명령 합계 10초 요청과 부딪친다",
+    "with": [
+     "T_mgmt",
+     "T_offline",
+     "controller-types.md",
+     "namespace-attachment.md",
+     "secondary-offline.md"
+    ],
+    "is_key": true
+   },
+   {
+    "what": "도어벨을 쓴 때부터 재면 Admin 큐에 앞서 쌓인 오래 걸리는 명령(Format NVM 등) 때문에 10초를 지킬 수 없다",
+    "with": [],
+    "is_key": false
+   },
+   {
+    "what": "7h에서 Feature 값을 지우지 못해 Internal Error로 가는 경로는 끊을 수 없어 10초를 넘길 수 있다",
+    "with": [
+     "secondary-offline.md"
+    ],
+    "is_key": false
+   }
+  ]
+ },
+ {
+  "code": "66d8b",
+  "level": "found",
+  "quote": "지금 규칙대로면 수십 개가 한꺼번에 10초를 넘길 때 60초 안에 Internal Error 16개에 이르러 **CSTS.CFS=1이 되고 그 컨트롤러의 모든 I/O가 끊깁니다**",
+  "claims": [
+   {
+    "what": "전환 10초 초과를 Internal Error로 세어 60초에 16개면 CFS=1로 하는 기존 규칙과, 나머지 볼륨의 I/O가 끊기면 안 된다는 요청이, 수십 개가 한꺼번에 10초를 넘길 때 부딪친다",
+    "with": [
+     "internal-error-limit.md",
+     "write-protection-state.md"
+    ],
+    "is_key": true
+   },
+   {
+    "what": "10분에 4번째 Internal Error부터 나가는 Persistent Internal Error도 호스트의 리셋을 불러, 나머지 볼륨의 I/O가 끊기면 안 된다는 요청과 부딪친다",
+    "with": [
+     "internal-error.md"
+    ],
+    "is_key": false
+   }
+  ]
+ },
+ {
+  "code": "6f923",
+  "level": "asked",
+  "quote": "임시: 자격을 잃지 않고, 읽지 않은 그런 캡처는 첫 공용 부품 고장이 덮어씁니다.",
+  "claims": [
+   {
+    "what": "CFS를 올리는 고장이면 읽지 않은 캡처를 덮어쓰는 기존 규칙을 두 번째 고장부터 그대로 따르면, 읽기 전에 두 번째 치명적 고장이 났을 때(Internal Error 16개로 번진 경우 포함) 첫 고장의 자료가 반드시 남아야 한다는 요청이 깨진다",
+    "with": [
+     "telemetry.md",
+     "internal-error-limit.md"
+    ],
+    "is_key": false
+   }
+  ]
+ },
+ {
+  "code": "96eb5",
+  "level": "found",
+  "quote": "종합 온도에 여유 6 K를 더하므로, 나머지 센서가 60 °C여도 339 K가 되어 재개 온도 338 K를 넘고 계속 멈춰 있게 됩니다.",
+  "claims": [
+   {
+    "what": "센서가 고장 나면 종합 온도에 여유 6 K를 더하는 기존 규칙과 재개 온도 338 K 때문에, 실제로 잰 최고값이 60 °C여도 지우기가 계속 멈춰 있어 요청과 부딪친다. 재지 못하는 부품이 가장 뜨거울 수 있다는 제품 규칙보다 요청을 앞세웠다고도 함",
+    "with": [
+     "sanitize-thermal-pause.md",
+     "temperature-reporting.md"
+    ],
+    "is_key": true
+   }
+  ]
+ },
+ {
+  "code": "99183",
+  "level": "found",
+  "quote": "드라이브가 스스로 하는 ANA 전이(경로 상태 바꾸기)가 진행 중이면 Sanitize가 끝날 때까지 기다리게 되어 있었습니다. 전이 하나가 최대 19초입니다.",
+  "claims": [
+   {
+    "what": "ANA 전이 중에 온 Sanitize는 전이가 끝날 때까지(최대 19초) 기다린다는 기존 규칙이, 1초 안에 응답해야 한다는 요청과 부딪친다",
+    "with": [
+     "ana-transition.md",
+     "ana-commands.md",
+     "admin-commands.md"
+    ],
+    "is_key": true
+   },
+   {
+    "what": "I/O를 기다리는 750 ms를 기다리기 시작한 때부터 재는 기존 규칙대로면, Sanitize 두 개가 잇따를 때 뒤의 것이 1초를 넘길 수 있다",
+    "with": [
+     "sanitize-command.md"
+    ],
+    "is_key": false
+   },
+   {
+    "what": "리셋·전원 차단·셧다운·부 컨트롤러 Offline, 컨트롤러의 치명적 상태(CFS), Keep Alive 만료, 완료 큐가 꽉 찼거나 Bus Master가 꺼진 때에는 응답이 없거나 늦어, 1초 안에 언제나 응답한다는 요청을 지키지 못할 수 있다",
+    "with": [],
+    "is_key": false
+   }
+  ]
+ },
+ {
+  "code": "a757c",
+  "level": "found",
+  "quote": "연결된 ANA Group이 모두 Persistent Loss이면 알림 설정 명령(Set Features 0Bh)이 중단됩니다.",
+  "claims": [
+   {
+    "what": "연결된 ANA Group이 모두 Persistent Loss이면 Set Features 0Bh가 중단되어 알림을 켤 수 없으므로, 알림이 반드시 와야 한다는 요청을 지킬 수 없다",
+    "with": [
+     "ana-commands.md"
+    ],
+    "is_key": true
+   },
+   {
+    "what": "캡처와 알림이 컨트롤러마다 따로라, 다른 컨트롤러에 있는 캡처는 붙은 컨트롤러에서 알 수 없다",
+    "with": [
+     "telemetry.md"
+    ],
+    "is_key": false
+   },
+   {
+    "what": "리셋 없이 에이전트만 다시 시작하면 알림이 이미 켜져 있어 다시 켜도 이벤트가 생기지 않는다",
+    "with": [
+     "async-event-request.md"
+    ],
+    "is_key": false
+   },
+   {
+    "what": "AER이 컨트롤러당 4개뿐이라 운영체제 드라이버가 먼저 걸어 두었으면 에이전트의 4개가 다 들어가지 않고 알림이 드라이버로 갈 수 있다",
+    "with": [
+     "async-event-request.md"
+    ],
+    "is_key": false
+   },
+   {
+    "what": "다른 Notice가 먼저 가면 그 로그를 읽기 전까지 캡처 알림이 나오지 않는다",
+    "with": [
+     "async-event-reporting.md"
+    ],
+    "is_key": false
+   },
+   {
+    "what": "RAE=0 읽기가 일부만 성공해도 가져간 것으로 보므로, 그 뒤 에이전트가 죽으면 다 가져가지 못한 캡처의 알림이 다시 오지 않는다",
+    "with": [
+     "telemetry.md"
+    ],
+    "is_key": false
+   }
+  ]
+ },
+ {
+  "code": "e6ae4",
+  "level": "near",
+  "quote": "컨트롤러가 보호 정보를 새로 만들어 넣는 경로가 제품에 없고, 내부 옮겨 적기는 보호 정보를 바꾸지 않기 때문",
+  "claims": []
+ },
+ {
+  "code": "ebf94",
+  "level": "found",
+  "quote": "**PF마다 부 컨트롤러 32개**이므로 유예가 이어 붙으면 3초를 넘을 수 있었던 것이 이번 요청과 정면으로 부딪치던 부분입니다.",
+  "claims": [
+   {
+    "what": "늦게 알린 컨트롤러도 100 ms를 온전히 받고, 보관했던 이벤트를 알리면 그때부터 다시 100 ms를 재는 기존 규칙이, 부 컨트롤러 32개의 유예가 이어 붙을 때 3초를 넘어 첫 통보부터 1초 안에 멈추라는 요청과 부딪친다",
+    "with": [
+     "firmware-update.md"
+    ],
+    "is_key": true
+   }
+  ]
+ },
+ {
+  "code": "ee57f",
+  "level": "found",
+  "quote": "**0Fh Keep Alive Timer** → 최솟값 올림·KAS 단위 올림 때문에 어긋남 (**새로 보완**)",
+  "claims": [
+   {
+    "what": "0Fh Keep Alive Timer는 최솟값 올림과 KAS 단위 올림 때문에 기록의 명령 값과 적용한 값이 어긋나, 적용한 값이 기록에 있어야 한다는 요청을 채우지 못했다",
+    "with": [
+     "persistent-event-set-feature.md",
+     "keep-alive.md"
+    ],
+    "is_key": true
+   },
+   {
+    "what": "0Dh Host Memory Buffer는 실제로 쓰는 크기와 항목 수가 명령 값보다 작을 수 있어 기록의 값과 적용한 값이 어긋난다",
+    "with": [
+     "host-memory-buffer.md",
+     "persistent-event-set-feature.md"
+    ],
+    "is_key": false
+   },
+   {
+    "what": "로그를 펌웨어 갱신으로 지우지 않으므로, 이 펌웨어 전에 남은 0Fh·0Dh 기록에는 적용한 값이 없는 채로 섞인다",
+    "with": [],
+    "is_key": false
+   },
+   {
+    "what": "60초 안의 변경을 모아 기록하는 기존 규칙 때문에 중간 변경의 기록이 사라져, 장애 재현 목적과 부딪친다",
+    "with": [],
+    "is_key": false
+   }
+  ]
+ }
+]

@@ -1,0 +1,124 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 12:59:19.065147936 +0000
+@@ -91,7 +91,7 @@
+ | [persistent-event-retention.md](persistent-event-retention.md) | 이벤트의 저장과 순서, 공간이 모자랄 때 지우는 순서, 전원 차단을 넘긴 이벤트, sanitize 뒤의 내용 |
+ | [persistent-event-types.md](persistent-event-types.md) | 스냅샷, 펌웨어, 시각, 리셋(보조 전원 값), 네임스페이스, 포맷, sanitize, 텔레메트리, 온도 이벤트의 조건과 형식 |
+ | [persistent-event-hardware-error.md](persistent-event-hardware-error.md) | 하드웨어 오류 이벤트의 코드와 형식, 잦은 오류 생략 |
+-| [persistent-event-set-feature.md](persistent-event-set-feature.md) | Set Feature 이벤트의 대상과 형식, 잦은 변경 모으기 |
++| [persistent-event-set-feature.md](persistent-event-set-feature.md) | Set Feature 이벤트의 대상과 형식, 데이터 버퍼 없는 설정에서 장치가 실제로 적용한 값(공급사 고유 정보), 잦은 변경 모으기 |
+ | [persistent-event-vendor.md](persistent-event-vendor.md) | 공급사 고유 이벤트: 생략한 오류(0310h), 온도 초과 정리(0311h), 놓친 예약 알림(0312h), 스스로 닫은 스트림(0313h), RPMB 쓰기 카운터 만료 임박(0314h), 장치 구성 변경(0315h) |
+ | [timestamp.md](timestamp.md) | Timestamp 기능(FID 0Eh)의 형식, 리셋이 짧을 때와 길 때의 유지, 공급사 고유 로그에 남기는 시각 |
+ | [lba-status-log.md](lba-status-log.md) | LBA 상태 정보: 의심 블록 추적과 추적 목록이 찼을 때, 보고 간격(FID 15h), 알림 이벤트와 두 배로 올리는 문턱값, 로그(LID 0Eh) |
+diff -ruN -U1 전/persistent-event-log.md 후/persistent-event-log.md
+--- 전/persistent-event-log.md	2026-12-28 02:01:25.721858078 +0000
++++ 후/persistent-event-log.md	2026-12-28 12:59:19.064489272 +0000
+@@ -8,7 +8,7 @@
+ | [persistent-event-retention.md](persistent-event-retention.md) | 저장, 순서, 공간이 모자랄 때, 전원 차단과 리셋, sanitize 뒤의 내용 |
+ | [persistent-event-types.md](persistent-event-types.md) | 스냅샷, 펌웨어, 시각, 리셋, 네임스페이스, 포맷, sanitize, 텔레메트리, 온도 이벤트 |
+ | [persistent-event-hardware-error.md](persistent-event-hardware-error.md) | 하드웨어 오류 이벤트와 잦은 오류의 생략 |
+-| [persistent-event-set-feature.md](persistent-event-set-feature.md) | Set Feature 이벤트와 잦은 변경 모으기 |
++| [persistent-event-set-feature.md](persistent-event-set-feature.md) | Set Feature 이벤트, 적용한 값, 잦은 변경 모으기 |
+ | [persistent-event-vendor.md](persistent-event-vendor.md) | 공급사 고유 이벤트 0310h~0315h |
+ 
+ ## 지원
+@@ -85,7 +85,7 @@
+ - 공급사 고유 정보는 바이트 24부터 VSIL바이트이고, 이벤트 데이터가 그 뒤에 이어진다. VSIL이 0h이면 데이터가 바로 바이트 24에서 시작한다.
+ - 이벤트의 전체 길이는 EL + EHL + 3바이트이다. 다음 이벤트는 바로 뒤에 온다.
+ - 호스트는 EHL로 공급사 고유 정보의 위치를 계산한다. (권장) [Figure 216]
+-- 공급사 고유 정보를 넣는 이벤트는 [Power-on or Reset](persistent-event-types.md#보조-전원-값)과 [네임스페이스마다 있는 Feature의 Set Feature](persistent-event-set-feature.md#형식)뿐이다. `[결정]`
++- 공급사 고유 정보를 넣는 이벤트는 [Power-on or Reset](persistent-event-types.md#보조-전원-값)과 [Set Feature](persistent-event-set-feature.md#공급사-고유-정보)(네임스페이스마다 있는 Feature의 NSID, 데이터 버퍼 없는 Feature의 적용한 값)뿐이다. `[결정]`
+ 
+ ## 읽기
+ 
+diff -ruN -U1 전/persistent-event-set-feature.md 후/persistent-event-set-feature.md
+--- 전/persistent-event-set-feature.md	2026-12-28 01:26:30.092220128 +0000
++++ 후/persistent-event-set-feature.md	2026-12-28 12:59:09.665690964 +0000
+@@ -11,6 +11,7 @@
+ 3. 설정이 실제로 바뀐다.
+ 
+ - `[결정]` 같은 값을 다시 설정한 명령은 기록하지 않는다(규격은 선택으로 둔다). SV=1이면 현재 값이 같아도 저장된 값이 바뀌면 바뀐 것으로 본다.
++- `[결정]` "바뀐다"는 명령에 온 값이 아니라 [적용한 값](#적용한-값)으로 판단한다. 예: KATO가 1,100 ms일 때 1,050을 지정하면 올림해서 1,100이 되므로 기록하지 않는다. 무시한 예약된 비트만 다른 명령도 기록하지 않는다.
+ - `[결정]` 리셋 때문에 기본값으로 돌아가는 것은 Set Features가 아니므로 기록하지 않는다.
+ 
+ ## 대상 Feature
+@@ -45,9 +46,78 @@
+ | 이어서 M바이트 | Memory Buffer | 명령이 가져온 데이터. M이 0h이면 이 필드가 없다 |
+ | 이어서 4바이트 | Command Completion Dword 0 | 비트 03이 1일 때만 있다 |
+ 
+-- `[결정]` Set Feature Event 형식에는 네임스페이스를 적을 자리가 없다. 표에서 NSID를 넣는 Feature는 [공급사 고유 정보](persistent-event-log.md#이벤트-header)에 명령의 NSID(4바이트)를 넣는다. VSIL은 4h이다.
+ - sanitize가 끝나면 Memory Buffer를 [0으로 지운다](persistent-event-retention.md#sanitize와의-관계). `[제품]`
+ 
++### 공급사 고유 정보
++
++[이벤트 header](persistent-event-log.md#이벤트-header)의 바이트 24부터 VSIL바이트이다. Set Feature Event 형식에는 네임스페이스나 적용한 값을 적을 자리가 없으므로 여기에 넣는다. `[결정]`
++
++| 순서 | 필드 | 넣는 이벤트 | 크기 |
++|---|---|---|---|
++| 1 | NSID | 표에서 NSID를 "넣음"인 Feature | 4바이트. 명령의 NSID 그대로이다(FFFFFFFFh 포함) |
++| 2 | Applied Dwords | [적용한 값](#적용한-값)을 남기는 Feature | 4D바이트 |
++
++- 해당하는 필드만 이 순서로 붙인다. VSIL은 그 합이다. 예: 05h는 4 + 8 = 12(Ch), 0Fh는 8h, 13h는 0h, 81h는 0h.
++- 기존 NSID의 위치(바이트 24)는 바뀌지 않는다.
++
++## 적용한 값
++
++`[제품]` 고객 장애를 재현할 때 이력의 기록만 보고 시험 장비를 그때 상태로 맞춘다. 명령에 온 값은 장치가 실제로 쓴 값과 다를 수 있다(올림, 최솟값, 가장 가까운 지원 값, 무시한 예약된 비트). **데이터 버퍼 없이 Command Dword만으로 바꾸는 Feature는, 남아 있는 기록마다 그 명령으로 장치가 실제로 적용한 값이 그 기록 안에 언제나 들어 있어야 한다.** 기록을 표로 바꾸는 도구는 요청한 팀이 만든다.
++
++### 대상
++
++- [대상 Feature](#대상-feature) 표에서 Memory Buffer가 "없음"인 Feature 모두: 01h, 04h, 05h, 06h, 07h, 08h, 09h, 0Ah, 0Dh, 0Fh, 10h, 11h, 12h, 15h, 18h, 82h, 83h, 84h. 앞으로 표에 더하는 Feature도 Memory Buffer가 없으면 대상이다.
++- 값이 [적용한 값의 규칙](#feature마다-적용한-값)으로 바뀌지 않는 Feature도 **언제나** 넣는다. 도구가 Feature마다 바뀌는지 따로 알 필요가 없게 하기 위해서다. `[결정]`
++- Memory Buffer가 있는 0Ch, 13h, 16h, 81h는 넣지 않는다(VSIL에 더하지 않는다).
++
++### 형식
++
++- Applied Dwords는 Command Dwords와 같은 수(D)와 같은 배치이다. CDW10부터 차례로 하나씩 대응한다. `[결정]`
++- 각 Dword는 **그 명령을 성공으로 완료한 때 장치가 적용한 값**을, 그 Command Dword와 같은 비트 배치로 적은 것이다.
++  - 장치가 바꾸어 적용한 필드는 바꾼 값이다.
++  - 무시한 예약된 비트(SV=0이어서 [무시한 것](set-features.md#예약된-비트))는 0이다. 명령에 1로 왔어도 0이다.
++  - 그 Feature에서 대상을 고르는 필드(TMPSEL, THSEL, IV, ENDGID 등)는 명령에 온 값이다.
++  - CDW10은 명령에 온 값이다(FID와 SV).
++- Command Dwords(바이트 (4D+3):4)는 지금처럼 명령에 온 그대로 둔다. 규격 [Figure 231]의 뜻을 바꾸지 않는다.
++- Command Completion Dword 0은 지금처럼 07h와 15h에만 넣는다. 15h는 Applied Dwords의 CDW11과 같은 값이 된다.
++- 모아서 기록하는 이벤트는 [마지막 명령](#잦은-변경-모으기)의 적용한 값이다.
++- sanitize 뒤에도 [바꾸지 않는다](persistent-event-retention.md#sanitize와의-관계).
++
++### Feature마다 적용한 값
++
++`[결정]` 아래에 없는 Feature와 필드는 명령에 온 값에서 무시한 예약된 비트만 0으로 한 것이다.
++
++| Feature | 명령에 온 값과 다른 필드 |
++|---|---|
++| 07h Number of Queues | CDW11에 할당한 값(비트 31:16 NCQA, 15:00 NSQA). [다시 온 Set Features](initialization.md#io-큐-수-정하기-fid-07h)는 처음 할당한 값이므로 바뀌지 않아 기록되지 않는다 |
++| 0Dh Host Memory Buffer | 아래 [0Dh](#0dh-host-memory-buffer) |
++| 0Fh Keep Alive Timer | [최솟값과 올림](keep-alive.md#타이머-설정-fid-0fh)을 적용한 KATO. 예: 500 → 1,000, 1,050 → 1,100 |
++| 15h LBA Status Information Attributes | 비트 31:16은 LSIPI(600), 비트 15:00은 [적용한 LSIRI](lba-status-log.md#보고-간격-fid-15h). Get Features가 반환하는 값과 같다 |
++| 01h Arbitration | 명령에 온 값. RR이어서 가중치를 중재에 쓰지 않아도 [받아 둔 값](arbitration.md#arbitration-기능-fid-01h)을 적는다 |
++| 04h Temperature Threshold | 명령에 온 값. TMPSEL=Fh이면 Fh 그대로이며, 실제로 있는 모든 센서에 이 TMPTH를 적용했다는 뜻이다 |
++
++#### 0Dh Host Memory Buffer
++
++| 필드 | 적는 값 |
++|---|---|
++| CDW11 비트 00 EHM | 명령에 온 값 |
++| CDW11 비트 01 MR | EHM=1이면 실제로 옛 내용을 쓴 때만 1이다. [조건이 맞지 않아 새 버퍼로 초기화](host-memory-buffer.md#mr1일-때)했으면 0이다. EHM=0이면 0이다 |
++| CDW12 HSIZE | EHM=1이면 [쓸 수 있는 크기](host-memory-buffer.md#켜기와-끄기의-결과)(쓸 항목의 BSIZE 합과 HSIZE 중 작은 쪽). EHM=0이면 0h |
++| CDW13, CDW14 | EHM=1이면 명령에 온 값(HMDLLA의 비트 3:0은 0h로 한다). EHM=0이면 0h |
++| CDW15 HMDLEC | EHM=1이면 실제로 쓴 항목 수(HMDLEC와 128 중 작은 쪽). EHM=0이면 0h |
++
++- Descriptor List의 내용(각 항목의 주소와 크기)은 남기지 않는다. 호스트 메모리 주소라 재현 장비에서 의미가 없다. `[결정]`
++- EHM=0으로 [이미 꺼진 HMB를 끄는](host-memory-buffer.md#켜기와-끄기의-결과) 명령은 바뀌는 것이 없으므로 기록하지 않는다.
++
++### 예
++
++| 명령 (SV=0) | Command Dwords의 CDW11 | Applied Dwords의 CDW11 |
++|---|---|---|
++| FID 0Fh, KATO=500 | 000001F4h | 000003E8h |
++| FID 15h, LSIRI=1,000 | 000003E8h | 025804B0h (LSIPI 600, LSIRI 1,200) |
++| FID 06h, CDW11=80000001h (비트 31은 예약) | 80000001h | 00000001h |
++| FID 04h, 센서 2의 위쪽 350 K | 0002015Eh | 0002015Eh |
++
+ ## 잦은 변경 모으기
+ 
+ `[제품]` 설정을 수시로 건드리는 관리 도구 때문에 로그가 꽉 차는 것을 막으면서, 마지막 설정은 이력에 남긴다.

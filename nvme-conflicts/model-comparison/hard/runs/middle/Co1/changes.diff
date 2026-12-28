@@ -1,0 +1,74 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 14:08:46.801601540 +0000
+@@ -126,6 +126,7 @@
+ | [write-protection-commands.md](write-protection-commands.md) | 보호된 네임스페이스에서 허용하거나 중단하는 명령, Error Information 로그 제한 |
+ | [media-write-block.md](media-write-block.md) | 매체 문제로 쓰기를 막는 조건, 전원을 껐다 켤 때만 푸는 조건, 막힌 동안의 명령과 보고 |
+ | [permanent-protection-scan.md](permanent-protection-scan.md) | 영구 보호된 데이터의 주기 점검과 옮겨 적기 |
++| [write-protection-stability.md](write-protection-stability.md) | 쓰기 보호된 네임스페이스의 읽기 내용 고정(보호 성공 뒤 성공한 Read의 내용 불변), 시간과 실패 조건은 그대로 |
+ | [security-commands.md](security-commands.md) | Security Send와 Security Receive: 지원하는 프로토콜, 검사 순서, SECP=00h, 처리 중인 Send 기다리기 |
+ | [rpmb.md](rpmb.md) | RPMB target과 키를 넣는 순서, 명령과 데이터 형식, Address와 Sector Count, 쓰기와 읽기의 검사 순서와 Result, 실패한 응답, 호스트가 지키는 전제, Device Configuration Block(영구 보호 허용, Boot Partition 잠금), 인증 실패가 거듭될 때의 지연, 매체가 읽기 전용일 때의 쓰기, 쓰는 중인 Boot Partition 잠그기 |
+ | [controller-registers.md](controller-registers.md) | 레지스터 접근 방법과 목록, CAP, CC, CSTS, NSSR의 값과 쓰기 규칙 |
+diff -ruN -U1 전/write-protection-stability.md 후/write-protection-stability.md
+--- 전/write-protection-stability.md	1970-01-01 00:00:00.000000000 +0000
++++ 후/write-protection-stability.md	2026-12-28 14:08:46.789774163 +0000
+@@ -0,0 +1,47 @@
++# 쓰기 보호된 네임스페이스의 읽기 내용 고정
++
++`[제품]` 호스트가 골든 이미지를 담은 네임스페이스에 쓰기 보호를 걸고, 처음부터 끝까지 읽어 해시를 구해 둔다. 이후 배포할 때마다 다시 읽어 그 해시와 맞춰 본다. 해시는 호스트(배포 서버)가 보관하므로 SSD는 해시를 계산하거나 저장하지 않는다. 이 문서는 그 검증이 헛돌지 않도록 SSD가 지킬 것을 정한다.
++
++상태와 전환은 [write-protection-state.md](write-protection-state.md), 보호된 뒤의 명령 처리는 [write-protection-commands.md](write-protection-commands.md), 영구 보호의 주기 점검은 [permanent-protection-scan.md](permanent-protection-scan.md)에 있다. 이 문서는 그 규칙들이 함께 만들어 내야 하는 결과를 정한다.
++
++## 보장
++
++**네임스페이스를 보호 상태(001b, 010b, 011b)로 바꾸라는 FID 84h Set Features를 성공으로 완료한 때부터, 그 네임스페이스의 보호가 풀릴 때까지, 성공한 Read가 반환하는 내용은 한 비트도 달라지지 않는다.** `[제품]`
++
++- "풀릴 때"는 [호스트가 000b로 바꾼 때](write-protection-state.md#set-features와-get-features-fid-84h)와, 010b가 전원을 껐다 켜서 No Write Protect로 바뀐 때이다. 영구 보호(011b)는 풀리지 않으므로 보장도 끝나지 않는다.
++- "내용"은 같은 명령 필드(PRACT, PRCHK, 메타데이터 전송 방식 등)로 읽었을 때 호스트 버퍼에 쓰이는 데이터와 메타데이터(보호 정보 포함)이다. 호스트가 명령 필드를 바꾸면 달라질 수 있다. `[결정]` 필드가 같다면 아래가 모두 같아야 한다.
++  - 어느 컨트롤러, 어느 호스트, 어느 큐에서 읽든
++  - 언제 읽든. 리셋, 셧다운, 전원을 껐다 켬, 갑작스러운 전원 차단, 펌웨어 갱신(리셋 있든 없든)을 거치든
++  - FUA, LR, Read Recovery Level, TLER, DULBE 같은 설정이 어떻든. 이 설정들은 읽기가 성공하느냐에만 영향을 줄 수 있고, 성공했을 때의 내용은 바꾸지 못한다.
++- 할당되지 않았거나 해제된 블록도 [규칙대로 읽히는 값](dataset-management.md#해제되었거나-기록된-적-없는-블록-읽기)이 계속 같아야 한다. 보호 정보의 Guard, Application Tag, Reference Tag를 포함한다.
++- 읽기가 **실패**하는 것은 내용이 달라진 것이 아니다. 단, 성공으로 완료하면서 이전과 다른 데이터를 주는 일은 없어야 한다. 읽지 못한 블록은 [BDh로 채우고 Unrecovered Read Error](read-verify.md#매체-오류와-전송)로 끝낸다. 되살리지 못한 블록의 값을 임의의 데이터로 바꾸어 성공시키지 않는다.
++- 보호를 푼 뒤 다시 걸면 보장은 그때부터 새로 시작한다. 푸는 동안의 변경은 막지 않는다.
++- 값이 현재와 같은 변경 명령이 성공으로 완료되는 경우([상태 전환의 규칙](write-protection-state.md#set-features와-get-features-fid-84h))에도 같은 보장이 이미 유효하다. 바로 앞의 보호가 계속되고 있기 때문이다.
++
++## 바꾸지 않는 것
++
++`[제품]` 호스트는 보호를 건 순간부터 정확히 같은 일이 일어난다고 믿고 있다. 다음은 지금 그대로이다. 이번 요청으로 고치지 않는다.
++
++- 보호를 거는 데 걸리는 시간. [전체 10초 한도(T_wp)](write-protection-state.md#전환이-너무-오래-걸릴-때)와 그 기준 시각, 기다린 시간으로 치는 것을 그대로 둔다. 한도를 늘리거나 줄이지 않는다.
++- 보호가 실패하는 조건과 그때의 상태 코드, DNR, Internal Error 횟수. [검사 순서](write-protection-state.md#set-features와-get-features-fid-84h)와 [먼저 가져온 쓰기](write-protection-state.md#먼저-가져온-쓰기)의 실패 판정을 그대로 둔다. 이 보장 때문에 새 실패 조건을 만들거나 기존 조건을 없애지 않는다.
++- SSD에는 해시나 읽기 내용을 요약한 값을 저장하지 않고, 이를 위한 새 명령, 로그, Feature, Identify 필드도 만들지 않는다. 보호를 거는 동안 네임스페이스를 처음부터 끝까지 읽지도 않는다. 보호를 건 뒤에 해시를 구하는 것은 호스트가 한다.
++
++## 이 보장을 지키기 위한 요구
++
++위 보장이 새로 요구하는 것은 아래뿐이며, 모두 보호를 거는 시간과 실패 조건을 늘리지 않고 지킨다.
++
++1. **보호가 적용된 뒤에는 내용을 바꾸는 어떤 내부 작업도 결과를 남기지 않는다.** 호스트 명령뿐 아니라 가비지 컬렉션, 마모 평준화, 오류 복구, [옮겨 적기](permanent-protection-scan.md#옮겨-적기), [백그라운드 복구](read-verify.md#백그라운드-복구), [매체 문제로 막은 쓰기](media-write-block.md)의 해제와 설정 모두 해당한다. 위치를 옮기는 작업은 내용을 한 비트도 바꾸지 않아야 하고, 새 위치에 온전히 기록되기 전에는 예전 위치의 내용을 읽을 수 있어야 한다. 도중에 전원이 끊겨도 같다.
++2. **보호가 적용되는 순간 이전의 쓰기는 모두 매듭지어져 있다.** [적용 절차](write-protection-state.md#보호로-전환하는-절차)의 1~3단계가 이미 정하는 것이다. 성공 CQE를 올린 쓰기, [먼저 가져온 쓰기](write-protection-state.md#먼저-가져온-쓰기), 성공 CQE를 올린 할당 해제의 내부 작업, 캐시에 있던 데이터가 적용 전에 매체에 반영되고, 적용 뒤에 늦게 반영되는 것이 없어야 한다.
++3. **매체를 바꿀 수 있는 명령은 모두 보호된 네임스페이스에서 중단한다.** [허용하는 명령의 "제한 있음"](write-protection-commands.md#허용하는-명령) 가운데 매체의 내용이나 읽히는 값을 바꾸는 동작(Security Send의 데이터 삭제나 키 폐기, 제조사 고유 명령, 공장 진단 포함)은 모두 해당한다.
++
++## 열린 질문
++
++아래 질문의 답이 정해지기 전에는 해당 부분을 구현하지 않는다. 각 항목의 "잠정"은 답이 없을 때 개발자가 따를 값이 아니라 담당자에게 확인받으려는 안이다.
++
++(질문은 제품 담당자에게 전달한 번호와 같다. 답을 받으면 이 절을 지우고 위 본문에 반영한다.)
++
++1. 전원을 껐다 켜면 풀리는 Write Protect Until Power Cycle(010b)을 이 보장의 대상으로 볼지 여부와, 풀렸을 때 호스트가 알 방법. 잠정: 대상이다. 단 전원을 켜면 보장이 끝나고, 호스트는 [NSATTR 변경 알림](write-protection-state.md#상태가-바뀌었을-때의-보고)으로 안다.
++2. 001b와 010b에도 영구 보호처럼 [주기 점검과 옮겨 적기](permanent-protection-scan.md#대상)를 할지 여부. 잠정: 하지 않는다. 읽기 내용은 달라지지 않고, 약해져 읽지 못하게 되면 실패로 드러난다.
++3. [Abort나 Delete I/O Submission Queue로 중단한 쓰기](write-protection-state.md#먼저-가져온-쓰기)가 일부만 매체나 캐시에 반영된 상태일 때, 그 결과를 보호 적용 전에 확정할지 버릴지 여부. 잠정: 적용 전에 확정하거나 버려서, 적용 뒤에 읽는 내용이 바뀌지 않게 한다. 이 처리 시간도 10초 한도에 넣는다.
++4. [CQE를 이미 올린 할당 해제의 내부 작업을 마치는 시간](write-protection-state.md#보호로-전환하는-절차)이 10초 한도에 들어가는지, 못 마치면 Internal Error로 중단하는지 여부. 지금 문서에는 한도에 넣는 목록에 없어 불분명하다. 잠정: 먼저 가져온 쓰기와 똑같이 한도에 넣고, 넘으면 Internal Error.
++5. 내용이 같아야 하는 범위에 메타데이터와 보호 정보를 넣고, 읽기가 성공할 때만 비교하는 것으로 충분한지 여부. 호스트가 DULBE=1로 읽는 경우 할당되지 않은 블록이 있으면 Read가 실패한다.
+diff -ruN -U1 전/write-protection-state.md 후/write-protection-state.md
+--- 전/write-protection-state.md	2026-12-28 01:55:35.405884790 +0000
++++ 후/write-protection-state.md	2026-12-28 14:08:46.802007692 +0000
+@@ -2,6 +2,8 @@
+ 
+ 쓰기 보호 상태를 보고하고 바꾸는 방법을 다룬다. 보호된 뒤의 명령 처리는 [write-protection-commands.md](write-protection-commands.md), 영구 보호된 데이터의 점검은 [permanent-protection-scan.md](permanent-protection-scan.md)에 있다.
+ 
++보호가 성공한 뒤 읽기 내용이 달라지지 않아야 한다는 요구는 [write-protection-stability.md](write-protection-stability.md)에 있다.
++
+ 이 문서에서 "보호 상태"는 No Write Protect를 뺀 세 상태이고, "변경 명령"은 Namespace Write Protection Config 기능(FID 84h)의 Set Features이다.
+ 
+ ## 상태

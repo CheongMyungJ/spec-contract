@@ -1,0 +1,93 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 11:31:39.228494964 +0000
+@@ -98,7 +98,7 @@
+ | [get-lba-status.md](get-lba-status.md) | Get LBA Status 명령: 필드와 검사 순서, ATYPE마다의 동작, 스캔이 겹칠 때, 반환 데이터 |
+ | [reservation.md](reservation.md) | 예약의 지원 보고, Host Identifier(FID 81h), 종류와 접근 제한, 공급사 고유 명령의 충돌 판단, 풀리는 때와 알림, 전원과 리셋(FID 83h) |
+ | [reservation-commands.md](reservation-commands.md) | Reservation Register, Acquire(빼앗기, 중단할 대상과 완료 시점, 빼앗긴 호스트가 멈췄을 때의 10초 한도), Release, Report의 필드와 결과, 검사와 변경의 순서, Preempt and Abort 중에 온 예약 명령 미루기, Report 항목의 순서(보유자 먼저) |
+-| [reservation-write-wait.md](reservation-write-wait.md) | 등록 해제와 새 예약 전에 모든 컨트롤러의 먼저 보낸 쓰기 기다리기, 나중에 온 쓰기 붙들기, 한도 |
++| [reservation-write-wait.md](reservation-write-wait.md) | 등록 해제와 새 예약 전에 모든 컨트롤러의 먼저 보낸 쓰기 기다리기, Abort로 중단에 성공한 쓰기는 기다리지 않기, 나중에 온 쓰기 붙들기, 한도 |
+ | [reservation-ignore-key-log.md](reservation-ignore-key-log.md) | IEKEY=1로 등록을 바꾼 호스트, 시각, 네임스페이스의 기록(로그 C7h) |
+ | [reservation-conflict-limit.md](reservation-conflict-limit.md) | 되풀이되는 예약 충돌의 Error Information 로그 제한, 네임스페이스별 충돌 횟수(로그 D5h의 뒷부분) |
+ | [reservation-notification.md](reservation-notification.md) | Reservation Notification 로그(LID 80h), 명령 완료 앞뒤로 알림을 만드는 순서, 마스크(FID 82h), 대기열이 꽉 찼을 때, Host Identifier가 바뀔 때 버리기, 이벤트 |
+diff -ruN -U1 전/abort.md 후/abort.md
+--- 전/abort.md	2026-12-28 02:38:48.587451310 +0000
++++ 후/abort.md	2026-12-28 11:31:36.892494825 +0000
+@@ -14,6 +14,7 @@
+ - 중단하지 못했더라도 Abort 자체의 상태는 Successful Completion이다. `[결정]` 존재하지 않는 큐나 이미 끝난 명령을 지정했을 때도 같다. 한도를 넘은 Abort만 예외이다([아래](#동시에-처리하는-abort의-수)).
+ - `[결정]` Dword 0의 비트 31:01은 0h로 둔다.
+ - `[결정]` 대상이 쓰는 Completion Queue에 빈 자리가 없으면 중단하지 않고 비트 0을 1로 하여 완료한다. 대상의 CQE를 먼저 올려야 하는데 자리가 나기를 기다리면 Admin 명령이 [I/O 큐의 상태에 묶이기](admin-commands.md#io-큐의-상태와-무관하게-처리하기) 때문이다. 자리를 확보한 뒤 중단한다.
++- `[제품]` 비트 0이 0으로 끝난 Abort의 대상 쓰기는 예약 Acquire가 [기다리지 않는다](reservation-write-wait.md#abort로-끝난-쓰기). 비트 0이 1이면 기다린다.
+ - `[결정]` 중단한 명령은 CQE를 올리기 전에 호스트 메모리 접근을 모두 멈춘다. 그 뒤에는 호스트 메모리, 매체, 캐시, 설정을 바꾸지 않는다. 호스트가 CQE를 보고 버퍼를 거둬 갈 수 있다.
+ 
+ ## 대상의 상태에 따른 처리
+diff -ruN -U1 전/reservation-commands.md 후/reservation-commands.md
+--- 전/reservation-commands.md	2026-12-28 03:05:42.705702140 +0000
++++ 후/reservation-commands.md	2026-12-28 11:31:35.496494742 +0000
+@@ -66,7 +66,7 @@
+ 
+ | 지금의 예약 | 결과 [8.8.5] |
+ |---|---|
+-| 없음 | 다른 호스트가 보내 둔 쓰기가 [끝난 뒤](reservation-write-wait.md) `[제품]` RTYPE의 예약을 만든다. 명령을 보낸 호스트가 보유자이다 |
++| 없음 | 다른 호스트가 보내 둔 쓰기가 [끝난 뒤](reservation-write-wait.md) `[제품]` RTYPE의 예약을 만든다. 명령을 보낸 호스트가 보유자이다. [Abort로 중단에 성공한 쓰기](reservation-write-wait.md#abort로-끝난-쓰기)는 기다리지 않는다. 기다릴 쓰기가 없으면 바로 완료한다 |
+ | 이 호스트가 보유, 종류가 RTYPE과 같음 | 성공. 바뀌는 것이 없다 |
+ | 이 호스트가 보유, 종류가 다름 | Reservation Conflict. 종류를 바꾸려면 자기 예약을 Preempt한다 |
+ | 다른 호스트가 보유 | Reservation Conflict |
+diff -ruN -U1 전/reservation-write-wait.md 후/reservation-write-wait.md
+--- 전/reservation-write-wait.md	2026-12-28 02:27:55.443858190 +0000
++++ 후/reservation-write-wait.md	2026-12-28 11:31:42.396495152 +0000
+@@ -23,6 +23,7 @@
+ - `[결정]` 쓰기는 이 네임스페이스에 대한 Write, Write Zeroes, Write Uncorrectable, Dataset Management(AD=1), 그리고 [읽기 방향이 아닌](reservation.md#공급사-고유-명령) 공급사 고유 I/O 명령이다. 결합 명령의 첫째(Compare)만 가져왔고 둘째가 제출되어 있으면 둘째를 가져와 함께 마친다. [잘못된 Doorbell 값으로 멈춘 큐](invalid-doorbell.md#이미-가져온-명령)에서는 가져오지 않는다.
+ - Flush와 Admin 명령은 기다리지 않는다. `[결정]` Format NVM과 Sanitize는 지우기 직전에 [예약을 다시 검사한다](reservation.md#예약의-종류와-접근-제한).
+ - 어느 호스트의 쓰기인지는 그 명령을 처리하기 시작할 때의 Host Identifier로 정한다. `[결정]`
++- `[제품]` [Abort로 끝난 쓰기](#abort로-끝난-쓰기)는 기다리는 쓰기가 아니다.
+ 
+ ### 끝났다고 보는 때
+ 
+@@ -32,12 +33,36 @@
+ - 처리를 마쳤어도 Completion Queue가 꽉 차 CQE를 못 올린 쓰기는 **끝나지 않은 것**이다. 그런 쓰기의 새 데이터는 [CQE를 올릴 때부터 보이므로](completion-queue-full.md#cqe를-올리기-전의-쓰기-결과), 먼저 완료하면 새 보유자가 그 뒤에 데이터가 바뀌는 것을 보게 된다.
+ - 리셋, 셧다운, 큐 삭제, CFS로 CQE 없이 없어진 쓰기는 끝난 것이다. 없어진 쓰기는 그 뒤에 매체와 캐시를 바꾸지 않는다.
+ 
++### Abort로 끝난 쓰기
++
++`[제품]` 다른 호스트가 보낸 Write를 Abort로 취소해 **중단에 성공했으면**, 그 쓰기는 끝난 것으로 보고 새 예약을 얻는 Acquire가 기다리지 않는다. 페일오버에서 이전 호스트의 쓰기가 새 보유자를 붙잡지 않게 하려는 규칙이다.
++
++- **면제 조건**: 대상 쓰기를 가리킨 Abort 명령의 CQE Dword 0 비트 0이 **0**(중단함)이다. 중단한 대상의 CQE(Command Abort Requested)는 Abort의 CQE보다 먼저 올라가므로 [abort.md](abort.md#결과-알리기), 이 조건이 성립하면 대상은 이미 끝난 것이다. 그 뒤로 호스트 메모리, 매체, 캐시를 바꾸지 않는다.
++- 면제는 **그 대상 쓰기 하나**에만 준다. 같은 호스트의 다른 쓰기는 면제하지 않는다.
++- **면제하지 않는다**(기다림을 유지한다)
++  - Abort의 비트 0이 1이다. 이유와 관계없다. 예: 호스트 데이터를 받기 시작한 Write, 50 ms 안에 가져오지 못함, 대상의 Completion Queue에 자리가 없음, Abort 한도 초과([abort.md](abort.md#결과-알리기))
++  - 대상을 가리킨 Abort가 아직 끝나지 않았다. 끝난 뒤 비트 0을 보고 판단한다.
++- 기다리는 중에 면제 조건이 성립하면 그 쓰기는 기다림 목록에서 빠진다. 위의 "CQE를 올린 때 끝난다"와 같다.
++- 면제 대상만 남으면 기다리지 않고 바로 [재검사](#상태를-바꾸기-전에-기다리는-절차) 이후를 한다. 명령의 완료는 그 CQE 한 번뿐이다.
++- 면제 판단에는 Abort를 보낸 호스트를 보지 않는다. 대상이 어느 호스트의 쓰기인지만 본다. `[제품]` [미정 Q3](#미정-사항-제품-담당자-답변-대기)
++- `[결정]` 이 절은 위 정의에서 나오는 결과를 적은 것이다. 면제 조건을 만족하는 쓰기를 Acquire가 기다리면 구현 결함이다.
++- 이 절은 기다리는 시간을 정하지 않는다. 얼마나 걸렸는지는 사내 페일오버 시험에서 따로 잰다.
++
++#### 미정 사항 (제품 담당자 답변 대기)
++
++아래는 답을 받기 전까지 괄호 안의 기본값으로 구현한다. `[결정]` 답이 다르게 오면 이 문서를 고친다.
++
++- Q1. 면제 대상은 Abort가 **중단에 성공한** 쓰기만인가. 기본값: 그렇다. 정상으로 끝난 쓰기는 이미 CQE가 올라가 있어 원래도 기다리지 않는다.
++- Q2. 면제는 WE에만 주는가, 여섯 종류 모두에 주는가. 기본값: 여섯 종류 모두(면제 조건이 예약 종류와 무관하다).
++- Q3. Abort를 보낸 쪽(이전 호스트, 관리자, 새 호스트)을 조건에 넣는가. 기본값: 넣지 않는다.
++- Q4. 등록 해제(RREGA=001b)에도 같은 면제를 주는가. 기본값: 주지 않는다(요청 범위는 Acquire).
++
+ ## 상태를 바꾸기 전에 기다리는 절차
+ 
+ 등록 해제와 Acquire에 적용한다.
+ 
+ 1. [차례](reservation-commands.md#공통-검사)를 잡고 명령의 검사를 모두 한다. 실패하면 바로 중단한다.
+-2. 기다릴 쓰기를 정한다. 없으면 바로 4로 간다.
++2. 기다릴 쓰기를 정한다. [Abort로 끝난 쓰기](#abort로-끝난-쓰기)는 뺀다. 남는 것이 없으면 바로 4로 간다.
+ 3. `[결정]` **차례를 놓고** 기다린다. 기다리는 동안 다른 예약 명령은 정상으로 처리한다. 멈춘 호스트의 등록 해제가 그 호스트를 빼앗으려는 다른 호스트를 막으면 안 된다.
+ 4. `[결정]` 쓰기가 모두 끝나면 차례를 다시 잡고 **1의 검사를 처음부터 다시 한다.** 그사이 다른 호스트가 예약을 얻었거나 등록이 지워졌으면 그때의 상태로 결과를 정한다.
+ 5. 상태를 바꾸고 명령을 완료한다. 통지는 [정해진 순서](reservation-notification.md#만드는-순서)로 만든다.
+@@ -99,6 +124,8 @@
+ 
+ | 상황 | 결과 |
+ |---|---|
++| B의 Write를 A가 Abort했고 Abort가 비트 0=0으로 끝남 | 기다리지 않는다. A의 Acquire는 바로 예약을 걸고 완료 |
++| B의 Write가 데이터를 받는 중에 A가 Abort함(Abort 비트 0=1) | Write를 끝까지 처리한다. 그 CQE를 올린 뒤 A의 Acquire를 완료 |
+ | B의 Write가 컨트롤러 3에서 처리 중일 때 A가 컨트롤러 1로 WE를 Acquire | Write의 CQE를 올린 뒤 예약을 걸고 A의 명령을 완료 |
+ | 그 기다림 중에 B가 새 Write를 보냄 | 붙들었다가 A의 예약이 걸리면 Reservation Conflict |
+ | 그 기다림 중에 B도 WE를 Acquire했고, B의 것이 먼저 예약을 얻음 | A의 명령은 재검사에서 Reservation Conflict |

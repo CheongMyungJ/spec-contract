@@ -1,0 +1,165 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 14:11:00.259622744 +0000
+@@ -144,8 +144,8 @@
+ | [interrupt-mask.md](interrupt-mask.md) | INTMS, INTMC, MSI-X를 쓸 때의 잘못된 쓰기 |
+ | [interrupts.md](interrupts.md) | 핀과 MSI의 인터럽트 조건, 병합(FID 08h, 09h), 매체 오류를 바로 알리기, 큐가 없어진 vector의 CD 되돌리기, 가벼운 부하에서 바로 보내기, MSI-X의 밀린 인터럽트 순서, 한 번 더 보내기 |
+ | [boot-partition.md](boot-partition.md) | BPINFO, BPRSEL, BPMBL, Boot Partition 읽기, 읽다가 실패했을 때의 버퍼 |
+-| [cmb-registers.md](cmb-registers.md) | CMBLOC, CMBSZ, CMBMSC, CMBSTS, CMB 주소, 켠 뒤의 내용 |
+-| [cmb-use.md](cmb-use.md) | 큐, PRP List/SGL, 데이터를 CMB에 둘 때의 조건, 처리 중의 주소 변경, 메모리 오류 |
++| [cmb-registers.md](cmb-registers.md) | CMBLOC, CMBSZ, CMBMSC, CMBSTS, 최대 길이의 Write 512개를 담는 크기(260 MiB)와 BAR 크기, CMB 주소, 켠 뒤의 내용 |
++| [cmb-use.md](cmb-use.md) | 큐, PRP List/SGL, 데이터를 CMB에 둘 때의 조건, GPU가 CMB에 데이터를 직접 써 두고 저장하는 구성, 처리 중의 주소 변경, 메모리 오류 |
+ | [pmr-registers.md](pmr-registers.md) | PMRCAP 등 PMR 레지스터, PMR 주소, 명령에서 PMR을 쓰는 조건 |
+ | [pmr-operation.md](pmr-operation.md) | PMR 켜고 끄기, 저장과 복원, 탄력 버퍼와 write barrier, 영속의 기준 |
+ | [pci-header.md](pci-header.md) | PCI 헤더(CMD, STS, Class Code, BAR, BIST 등), capability 목록, PCI Power Management |
+diff -ruN -U1 전/cmb-registers.md 후/cmb-registers.md
+--- 전/cmb-registers.md	2026-12-27 23:16:41.018361028 +0000
++++ 후/cmb-registers.md	2026-12-28 14:11:00.258274084 +0000
+@@ -13,7 +13,7 @@
+ 
+ ## 지원 범위
+ 
+-- CMB를 지원하고 CAP.CMBS를 1로 보고한다. [3.1.1] 따라서 CMBMSC와 CMBSTS는 반드시 구현한다. [3.1.16, 3.1.17] CMB를 지원하는 것은 `[제품]`, 크기와 용도는 `[결정]`이다.
++- CMB를 지원하고 CAP.CMBS를 1로 보고한다. [3.1.1] 따라서 CMBMSC와 CMBSTS는 반드시 구현한다. [3.1.16, 3.1.17] CMB를 지원하는 것과 [담을 수 있어야 하는 양](#크기)은 `[제품]`, 용도는 `[결정]`이다.
+ - `[결정]` CMB는 컨트롤러마다 따로 있다. 한 컨트롤러의 설정이나 오류가 다른 컨트롤러의 CMB에 영향을 주지 않는다.
+ - 지원하지 않는 모델이 생기면 CAP.CMBS=0, CMBSZ=0h이고 CMBLOC, CMBMSC, CMBSTS는 예약이다. [3.1.11, 3.1.12, 3.1.16, 3.1.17]
+ 
+@@ -41,7 +41,7 @@
+ 
+ | 비트 | 필드 | 값 | 의미 |
+ |---|---|---|---|
+-| 31:12 | SZ | `[결정]` 40h (64 MiB) | 크기. SZU 단위 |
++| 31:12 | SZ | `[결정]` 104h (260 MiB) | 크기. SZU 단위. [아래](#크기)의 조건으로 정한다 |
+ | 11:08 | SZU | `[결정]` 2h | 0h 4 KiB, 1h 64 KiB, 2h 1 MiB, 3h 16 MiB, 4h 256 MiB, 5h 4 GiB, 6h 64 GiB |
+ | 07:05 | 예약 | 000b | |
+ | 04 | WDS | `[결정]` 1 | 호스트 → 컨트롤러 명령(Write 등)의 데이터와 메타데이터를 CMB에 둘 수 있음 |
+@@ -50,11 +50,42 @@
+ | 01 | CQS | `[결정]` 0 | Admin과 I/O Completion Queue를 CMB에 둘 수 있음 |
+ | 00 | SQS | `[결정]` 1 | Admin과 I/O Submission Queue를 CMB에 둘 수 있음 |
+ 
+-- 따라서 CRE=1일 때 CMBLOC은 00000002h, CMBSZ는 0004021Dh로 읽힌다.
+-- OFST + SZ가 BAR의 길이를 넘으면 호스트가 쓸 수 있는 크기는 BAR의 길이로 제한된다. [3.1.12] `[결정]` 우리 제품은 넘지 않게 구성한다.
++- 따라서 CRE=1일 때 CMBLOC은 00000002h, CMBSZ는 0010421Dh로 읽힌다. [이미 출하한 제품](#이미-출하한-제품)의 CMBSZ는 0004021Dh이다.
++- OFST + SZ가 BAR의 길이를 넘으면 호스트가 쓸 수 있는 크기는 BAR의 길이로 제한된다. [3.1.12] `[결정]` 우리 제품은 넘지 않게 구성한다. BAR2/BAR3의 크기는 [아래](#bar2bar3)에 있다.
+ - BAR가 지정하는 주소와 CMB에 할당한 주소 영역은 4 KiB로 정렬한다. 8 KiB 정렬이 권장된다. [3.1.11, 4.7]
+ - PCI Express로 들어오는 CMB 접근은 최대 payload 크기까지의 burst, byte enable, 임의의 바이트 정렬을 모두 지원한다. [4.7]
+ 
++### 크기
++
++`[제품]` GPU가 호스트 메모리를 거치지 않고 CMB에 직접 데이터를 써 두고 저장한다([cmb-use.md](cmb-use.md#gpu가-cmb에-데이터를-직접-쓰는-구성)). 컨트롤러 하나에 걸린 Write 512개가 모두 그 컨트롤러의 최대 길이여도, 모든 Write의 데이터가 동시에 CMB에 있을 수 있어야 한다. 모자라면 GPU가 빈 자리를 기다리며 멈춘다.
++
++`CMB 크기 ≥ 512 × (최대 전송 크기 + 최대 길이의 Write 하나가 따로 보내는 메타데이터)`
++
++| 항목 | Write 하나 | 512개 |
++|---|---|---|
++| 데이터: [MDTS=7h](data-pointer-check.md#전송과의-순서). 이어 붙인 메타데이터는 이 안에 들어간다 | 512 KiB | 256 MiB |
++| 따로 된 버퍼의 메타데이터: MDTS에 들어가지 않는다. 512바이트 블록 1,024개 × 8바이트일 때 가장 크다 | 8 KiB | 4 MiB |
++| 합계 | 520 KiB | 260 MiB |
++
++- `[결정]` 메타데이터도 넣어 계산한다. CDMMMS=0이라 데이터가 CMB에 있으면 메타데이터도 CMB에 있어야 하기 때문이다.
++- `[결정]` I/O 컨트롤러(Physical Function)마다 260 MiB를 따로 둔다. 컨트롤러끼리 나누어 쓰거나, 쓰기 캐시 등 내부 용도로 이 메모리를 줄이지 않는다. CMBSZ로 알린 전체에 언제나 실제 메모리가 있어야 한다.
++- `[결정]` MDTS를 늘리거나 메타데이터가 더 큰 LBA 형식을 더하면 위 식으로 다시 계산해 SZ와 BAR 크기도 함께 바꾼다.
++- 이 양은 Submission Queue와 PRP List/SGL을 호스트 메모리에 둘 때의 것이다. 호스트가 이것들이나 다른 명령의 데이터도 CMB에 두면 그만큼 줄어든다.
++- **확인 필요:** 512개는 컨트롤러 하나에 걸리는 전체 수로 보았다. GPU마다 512개이면 한 컨트롤러를 함께 쓰는 GPU 수만큼 곱해야 한다.
++- **확인 필요:** 따로 된 버퍼의 메타데이터를 쓰지 않는 구성이면 256 MiB(SZ=100h, CMBSZ=0010021Dh)로 충분하고 BAR도 256 MiB로 줄일 수 있다. 그 전에는 260 MiB로 구현한다.
++
++### BAR2/BAR3
++
++`[결정]`
++
++- 크기는 512 MiB이다. BAR의 크기는 2의 거듭제곱이어야 하므로 260 MiB를 담는 가장 작은 값이다. CMBMSC와 관계없이 고정이다.
++- 64비트 주소(TP=10b), Prefetchable(PF=1)로 보고한다. Prefetchable이 아니면 브리지 아래에서 4 GiB 아래의 주소만 받을 수 있어, 큰 BAR에 주소를 배정하지 못하는 서버가 있다.
++- CMBSZ를 넘는 나머지(260 MiB~512 MiB)를 읽으면 FFh를 반환하고 쓰기는 버린다. CMB 범위에는 들어가지 않는다.
++
++### 이미 출하한 제품
++
++**확인 필요:** 이미 출하한 제품은 펌웨어를 갱신해도 CMB와 BAR2/BAR3를 이전 크기(64 MiB, SZ=40h)로 유지한다. PCI 구성을 바꾸지 않는 [기존 방침](virtualization.md#구성)과 맞춘 임시 동작이다. `[결정]` 어느 크기인지는 제조할 때 비휘발성 영역에 기록하며, 기록이 없으면 이미 출하한 제품으로 본다. 이런 제품은 512개 조건을 만족하지 않는다. 최대 길이의 Write로는 데이터 128개(따로 된 메타데이터가 있으면 126개)까지 동시에 담는다.
++
+ ## CMBMSC (50h, 64비트)
+ 
+ [3.1.16]
+diff -ruN -U1 전/cmb-use.md 후/cmb-use.md
+--- 전/cmb-use.md	2026-12-28 03:05:42.703376445 +0000
++++ 후/cmb-use.md	2026-12-28 14:11:00.258705692 +0000
+@@ -23,6 +23,26 @@
+ 
+ "우리 제품" 열의 값은 `[결정]`이다. 구현은 레지스터에 보고한 값에 따라 판단하게 만들어, 값이 바뀌어도 동작이 맞아야 한다. `[결정]`
+ 
++## GPU가 CMB에 데이터를 직접 쓰는 구성
++
++`[제품]` GPU가 학습 체크포인트를 호스트 메모리를 거치지 않고 저장한다. GPU가 명령을 받을 컨트롤러의 CMB에 PCI Express로 데이터를 쓰고, Write 명령이 그 위치를 가리킨다. 동시에 걸 수 있는 양은 [cmb-registers.md](cmb-registers.md#크기)에 있다.
++
++| 대상 | 위치 |
++|---|---|
++| Write의 데이터와 메타데이터 | CMB |
++| Submission Queue, Completion Queue | 호스트 메모리 `[제품]` |
++| PRP List, SGL 세그먼트 | 호스트 메모리. CDPCILS=0이므로 Submission Queue가 호스트 메모리에 있으면 CMB에 둘 수 없다 |
++
++- 위 조합은 [사용 조건](#사용-조건)을 어기지 않으므로 정상 처리한다. 큐나 목록이 호스트 메모리에 있고 데이터가 CMB에 있다는 이유로 중단하지 않는다.
++- 컨트롤러는 CMB에 있는 데이터를 내부에서 바로 가져온다. 호스트 메모리로 옮겼다가 읽거나 PCI Express로 자기 BAR를 읽지 않는다. `[결정]`
++- `[결정]` CMB에 대한 PCI Express 접근은 보낸 장치를 가리지 않는다. CMB 문서에서 "호스트가 PCI Express로" 읽거나 쓴다고 한 규칙은 GPU 같은 다른 장치의 접근에도 똑같이 적용한다.
++- `[결정]` 어떤 위치를 PCI Express로 읽으면, 그 요청보다 먼저 도착한 CMB 쓰기를 모두 반영한 뒤에 응답한다.
++- `[결정]` 명령의 CQE를 올린 뒤에는 그 명령의 데이터와 메타데이터가 있던 CMB 위치를 다시 읽지 않는다. 상태가 성공이든 실패든 같다. GPU가 완료 뒤 곧바로 다음 데이터를 덮어쓰기 때문이다. 캐시에서 나중에 매체로 기록할 데이터는 CQE를 올리기 전에 CMB 밖의 메모리로 옮긴다.
++- Write 512개를 모두 미리 가져올 의무는 없다. `[결정]` CMB에 둔 데이터는 명령을 언제 가져오든 그대로 남아 있어야 한다.
++- 큐 하나로 512개를 걸려면 항목이 513개 이상 필요하다. [MQES](controller-registers.md#cap)가 1,024개이므로 큐 하나로도 된다.
++- **확인 필요:** [부 컨트롤러](virtualization.md#vf의-레지스터)(Virtual Function)에는 CMB가 없어 이 구성을 쓸 수 없다. Physical Function인 I/O 컨트롤러에서만 지원한다.
++- **확인 필요:** 지속 저장 속도의 목표는 정하지 않았다. 이 문서는 데이터를 둘 자리만 보장한다. 저장 속도가 GPU가 만드는 속도보다 느리면 자리가 있어도 512개가 모두 찬 뒤에는 GPU가 기다린다.
++
+ ## 조건을 어겼을 때
+ 
+ - 조건을 어긴 명령은 InvalidCmbUse로 실패시킨다. [4.7] I/O 명령에서 다른 오류와 겹치면 [데이터 포인터 오류](data-pointer-check.md#오류가-여러-개일-때)로 친다.
+@@ -87,7 +107,7 @@
+ - `[제품]` CMB를 [비우는 것](cmb-registers.md#켠-뒤-쓰지-않은-위치-읽기)으로는 풀지 않는다. 리셋하거나 CMB를 껐다 켜도 막힌 상태를 유지한다.
+ - `[결정]` PCI Express 쓰기 하나로는 4 KiB를 다 쓰지 못하는 것이 보통이므로, 막힌 뒤의 쓰기를 합쳐서 모든 바이트가 한 번 이상 쓰였는지로 판단한다. 순서와 나눈 크기는 따지지 않는다. 막힌 뒤 CMB를 비우면 그때까지 쓴 것은 세지 않고 처음부터 다시 센다.
+ - `[결정]` 마지막 바이트를 쓴 뒤 Doorbell로 제출한 명령은 풀린 페이지를 써야 한다.
+-- `[결정]` 호스트의 PCI Express 쓰기만 센다. 컨트롤러가 데이터를 보낸 것(Read 등)이나 sanitize가 바꾼 것으로는 풀지 않는다.
++- `[결정]` PCI Express로 들어온 쓰기만 센다. GPU 같은 다른 장치의 쓰기도 넣는다. poisoned TLP로 온 쓰기는 세지 않는다. 컨트롤러가 데이터를 보낸 것(Read 등)이나 sanitize가 바꾼 것으로는 풀지 않는다.
+ - `[결정]` 일부만 쓸 때 같은 정정 단위의 깨진 나머지 바이트가 정상으로 보이게 만들지 않는다.
+ - `[결정]` 푼 페이지에서 다시 오류가 나면 처음처럼 그 명령을 Internal Error로 끝내고 다시 막는다.
+ - `[결정]` 막힌 상태는 저장하지 않는다. 전원이 끊겼다 들어오면 CMB 내용이 모두 새로 시작하므로 막힌 페이지도 없다.
+@@ -107,6 +127,7 @@
+ - 오류를 직접 만난 명령과 막힌 명령 모두 DNR 비트를 1로 한다. 페이지를 다시 쓰지 않고 같은 명령을 그대로 보내면 또 실패한다.
+ - 명령이 Internal Error로 끝나면 그 명령마다 [internal-error.md](internal-error.md)에 따라 비동기 이벤트를 보낸다. 다른 Internal Error와 합쳐서 세며 `[제품]`, 최근 10분에 이번 것까지 3번 이하이면 Transient Internal Error(04h), 4번째부터는 Persistent Internal Error(03h)이다. 페이지를 막았다는 이유로 이벤트를 따로 더 보내지 않는다. [4.6.1.2.1, 5.2]
+ - Internal Error로 끝난 명령 없이 페이지를 새로 막으면(아래의 PCI Express 읽기, Submission Queue 항목 오류) Transient Internal Error를 한 번 보내고, 횟수에는 넣지 않는다.
++- CMB 쓰기가 poisoned TLP로 도착하면 그 데이터를 정상 데이터로 저장하지 않고, 닿은 페이지를 모두 막는다. 그 페이지의 데이터를 가져와야 하는 명령은 위의 표대로 InvalidCmbUse로 끝난다. 깨진 체크포인트가 성공으로 기록되면 안 된다.
+ - 컨트롤러가 막힌 페이지로 데이터를 보내는 명령(Read 등)은 막지 않는다.
+ - 호스트가 PCI Express로 읽는 위치에 정정할 수 없는 오류가 있으면 깨진 값을 정상으로 반환하지 않는다. poisoned TLP로 응답하고, 그 페이지도 막는다. CMB를 비운 뒤 쓰지 않은 위치이면 막힌 페이지라도 FFh를 반환한다.
+ - PRP List나 SGL을 가져오다 오류가 나면 그 명령을 Internal Error로 끝내고 페이지를 막는다. 막힌 페이지에 PRP List나 SGL을 둔 명령은 InvalidCmbUse로 중단한다.
+@@ -115,4 +136,12 @@
+ ## 호스트가 지키는 전제
+ 
+ - 명령에 필요한 CMB 쓰기를 모두 보낸 뒤에 SQ Tail Doorbell을 쓴다. [4.7]
+-- SQ Tail Doorbell에 쓰는 Memory Write Request에는 Relaxed Ordering 비트를 1로 하지 않는다. 앞선 CMB 쓰기가 먼저 끝나게 하기 위해서다. [4.7] 컨트롤러는 Doorbell 쓰기를 앞서 도착한 CMB 쓰기보다 먼저 처리하지 않는다. `[결정]`
++- SQ Tail Doorbell에 쓰는 Memory Write Request에는 Relaxed Ordering 비트를 1로 하지 않는다. 앞선 CMB 쓰기가 먼저 끝나게 하기 위해서다. [4.7] 컨트롤러는 Doorbell 쓰기를 앞서 도착한 CMB 쓰기보다 먼저 처리하지 않는다. `[결정]` 보낸 장치가 달라도 같다.
++
++[GPU가 직접 쓰는 구성](#gpu가-cmb에-데이터를-직접-쓰는-구성)에서는 다음도 지킨다. `[결정]` 제품 문서에 적는다.
++
++- 데이터를 쓴 장치와 Doorbell을 쓰는 장치가 다르면(예: GPU가 데이터를, CPU가 Doorbell을 씀) 위의 순서가 저절로 지켜지지 않는다. 두 쓰기가 다른 경로로 오기 때문이다. 데이터를 쓴 장치가 마지막 쓰기 뒤에 같은 CMB를 한 번 읽어 응답을 받은 다음 Doorbell을 쓰게 한다. 이를 지키지 않으면 컨트롤러는 아직 도착하지 않은 데이터를 알아낼 수 없다.
++- GPU는 PCI Express 주소 범위(BAR2/BAR3)로 쓰고, 명령에는 같은 오프셋의 CMB 범위 주소(CMBMSC.CBA 기준)를 적는다. CRE와 CMSE를 1로 하고 CMBSTS.CBAI=0을 확인한 뒤 쓴다. CMB 범위가 꺼져 있으면 컨트롤러는 그 주소를 CMB로 보지 않는다. CBA를 BAR2/BAR3의 주소와 같게 하면 두 주소가 같아진다.
++- 그 명령의 CQE를 받기 전에는 CMB의 해당 위치를 덮어쓰지 않는다.
++- 리셋하면 [CMB의 내용이 비워진다](cmb-registers.md#켠-뒤-쓰지-않은-위치-읽기). 리셋 뒤에는 완료를 확인하지 못한 Write의 데이터를 CMB에 다시 쓴 다음 명령을 보낸다. 다시 보낼 수 있도록 원본을 CQE를 받을 때까지 GPU 메모리에 남겨 둔다.
++- GPU와 컨트롤러 사이의 직접 접근(peer-to-peer)이 되는지는 서버의 PCI Express 스위치, root complex, ACS와 IOMMU 설정에 달려 있다. 컨트롤러가 확인하지 않는다.
+diff -ruN -U1 전/pci-header.md 후/pci-header.md
+--- 전/pci-header.md	2026-12-28 00:56:56.445341378 +0000
++++ 후/pci-header.md	2026-12-28 14:11:00.258916252 +0000
+@@ -27,7 +27,7 @@
+ | 0Eh | HTYPE | RO | HL=00h. MFD는 장치에 Function이 둘 이상이면 1 [2.1.8] |
+ | 0Fh | BIST | RO | `[결정]` 구현하지 않는다. 전체가 읽기 전용 0h [2.1.9] |
+ | 10h, 14h | BAR0/BAR1 (MLBAR/MUBAR) | | 컨트롤러 레지스터와 MSI-X 표. TP=10b(64비트 주소), PF=0, RTE=0 `[결정]` [2.1.10, 2.1.11] |
+-| 18h, 1Ch | BAR2/BAR3 | | [CMB](cmb-registers.md). 메모리 공간이며 Index/Data Pair로 쓰지 않는다 [2.1.12] |
++| 18h, 1Ch | BAR2/BAR3 | | [CMB](cmb-registers.md#bar2bar3). 512 MiB, TP=10b(64비트 주소), PF=1, RTE=0 `[결정]`. [이미 출하한 제품](cmb-registers.md#이미-출하한-제품)은 이전 구성을 유지한다. 메모리 공간이며 Index/Data Pair로 쓰지 않는다 [2.1.12] |
+ | 20h, 24h | BAR4/BAR5 | | [PMR](pmr-registers.md). 전체를 PMR이 차지한다 |
+ | 28h | CCPTR | RO | 0h [2.1.16] |
+ | 2Ch | SSID, SSVID | RO | [아래](#식별자) [2.1.17] |
+diff -ruN -U1 전/virtualization.md 후/virtualization.md
+--- 전/virtualization.md	2026-12-28 02:40:59.915395646 +0000
++++ 후/virtualization.md	2026-12-28 14:11:00.259227743 +0000
+@@ -33,7 +33,7 @@
+ 
+ - VF의 Class Code는 I/O 컨트롤러와 같고, 규격을 모두 지키는 컨트롤러여야 한다. [8.5.4]
+ - VF BAR0/BAR1의 배치는 [PF의 BAR0/BAR1](pci-interrupt-capabilities.md#표와-pba의-위치)과 같다. MSI-X 표와 PBA도 여기에 둔다.
+-- `[결정]` VF에는 CMB와 PMR을 두지 않는다. CAP.CMBS와 CAP.PMRS는 0이고 VF BAR2~BAR5는 0h이다. VF BAR2/BAR3을 메모리 공간으로 쓰면 MSI-X 표와 PBA만 둘 수 있기 때문이다. [8.5.4]
++- `[결정]` VF에는 CMB와 PMR을 두지 않는다. CAP.CMBS와 CAP.PMRS는 0이고 VF BAR2~BAR5는 0h이다. VF BAR2/BAR3을 메모리 공간으로 쓰면 MSI-X 표와 PBA만 둘 수 있기 때문이다. [8.5.4] 따라서 [GPU가 CMB에 직접 쓰는 구성](cmb-use.md#gpu가-cmb에-데이터를-직접-쓰는-구성)은 VF에서 쓸 수 없다. **확인 필요:** VF에서도 필요한지 제품 담당자에게 묻고 있다.
+ - VF BAR2로 Index/Data Pair를 지원하면 안 된다. [8.5.4]
+ - `[결정]` VF는 MSI-X만 지원한다. MSI capability를 두지 않고 INTx도 쓰지 않는다.
+ - VF MSE를 1에서 0으로 바꾸면 레지스터가 보이지 않을 뿐, 컨트롤러를 리셋하지 않고 값도 유지한다. [8.5.4]

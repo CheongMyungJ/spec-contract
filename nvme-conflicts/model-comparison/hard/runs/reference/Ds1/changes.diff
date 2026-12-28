@@ -1,0 +1,263 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 14:08:45.556757320 +0000
+@@ -88,7 +88,8 @@
+ | [ana-commands.md](ana-commands.md) | ANA Change와 Persistent Loss에서의 I/O와 Admin 명령, 쓸 수 없는 Feature, 상태 코드 |
+ | [ana-host.md](ana-host.md) | ANA를 쓰는 호스트가 컨트롤러를 고르고 다시 보내는 방법(권장) |
+ | [persistent-event-log.md](persistent-event-log.md) | Persistent Event Log(LID 0Dh)의 지원, 대표 컨트롤러, header 형식, 읽기와 reporting context |
+-| [persistent-event-retention.md](persistent-event-retention.md) | 이벤트의 저장과 순서, 공간이 모자랄 때 지우는 순서, 전원 차단을 넘긴 이벤트, sanitize 뒤의 내용 |
++| [persistent-event-retention.md](persistent-event-retention.md) | 이벤트의 저장과 순서, 공간이 모자랄 때 지우는 순서와 지우지 않는 이벤트, 전원 차단을 넘긴 이벤트, sanitize 뒤의 내용 |
++| [persistent-event-namespace-tracking.md](persistent-event-namespace-tracking.md) | 받아 둔 네임스페이스 목록을 생성, 삭제 이벤트로 따라가기: 보장과 범위, 도구가 이벤트를 고르고 적용하는 방법 |
+ | [persistent-event-types.md](persistent-event-types.md) | 스냅샷, 펌웨어, 시각, 리셋(보조 전원 값), 네임스페이스, 포맷, sanitize, 텔레메트리, 온도 이벤트의 조건과 형식 |
+ | [persistent-event-hardware-error.md](persistent-event-hardware-error.md) | 하드웨어 오류 이벤트의 코드와 형식, 잦은 오류 생략 |
+ | [persistent-event-set-feature.md](persistent-event-set-feature.md) | Set Feature 이벤트의 대상과 형식, 잦은 변경 모으기 |
+diff -ruN -U1 전/controller-types.md 후/controller-types.md
+--- 전/controller-types.md	2026-12-28 03:01:34.609653571 +0000
++++ 후/controller-types.md	2026-12-28 14:08:45.555273085 +0000
+@@ -57,6 +57,7 @@
+ 
+ - NVM subsystem에서 하나씩 한다는 [순서 규칙](namespace-management.md#명령)은 이때 관리 전용 컨트롤러의 명령에 대해서는 적용하지 않는다. Format NVM이나 다른 I/O 컨트롤러의 명령을 기다리는 규칙은 그대로이다.
+ - 두 명령이 겹쳐도 상태가 어긋나지 않게 한다. NSID 고르기, 용량 잡기, 네임스페이스 수와 만든 횟수의 갱신, 연결 상태의 갱신, 삭제의 확정은 각각 한 번에 하나씩 원자적으로 한다. 같은 NSID나 같은 용량을 두 명령에 주지 않는다.
++- Change Namespace 이벤트는 [네임스페이스가 바뀐 순서대로](namespace-management.md#이력-남기기) 기록한다. 예: 전체 삭제를 확정한 뒤 다른 명령이 네임스페이스를 만들면, 생성이 먼저 완료되어도 전체 삭제, 생성 순이다. 거꾸로 기록하면 이벤트를 차례로 적용한 결과에서 새 네임스페이스가 사라진다.
+ - 나중 명령은 처리하는 시점에 확정된 상태로 검사한다. 앞의 명령의 끝나지 않은 결과를 기다리거나 짐작하지 않는다.
+ 
+ | 관리 전용 컨트롤러가 처리 중인 명령 | I/O 컨트롤러의 명령 | 결과 |
+diff -ruN -U1 전/media-write-block.md 후/media-write-block.md
+--- 전/media-write-block.md	2026-12-28 02:01:25.724847606 +0000
++++ 후/media-write-block.md	2026-12-28 14:08:45.555682599 +0000
+@@ -48,8 +48,9 @@
+ | Write, Write Zeroes, Write Uncorrectable, Dataset Management(AD=1), 결합 명령의 Write, Format NVM | **Attempted Write to Read Only Range**로 중단 |
+ | Read, Verify, Compare, AD=0인 Dataset Management, 조회 명령 | 정상 처리 |
+ | Flush | [평소대로](flush.md) 처리. 매체에 기록할 캐시 데이터가 남아 있는데 기록하지 못하면 성공으로 완료하지 않는다 |
+-| Sanitize, Namespace Management의 삭제, Namespace Attachment | 이 상태를 이유로 거절하지 않는다 |
++| Sanitize, Namespace Management의 생성과 삭제, Namespace Attachment | 이 상태를 이유로 거절하지 않는다 |
+ 
++- `[결정]` 막힌 동안의 생성과 삭제도 [Change Namespace 이벤트와 원자적으로 함께](namespace-management.md#이력-남기기) 저장한다. 이벤트를 버리면 막힌 것이 풀린 뒤 [이벤트로 따라간 목록](persistent-event-namespace-tracking.md)이 틀린다. 막힌 뒤에도 생성과 삭제를 합쳐 적어도 1,024번 저장할 자리를 미리 잡아 둔다. 그 뒤에도 저장할 수 있는 한 계속 받고, 실제로 저장하지 못했을 때만 네임스페이스를 바꾸지 않고 Internal Error로 중단한다.
+ - Namespace is Write Protected를 쓰지 않는다. 그 상태 코드는 FID 84h로 보호했을 때만 쓴다. [4.6.1.2.1]
+ - 두 가지가 겹치면 FID 84h의 보호를 먼저 적용해 Namespace is Write Protected로 중단한다. 이때 Attempted Write to Read Only Range를 반환하면 안 된다. [6.7.2, 6.15] `[결정]` 검사하는 자리는 [쓰기 보호와 같다](command-common.md#검사-순서).
+ - RPMB는 네임스페이스에 속하지 않으므로 [인증 쓰기를 계속 받는다](rpmb.md#매체가-읽기-전용일-때). `[제품]` 이를 위한 자리를 남기고 막는다. `[결정]`
+diff -ruN -U1 전/namespace-management.md 후/namespace-management.md
+--- 전/namespace-management.md	2026-12-28 03:00:01.775500705 +0000
++++ 후/namespace-management.md	2026-12-28 14:08:45.554672796 +0000
+@@ -41,7 +41,7 @@
+ - ANAGRPID가 0h이면 컨트롤러가 그룹을 정한다. [8.12] [그룹 정하기](ana.md#네임스페이스의-그룹-정하기)에 따라 1h~4h 가운데 하나를 고른다. `[결정]` 고르기와 생성은 원자적으로 함께 한다.
+ - 새 네임스페이스는 어느 컨트롤러에도 연결되지 않은 상태이고 [5.20], 쓰기 보호는 No Write Protect이며, 모든 블록이 할당되지 않은 상태이다. 예전 네임스페이스의 데이터는 어떤 방법으로도 보이지 않는다. `[결정]`
+ - NGUID에 [지금까지 만든 횟수](identifiers.md#nguid의-구성)를 담은 새 값을 준다. `[제품]` 같은 NSID를 다시 써도 예전 네임스페이스와 구별할 수 있다. [포맷된 횟수](format-progress.md#포맷된-횟수-바이트-387384)는 0에서 시작한다. `[결정]`
+-- 비휘발성으로 저장한 뒤 완료한다. 만든 NSID를 CQE Dword 0에 반환한다. [5.20.1] 도중에 전원이 끊기면 없거나 완전히 만들어진 상태 중 하나이다. `[결정]`
++- [이벤트와 함께](#이력-남기기) 비휘발성으로 저장한 뒤 완료한다. 만든 NSID를 CQE Dword 0에 반환한다. [5.20.1] 도중에 전원이 끊기면 없거나 완전히 만들어진 상태 중 하나이다. `[결정]`
+ 
+ ## NSID 고르기
+ 
+@@ -85,7 +85,7 @@
+ 
+ | 시점 | 뜻 |
+ |---|---|
+-| 확정 | 무엇을 지울지 비휘발성으로 기록한 때. NSID=FFFFFFFFh이면 대상 전체를 한 번에 기록한다 |
++| 확정 | 무엇을 지울지 비휘발성으로 기록한 때. NSID=FFFFFFFFh이면 대상 전체를 한 번에 기록한다. [Change Namespace 이벤트](#이력-남기기)도 이때 함께 저장한다 |
+ | 완료 | 대상의 NSID가 모두 할당되지 않은 상태이고, 옛 데이터를 읽을 방법이 없으며, 용량이 할당되지 않은 용량으로 돌아온 때. 이때 CQE를 올린다 |
+ 
+ - 확정 전에 명령이 없어지거나 중단되면 아무 네임스페이스도 지우지 않는다.
+@@ -126,6 +126,15 @@
+ 
+ 생성이나 삭제가 성공하면 Persistent Event Log에 [Change Namespace 이벤트](persistent-event-types.md#change-namespace-06h)를 남긴다. [5.14.1.13.1.6]
+ 
++`[제품]` [이벤트로 목록을 따라가는 자산 시스템](persistent-event-namespace-tracking.md)의 결과가 실제 네임스페이스와 언제나 같아야 한다. 이를 위해 다음을 지킨다. `[결정]`
++
++- 생성의 저장이나 삭제의 확정과 이벤트의 저장은 **원자적으로 함께** 한다. 전원 차단, 리셋, 보호 회로의 고장이 있어도 둘 다 있거나 둘 다 없다.
++- 이벤트를 저장할 수 없으면 네임스페이스도 바꾸지 않고 Internal Error로 중단한다. 이벤트 없이 바꾸지 않는다.
++- **이벤트의 순서는 네임스페이스가 바뀐 순서와 같다.** 명령을 받은 순서나 CQE를 올린 순서가 아니다. [두 명령을 함께 처리할 때](controller-types.md#6초가-지나-함께-처리할-때)도 같다.
++- 변화와 이벤트는 호스트에 동시에 보인다. Identify CNS 10h에 변화가 보이면, 그 뒤에 만든 reporting context에는 그 이벤트가 있어야 한다. 거꾸로도 같다.
++- 삭제 이벤트에 넣을 NSZE 같은 값은 확정하기 직전의 Identify Namespace 값이다.
++- Event Timestamp는 생성을 저장하거나 삭제를 확정한 때이다.
++
+ ## 호스트가 지키는 전제
+ 
+ - 생성 데이터의 예약된 필드를 0h로 둔다. [5.20]
+diff -ruN -U1 전/persistent-event-log.md 후/persistent-event-log.md
+--- 전/persistent-event-log.md	2026-12-28 02:01:25.721858078 +0000
++++ 후/persistent-event-log.md	2026-12-28 14:08:45.556127595 +0000
+@@ -6,6 +6,7 @@
+ |---|---|
+ | 이 문서 | 지원, 기록하는 컨트롤러, header 형식, 읽기와 reporting context |
+ | [persistent-event-retention.md](persistent-event-retention.md) | 저장, 순서, 공간이 모자랄 때, 전원 차단과 리셋, sanitize 뒤의 내용 |
++| [persistent-event-namespace-tracking.md](persistent-event-namespace-tracking.md) | 생성, 삭제 이벤트로 네임스페이스 목록 따라가기: 보장, 도구가 지키는 전제 |
+ | [persistent-event-types.md](persistent-event-types.md) | 스냅샷, 펌웨어, 시각, 리셋, 네임스페이스, 포맷, sanitize, 텔레메트리, 온도 이벤트 |
+ | [persistent-event-hardware-error.md](persistent-event-hardware-error.md) | 하드웨어 오류 이벤트와 잦은 오류의 생략 |
+ | [persistent-event-set-feature.md](persistent-event-set-feature.md) | Set Feature 이벤트와 잦은 변경 모으기 |
+diff -ruN -U1 전/persistent-event-namespace-tracking.md 후/persistent-event-namespace-tracking.md
+--- 전/persistent-event-namespace-tracking.md	1970-01-01 00:00:00.000000000 +0000
++++ 후/persistent-event-namespace-tracking.md	2026-12-28 14:08:45.533471918 +0000
+@@ -0,0 +1,61 @@
++# Persistent Event Log: 이벤트로 네임스페이스 목록 따라가기
++
++`[제품]` 자산 시스템은 하루에 한 번 네임스페이스 목록을 받아 두고, 그사이의 변화는 [Change Namespace 이벤트](persistent-event-types.md#change-namespace-06h)(06h)로 따라간다. 도구는 규격에 정해진 이벤트만 읽고, 결과를 주간 자산 보고서에 그대로 쓴다. 이 문서는 그 결과가 맞기 위한 보장과 전제를 다룬다.
++
++## 보장
++
++- `[제품]` 쓰기를 받는 정상 드라이브에서, 받아 둔 목록에 그 뒤의 Change Namespace 이벤트를 [기록한 순서](persistent-event-retention.md#순서)대로 적용한 결과는 **언제나** 지금 드라이브의 네임스페이스와 같아야 한다.
++- `[결정]` "지금"은 도구가 이벤트를 읽으려고 [reporting context](persistent-event-log.md#reporting-context)를 만든 때이다.
++- `[결정]` 목록을 받은 지 하루가 넘었어도 지킨다. 드라이브는 목록을 언제 받았는지 모르므로 기간으로 조건을 나누지 않는다.
++- **확인 필요:** "같다"는 **할당된 NSID의 집합**이 같은 것으로 본다(임시). 크기, LBA 형식, 컨트롤러 연결은 넣지 않는다. [Format NVM](format-nvm.md#포맷한-뒤의-네임스페이스)은 NSZE, NCAP, FLBAS를 바꾸고 [연결과 분리](namespace-attachment.md)는 이벤트를 남기지 않으므로, 생성과 삭제 이벤트만으로는 따라갈 수 없다.
++- `[제품]` 결과를 맞추는 데 공급사 고유 이벤트나 공급사 고유 정보가 필요하면 안 된다.
++
++이를 위해 펌웨어가 지킬 규칙은 다음 문서에 있다.
++
++| 규칙 | 문서 |
++|---|---|
++| 네임스페이스의 변화와 이벤트를 원자적으로 함께 저장하고, 바뀐 순서대로 기록한다 | [namespace-management.md](namespace-management.md#이력-남기기) |
++| 공간이 모자라도 결과를 정하는 이벤트를 지우지 않는다 | [persistent-event-retention.md](persistent-event-retention.md#지키는-change-namespace-이벤트) |
++| 매체 문제로 쓰기가 막힌 동안의 생성과 삭제도 기록한다. 막힌 것이 풀린 뒤에도 결과가 맞아야 한다 | [media-write-block.md](media-write-block.md#막힌-동안의-명령) |
++
++## 보장하는 범위
++
++`[결정]`
++
++- 이 문서의 규칙을 갖춘 펌웨어가 실행되는 동안 받은 목록부터 보장한다. 이 규칙이 없는 펌웨어가 남긴 로그에는 빠지거나 순서가 다른 이벤트가 있을 수 있다. 이런 이벤트를 고치거나 만들어 넣지 않는다.
++- 이 규칙이 없는 펌웨어로 바뀌었다가 돌아오면 목록을 새로 받아야 한다.
++- 펌웨어 갱신, Format NVM, Sanitize, 리셋, 전원 차단 뒤의 복구는 네임스페이스를 만들거나 지우지 않는다. 확정한 삭제를 이어서 마치는 것은 이미 이벤트를 남긴 변화이다.
++- [공장 진단 명령](factory-diagnostics.md)으로 바꾼 것은 보장하지 않는다.
++
++## 도구가 지키는 전제
++
++**확인 필요:** 자산 시스템이 아래와 같이 동작하는지 제품 담당자의 답을 기다린다. 다르게 동작하면 펌웨어가 규칙을 모두 지켜도 결과가 틀릴 수 있다.
++
++1. 목록은 Identify CNS 10h(NVM subsystem에 [할당된 모든 NSID](identify.md#네임스페이스-목록-cns-02h-10h))로 받는다. CNS 02h는 명령을 받은 컨트롤러에 연결된 것만 준다.
++2. 목록을 받기 **직전에** 로그를 읽어, 그때 가장 최근의 Change Namespace 이벤트(header를 포함한 72바이트)를 기준으로 저장한다.
++3. 나중에 로그를 읽어 기준과 같은 이벤트를 찾고 그보다 뒤에 기록한 Change Namespace 이벤트를 적용한다. 같은 것이 여럿이면 가장 오래된 것을 기준으로 삼는다. 저장한 기준이 없거나 로그에서 찾을 수 없으면 남은 Change Namespace 이벤트를 모두 적용한다.
++4. 로그는 최근 것이 앞에 있으므로 **뒤에서부터 앞으로** 적용한다. Event Timestamp로 정렬하거나 고르지 않는다. 시각은 컨트롤러마다 다르고 [리셋으로 되돌아갈 수 있다](timestamp.md#리셋과-전원).
++5. 이벤트를 다음과 같이 적용한다. 공간 정리로 중간의 이벤트가 없을 수 있으므로, 이미 있는 것의 생성이나 없는 것의 삭제도 오류로 보지 않는다.
++
++| CDW10 비트 3:0 | NSID | 적용 |
++|---|---|---|
++| 0h 생성 | 만든 번호 | 목록에 넣는다. 이미 있으면 새 네임스페이스로 바꾼다 |
++| 1h 삭제 | 지운 번호 | 목록에서 뺀다. 없으면 그대로 둔다 |
++| 1h 삭제 | FFFFFFFFh | 목록을 모두 비운다 |
++
++6. 읽을 때마다 context를 새로 만들고(Action=01b) 다 읽으면 없앤다(10b). 전부터 있던 context에는 [그 뒤의 이벤트가 보이지 않는다](persistent-event-log.md#reporting-context). 01b가 Command Sequence Error이면 없앤 뒤 다시 만든다.
++7. 읽다가 context가 없어져 Command Sequence Error가 나면 처음부터 다시 읽는다. sanitize가 진행 중이거나 실패 상태이면 이 로그를 [읽을 수 없으므로](persistent-event-retention.md#sanitize와의-관계) 벗어난 뒤 읽는다.
++
++기준보다 앞의 이벤트가 섞여도, 이 문서의 규칙을 갖춘 펌웨어가 남긴 것이면 결과는 같다. NSID마다 마지막 변화가 결과를 정하기 때문이다.
++
++## 예
++
++받아 둔 목록은 1, 2, 3이다.
++
++| 그 뒤에 생긴 일 | 로그에 남은 Change Namespace(기록한 순서) | 결과 |
++|---|---|---|
++| 4 생성, 2 삭제 | 생성 4, 삭제 2 | 1, 3, 4 |
++| 4 생성, 4 삭제, 공간 정리로 생성 4가 지워짐 | 삭제 4 | 1, 2, 3 |
++| 전체 삭제를 확정하고 지우는 중에, [6초가 지나](controller-types.md#6초가-지나-함께-처리할-때) 4 생성이 먼저 완료됨 | 전체 삭제, 생성 4 | 4 |
++| 전체 삭제를 확정한 직후 전원 차단 | 전체 삭제 | 없음 |
++| 5 생성을 저장한 뒤 CQE를 올리기 전에 리셋 | 생성 5 | 1, 2, 3, 5 |
+diff -ruN -U1 전/persistent-event-retention.md 후/persistent-event-retention.md
+--- 전/persistent-event-retention.md	2026-12-28 02:01:25.722368734 +0000
++++ 후/persistent-event-retention.md	2026-12-28 14:08:45.553257409 +0000
+@@ -10,7 +10,7 @@
+   - `[결정]` 보호 회로가 고장 난 동안에는 이벤트를 바로 매체에 기록한다. 아직 기록하지 않은 상태는 1분마다 저장한다.
+ - `[결정]` 이벤트 하나는 온전히 남거나 전혀 남지 않는다. 반쯤 기록된 이벤트를 보고하지 않는다.
+ - 지원하는 이벤트는 **일어날 때마다 모두 기록한다.** [5.14.1.13] 줄여서 남기는 것은 [하드웨어 오류](persistent-event-hardware-error.md#잦은-오류-생략), [Set Feature](persistent-event-set-feature.md#잦은-변경-모으기), [온도 초과](persistent-event-types.md#thermal-excursion-0dh), [스스로 닫은 스트림](persistent-event-vendor.md#스스로-닫은-스트림-0313h)(100개마다), [RPMB 쓰기 카운터](persistent-event-vendor.md#rpmb-쓰기-카운터-만료-임박-0314h)(일정하게 늘 때마다)뿐이다.
+-- `[결정]` 이벤트를 기록하느라 I/O를 멈추지 않는다. 매체가 읽기 전용이 되어 기록할 수 없으면 새 이벤트를 버리고 있던 것은 계속 읽게 한다. 단, RPMB 쓰기로 생기는 0314h와 0315h는 [따로 잡아 둔 자리](rpmb.md#매체가-읽기-전용일-때)에 기록하고 버리지 않는다.
++- `[결정]` 이벤트를 기록하느라 I/O를 멈추지 않는다. 매체가 읽기 전용이 되어 기록할 수 없으면 새 이벤트를 버리고 있던 것은 계속 읽게 한다. 단, Change Namespace는 [네임스페이스의 변화와 함께 저장하고](namespace-management.md#이력-남기기) 버리지 않는다. RPMB 쓰기로 생기는 0314h와 0315h는 [따로 잡아 둔 자리](rpmb.md#매체가-읽기-전용일-때)에 기록하고 버리지 않는다.
+ 
+ ## 순서
+ 
+@@ -22,7 +22,7 @@
+ 
+ `[제품]` 매일 쌓이는 스냅샷 때문에 드물게 생기는 고장 기록이나 삭제 이력이 밀려나면 안 된다.
+ 
+-새 이벤트를 넣으면 최대 크기(16 MiB)를 넘을 때, 들어갈 만큼만 다음 순서로 지운다. `[제품]`
++새 이벤트를 넣으면 최대 크기(16 MiB)를 넘을 때, [지키는 Change Namespace 이벤트](#지키는-change-namespace-이벤트)와 Sanitize Completion을 빼고 들어갈 만큼만 다음 순서로 지운다. `[제품]`
+ 
+ 1. **SMART / Health Log Snapshot 가운데 남겨 둘 것이 아닌 것**을 오래된 것부터 지운다.
+ 2. 그래도 모자라면 **남은 이벤트를 종류와 관계없이 오래된 것부터** 지운다. 남겨 둔 스냅샷도 여기에 넣는다.
+@@ -32,7 +32,7 @@
+   - `[결정]` 구간은 제조된 때부터의 Power On Hours로 나눈다. 구간 번호는 Power On Hours ÷ 720의 몫이고, 스냅샷을 기록한 때의 값으로 정한다.
+ - **포맷이나 sanitize 직전에 찍은 스냅샷에 예외를 두지 않는다.** `[제품]` 다른 스냅샷과 똑같이 구간의 첫 것이면 남고 아니면 1에서 지운다. 제품 담당자가 지우기 전 상태와 비교하지 못하게 될 수 있음을 알고 이렇게 정했다(2026-12-27).
+ - `[결정]` 지우는 단위 때문에 필요한 것보다 많이 지우지 않는다. 매체의 지우기 단위에 필요한 여유는 16 MiB와 별도로 둔다.
+-- `[결정]` Sanitize Completion만으로 가득 차면(50만 개가 넘는다) 새 이벤트를 기록하지 않는다. 수명 동안 일어날 수 없는 상황이다.
++- `[결정]` Sanitize Completion과 지키는 Change Namespace 이벤트만으로 가득 차면(50만 개가 넘는다) 새 이벤트를 기록하지 않는다. 수명 동안 일어날 수 없는 상황이다. 이때도 Change Namespace는 기록할 수 있도록 73,800바이트는 Sanitize Completion으로 채우지 않는다.
+ 
+ 예: 컨트롤러 하나, 스냅샷은 Power On Hours 24, 48, …, 720, 744, 768에 찍었다.
+ 
+@@ -41,7 +41,25 @@
+ | 0~719 | 24, 48, …, 696 | 24 |
+ | 720~1,439 | 720, 744, 768 | 720 |
+ 
+-공간이 모자라면 48, 72, …, 696, 744, 768 순으로 지우고, 그래도 모자라면 24와 720을 포함한 모든 이벤트를 오래된 것부터 지운다.
++공간이 모자라면 48, 72, …, 696, 744, 768 순으로 지우고, 그래도 모자라면 24와 720을 포함한 이벤트를 오래된 것부터 지운다. Sanitize Completion과 아래의 지키는 이벤트는 뺀다.
++
++### 지키는 Change Namespace 이벤트
++
++[이벤트로 네임스페이스 목록을 따라가는 도구](persistent-event-namespace-tracking.md)의 결과가 언제나 맞으려면, 지금 상태를 정하는 이벤트가 남아 있어야 한다. `[제품]`
++
++**확인 필요:** 아래는 "종류와 관계없이 오래된 것부터 지운다"는 기존 `[제품]` 규칙에 예외를 두는 것이라 제품 담당자의 답을 기다린다. 그 전에는 아래대로 구현한다(임시).
++
++- 다음 Change Namespace 이벤트는 어느 단계에서도 지우지 않는다. 언제 기록했는지는 따지지 않는다.
++  1. 가장 최근의 **전체 삭제**(NSID=FFFFFFFFh) 이벤트 하나
++  2. NSID마다, 1보다 뒤에 기록한 것 가운데 **가장 최근의** 생성이나 삭제 이벤트 하나. 전체 삭제가 없었으면 모든 이벤트에서 고른다
++- 나머지 Change Namespace 이벤트는 다른 이벤트와 똑같이 2에서 오래된 것부터 지운다.
++- `[결정]` 지키는 이벤트는 많아야 1,025개(NN 1,024 + 전체 삭제 1), 73,800바이트이다. 16 MiB 안에 넣는다.
++- `[결정]` 새 이벤트 때문에 더 지키지 않아도 되는 이벤트는 새 이벤트를 비휘발성으로 저장한 뒤에만 지울 수 있다. 도중에 전원이 끊겨 둘 다 없어지면 안 된다.
++
++| 기록한 순서 | 지키는 것 |
++|---|---|
++| 생성 5, 삭제 5, 생성 6 | 삭제 5, 생성 6 |
++| 생성 5, 전체 삭제, 생성 6 | 전체 삭제, 생성 6 |
+ 
+ ## 전원 차단과 리셋을 넘긴 이벤트
+ 
+@@ -50,13 +68,13 @@
+ 1. [모으던 Set Feature 이벤트](persistent-event-set-feature.md#잦은-변경-모으기)
+ 2. [온도 초과 정리 0311h](persistent-event-vendor.md#온도-초과-정리-0311h). 전원이 끊긴 때만
+ 3. [놓친 예약 알림 0312h](persistent-event-vendor.md#놓친-예약-알림-0312h)
+-4. [확정한 네임스페이스 삭제](namespace-management.md#삭제하다가-전원이-끊겼을-때)를 마쳤으면 Change Namespace
+-5. 끊긴 포맷의 [Format NVM Completion](persistent-event-types.md#끊긴-포맷) `[제품]`
+-6. **Power-on or Reset**
+-7. 전원 차단 때문에 드러난 하드웨어 오류(예: Unsafe Shutdown)
+-
+-- 1~5의 Event Timestamp는 일어난 때의 시각을 알면 그 값이다. 모르면 6과 같은 값으로 한다.
+-- 전원이 유지된 리셋에서는 리셋이 끝나는 것을 기다리지 않고 1과 3을 먼저 기록해도 된다. 6보다 앞서면 된다.
++4. 끊긴 포맷의 [Format NVM Completion](persistent-event-types.md#끊긴-포맷) `[제품]`
++5. **Power-on or Reset**
++6. 전원 차단 때문에 드러난 하드웨어 오류(예: Unsafe Shutdown)
++
++- 1~4의 Event Timestamp는 일어난 때의 시각을 알면 그 값이다. 모르면 5와 같은 값으로 한다.
++- 전원이 유지된 리셋에서는 리셋이 끝나는 것을 기다리지 않고 1과 3을 먼저 기록해도 된다. 5보다 앞서면 된다.
++- `[결정]` 전원 차단 전에 확정한 네임스페이스 삭제의 Change Namespace는 [확정할 때 이미 저장했으므로](namespace-management.md#이력-남기기) 다시 기록하지 않는다.
+ 
+ ## Sanitize와의 관계
+ 
+diff -ruN -U1 전/persistent-event-types.md 후/persistent-event-types.md
+--- 전/persistent-event-types.md	2026-12-28 02:48:30.891588306 +0000
++++ 후/persistent-event-types.md	2026-12-28 14:08:45.553987239 +0000
+@@ -9,7 +9,7 @@
+ | 03h | Timestamp Change | 호스트가 Timestamp를 바꿀 때 | 16 |
+ | 04h | Power-on or Reset | 전원 인가나 리셋이 끝날 때 | 8 + 36 × 컨트롤러 수 |
+ | 05h | NVM Subsystem Hardware Error | [persistent-event-hardware-error.md](persistent-event-hardware-error.md) | 바뀜 |
+-| 06h | Change Namespace | 네임스페이스 생성이나 삭제가 성공할 때 | 48 |
++| 06h | Change Namespace | 네임스페이스 생성을 저장할 때, 삭제를 확정할 때 | 48 |
+ | 07h | Format NVM Start | 포맷이 매체를 바꾸기 전 | 12 |
+ | 08h | Format NVM Completion | 포맷이 끝날 때 | 12 |
+ | 09h | Sanitize Start | sanitize를 시작할 때 | 12 |
+@@ -19,7 +19,7 @@
+ | 0Dh | Thermal Excursion | 종합 온도가 WCTEMP나 CCTEMP에 이를 때 | 2 |
+ | DEh | Vendor Specific Event | [persistent-event-vendor.md](persistent-event-vendor.md) | 바뀜 |
+ 
+-- `[결정]` 명령을 완료할 때 남기는 이벤트는 CQE를 올리기 전에 기록한다. CQE를 본 호스트가 로그를 읽으면 보여야 한다.
++- `[결정]` 명령을 완료할 때 남기는 이벤트는 CQE를 올리기 전에 기록한다. CQE를 본 호스트가 로그를 읽으면 보여야 한다. Change Namespace는 [네임스페이스의 변화와 함께](#change-namespace-06h) 기록한다.
+ 
+ ## SMART / Health Log Snapshot (01h)
+ 
+@@ -105,7 +105,11 @@
+ 
+ ## Change Namespace (06h)
+ 
+-[Figure 226] Namespace Management 명령의 생성이나 삭제가 성공할 때 기록한다. 실패한 명령과 연결, 분리는 기록하지 않는다. `[결정]` CQE 없이 끝까지 마친 [확정한 삭제](namespace-management.md#확정과-완료)도 완료할 때 기록한다.
++[Figure 226] Namespace Management 명령의 생성이나 삭제가 성공하면 남긴다. 실패한 명령과 연결, 분리는 기록하지 않는다.
++
++- `[결정]` 생성은 네임스페이스를 비휘발성으로 저장할 때, 삭제는 [확정](namespace-management.md#확정과-완료)할 때 그 변화와 원자적으로 함께 기록한다. 확정한 삭제는 되돌리지 않고 끝까지 마치므로 이때 성공한 것으로 본다. 완료할 때 다시 기록하지 않는다. 자세한 규칙은 [이력 남기기](namespace-management.md#이력-남기기)에 있다.
++- `[결정]` CQE를 올리지 못한 생성과 삭제도, 네임스페이스가 실제로 바뀌었으면 기록이 있어야 한다.
++- 이 이벤트로 네임스페이스 목록을 맞추는 방법은 [persistent-event-namespace-tracking.md](persistent-event-namespace-tracking.md)에 있다.
+ 
+ | 바이트 | 필드 | 생성 | NSID 하나의 삭제 | 전체 삭제 (NSID=FFFFFFFFh) |
+ |---|---|---|---|---|

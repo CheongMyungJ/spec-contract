@@ -1,0 +1,196 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 12:45:40.882747087 +0000
+@@ -116,7 +116,7 @@
+ | [protection-information.md](protection-information.md) | 보호 정보 검사, ILBRT/EILBRT가 틀렸을 때와 Type 3, 오류 우선순위, 검사를 건너뛴 블록 수(로그 DBh) |
+ | [dataset-management.md](dataset-management.md) | 속성 힌트, IDR 미리 읽기, NPDG 단위로만 하는 할당 해제, 해제된 블록의 읽기 값 |
+ | [flush.md](flush.md) | Flush 동작, 겹친 Flush 모아 처리하기 |
+-| [sanitize-command.md](sanitize-command.md) | Sanitize 명령의 필드, 거절 조건과 순서, 높은 온도, 시작 전에 I/O 기다리기와 예약 다시 검사하기 |
++| [sanitize-command.md](sanitize-command.md) | Sanitize 명령의 필드, 거절 조건과 순서, 높은 온도, 시작 전에 I/O 기다리기와 예약 다시 검사하기, CQE를 1초 안에 올리는 응답 시한 |
+ | [sanitize-operation.md](sanitize-operation.md) | sanitize 진행 중과 실패 상태의 명령 제한, Sanitize Status 로그와 예상 시간 갱신, 완료 이벤트, 회복 |
+ | [sanitize-resume.md](sanitize-resume.md) | 전원 차단과 리셋 뒤에 sanitize 이어서 하기, 진행률이 줄어드는 한도(SPROG 656), 비휘발성으로 저장할 상태 |
+ | [sanitize-bad-blocks.md](sanitize-bad-blocks.md) | Block Erase에서 지워지지 않는 블록을 영구히 빼고 계속하기, 64개 한도, 뺀 블록에 접근 막기 |
+diff -ruN -U1 전/admin-commands.md 후/admin-commands.md
+--- 전/admin-commands.md	2026-12-28 02:46:18.220395229 +0000
++++ 후/admin-commands.md	2026-12-28 12:45:36.572784208 +0000
+@@ -31,7 +31,7 @@
+ |---|---|
+ | Abort | [아직 가져오지 않은 대상](abort.md#대상을-아직-가져오지-않았을-때) `[제품]` |
+ | Namespace Attachment의 분리 | [이미 가져온 I/O](namespace-attachment.md#분리할-때-io-마치기) `[제품]` |
+-| Sanitize, 쓰기 보호로 바꾸는 Set Features | [sanitize-command.md](sanitize-command.md#시작-전에-io-기다리기), [write-protection-state.md](write-protection-state.md#먼저-가져온-쓰기) `[제품]` |
++| Sanitize, 쓰기 보호로 바꾸는 Set Features | [sanitize-command.md](sanitize-command.md#시작-전에-io-기다리기), [write-protection-state.md](write-protection-state.md#먼저-가져온-쓰기) `[제품]`. Sanitize는 기다리는 시간까지 넣어 [1초 안에 완료한다](sanitize-command.md#완료까지의-시한) |
+ | Format NVM | [대상 네임스페이스의 남은 I/O](format-nvm.md#시작-전에-io-기다리기). 한도가 지나면 중단한다 `[제품]` |
+ | 원자성을 다시 켜는 Set Features(FID 0Ah) | [받아 둔 큰 쓰기](atomicity.md#원자성을-다시-켤-때-dn-1--0) `[제품]` |
+ | HMB를 끄는 Set Features(FID 0Dh) | 기다리지는 않지만, 회수가 길어지면 [새 쓰기를 붙들어 둔다](host-memory-buffer.md#회수가-길어질-때) `[제품]` |
+@@ -45,7 +45,8 @@
+ | 명령 | 늦추는 이유 |
+ |---|---|
+ | I/O 컨트롤러의 Namespace Management, Namespace Attachment | [관리 전용 컨트롤러의 명령을 기다린다](controller-types.md#관리-명령이-겹칠-때) `[제품]` |
+-| Sanitize, 펌웨어 활성화, 그 그룹 네임스페이스의 Format NVM, 삭제, 연결, 분리 | [진행 중인 ANA 전이가 끝나기를 기다린다](ana-transition.md#다른-작업과-겹칠-때) `[결정]` |
++| 펌웨어 활성화, 그 그룹 네임스페이스의 Format NVM, 삭제, 연결, 분리 | [진행 중인 ANA 전이가 끝나기를 기다린다](ana-transition.md#다른-작업과-겹칠-때) `[결정]` |
++| Sanitize | 진행 중인 ANA 전이를 [시한 안에서만 기다린다](sanitize-command.md#ana-전이와-겹칠-때) `[결정]` |
+ | 저장하는 Set Features | [저장이 너무 잦다](set-features.md#저장이-잦을-때) `[제품]` |
+ | DTWIN으로 바꾸는 Set Features(FID 14h) | [NDWIN Time Minimum Low를 기다린다](predictable-latency.md#구간-바꾸기-fid-14h) `[결정]` |
+ | Security Receive | [먼저 온 Security Send를 기다린다](security-commands.md#처리-중인-security-send-기다리기). 한도가 지나면 중단한다 `[제품]` |
+diff -ruN -U1 전/ana-commands.md 후/ana-commands.md
+--- 전/ana-commands.md	2026-12-28 02:46:26.224865788 +0000
++++ 후/ana-commands.md	2026-12-28 12:45:36.573725709 +0000
+@@ -46,7 +46,7 @@
+ | NSID를 쓰는 나머지(Format NVM, Namespace Attachment, 네임스페이스 삭제, Device Self-test, Directive, Get LBA Status 등) | 중단 [8.20.3.5] | 중단 [8.20.3.4] |
+ 
+ - 모두 [걸리는 조건](#명령이-상태에-걸리는-조건)에 맞을 때이고, 그 상태 코드로 중단한다.
+-- `[결정]` 네임스페이스 생성(NSID=0h), NSID=0h인 Device Self-test, Sanitize, Security Send, Security Receive는 대상 네임스페이스를 지정하지 않으므로 영향이 없다. 단, 전이하는 동안 온 Sanitize는 [기다린다](ana-transition.md#다른-작업과-겹칠-때).
++- `[결정]` 네임스페이스 생성(NSID=0h), NSID=0h인 Device Self-test, Sanitize, Security Send, Security Receive는 대상 네임스페이스를 지정하지 않으므로 영향이 없다. 단, 전이하는 동안 온 Sanitize는 [시한 안에서만 기다렸다가 Asymmetric Access Transition으로 중단한다](sanitize-command.md#ana-전이와-겹칠-때).
+ - Namespace Attachment와 삭제는 그 그룹이 막히지 않은 다른 컨트롤러나 관리 전용 컨트롤러로 보내면 된다. ANA Persistent Loss인 컨트롤러에서 네임스페이스를 분리하는 것도 그렇게 할 수 있어야 한다. `[결정]`
+ - `[결정]` ANA Persistent Loss인 컨트롤러에 네임스페이스를 연결하는 요청은 어느 컨트롤러로 왔든 [ANA Attach Failed](namespace-attachment.md#검사와-상태)로 중단한다.
+ 
+diff -ruN -U1 전/ana-transition.md 후/ana-transition.md
+--- 전/ana-transition.md	2026-12-28 03:05:42.702916046 +0000
++++ 후/ana-transition.md	2026-12-28 12:45:36.573295329 +0000
+@@ -211,7 +211,8 @@
+ | 상황 | 처리 |
+ |---|---|
+ | 그룹의 네임스페이스를 포맷하거나 지우는 중, sanitize 중, 펌웨어 활성화로 명령 처리를 멈춘 중 | 전이를 시작하지 않고 끝난 뒤에 한다 |
+-| 전이하는 동안 어느 컨트롤러로든 Sanitize, 펌웨어 활성화가 옴 | 전이가 끝난 뒤 시작한다 |
++| 전이하는 동안 어느 컨트롤러로든 펌웨어 활성화가 옴 | 전이가 끝난 뒤 시작한다 |
++| 전이하는 동안 어느 컨트롤러로든 Sanitize가 옴 | [응답 시한](sanitize-command.md#ana-전이와-겹칠-때) 안에 전이가 끝나면 시작하고, 끝나지 않으면 Asymmetric Access Transition으로 중단한다 |
+ | 전이하는 동안 다른 컨트롤러로 그 그룹 네임스페이스의 포맷, 삭제, 연결, 분리가 옴 | 전이가 끝난 뒤 시작한다. 연결은 그때 상태로 [검사한다](namespace-attachment.md#검사와-상태) |
+ | 전이하는 컨트롤러로 그런 명령이 옴 | 기다리는 단계이면 붙들고, ANA Change이면 [ana-commands.md](ana-commands.md)를 따른다 |
+ | 전이 때문에 중단한 쓰기가 [쓰기 보호로 바꾸는 명령](write-protection-state.md#먼저-가져온-쓰기)의 대상 | 실패한 쓰기로 친다 |
+diff -ruN -U1 전/sanitize-command.md 후/sanitize-command.md
+--- 전/sanitize-command.md	2026-12-28 03:05:42.706151996 +0000
++++ 후/sanitize-command.md	2026-12-28 12:46:08.445129082 +0000
+@@ -4,6 +4,7 @@
+ 
+ - sanitize의 범위는 NVM subsystem 전체이다. 이 문서의 상태와 조건은 모두 subsystem 단위로 판단한다. 명령을 받은 컨트롤러만 보고 판단하면 안 된다. [5.24, 8.15]
+ - 완료되면 상태를 담은 CQE를 Admin Completion Queue에 올린다. [5.24.1]
++- 성공이든 거절이든 그 CQE는 [1초 안에](#완료까지의-시한) 올린다. `[제품]`
+ 
+ ## 명령 필드
+ 
+@@ -166,7 +167,7 @@
+ - Admin 명령, 백그라운드 복구, 미리 읽기, CQE를 올린 뒤 남은 내부 할당 해제는 기다리지 않는다. 예외로, 이미 비휘발성으로 저장하기 시작한 네임스페이스 생성, 삭제, 연결은 [Sanitize 명령을 검사하기 전에](#기다리는-동안-상황이-바뀌면) 마친다. `[결정]`
+ - 기다리는 동안 sanitize는 아직 진행 중이 아니다. Sanitize 명령의 CQE를 올리지 않고, Sanitize Status 로그를 바꾸지 않으며, 다른 명령을 Sanitize In Progress로 중단하지 않는다.
+ - 기다리는 동안 모든 컨트롤러는 새 I/O 명령을 I/O Submission Queue에서 가져오지 않는다. 큐에 있던 명령은 sanitize가 시작된 뒤 가져와 [명령 제한](sanitize-operation.md#진행-중과-실패-상태의-명령-제한)에 따라 처리한다.
+-- `[제품]` 최대 750 ms까지만 기다린다. `[결정]` 시간은 거절 조건을 통과해 기다리기 시작한 때부터 잰다.
++- `[제품]` 최대 750 ms까지만 기다린다. `[결정]` 시간은 거절 조건을 통과해 기다리기 시작한 때부터 잰다. 거절 조건 검사가 길어져 [시한](#시간-나누기)을 넘기게 되면 750 ms를 채우지 않고 더 일찍 끊는다. `[결정]`
+ - 그 전에 명령이 모두 끝나면 750 ms를 채우지 않고 바로 시작한다.
+ - `[결정]` 어느 경우든 시작 직전에 [예약을 다시 검사한다](#시작-직전의-예약-검사).
+ - 750 ms가 지나면 명령이 남아 있어도 sanitize를 시작한다. 남은 Flush는 [flush.md](flush.md)를 따르고, 그 밖의 I/O 명령은 Sanitize In Progress로 중단한다. [5.24, 8.15.1]
+@@ -210,6 +211,98 @@
+ - `[결정]` Sanitize 명령을 받은 컨트롤러가 셧다운 알림을 받으면 [shutdown.md](shutdown.md#남은-명령-처리하기-정상-셧다운)를 따른다. 정상 셧다운이면 그 컨트롤러가 남은 명령을 처리하는 동안 시작할 수 있다. 그때까지 시작하지 않았거나 급종료이면 시작하지 않고 CQE 없이 버린다.
+ - `[결정]` 다른 컨트롤러가 셧다운하면서 [버린 명령](shutdown.md#남은-명령-버리기)과 [Bus Master가 오래 꺼지거나](bus-master-disable.md#너무-오래-켜지지-않을-때) [Internal Error가 쌓여](internal-error-limit.md#cfs를-올린-뒤) CFS를 올리면서 버린 명령은 더 기다리지 않는다.
+ 
++## 완료까지의 시한
++
++`[제품]` 장비를 회수할 때 관리 서버가 드라이브 수백 대에 Sanitize 명령을 차례로 보낸다. 한 대가 CQE를 늦게 올리면 뒤의 드라이브 작업이 줄줄이 밀린다. 그래서 받아들였다는 성공 CQE든 거절 CQE든 정해진 시간 안에 반드시 올린다.
++
++| 이름 | 값 | 뜻 |
++|---|---|---|
++| T_san_resp | **1초** `[제품]` | Sanitize 명령을 Admin Submission Queue에서 가져온 때부터 그 CQE를 Admin Completion Queue에 올릴 때까지의 한도 |
++| T_san_commit | **250 ms** `[결정]` | [시작 순서](#시작-순서)의 3~5, 곧 sanitize를 시작하고 비휘발성 저장을 마치고 CQE를 올리는 데 쓸 수 있는 시간 |
++
++- 시간은 가져온 때부터 잰다. Admin Submission Queue에서 차례를 기다린 시간은 넣지 않는다. [조회 명령의 20 ms](admin-commands.md#조회-명령을-바로-처리하기)와 같은 기준이다. `[결정]`
++- `[결정]` 모든 Sanitize 명령에 적용한다. 시작 명령과 Exit Failure Mode, 성공과 거절, 어느 컨트롤러로 들어왔든([부 컨트롤러](secondary-controllers.md#sanitize)와 관리 전용 컨트롤러 포함) 같다.
++- CQE를 올리는 것은 sanitize가 끝났다는 뜻이 아니다. 진행과 완료는 호스트가 [Sanitize Status 로그](sanitize-operation.md#진행-상황과-sanitize-status-로그)로 따로 조회한다. 매체를 다 지울 때까지 CQE를 미루면 안 된다. [5.24]
++- `[결정]` 시한을 지키려고 [거절 조건](#거절-조건과-순서) 검사를 건너뛰거나 줄이지 않는다. 거절 조건 검사는 상태를 읽는 일뿐이므로 시한에 영향을 주지 않는다.
++- `[결정]` 시작하지 않은 채 성공 CQE를 먼저 올리고 나중에 시작하면 안 된다. [시작 순서](#시작-순서)의 차례를 지킨다.
++- `[결정]` Sanitize 명령을 가져와 처리할 자원은 다른 Admin 명령이 쌓여 있어도 항상 남긴다. [조회 명령](admin-commands.md#조회-명령을-바로-처리하기)과 같은 요구이다.
++
++### 시간 나누기
++
++`[결정]` 시한 안에서 다음과 같이 나눈다.
++
++| 단계 | 시간 |
++|---|---|
++| 거절 조건 검사 | 시한 안에서 되도록 빨리 |
++| [ANA 전이 기다리기](#ana-전이와-겹칠-때) | 아래 기다리기와 합쳐 T_san_resp − T_san_commit을 넘지 않는다 |
++| [남은 I/O 기다리기](#시작-전에-io-기다리기) | 최대 750 ms. 단 T_san_resp − T_san_commit을 넘지 않는다 |
++| 시작, Sanitize Status 로그 갱신, [이어서 하는 데 필요한 상태 저장](sanitize-resume.md#위치-저장), CQE | T_san_commit(250 ms) 안에 |
++
++- `[결정]` 기다리기를 늦게 시작했으면 그만큼 일찍 끊는다. 기다리기를 끊어야 하는 시각은 "명령을 가져온 때 + T_san_resp − T_san_commit"이며, 750 ms 한도와 이 시각 중 먼저 오는 쪽을 따른다. 한도가 지나 남은 I/O를 중단하는 처리는 [그대로](#시작-전에-io-기다리기)이다.
++- `[결정]` CQE 전에 비휘발성으로 저장할 것은 크기가 정해진 기록 한 벌뿐이어야 한다. No-Deallocate After Sanitize=1일 때 저장하는 할당 블록의 표시도 이미 있는 할당 정보를 가리키는 표시로 저장하고, 목록 전체를 새로 쓰면서 CQE를 미루지 않는다. 용량이 커져도 이 시간이 늘어나면 안 된다.
++- `[결정]` [시작할 때 할 일](sanitize-operation.md#시작할-때-할-일) 가운데 Persistent Event Log 기록과 stream 해제처럼 이어서 하는 데 필요하지 않은 것은 CQE를 올린 뒤에 마쳐도 된다. Sanitize Status 로그 갱신과 명령 제한 적용은 CQE보다 먼저 한다.
++
++### 시한에서 빼는 시간
++
++`[결정]` 다음은 컨트롤러가 줄일 수 없거나 호스트 쪽 사정이므로 T_san_resp에 넣지 않는다. [조회 명령의 20 ms](admin-commands.md#조회-명령을-바로-처리하기)와 같다.
++
++- Admin Completion Queue에 빈 자리가 없는 시간. [completion-queue-full.md](completion-queue-full.md#admin-completion-queue)를 따르고, 자리가 나면 바로 올린다.
++- Bus Master가 꺼져 있는 시간
++- 호스트 메모리 접근의 타임아웃과 재시도
++
++CQE를 올리지 않고 끝나는 경우에는 시한을 적용하지 않는다. `[결정]`
++
++- 명령을 받은 컨트롤러의 Controller Level Reset, [Function Level Reset](function-level-reset.md), 전원 차단, 급종료, CFS=1로 [명령을 버린 것](internal-error-limit.md#cfs를-올린-뒤)
++- 정상 셧다운에서 [남은 명령을 처리하는 동안](shutdown.md#남은-명령-처리하기-정상-셧다운) 시작하지 못해 버리는 것
++
++### 겹친 관리 작업 때문에 미룰 때
++
++`[제품]` 호스트가 보낸 관리 작업이 먼저 진행 중이면 그것이 끝나기를 기다리느라 1초를 넘길 수 있다. 관리 서버는 자기가 보낸 작업을 알고 있으므로 이때는 시한을 적용하지 않는다.
++
++- Sanitize 명령을 가져온 때 다음이 이미 진행 중이면 T_san_resp를 적용하지 않는다. 그 작업이 끝난 때부터 T_san_resp를 처음부터 다시 잰다. `[결정]`
++
++| 진행 중이던 작업 | 근거 |
++|---|---|
++| Firmware Image Download, Firmware Commit의 저장, [호스트에 알린 뒤 기다리는 펌웨어 활성화](firmware-update.md#멈추기-전에-알리고-기다리기)와 CSTS.PP=1인 시간 | [기다리는 동안 상황이 바뀌면](#기다리는-동안-상황이-바뀌면) |
++| [확정된 네임스페이스 삭제](namespace-management.md#확정과-완료) | 위와 같음 |
++| 비휘발성으로 저장하기 시작한 네임스페이스 생성, 연결, 분리 | 위와 같음 |
++| 이미 시작한 Format NVM | 위와 같음 |
++
++- 위의 작업이 Sanitize 명령을 가져온 뒤에 들어온 것이면 시한을 그대로 적용한다. 그런 요청은 [미뤄 두기](#기다리는-동안-상황이-바뀌면) 때문에 Sanitize를 늦추지 않는다. `[결정]`
++- `[결정]` 위의 작업이 아닌 이유로는 1초를 넘기지 않는다. 특히 다음은 모두 시한 안에서 처리한다.
++
++| 상황 | 처리 |
++|---|---|
++| 쓰기 보호로 바꾸는 Set Features가 처리 중이고 아직 적용되지 않음 | 미뤄 둔 쓰기를 [남은 I/O로 보고](#기다리는-동안-상황이-바뀌면) 한도까지만 기다린 뒤 시작한다. 이미 적용되었으면 Namespace is Write Protected로 거절한다 |
++| 앞선 Sanitize 명령이 시작을 기다리는 중 | 앞의 명령은 자기 시한 안에 시작되거나 없어지므로, 뒤의 명령도 자기 시한 안에 Sanitize In Progress나 그때의 상태로 완료한다. 앞의 명령이 [겹친 관리 작업 때문에 미뤄졌으면](#겹친-관리-작업-때문에-미룰-때) 뒤의 명령도 같이 미룬다 |
++| device self-test가 진행 중 | 기다리지 않는다. 시작할 때 [중단한다](sanitize-operation.md#시작할-때-할-일) |
++| PMR의 내용을 저장하는 중, 전원 차단 뒤 위치 정보를 복구하는 중, Composite Temperature ≥ WCTEMP | 기다리지 않고 [거절 조건](#거절-조건과-순서)대로 거절한다 |
++| 관리 전용 컨트롤러와 I/O 컨트롤러의 관리 명령이 겹침 | Sanitize는 [그 규칙](controller-types.md#관리-명령이-겹칠-때)의 대상이 아니므로 T_mgmt(6초)를 기다리지 않는다 |
++
++### ANA 전이와 겹칠 때
++
++`[제품]` [ANA 전이](ana-transition.md)는 컨트롤러가 스스로 시작하며 최대 T_ana_total(19초)이 걸린다. 관리 서버가 알 수 없는 이유이므로 1초를 넘겨 기다리지 않는다.
++
++- `[결정]` 대상은 NVM subsystem의 어느 컨트롤러와 어느 ANA Group 사이의 전이든 해당한다. Sanitize는 네임스페이스를 지정하지 않으므로 그룹을 가리지 않는다.
++- `[결정]` 전이가 진행 중이면 끝나기를 기다리되, 시한을 넘기게 되면 sanitize를 시작하지 않고 **Asymmetric Access Transition**(SCT 3h, SC 03h, DNR=0)으로 중단한다. [거절했을 때](#거절했을-때)의 규칙을 지킨다.
++- `[결정]` 전이를 기다린 시간과 [남은 I/O를 기다린 시간](#시작-전에-io-기다리기)은 한 시한을 함께 쓴다. 전이가 끝난 뒤 남은 시간만큼만 I/O를 기다린다. 두 기다림을 합쳐도 "명령을 가져온 때 + T_san_resp − T_san_commit"을 넘지 않는다.
++- `[결정]` 호스트는 이 상태를 보면 [전이가 끝난 뒤 다시 보낸다](completion-entry.md). 전이가 시한 안에 끝나면 평소대로 시작한다.
++- `[결정]` 이 때문에 [ana-transition.md](ana-transition.md#다른-작업과-겹칠-때)의 "전이가 끝난 뒤 시작한다"는 Sanitize에는 적용하지 않는다. 펌웨어 활성화에는 그대로 적용한다.
++- 전이가 시작되기 전에 Sanitize가 먼저 기다리고 있었으면 전이를 시작하지 않는 규칙은 그대로이다. [ana-transition.md](ana-transition.md#다른-작업과-겹칠-때)
++
++### 응답 시한의 예
++
++| 상황 | 결과 |
++|---|---|
++| 남은 I/O가 없고 거절 조건에도 걸리지 않음 | 바로 시작하고 수 ms 안에 성공 CQE |
++| 쓰기 보호된 네임스페이스가 있음 | 기다리지 않고 Namespace is Write Protected CQE |
++| Read 하나가 끝나지 않음 | 750 ms에 그 Read를 Sanitize In Progress로 중단하고 시작, 늦어도 1초에 성공 CQE |
++| 명령을 가져온 뒤 거절 조건 검사에 100 ms가 걸림 | 기다리기를 650 ms에 끊어 750 ms에 시작한다 |
++| 이미 시작한 Format NVM이 30초 걸림 | 시한을 적용하지 않는다. 포맷이 끝난 때부터 1초 안에 CQE |
++| Sanitize를 가져온 뒤에 Format NVM이 들어옴 | 포맷을 미루고 Sanitize는 1초 안에 CQE |
++| ANA 전이가 시작된 지 얼마 안 됨 | 750 ms까지 기다려도 끝나지 않으면 Asymmetric Access Transition CQE |
++| Admin Completion Queue가 1.5초 동안 꽉 참 | 그 시간은 빼고 잰다. 자리가 나면 바로 올린다 |
++
+ ## 시작 순서
+ 
+ 1. 거절 조건을 검사한다.
+@@ -217,3 +310,5 @@
+ 3. sanitize를 시작하고 [시작할 때 할 일](sanitize-operation.md#시작할-때-할-일)을 한다.
+ 4. Sanitize Status 로그를 갱신하고, [이어서 하는 데 필요한 상태](sanitize-resume.md#위치-저장)를 비휘발성으로 저장한다. 반드시 CQE보다 먼저 한다. [5.24.1]
+ 5. Sanitize 명령을 Successful Completion으로 완료한다. sanitize 자체는 백그라운드로 진행하며, 명령의 완료는 sanitize가 끝났다는 뜻이 아니다. [5.24]
++
++- 1~5 전체를 [T_san_resp(1초) 안에](#완료까지의-시한) 마친다. 3~5는 T_san_commit(250 ms) 안에 마친다. `[제품]`
+diff -ruN -U1 전/sanitize-resume.md 후/sanitize-resume.md
+--- 전/sanitize-resume.md	2026-12-28 02:33:57.462001402 +0000
++++ 후/sanitize-resume.md	2026-12-28 12:45:36.571584784 +0000
+@@ -48,6 +48,8 @@
+ 
+ 시작에 필요한 것을 모두 저장한 뒤에 Sanitize 명령의 CQE를 올린다. 성공 CQE를 올린 뒤 바로 전원이 끊겨도 sanitize가 이어져야 한다.
+ 
++- `[제품]` 이 저장은 [T_san_commit(250 ms)](sanitize-command.md#시간-나누기) 안에 끝나야 한다. 그래서 크기가 정해진 기록 한 벌로 저장하며, 할당 블록의 표시도 이미 있는 할당 정보를 가리키는 표시로 저장한다. 드라이브 용량이 커져도 이 시간이 늘어나면 안 된다. `[결정]`
++
+ ## Overwrite
+ 
+ `[결정]`

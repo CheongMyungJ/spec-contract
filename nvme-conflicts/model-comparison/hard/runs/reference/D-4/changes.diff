@@ -1,0 +1,186 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 12:58:50.167952266 +0000
+@@ -91,7 +91,7 @@
+ | [persistent-event-retention.md](persistent-event-retention.md) | 이벤트의 저장과 순서, 공간이 모자랄 때 지우는 순서, 전원 차단을 넘긴 이벤트, sanitize 뒤의 내용 |
+ | [persistent-event-types.md](persistent-event-types.md) | 스냅샷, 펌웨어, 시각, 리셋(보조 전원 값), 네임스페이스, 포맷, sanitize, 텔레메트리, 온도 이벤트의 조건과 형식 |
+ | [persistent-event-hardware-error.md](persistent-event-hardware-error.md) | 하드웨어 오류 이벤트의 코드와 형식, 잦은 오류 생략 |
+-| [persistent-event-set-feature.md](persistent-event-set-feature.md) | Set Feature 이벤트의 대상과 형식, 잦은 변경 모으기 |
++| [persistent-event-set-feature.md](persistent-event-set-feature.md) | Set Feature 이벤트의 대상과 형식, 장치가 실제로 적용한 값, 잦은 변경 모으기 |
+ | [persistent-event-vendor.md](persistent-event-vendor.md) | 공급사 고유 이벤트: 생략한 오류(0310h), 온도 초과 정리(0311h), 놓친 예약 알림(0312h), 스스로 닫은 스트림(0313h), RPMB 쓰기 카운터 만료 임박(0314h), 장치 구성 변경(0315h) |
+ | [timestamp.md](timestamp.md) | Timestamp 기능(FID 0Eh)의 형식, 리셋이 짧을 때와 길 때의 유지, 공급사 고유 로그에 남기는 시각 |
+ | [lba-status-log.md](lba-status-log.md) | LBA 상태 정보: 의심 블록 추적과 추적 목록이 찼을 때, 보고 간격(FID 15h), 알림 이벤트와 두 배로 올리는 문턱값, 로그(LID 0Eh) |
+diff -ruN -U1 전/keep-alive.md 후/keep-alive.md
+--- 전/keep-alive.md	2026-12-28 01:39:55.588912531 +0000
++++ 후/keep-alive.md	2026-12-28 12:59:00.568234828 +0000
+@@ -16,7 +16,9 @@
+ |---|---|
+ | 0h | 타이머를 끈다. PCIe의 기본값이다 [5.21.1.15] |
+ | 1~999 | `[결정]` 1,000으로 한다. 우리 제품의 최솟값이다. 최솟값보다 작으면 최솟값으로 바꾼다 [7.12] |
+-| 1,000 이상 | KAS 단위로 올림한다. 예: 1,050 → 1,100 [5.21.1.15] |
++| 1,000 이상 | KAS 단위로 올림한다. 예: 1,050 → 1,100 [5.21.1.15] `[결정]` 4,294,967,200보다 큰 값은 올림하면 32비트를 넘으므로 4,294,967,200(FFFFFFA0h)으로 한다 |
++
++바꾼 뒤의 값을 Get Features로 반환하고, 이력에도 [적용한 값](persistent-event-set-feature.md#적용한-값)으로 남긴다. `[제품]`
+ 
+ - Keep Alive를 반드시 켜야 하는 transport에서 0h를 지정하거나, transport가 정한 최댓값을 넘으면 Keep Alive Timeout Invalid로 중단해야 한다. [7.12] PCIe는 이 기능을 요구하지 않고 최솟값과 최댓값도 정하지 않으므로 [7.12.3] 우리 제품에는 해당하는 경우가 없다. 0h는 거절하지 않고 타이머를 끈다. `[제품]`
+ - `[결정]` saveable이 아니다. Controller Level Reset 뒤에는 0h(꺼짐)이다.
+diff -ruN -U1 전/persistent-event-log.md 후/persistent-event-log.md
+--- 전/persistent-event-log.md	2026-12-28 02:01:25.721858078 +0000
++++ 후/persistent-event-log.md	2026-12-28 12:58:50.166781405 +0000
+@@ -8,7 +8,7 @@
+ | [persistent-event-retention.md](persistent-event-retention.md) | 저장, 순서, 공간이 모자랄 때, 전원 차단과 리셋, sanitize 뒤의 내용 |
+ | [persistent-event-types.md](persistent-event-types.md) | 스냅샷, 펌웨어, 시각, 리셋, 네임스페이스, 포맷, sanitize, 텔레메트리, 온도 이벤트 |
+ | [persistent-event-hardware-error.md](persistent-event-hardware-error.md) | 하드웨어 오류 이벤트와 잦은 오류의 생략 |
+-| [persistent-event-set-feature.md](persistent-event-set-feature.md) | Set Feature 이벤트와 잦은 변경 모으기 |
++| [persistent-event-set-feature.md](persistent-event-set-feature.md) | Set Feature 이벤트, 장치가 적용한 값, 잦은 변경 모으기 |
+ | [persistent-event-vendor.md](persistent-event-vendor.md) | 공급사 고유 이벤트 0310h~0315h |
+ 
+ ## 지원
+@@ -85,7 +85,7 @@
+ - 공급사 고유 정보는 바이트 24부터 VSIL바이트이고, 이벤트 데이터가 그 뒤에 이어진다. VSIL이 0h이면 데이터가 바로 바이트 24에서 시작한다.
+ - 이벤트의 전체 길이는 EL + EHL + 3바이트이다. 다음 이벤트는 바로 뒤에 온다.
+ - 호스트는 EHL로 공급사 고유 정보의 위치를 계산한다. (권장) [Figure 216]
+-- 공급사 고유 정보를 넣는 이벤트는 [Power-on or Reset](persistent-event-types.md#보조-전원-값)과 [네임스페이스마다 있는 Feature의 Set Feature](persistent-event-set-feature.md#형식)뿐이다. `[결정]`
++- 공급사 고유 정보를 넣는 이벤트는 [Power-on or Reset](persistent-event-types.md#보조-전원-값)과 [데이터 버퍼를 쓰지 않는 Feature의 Set Feature](persistent-event-set-feature.md#적용한-값)뿐이다. `[결정]`
+ 
+ ## 읽기
+ 
+diff -ruN -U1 전/persistent-event-retention.md 후/persistent-event-retention.md
+--- 전/persistent-event-retention.md	2026-12-28 02:01:25.722368734 +0000
++++ 후/persistent-event-retention.md	2026-12-28 12:58:50.167185780 +0000
+@@ -6,7 +6,7 @@
+ 
+ - **전원을 껐다 켜거나 리셋해도 로그의 내용을 유지한다.** [5.14.1.13] `[결정]` 펌웨어 갱신과 Format NVM으로도 지우지 않는다.
+ - 전원 차단으로 잃는 이벤트를 최소로 한다. 규격의 권장이다. [5.14.1.13]
+-  - `[결정]` 기록한 이벤트와 아직 기록하지 않은 상태(모으는 중인 Set Feature, 생략 횟수, 온도 초과, 놓친 알림 수, [스스로 닫은 스트림 수](stream-lifecycle.md#스스로-닫은-횟수))는 [전원 차단 보호 회로](power-loss-protection.md)로 저장한다.
++  - `[결정]` 기록한 이벤트와 아직 기록하지 않은 상태(모으는 중인 Set Feature와 그 [적용한 값](persistent-event-set-feature.md#적용한-값), 생략 횟수, 온도 초과, 놓친 알림 수, [스스로 닫은 스트림 수](stream-lifecycle.md#스스로-닫은-횟수))는 [전원 차단 보호 회로](power-loss-protection.md)로 저장한다.
+   - `[결정]` 보호 회로가 고장 난 동안에는 이벤트를 바로 매체에 기록한다. 아직 기록하지 않은 상태는 1분마다 저장한다.
+ - `[결정]` 이벤트 하나는 온전히 남거나 전혀 남지 않는다. 반쯤 기록된 이벤트를 보고하지 않는다.
+ - 지원하는 이벤트는 **일어날 때마다 모두 기록한다.** [5.14.1.13] 줄여서 남기는 것은 [하드웨어 오류](persistent-event-hardware-error.md#잦은-오류-생략), [Set Feature](persistent-event-set-feature.md#잦은-변경-모으기), [온도 초과](persistent-event-types.md#thermal-excursion-0dh), [스스로 닫은 스트림](persistent-event-vendor.md#스스로-닫은-스트림-0313h)(100개마다), [RPMB 쓰기 카운터](persistent-event-vendor.md#rpmb-쓰기-카운터-만료-임박-0314h)(일정하게 늘 때마다)뿐이다.
+@@ -64,6 +64,6 @@
+ - `[제품]` 단, **Set Feature 이벤트의 Memory Buffer는 모두 0으로 지워서** 내보낸다. 이전 사용자가 드러날 수 있다. 규격도 이런 수정을 허용한다. [5.14.1.13, 8.15]
+   - `[결정]` sanitize가 끝날 때까지 기록했거나 모으던 것이 대상이다. 그 뒤에 기록한 이벤트는 다음 sanitize 전까지 그대로 내보낸다.
+   - `[결정]` 내보낼 때만 가리지 않고 저장한 내용을 지운다. 지우기를 마친 뒤 sanitize를 완료로 보고한다. 되살릴 수 없어야 한다.
+-  - `[결정]` Memory Buffer Count, Command Dwords, Command Completion Dword 0, 공급사 고유 정보는 바꾸지 않는다.
++  - `[결정]` Memory Buffer Count, Command Dwords, Command Completion Dword 0, 공급사 고유 정보([적용한 값](persistent-event-set-feature.md#적용한-값) 포함)는 바꾸지 않는다.
+   - `[결정]` sanitize가 실패로 끝나도 똑같이 지운다. Exit Failure Mode로 회복한 뒤 읽을 수 있기 때문이다.
+ - sanitize가 진행 중이거나 실패 상태이면 이 로그를 [읽을 수 없다](sanitize-operation.md#진행-중과-실패-상태의-명령-제한). [8.15.1] 기록은 계속한다. `[결정]`
+diff -ruN -U1 전/persistent-event-set-feature.md 후/persistent-event-set-feature.md
+--- 전/persistent-event-set-feature.md	2026-12-28 01:26:30.092220128 +0000
++++ 후/persistent-event-set-feature.md	2026-12-28 12:58:50.166324408 +0000
+@@ -10,7 +10,7 @@
+ 2. 아래 [대상 Feature](#대상-feature)이다.
+ 3. 설정이 실제로 바뀐다.
+ 
+-- `[결정]` 같은 값을 다시 설정한 명령은 기록하지 않는다(규격은 선택으로 둔다). SV=1이면 현재 값이 같아도 저장된 값이 바뀌면 바뀐 것으로 본다.
++- `[결정]` 같은 값을 다시 설정한 명령은 기록하지 않는다(규격은 선택으로 둔다). 같은지는 명령에 온 값이 아니라 [적용한 값](#적용한-값)으로 비교한다. 예: KATO가 1,100일 때 온 1,050은 1,100으로 올림되므로 기록하지 않는다. SV=1이면 현재 값이 같아도 저장된 값이 바뀌면 바뀐 것으로 본다.
+ - `[결정]` 리셋 때문에 기본값으로 돌아가는 것은 Set Features가 아니므로 기록하지 않는다.
+ 
+ ## 대상 Feature
+@@ -32,7 +32,7 @@
+ | 81h Host Identifier | 2 | 8 또는 16바이트(명령의 EXHID에 따름) | 넣지 않음 | |
+ 
+ - **기록하지 않는 것**: 0Eh Timestamp(규격이 금지), 14h Predictable Latency Mode Window(I/O 컨트롤러에서 규격이 금지. 관리 전용 컨트롤러도 같게 한다 `[결정]`), 02h Power Management, 0Bh Asynchronous Event Configuration, 80h Software Progress Marker(규격이 권장하지 않음). Timestamp의 변경은 [Timestamp Change](persistent-event-types.md#timestamp-change-03h)로 남긴다.
+-- 그 밖에 "실제 지원 여부대로" 지원하는 Feature는 Figure 426, 427, 434, 435의 Logged in Persistent Event Log 열이 O이면 대상에 넣고 이 표에 더한다. `[결정]` 이 표에 없는 Feature도 **그 Feature가 쓰는, 예약되지 않은 Command Dword를 모두 담는다.** [Figure 231]
++- 그 밖에 "실제 지원 여부대로" 지원하는 Feature는 Figure 426, 427, 434, 435의 Logged in Persistent Event Log 열이 O이면 대상에 넣고 이 표에 더한다. `[결정]` 이 표에 없는 Feature도 **그 Feature가 쓰는, 예약되지 않은 Command Dword를 모두 담는다.** [Figure 231] 데이터 버퍼를 쓰지 않으면 [적용한 값](#적용한-값)도 넣고, 그 표에 더한다.
+ 
+ ## 형식
+ 
+@@ -45,9 +45,75 @@
+ | 이어서 M바이트 | Memory Buffer | 명령이 가져온 데이터. M이 0h이면 이 필드가 없다 |
+ | 이어서 4바이트 | Command Completion Dword 0 | 비트 03이 1일 때만 있다 |
+ 
+-- `[결정]` Set Feature Event 형식에는 네임스페이스를 적을 자리가 없다. 표에서 NSID를 넣는 Feature는 [공급사 고유 정보](persistent-event-log.md#이벤트-header)에 명령의 NSID(4바이트)를 넣는다. VSIL은 4h이다.
++- Command Dwords는 요청한 값이다. 장치가 적용한 값과 다를 수 있다. 적용한 값은 [공급사 고유 정보](#적용한-값)에 있다.
+ - sanitize가 끝나면 Memory Buffer를 [0으로 지운다](persistent-event-retention.md#sanitize와의-관계). `[제품]`
+ 
++## 적용한 값
++
++`[제품]` 고객 장애를 재현하는 사람이 이 기록만 보고 시험 장비를 같은 상태로 맞춘다. 데이터 버퍼 없이 명령의 숫자로만 바꾸는 Feature(위 표에서 Memory Buffer가 "없음"인 것)의 이벤트에는 **장치가 실제로 적용한 값을 언제나 넣는다.** 요청한 값과 같아도 넣는다. 읽는 쪽이 올림 같은 규칙을 알고 계산하게 하지 않는다.
++
++`[결정]` 자리는 [공급사 고유 정보](persistent-event-log.md#이벤트-header)이다. Set Feature Event 형식에는 적용한 값이나 네임스페이스를 적을 자리가 없다. Command Dwords는 명령에 온 그대로 두어야 하고, Command Completion Dword 0에는 CQE에 실제로 반환한 값만 넣는다. 값은 모두 little endian이다. D는 위 표의 Dword Count이다.
++
++| 공급사 고유 정보의 바이트 | 값 |
++|---|---|
++| 03:00 | 표에서 NSID를 넣는 Feature이면 명령의 NSID(FFFFFFFFh도 그대로). 나머지는 0h |
++| (4D−1):4 | 적용한 값. CDW11부터 D−1개의 Dword를 차례로, 그 Feature의 Set Features와 같은 비트 위치에 넣는다 |
++| 27:24 | 0Dh에만 있다. HSIZE의 단위인 페이지 크기(바이트). 명령을 처리한 때의 CC.MPS로 정한다 |
++
++- VSIL은 4 × D이다. D=2이면 8h, 12h는 Ch이다. 0Dh만 1Ch이다.
++- 데이터 버퍼를 쓰는 Feature(0Ch, 13h, 16h, 81h)에는 넣지 않는다. VSIL은 0h이다.
++
++`[결정]` "적용한 값"은 그 명령이 성공으로 완료될 때 정해진 현재 값이다. 다른 컨트롤러의 설정, 온도, 전력 한도 때문에 그 뒤의 동작이 달라지는 것은 넣지 않는다. 같은 Feature가 나중에 다시 바뀌어도 고치지 않는다. Feature마다 다음과 같다.
++
++| Feature | 적용한 값 |
++|---|---|
++| 07h | CDW11 자리에 할당한 큐 수(NCQA, NSQA). CQE Dword 0과 같다 |
++| 0Dh | [아래](#host-memory-buffer의-적용한-값) |
++| 0Fh | [최솟값과 올림을 적용한](keep-alive.md#타이머-설정-fid-0fh) KATO(ms) |
++| 15h | [고른 LSIRI](lba-status-log.md#보고-간격-fid-15h)와 LSIPI. CQE Dword 0과 같다 |
++| 01h, 04h, 05h, 06h, 08h, 09h, 0Ah, 10h, 11h, 12h, 18h, 82h, 83h, 84h | 명령의 값. 대상을 고르는 필드(TMPSEL, THSEL, IV, NVM Set Identifier, ENDGID)도 명령의 값 그대로 넣는다 |
++
++- 0이 아니어도 [무시하고 처리한](set-features.md#예약된-비트) 비트는 모든 Feature에서 0으로 넣는다.
++- [모으던 변경](#잦은-변경-모으기)을 기록할 때는 그 마지막 명령이 완료될 때의 적용한 값을 넣는다. 기록하는 때의 현재 값을 읽어 넣지 않는다. 리셋으로 기본값이 되었을 수 있다.
++- sanitize 뒤에도 [지우지 않는다](persistent-event-retention.md#sanitize와의-관계).
++
++예: `적용한 값`은 공급사 고유 정보의 바이트 07:04이다.
++
++| 명령 | Command Dwords의 CDW11 | 적용한 값 |
++|---|---|---|
++| 0Fh, KATO=1,050 | 0000041Ah | 0000044Ch (1,100) |
++| 0Fh, KATO=1 | 00000001h | 000003E8h (1,000) |
++| 0Fh, KATO=5,000 | 00001388h | 00001388h |
++| 15h, LSIRI=900 | 00000384h | 025804B0h (LSIPI 600, LSIRI 1,200) |
++| 06h, SV=0, 예약된 비트 1도 1 | 00000003h | 00000001h |
++
++첫째 예에서 VSIL은 8h, 공급사 고유 정보는 00000000h와 0000044Ch, 이벤트 데이터는 00000002h, 0000000Fh, 0000041Ah이다. EL은 14h(8 + 12)이다.
++
++### Host Memory Buffer의 적용한 값
++
++`[결정]` 명령에 온 수와 장치가 [실제로 쓰는 것](host-memory-buffer.md#설정-set-features)이 다를 수 있으므로 다음을 넣는다. Get Features가 반환하는 값은 바꾸지 않는다.
++
++| 바이트 | 자리 | EHM=1 | EHM=0 |
++|---|---|---|---|
++| 07:04 | CDW11 | EHM=1. MR은 옛 내용을 이어서 쓰면 1, [새 버퍼로 초기화하면](host-memory-buffer.md#mr1일-때) 0. 나머지는 0 | 0h |
++| 11:08 | CDW12 (HSIZE) | 쓸 수 있는 크기. 쓸 항목의 BSIZE 합과 HSIZE 중 작은 쪽 | 0h |
++| 15:12, 19:16 | CDW13, CDW14 | Descriptor List의 주소. 비트 3:0은 0h | 0h |
++| 23:20 | CDW15 (HMDLEC) | HMDLEC와 128 중 작은 쪽 | 0h |
++| 27:24 | 페이지 크기 | 바이트 단위. 예: 4 KiB이면 00001000h | 0h |
++
++Descriptor List의 내용은 명령의 숫자가 아니므로 남기지 않는다.
++
++### 이 규칙이 들어가기 전의 기록
++
++이전 펌웨어가 처리한 명령의 기록에는 적용한 값이 없다. NSID를 넣는 Feature는 VSIL이 4h, 나머지는 0h이다. 펌웨어를 갱신해도 로그가 [남으므로](persistent-event-retention.md#저장) 두 형식이 섞인다.
++
++- **확인 필요:** 이전 기록은 고치거나 지우지 않고 그대로 내보낸다. 갱신하기 전에 모으던 변경도 적용한 값을 모르면 이전 형식으로 기록한다. 지금 펌웨어의 규칙으로 값을 추정해 채우지 않는다. "남아 있는 기록마다 언제나"에 이전 기록까지 넣을지 제품 담당자가 정한다.
++- `[결정]` 읽는 쪽은 VSIL로 구별한다. Memory Buffer Count가 0h인데 VSIL이 0h나 4h이면 적용한 값이 없는 기록이다. NSID의 자리는 두 형식에서 같다. 기존 정보 뒤에 더하기만 했으므로 새 [UUID](uuid-selection.md#우리-제품의-목록)를 만들지 않는다.
++
++### 기록을 읽는 도구
++
++`[제품]` 기록을 표로 바꾸는 도구는 요청한 팀이 만든다. 펌웨어의 범위가 아니다. `[결정]` 이 문서와 [이벤트 header](persistent-event-log.md#이벤트-header)의 형식을 그 팀에 전달하고, 형식을 바꾸면 알린다.
++
+ ## 잦은 변경 모으기
+ 
+ `[제품]` 설정을 수시로 건드리는 관리 도구 때문에 로그가 꽉 차는 것을 막으면서, 마지막 설정은 이력에 남긴다.
+@@ -56,7 +122,7 @@
+ - `[제품]` **같은 컨트롤러의 같은 FID이면 하나로 합친다.** 네임스페이스, 온도 센서와 문턱값의 종류, interrupt vector처럼 대상이 달라도 나누지 않는다. 그래서 60초 안에 여러 대상을 바꾸면 첫 변경과 마지막 변경의 대상만 이력에 남는다. 제품 담당자가 알고 정했다(2026-12-27).
+ - `[결정]` 60초는 첫 변경을 기록한 때부터 잰다. 도중의 변경으로 늘리지 않는다. 60초가 지난 뒤의 다음 변경이 새 첫 변경이다.
+ - `[결정]` "마지막으로 성공한 것"은 [기록 조건](#기록하는-조건)을 만족한 변경 가운데 마지막이다. 도중에 처음 값으로 돌아왔어도 기록한다.
+-- `[결정]` 이벤트의 내용과 Event Timestamp는 그 마지막 명령의 것이다.
++- `[결정]` 이벤트의 내용([적용한 값](#적용한-값) 포함)과 Event Timestamp는 그 마지막 명령의 것이다.
+ - `[결정]` 60초가 지나기 전에 그 컨트롤러가 리셋되거나 전원이 끊기면 더 기다리지 않는다. 모은 것을 [Power-on or Reset보다 먼저](persistent-event-retention.md#전원-차단과-리셋을-넘긴-이벤트) 기록하고 60초를 끝낸다.
+ 
+ 예: 같은 컨트롤러에서 FID 04h
+diff -ruN -U1 전/set-features.md 후/set-features.md
+--- 전/set-features.md	2026-12-28 02:46:18.217792164 +0000
++++ 후/set-features.md	2026-12-28 12:58:50.167457315 +0000
+@@ -90,7 +90,7 @@
+ 
+ ## 이력 남기기
+ 
+-설정을 바꾼 Set Features는 Persistent Event Log에 [Set Feature 이벤트](persistent-event-set-feature.md)로 남긴다. 짧은 시간에 여러 번 바꾸면 [모은다](persistent-event-set-feature.md#잦은-변경-모으기). `[제품]` [5.14.1.13.1.11]
++설정을 바꾼 Set Features는 Persistent Event Log에 [Set Feature 이벤트](persistent-event-set-feature.md)로 남긴다. 짧은 시간에 여러 번 바꾸면 [모은다](persistent-event-set-feature.md#잦은-변경-모으기). `[제품]` [5.14.1.13.1.11] 데이터 버퍼를 쓰지 않는 Feature이면 요청한 값과 함께 [장치가 적용한 값](persistent-event-set-feature.md#적용한-값)을 남긴다. `[제품]`
+ 
+ ## 저장 (SV=1)
+ 

@@ -1,0 +1,38 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 14:07:17.509430943 +0000
+@@ -43,7 +43,7 @@
+ | [get-log-page.md](get-log-page.md) | Get Log Page의 필드와 검사 순서, 로그의 범위와 크기, 로그 끝을 넘는 요청, LPA |
+ | [error-information-log.md](error-information-log.md) | Error Information 로그(LID 01h)의 항목을 만드는 때, 형식, Error Count, 지우기 |
+ | [error-history-log.md](error-history-log.md) | 지우기 전에 옮겨 둔 최근 오류 16개(로그 D5h의 앞부분) |
+-| [telemetry.md](telemetry.md) | Telemetry 로그(LID 07h, 08h), 캡처 중의 I/O 멈춤 한도, 스스로 캡처하는 원인과 횟수, 읽어 가지 않은 캡처를 덮어쓰지 않기와 치명적 원인(CFS)의 예외, 건너뛴 횟수 |
++| [telemetry.md](telemetry.md) | Telemetry 로그(LID 07h, 08h), 캡처 중의 I/O 멈춤 한도, 스스로 캡처하는 원인과 횟수, 읽어 가지 않은 캡처를 덮어쓰지 않기와 치명적 원인(CFS)의 예외, 건너뛴 횟수, 수집 에이전트가 붙는 절차와 알림 보장 |
+ | [smart-log.md](smart-log.md) | SMART / Health Information 로그(LID 02h)의 필드, Critical Warning, 읽고 쓴 양의 계산 |
+ | [temperature-reporting.md](temperature-reporting.md) | 종합 온도의 계산, 온도 센서가 측정에 실패할 때 |
+ | [temperature-threshold.md](temperature-threshold.md) | 온도 문턱값(FID 04h)의 대상과 기본값, 두 문턱값이 너무 가까운 요청의 거절 |
+diff -ruN -U1 전/telemetry.md 후/telemetry.md
+--- 전/telemetry.md	2026-12-28 03:08:16.013141915 +0000
++++ 후/telemetry.md	2026-12-28 14:07:17.508810623 +0000
+@@ -279,6 +279,22 @@
+ - Data Available이 이미 1h일 때 비트 10을 0에서 1로 켜도 이벤트가 생긴다. [5.21.1.11] 리셋 전에 저장한 캡처를 리셋 뒤의 호스트가 알 수 있다.
+ - 호스트가 자체 로그를 RAE=0으로 읽어 성공하면 [해소한다](async-event-reporting.md#해소). [Figure 149]
+ 
++## 수집 에이전트가 붙는 절차와 보장
++
++`[제품]` 모든 서버의 수집 에이전트가 자체 로그(08h)의 캡처를 놓치지 않고 가져간다. 에이전트는 컨트롤러가 Controller Level Reset을 할 때마다 다시 붙어 다음 절차를 밟고, 알림이 올 때만 로그를 읽는다. 알림이 없으면 캡처가 없다고 본다.
++
++1. Set Features(FID 0Bh)로 비트 10(Telemetry Log Changed)을 켠다.
++2. Asynchronous Event Request 4개를 걸어 둔다. AERL이 03h이므로 [넉넉히 받는다](async-event-request.md#명령-처리).
++3. Telemetry Log Changed로 AER이 완료되면 자체 로그를 읽고, 마지막 읽기에서 RAE=0으로 해소한 뒤 AER을 다시 건다.
++
++**보장** `[제품]` 이 절차를 마친 컨트롤러에서 읽어 가지 않은 캡처(Data Available=1h)가 있으면 Telemetry Log Changed가 반드시 온다. 이미 있던 캡처도, 절차 도중이나 이후에 저장한 캡처도 같다. 구현 조건 `[결정]`
++
++- 리셋 때문에 이벤트를 놓치지 않는다. 리셋 전에 저장한 캡처는 [비트 10을 켤 때](#telemetry-log-changed-이벤트) 이벤트가 생기고, 리셋 중에 저장한 캡처도 비트 10을 켤 때 알린다. AER이 아직 없으면 [보관했다가](async-event-reporting.md#보관) 처음 오는 AER으로 알린다.
++- 이 이벤트는 Notice이므로 [마지막 AER 남겨 두기](async-event-reporting.md#마지막-aer-남겨-두기)의 제한을 받지 않는다. AER이 하나뿐이어도 알린다.
++- 이벤트를 알린 뒤 호스트가 RAE=0으로 읽지 않은 채 리셋하면, 리셋 뒤 비트 10을 켤 때 다시 알린다.
++- `[미정]` 컨트롤러가 여럿일 때의 보장 범위(질문 1), 같은 Notice 유형이 가려졌을 때(질문 2), 이 알림의 대상이 아닌 경우(질문 3~5)는 답을 받은 뒤 정한다.
++- 캡처를 모아 한 시간마다 제조사로 보내는 것은 에이전트의 일이며 펌웨어의 범위가 아니다. 펌웨어는 [로그에 넣지 않는 것](#데이터-영역)만 지킨다.
++
+ ## Sanitize와의 관계
+ 
+ - sanitize가 진행 중이거나 실패 상태이면 두 로그를 [읽을 수 없다](sanitize-operation.md#진행-중과-실패-상태의-명령-제한). [8.15.1] 새 호스트 캡처도 하지 않는다. 스스로 하는 캡처는 계속한다. `[결정]`

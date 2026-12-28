@@ -1,0 +1,54 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 11:30:38.944491380 +0000
+@@ -64,7 +64,7 @@
+ | [firmware-update.md](firmware-update.md) | Firmware Image Download와 Firmware Commit, 먼저 성공한 컨트롤러만 남기고 다른 컨트롤러의 조각 버리기, 슬롯 고르기, 활성화와 그 전의 알림과 유예 시간, Boot Partition 갱신 |
+ | [firmware-load-failure.md](firmware-load-failure.md) | 펌웨어 실행 실패의 기준, 이전 이미지로 돌아가기, 같은 슬롯에서 두 번 연달아 실패한 이미지 막기 |
+ | [device-self-test.md](device-self-test.md) | 점검 범위와 NSID, STC마다의 처리, 점검이 겹칠 때, 중단하는 조건(Format NVM 포함) |
+-| [device-self-test-progress.md](device-self-test-progress.md) | 점검에 걸리는 시간과 EDSTT, 명령 때문에 멈추기, 리셋과 전원 차단 뒤에 이어 하기 |
++| [device-self-test-progress.md](device-self-test-progress.md) | 점검에 걸리는 시간과 EDSTT, 명령 때문에 멈추기, 리셋과 전원 차단 뒤에 이어 하기, 비동작 상태에서의 전력(명령으로 시작한 extended는 쉬지 않고 진행) |
+ | [device-self-test-known-defect.md](device-self-test-known-defect.md) | 지난 extended에서 실패한 LBA의 1 GiB 구간부터 읽기, 위치의 저장과 삭제, 알리기 |
+ | [device-self-test-vendor.md](device-self-test-vendor.md) | 전원 차단 보호 회로와 DRAM만 보는 공급사 고유 자체 시험(STC=Eh) |
+ | [device-self-test-log.md](device-self-test-log.md) | Device Self-test 로그(LID 06h), 결과 코드, 시험 중의 최고 온도와 멈춘 횟수 |
+diff -ruN -U1 전/autonomous-power-state.md 후/autonomous-power-state.md
+--- 전/autonomous-power-state.md	2026-12-28 01:32:09.350867908 +0000
++++ 후/autonomous-power-state.md	2026-12-28 11:30:38.164491334 +0000
+@@ -38,7 +38,7 @@
+ - APSTE=1이고 지금 상태의 ITPT가 0h가 아니며, 이어서 쉰 시간이 ITPT를 **넘으면** ITPS로 옮긴다. [8.4.2]
+ - 쉬는 중이란 이 컨트롤러의 모든 I/O Submission Queue에 끝나지 않은 명령이 하나도 없는 것이다. [8.4.2] `[결정]` 제출되었지만 아직 가져오지 않은 명령과 CQE를 못 올린 명령도 끝나지 않은 명령이다. Admin 명령은 유휴 시간에 영향을 주지 않는다.
+ - non-operational 상태에서도 그 상태의 항목에 따라 다른 non-operational 상태로 옮길 수 있다. [8.4.2] `[결정]` 상태에 들어갈 때마다 유휴 시간을 0에서 다시 잰다.
+-- 하고 있는 작업(예: [자체 시험](device-self-test-progress.md#전력-상태))이 옮겨 갈 상태의 전력을 넘게 하면 옮기지 않는다. 규격의 권장이며 그대로 따른다. `[결정]` [8.4.2] 작업이 끝났을 때 이미 ITPT를 넘었으면 바로 옮긴다.
++- 하고 있는 작업(예: [자체 시험](device-self-test-progress.md#전력-상태))이 옮겨 갈 상태의 전력을 넘게 하면 옮기지 않는다. 규격의 권장이며 그대로 따른다. `[결정]` [8.4.2] 작업이 끝났을 때 이미 ITPT를 넘었으면 바로 옮긴다. 호스트가 명령으로 시작한 extended도 같다. **확인 필요** (질문 2)
+ - sanitize 중에는 [전환을 멈춘다](sanitize-operation.md#시작할-때-할-일). `[결정]` 끝나면 유휴 시간을 0에서 다시 잰다.
+ - 옮긴 뒤 스스로 하는 백그라운드 작업의 전력은 [NOPPME의 한도](power-states.md#절전-상태의-백그라운드-작업-fid-11h)를 따른다. `[제품]`
+ - I/O Submission Queue의 Tail Doorbell이 오면 [가장 최근의 operational 상태로 돌아간다](power-states.md#non-operational-상태에서). [8.4.1] 직후에는 [전력을 누른다](power-limits.md#깨어난-직후의-한도). `[제품]`
+diff -ruN -U1 전/device-self-test-progress.md 후/device-self-test-progress.md
+--- 전/device-self-test-progress.md	2026-12-28 01:32:09.350283004 +0000
++++ 후/device-self-test-progress.md	2026-12-28 11:30:46.527233950 +0000
+@@ -93,4 +93,12 @@
+ 
+ ## 전력 상태
+ 
+-`[결정]` non-operational power state에서도 점검을 계속한다. 이때 가장 최근의 operational power state에 알린 최대 전력을 넘지 않는다. [8.4.1] [슬롯 전력 한도](power-limits.md#슬롯-전력-한도)도 지킨다. 점검하느라 전력이 옮겨 갈 상태의 한도를 넘게 되면 그 상태로 자율 전환하지 않는다. 규격의 권장이며 그대로 따른다. [8.4.2]
++`[결정]` 호스트가 Device Self-test 명령(STC=2h)으로 시작한 extended는 비동작 상태에 있을 때도 **쉬지 않고** 끝까지 진행한다. 이 절은 그 점검에만 적용하며, 전력 한도는 [FID 11h](power-states.md#절전-상태의-백그라운드-작업-fid-11h)의 NOPPME 값과 관계없이 아래와 같다. `[제품]`
++
++- 비동작 상태에서 점검이 쓰는 전력은 **가장 최근의 operational power state에 알린 최대 전력**을 넘지 않는다. 지금 상태의 최대 전력(MP)은 넘어도 된다. 넘는 시간의 상한은 두지 않는다. **확인 필요** (질문 1)
++- 넘는 시간은 NOPPME의 200 ms와 2초 한도에 넣지 않는다. 섀시의 평균 전력 계산에도 넣지 않는다. **확인 필요** (질문 4)
++- 넘는 동안에도 [슬롯 전력 한도](power-limits.md#슬롯-전력-한도)와 [온도 관리](thermal-management.md)의 제한은 지킨다. 이 때문에 늦어지는 것은 허용한다. **확인 필요** (질문 5)
++- 점검이 옮겨 갈 상태의 최대 전력을 넘게 되면 그 상태로 자율 전환하지 않는다. [APST](autonomous-power-state.md#전환)의 규칙을 그대로 따르며, 규격의 권장이다. [8.4.2] **확인 필요** (질문 2)
++- I/O가 와서 깨어나면 점검을 멈추고 I/O를 처리한 뒤 이어서 한다([명령 때문에 멈추기](#명령-때문에-멈추기)). 깨어난 직후의 한도는 [power-limits.md](power-limits.md#깨어난-직후의-한도)를 따른다.
++- 어댑터 연결은 펌웨어가 알 수 없으므로 검사하지 않는다. 제조사의 사용 안내로만 다룬다. **확인 필요** (질문 3)
++- 이 예외는 extended에만 적용한다. short와 STC=Eh는 [NOPPME 규칙](power-states.md#절전-상태의-백그라운드-작업-fid-11h)을 따른다. **확인 필요** (질문 6)
+diff -ruN -U1 전/power-states.md 후/power-states.md
+--- 전/power-states.md	2026-12-28 01:34:30.834478468 +0000
++++ 후/power-states.md	2026-12-28 11:30:36.988491264 +0000
+@@ -102,7 +102,8 @@
+ 
+ - `[결정]` 부 컨트롤러를 뺀 I/O 컨트롤러가 지원하고 CTRATT 비트 1을 1로 보고한다. 부 컨트롤러와 관리 전용 컨트롤러는 비트 1이 0이고 FID 11h를 지원하지 않는다. non-operational 상태가 없는 모델도 같다.
+ - **CTRATT 비트 1이 0인 컨트롤러에 NOPPME=1이 오면 Invalid Field in Command로 중단한다.** [Figure 308]
+-- `[결정]` 기본값은 0이다. 저장할 수 없고 Controller Level Reset 뒤 기본값으로 돌아간다. 호스트가 켜기 전에는 섀시의 평균 전력을 늘리지 않는다.
++- `[결정]` 기본값은 0이다. 저장할 수 없고 Controller Level Reset 뒤 기본값으로 돌아간다. 호스트가 켜기 전에는 섀시의 평균 전력을 늘리지 않는다. 단, 아래의 자체 시험 예외는 여기에 해당하지 않는다.
++- `[결정]` 호스트가 Device Self-test 명령으로 시작한 extended는 NOPPME 값과 관계없이 이 절의 한도를 적용하지 않는다. 밤사이 쉬지 않고 끝나게 하기 위해서다. 전력 규칙은 [device-self-test-progress.md](device-self-test-progress.md#전력-상태)에 있다. **확인 필요** (질문 4)
+ 
+ | NOPPME | 컨트롤러가 스스로 시작한 백그라운드 작업 |
+ |---|---|

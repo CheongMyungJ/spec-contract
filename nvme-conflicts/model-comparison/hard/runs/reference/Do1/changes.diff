@@ -1,0 +1,261 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 14:13:08.329659826 +0000
+@@ -19,7 +19,7 @@
+ | [power-states.md](power-states.md) | Power State Descriptor의 필드와 조건, ACTP 재기, power state 바꾸기(FID 02h), I/O가 남았을 때의 절전 요청, non-operational 상태와 그때의 백그라운드 작업 한도(NOPPME, FID 11h) |
+ | [power-limits.md](power-limits.md) | 슬롯 전력 한도(CSPLV, CSPLS)에 맞춰 실제 전력 낮추기, 한도가 너무 낮을 때의 I/O 중단, 절전에서 깨어난 뒤 50 ms의 60% 한도와 컨트롤러끼리 나누기 |
+ | [autonomous-power-state.md](autonomous-power-state.md) | 자율 전원 상태 전환(APST, FID 0Ch)의 전환 표, 유휴 시간 재기, 설정을 바꾼 뒤 다시 재기 |
+-| [controller-id.md](controller-id.md) | 컨트롤러 번호(CNTLID)에 포트와 Function 번호 넣기 |
++| [controller-id.md](controller-id.md) | 컨트롤러 번호(CNTLID)에 포트와 Function 번호 넣기, 번호로 서버를 찾는 고객 설명서의 표 |
+ | [virtualization.md](virtualization.md) | SR-IOV와 주 컨트롤러, 큐와 vector의 배정(큐는 4개씩), Virtualization Management 명령, 부 컨트롤러의 Online과 Offline, 치명적 오류가 나도 자원을 빼지 않기 |
+ | [secondary-controllers.md](secondary-controllers.md) | 부 컨트롤러의 최대 전송 크기(256 KiB), 지원하지 않는 명령과 기능, Sanitize |
+ | [secondary-offline.md](secondary-offline.md) | 하이퍼바이저가 부 컨트롤러를 Offline으로 내릴 때 가져온 쓰기를 매체에 기록하기, 저장된 Feature 값 지우기, 다른 이유로 Offline이 될 때와의 차이 |
+@@ -90,7 +90,7 @@
+ | [persistent-event-log.md](persistent-event-log.md) | Persistent Event Log(LID 0Dh)의 지원, 대표 컨트롤러, header 형식, 읽기와 reporting context |
+ | [persistent-event-retention.md](persistent-event-retention.md) | 이벤트의 저장과 순서, 공간이 모자랄 때 지우는 순서, 전원 차단을 넘긴 이벤트, sanitize 뒤의 내용 |
+ | [persistent-event-types.md](persistent-event-types.md) | 스냅샷, 펌웨어, 시각, 리셋(보조 전원 값), 네임스페이스, 포맷, sanitize, 텔레메트리, 온도 이벤트의 조건과 형식 |
+-| [persistent-event-hardware-error.md](persistent-event-hardware-error.md) | 하드웨어 오류 이벤트의 코드와 형식, 잦은 오류 생략 |
++| [persistent-event-hardware-error.md](persistent-event-hardware-error.md) | 하드웨어 오류 이벤트의 코드와 형식, 알림을 보내지 않은 컨트롤러마다 남기는 Unsafe Shutdown, 잦은 오류 생략 |
+ | [persistent-event-set-feature.md](persistent-event-set-feature.md) | Set Feature 이벤트의 대상과 형식, 잦은 변경 모으기 |
+ | [persistent-event-vendor.md](persistent-event-vendor.md) | 공급사 고유 이벤트: 생략한 오류(0310h), 온도 초과 정리(0311h), 놓친 예약 알림(0312h), 스스로 닫은 스트림(0313h), RPMB 쓰기 카운터 만료 임박(0314h), 장치 구성 변경(0315h) |
+ | [timestamp.md](timestamp.md) | Timestamp 기능(FID 0Eh)의 형식, 리셋이 짧을 때와 길 때의 유지, 공급사 고유 로그에 남기는 시각 |
+@@ -132,7 +132,7 @@
+ | [controller-enable-reset.md](controller-enable-reset.md) | CC.EN과 CSTS.RDY, Controller Reset, 리셋이 끝나기 전에 다시 켤 때, CAP.TO |
+ | [initialization.md](initialization.md) | 호스트의 초기화 순서, 리셋 뒤 다시 시작하기, I/O 큐 수, Software Progress Marker, 부팅 실패가 되풀이될 때의 캡처 |
+ | [power-loss-recovery.md](power-loss-recovery.md) | 갑자기 전원이 끊긴 뒤의 위치 정보 복구, 먼저 올리는 RDY, 복구 중의 Namespace Not Ready |
+-| [shutdown.md](shutdown.md) | 셧다운 알림(CC.SHN), 남은 명령을 잠깐 더 처리하고 버리기, 셧다운 중의 Admin 명령, 걸리는 시간과 RTD3E, EN을 끄면서 알림이 올 때의 캐시 기록과 RDY |
++| [shutdown.md](shutdown.md) | 셧다운 알림(CC.SHN), 남은 명령을 잠깐 더 처리하고 버리기, 셧다운 중의 Admin 명령, 걸리는 시간과 RTD3E, EN을 끄면서 알림이 올 때의 캐시 기록과 RDY, 알림 없이 전원이 끊긴 컨트롤러 가리기 |
+ | [power-loss-protection.md](power-loss-protection.md) | 첫 활성화에서 보호 회로의 충전 기다리기, Critical Warning, 고장 중의 동작 |
+ | [queues-and-doorbells.md](queues-and-doorbells.md) | Admin Queue, I/O 큐의 항목 크기, Doorbell 쓰기와 읽기 |
+ | [queue-creation.md](queue-creation.md) | I/O 큐를 만드는 명령의 필드와 검사 순서, interrupt vector, 다른 큐와 메모리가 겹칠 때, 셧다운 중의 거절 |
+diff -ruN -U1 전/controller-id.md 후/controller-id.md
+--- 전/controller-id.md	2026-12-28 00:56:56.439774983 +0000
++++ 후/controller-id.md	2026-12-28 14:13:08.329227816 +0000
+@@ -33,3 +33,37 @@
+ - 같은 컨트롤러의 번호는 전원 주기, 리셋, 링크 상태, 펌웨어 갱신과 관계없이 늘 같다. 쓰지 않는 포트나 Offline인 컨트롤러가 있어도 나머지를 당겨서 다시 매기지 않는다.
+ - 새 번호는 이 요구사항이 들어간 뒤에 제조하는 제품에만 적용한다. 이미 출하한 제품은 펌웨어를 갱신해도 예전 번호를 유지한다. 번호가 바뀌면 저장된 [네임스페이스 연결](namespace-attachment.md)과 호스트의 설정이 다른 컨트롤러를 가리키게 된다.
+ - 어느 방법을 쓰는지는 제조할 때 비휘발성으로 기록한다. 같은 펌웨어 이미지가 이 기록을 보고 고르고, 기록이 없으면 예전 방법을 쓴다.
++
++## 고객 설명서의 번호 표
++
++`[제품]` 로그에 적힌 번호로 서버를 찾는 방법을 고객 설명서에 표로 넣는다. [Unsafe Shutdown 이벤트](persistent-event-hardware-error.md#unsafe-shutdown-08h)의 번호로 책임 부서를 찾는 데 쓴다.
++
++번호는 드라이브의 포트와 Function만 나타낸다. 그 자리에 어느 서버가 연결되었는지는 드라이브가 모르므로 표를 둘로 나눈다. `[결정]`
++
++**표 1. 번호의 뜻.** 위의 [구성](#구성)을 따르는 제품에만 해당한다고 적는다. 모델마다 실제로 있는 번호를 모두 넣는다.
++
++| 열 | 내용 |
++|---|---|
++| 컨트롤러 번호 | CNTLID. 16진수 네 자리 |
++| 포트 | 비트 15:12. 드라이브나 외함에 표시된 포트 이름도 함께 적는다. 포트가 하나인 제품은 언제나 0h |
++| 컨트롤러의 종류 | 주 컨트롤러(PF), 부 컨트롤러(VF)와 딸린 주 컨트롤러의 번호, 관리 전용 컨트롤러 |
++| Function 번호 | 비트 11:00. 부 컨트롤러이면 몇 번째 VF인지도 적는다 |
++
++**표 2. 번호와 서버.** 고객이 설치할 때 채우는 빈 표이다. **확인 필요:** 채우는 사람은 제품 담당자의 답에 따라 바뀔 수 있다.
++
++| 열 | 채우는 방법 |
++|---|---|
++| 드라이브 일련번호 | Identify Controller의 SN |
++| 컨트롤러 번호 | **서버마다** 그 서버에 보이는 컨트롤러에 Identify Controller(CNS 01h)를 보내 바이트 79:78을 읽는다. 가상 머신에 넘긴 부 컨트롤러이면 그 가상 머신에서 읽는다 |
++| 서버, 가상 머신, 담당 부서 | 고객이 적는다 |
++| 확인한 날짜 | 고객이 적는다 |
++
++설명서에 함께 적을 것 `[결정]`
++
++- 이미 출하한 제품은 [예전 번호](#바뀌지-않게-하기)를 쓰므로 표 1로 해석하지 않는다. 표 2의 방법은 모든 제품에 쓸 수 있다.
++- 서버를 다른 포트에 꽂거나, 드라이브를 옮기거나, 부 컨트롤러를 다른 가상 머신에 넘기면 표 2를 새로 적는다. 이전 표도 남겨 두고, 로그는 **전원이 끊긴 때의** 표로 찾는다.
++- 책임을 가릴 때는 Persistent Event Log에서 Event Type 05h, 코드 08h인 이벤트의 Controller Identifier만 쓴다. Power-on or Reset을 비롯한 다른 이벤트에는 대표 컨트롤러의 번호가 적힐 수 있다.
++- 어느 전원 차단인지는 08h보다 먼저 기록된 가장 가까운 Power-on or Reset 이벤트(다시 켜진 때)의 Controller Power Cycle로 찾는다. 08h의 시각은 전원이 끊긴 때가 아니라 다시 켠 뒤의 시각이다. 전원이 들어왔다가 활성화가 끝나기 전에 다시 끊긴 차단의 08h는 그 전원 인가의 Power-on or Reset이 없으므로 이 방법으로 찾을 수 없다.
++- 08h가 없다고 모든 서버가 절차를 지킨 것은 아니다. 보호 회로 고장 등으로 [알 수 없으면](shutdown.md#판정에-쓰는-기록) 남기지 않고, 매체가 읽기 전용이거나 [공간이 모자라면](persistent-event-retention.md#공간이-모자랄-때) 이벤트가 없을 수 있다.
++- 이 규칙이 없던 펌웨어가 남긴 08h와 0310h의 번호는 쓰지 않는다. 규칙이 들어간 첫 펌웨어 버전을 적는다.
++- 드라이브에 닿지 않은 알림은 보내지 않은 것으로 [기록된다](shutdown.md#판정).
+diff -ruN -U1 전/persistent-event-hardware-error.md 후/persistent-event-hardware-error.md
+--- 전/persistent-event-hardware-error.md	2026-12-28 01:49:17.008123191 +0000
++++ 후/persistent-event-hardware-error.md	2026-12-28 14:13:08.327253712 +0000
+@@ -26,19 +26,32 @@
+ | 05h | PCIe Link Not Active. 호스트의 지시 같은 이유 없이 DL_Active를 벗어남 | 없음 | 0 |
+ | 06h | Critical Warning Condition. SMART의 [Critical Warning](smart-log.md#critical-warning) 비트가 1이 됨 | 그때의 Critical Warning 값 전체 | 1 |
+ | 07h | Endurance Group Critical Warning Condition. [Endurance Group의 Critical Warning](endurance-group-log.md#critical-warning) 비트가 1이 됨 | 바이트 0: 그때의 그룹 Critical Warning. 바이트 1: 예약(0h). 바이트 3:2: Endurance Group Identifier | **4** |
+-| 08h | Unsafe Shutdown. 컨트롤러가 [Unsafe Shutdowns](smart-log.md)를 늘림 | 그때의 Unsafe Shutdowns 필드 값 | 16 |
++| 08h | [Unsafe Shutdown](#unsafe-shutdown-08h). 컨트롤러가 [Unsafe Shutdowns](smart-log.md)를 늘림 | 그 컨트롤러의 늘린 뒤 Unsafe Shutdowns 필드 값 | 16 |
+ | 09h | Controller Fatal Status. CSTS.CFS를 1로 함 | 없음 | 0 |
+ | 0Ah | Media and Data Integrity Status. CQE의 상태가 SCT 2h임. SC가 86h(Access Denied)와 87h(Deallocated or Unwritten Logical Block)인 것은 뺀다 | 그 CQE의 내용 | 16 |
+ 
+ 나머지 규칙 `[결정]`
+ 
+ - 06h와 07h는 비트가 0에서 1로 바뀔 때 기록한다. 한꺼번에 여러 비트가 바뀌면 이벤트는 하나이다. 모든 Endurance Group의 비트가 1이면 두 로그의 비트가 함께 바뀌므로 06h와 07h를 하나씩 남긴다.
+-- 06h, 08h, 09h가 여러 컨트롤러에 한꺼번에 걸리면 [대표](persistent-event-log.md#대표-컨트롤러)가 하나만 남긴다. `[제품]` 추가 정보는 대표의 값이다. 다른 컨트롤러의 값은 스냅샷에서 본다.
++- 06h, 09h가 여러 컨트롤러에 한꺼번에 걸리면 [대표](persistent-event-log.md#대표-컨트롤러)가 하나만 남긴다. `[제품]` 추가 정보는 대표의 값이다. 다른 컨트롤러의 값은 스냅샷에서 본다. 08h는 [컨트롤러마다](#unsafe-shutdown-08h) 남긴다.
+ - 0Ah에는 Compare Failure(85h)도 들어간다. 규격이 86h와 87h만 뺀다. **생략할 때도 다른 매체 오류와 합쳐서 센다.** `[제품]` 비교 실패가 잦으면 그 시간의 매체 오류도 생략될 수 있다. 제품 담당자가 알고 정했다(2026-12-27). [Compare and Write의 비교 실패를 남기지 않는 규칙](compare-and-write.md)은 Error Information 로그에만 적용한다.
+ - 0Ah에는 Write Uncorrectable로 표시된 블록을 읽어 난 Unrecovered Read Error도 들어간다. 규격이 86h와 87h만 뺀다. [Media and Data Integrity Errors에서 빼는 규칙](smart-log.md#media-and-data-integrity-errors)은 이 이벤트에 적용하지 않는다.
+ - 오류를 AERCEM, AERUCEM 같은 마스크로 보고하지 않게 했어도 이 이벤트는 남긴다.
+ - 매체가 읽기 전용이 된 원인이 [네임스페이스의 쓰기 보호](write-protection-state.md#상태가-바뀌었을-때의-보고)이면 Critical Warning이 바뀌지 않으므로 남기지 않는다.
+ 
++### Unsafe Shutdown (08h)
++
++`[제품]` 고객 지원팀은 이 이벤트의 Controller Identifier만 보고 종료 절차를 빼먹은 쪽에 통보한다. 그래서 [대표](persistent-event-log.md#대표-컨트롤러)가 묶어서 남기지 않고, **[알림 없음으로 판정된](shutdown.md#알림-없이-전원이-끊긴-컨트롤러-가리기) 컨트롤러마다 그 컨트롤러의 번호로 하나씩** 남긴다. 부 컨트롤러와 관리 전용 컨트롤러도 같다.
++
++- 판정이 "알림 받음", "대상 아님", "알 수 없음"인 컨트롤러의 것은 남기지 않는다.
++- `[결정]` 한 전원 차단의 이벤트는 CNTLID가 작은 것부터 [정한 자리](persistent-event-retention.md#전원-차단과-리셋을-넘긴-이벤트)에 이어서 남긴다. 그 컨트롤러가 다시 활성화되기를 기다리지 않는다. 다시 켠 뒤 Offline인 부 컨트롤러의 것도 남긴다.
++- `[결정]` Event Timestamp는 [형식의 규칙](persistent-event-log.md#이벤트-header)대로 그 컨트롤러의 값이다. 전원 인가 뒤에는 모든 컨트롤러의 시각이 0h에서 다시 시작하므로, 번호가 달라도 시각의 기준은 같다.
++- [잦은 오류 생략](#잦은-오류-생략)을 적용하지 않는다.
++- `[결정]` 이 규칙이 없던 펌웨어가 08h를 생략하며 세던 횟수는, 새 펌웨어로 처음 시작할 때 버리고 0310h로 남기지 않는다.
++- **확인 필요:** 이 규칙이 없던 펌웨어가 이미 남긴 08h와 코드 08h의 0310h에는 대표의 번호가 적혀 있어 절차를 지킨 컨트롤러일 수 있다. 답을 받을 때까지 지우거나 고치지 않고, [고객 설명서](controller-id.md#고객-설명서의-번호-표)에서 책임을 가리는 데 쓰지 말라고 알린다.
++
++예: 컨트롤러 0000h(대표), 0001h, 1000h가 켜져 있다가 0000h만 알림을 보내고 전원이 끊김 → 다시 켤 때 0001h의 08h, 1000h의 08h. 0000h의 08h는 없다.
++
+ ### PCIe 오류 정보
+ 
+ [Figure 225] 코드 01h, 02h, 03h의 추가 정보이다. 값은 오류가 일어난 때의 것이다.
+@@ -65,7 +78,7 @@
+ - `[결정]` 다음 1시간은 앞의 1시간이 끝난 뒤 처음 기록하는 때부터 새로 잰다. 고정된 시각으로 나누지 않는다.
+ - `[결정]` 횟수는 NVM subsystem 전체에서 코드마다 하나로 센다. 어느 컨트롤러의 오류든 합친다.
+ - `[결정]` 시작한 때, 기록한 횟수, 건너뛴 횟수는 리셋과 전원 차단을 넘어 유지한다. 꺼져 있는 동안은 전원 인가 시간이 늘지 않으므로 1시간의 나머지는 다시 켠 뒤에 이어서 잰다.
+-- 이 규칙은 05h에만 적용한다. `[제품]`
++- 이 규칙은 05h에만 적용한다. `[제품]` **[08h(Unsafe Shutdown)](#unsafe-shutdown-08h)에는 적용하지 않는다.** 언제나 기록하고, 횟수를 세지 않으며, 0310h도 남기지 않는다. 0310h에는 대표의 번호가 적히고, 17번째부터의 컨트롤러가 빠지기 때문이다. **확인 필요:** 모든 코드에 적용하던 이전 결정을 바꾼 것이라 제품 담당자의 확인을 기다린다
+ 
+ 예: 코드 01h만 생긴다. 시각은 전원 인가 시간이다.
+ 
+diff -ruN -U1 전/persistent-event-log.md 후/persistent-event-log.md
+--- 전/persistent-event-log.md	2026-12-28 02:01:25.721858078 +0000
++++ 후/persistent-event-log.md	2026-12-28 14:13:08.327733309 +0000
+@@ -26,6 +26,7 @@
+ `[제품]` 여러 컨트롤러에 한꺼번에 걸리는 이벤트는 컨트롤러마다 남기지 않고 **대표 컨트롤러 이름으로 한 번만** 남긴다. 기록하는 쪽이 바뀌면 시각의 기준이 달라져 이벤트끼리 비교할 수 없다. 규격의 권장과 같다. [5.14.1.13]
+ 
+ - `[제품]` 주 전원이 들어온 뒤 **가장 먼저 준비된**(CSTS.RDY가 1이 되는) 컨트롤러가 대표이다. `[결정]` 동시이면 CNTLID가 작은 쪽이다. 관리 전용 컨트롤러도 대표가 될 수 있다.
++- `[제품]` 예외: [Unsafe Shutdown(05h의 코드 08h)](persistent-event-hardware-error.md#unsafe-shutdown-08h)은 대표가 남기지 않는다. 알림을 보내지 않은 컨트롤러마다 그 번호로 남긴다.
+ - `[제품]` 전원이 꺼질 때까지 바꾸지 않는다. 대표가 리셋되거나, 꺼지거나, 셧다운해도 같다. NVM Subsystem Reset과 펌웨어 활성화에서도 유지한다. `[결정]`
+ - `[결정]` 대표가 꺼져 있어도 펌웨어는 대표의 Controller Identifier와 [Timestamp](timestamp.md)로 이벤트를 기록한다. 대표가 다시 켜지기를 기다리지 않는다.
+ - `[결정]` 전원이 들어온 뒤 대표가 정해지기 전에 생긴 이벤트는 순서대로 모아 두었다가, 대표의 RDY를 1로 올리기 직전에 기록한다. 대표가 정해지기 전에 전원이 다시 꺼지면 모아 둔 것을 비휘발성으로 저장하고, 다음에 대표가 정해질 때 먼저 기록한다. 끝나지 않은 그 전원 인가의 Power-on or Reset 이벤트는 만들지 않는다.
+@@ -40,7 +41,8 @@
+ | Firmware Commit, Timestamp Change, Change Namespace, Format NVM Start와 Completion, Set Feature | 명령을 받은 컨트롤러 |
+ | Power-on or Reset | 전원 인가, NVM Subsystem Reset, 여러 컨트롤러가 함께 리셋된 Conventional Reset이면 대표. 하나만 리셋되었으면 그 컨트롤러 |
+ | Sanitize Start와 Completion, Thermal Excursion, 0310h, 0311h | 대표 |
+-| NVM Subsystem Hardware Error | 여러 컨트롤러에 함께 걸리면 대표, 하나에만 걸리면 그 컨트롤러 |
++| NVM Subsystem Hardware Error(08h 제외) | 여러 컨트롤러에 함께 걸리면 대표, 하나에만 걸리면 그 컨트롤러 |
++| NVM Subsystem Hardware Error의 08h(Unsafe Shutdown) | 알림을 보내지 않은 컨트롤러마다 하나씩, 그 컨트롤러 `[제품]` |
+ | Telemetry Log Create | 캡처한 컨트롤러. 원인 하나로 여러 컨트롤러가 함께 캡처했으면 대표 하나만 |
+ | 0312h | 알림을 놓친 컨트롤러 |
+ | 0313h, 0314h, 0315h | 이벤트를 일으킨 명령을 받은 컨트롤러 |
+diff -ruN -U1 전/persistent-event-retention.md 후/persistent-event-retention.md
+--- 전/persistent-event-retention.md	2026-12-28 02:01:25.722368734 +0000
++++ 후/persistent-event-retention.md	2026-12-28 14:13:08.328219996 +0000
+@@ -6,8 +6,8 @@
+ 
+ - **전원을 껐다 켜거나 리셋해도 로그의 내용을 유지한다.** [5.14.1.13] `[결정]` 펌웨어 갱신과 Format NVM으로도 지우지 않는다.
+ - 전원 차단으로 잃는 이벤트를 최소로 한다. 규격의 권장이다. [5.14.1.13]
+-  - `[결정]` 기록한 이벤트와 아직 기록하지 않은 상태(모으는 중인 Set Feature, 생략 횟수, 온도 초과, 놓친 알림 수, [스스로 닫은 스트림 수](stream-lifecycle.md#스스로-닫은-횟수))는 [전원 차단 보호 회로](power-loss-protection.md)로 저장한다.
+-  - `[결정]` 보호 회로가 고장 난 동안에는 이벤트를 바로 매체에 기록한다. 아직 기록하지 않은 상태는 1분마다 저장한다.
++  - `[결정]` 기록한 이벤트와 아직 기록하지 않은 상태(모으는 중인 Set Feature, 생략 횟수, 온도 초과, 놓친 알림 수, [셧다운 알림의 판정](shutdown.md#판정에-쓰는-기록), [스스로 닫은 스트림 수](stream-lifecycle.md#스스로-닫은-횟수))는 [전원 차단 보호 회로](power-loss-protection.md)로 저장한다.
++  - `[결정]` 보호 회로가 고장 난 동안에는 이벤트를 바로 매체에 기록한다. 아직 기록하지 않은 상태는 1분마다 저장한다. 셧다운 알림의 판정은 예외이다. 오래된 값으로 판정하지 않고 [알 수 없음](shutdown.md#판정에-쓰는-기록)으로 한다.
+ - `[결정]` 이벤트 하나는 온전히 남거나 전혀 남지 않는다. 반쯤 기록된 이벤트를 보고하지 않는다.
+ - 지원하는 이벤트는 **일어날 때마다 모두 기록한다.** [5.14.1.13] 줄여서 남기는 것은 [하드웨어 오류](persistent-event-hardware-error.md#잦은-오류-생략), [Set Feature](persistent-event-set-feature.md#잦은-변경-모으기), [온도 초과](persistent-event-types.md#thermal-excursion-0dh), [스스로 닫은 스트림](persistent-event-vendor.md#스스로-닫은-스트림-0313h)(100개마다), [RPMB 쓰기 카운터](persistent-event-vendor.md#rpmb-쓰기-카운터-만료-임박-0314h)(일정하게 늘 때마다)뿐이다.
+ - `[결정]` 이벤트를 기록하느라 I/O를 멈추지 않는다. 매체가 읽기 전용이 되어 기록할 수 없으면 새 이벤트를 버리고 있던 것은 계속 읽게 한다. 단, RPMB 쓰기로 생기는 0314h와 0315h는 [따로 잡아 둔 자리](rpmb.md#매체가-읽기-전용일-때)에 기록하고 버리지 않는다.
+@@ -53,7 +53,7 @@
+ 4. [확정한 네임스페이스 삭제](namespace-management.md#삭제하다가-전원이-끊겼을-때)를 마쳤으면 Change Namespace
+ 5. 끊긴 포맷의 [Format NVM Completion](persistent-event-types.md#끊긴-포맷) `[제품]`
+ 6. **Power-on or Reset**
+-7. 전원 차단 때문에 드러난 하드웨어 오류(예: Unsafe Shutdown)
++7. 전원 차단 때문에 드러난 하드웨어 오류. [Unsafe Shutdown](persistent-event-hardware-error.md#unsafe-shutdown-08h)은 해당하는 컨트롤러마다 하나씩
+ 
+ - 1~5의 Event Timestamp는 일어난 때의 시각을 알면 그 값이다. 모르면 6과 같은 값으로 한다.
+ - 전원이 유지된 리셋에서는 리셋이 끝나는 것을 기다리지 않고 1과 3을 먼저 기록해도 된다. 6보다 앞서면 된다.
+diff -ruN -U1 전/persistent-event-types.md 후/persistent-event-types.md
+--- 전/persistent-event-types.md	2026-12-28 02:48:30.891588306 +0000
++++ 후/persistent-event-types.md	2026-12-28 14:13:08.328558418 +0000
+@@ -95,12 +95,13 @@
+ 
+ | 경우 | 두 값 |
+ |---|---|
+-| 셧다운 알림 없이 전원이 끊김 | 측정한 값 |
++| 직전이 정상 셧다운이 아님 | 측정한 값 |
+ | 직전이 정상 셧다운 | **8바이트 모두 FFh** `[제품]` |
+ | 보조 전원이 모자라거나 고장 나 값을 남기지 못함, 직전 전원 차단이 없음(첫 전원 인가) | 각각 FFFFFFFEh `[결정]`. 정상 셧다운과 구별한다 |
+ | **전원이 유지된 리셋** | 넣지 않는다. VSIL은 0h `[제품]` |
+ 
+ - `[결정]` "정상 셧다운"은 전원이 끊기기 전에 켜져 있던 모든 컨트롤러의 CSTS.SHST가 10b가 된 것이다. 급종료 알림이어도 10b까지 마쳤으면 같다. 하나라도 마치지 못했으면 측정한 값을 넣는다.
++- `[결정]` 이 값은 드라이브 전체의 것이고 header의 Controller Identifier는 대표의 번호이다. 어느 컨트롤러가 알림을 보내지 않았는지는 나타내지 않는다. 그것은 [Unsafe Shutdown(08h)](persistent-event-hardware-error.md#unsafe-shutdown-08h)으로만 알린다. [고객 설명서](controller-id.md#고객-설명서의-번호-표)에도 적는다.
+ - `[결정]` 바이트 순서는 little endian이다. 4 KiB보다 작은 나머지는 올림한다. 측정값의 최댓값은 FFFFFFFDh이다.
+ 
+ ## Change Namespace (06h)
+diff -ruN -U1 전/persistent-event-vendor.md 후/persistent-event-vendor.md
+--- 전/persistent-event-vendor.md	2026-12-28 03:00:01.777421944 +0000
++++ 후/persistent-event-vendor.md	2026-12-28 14:13:08.328862313 +0000
+@@ -47,7 +47,7 @@
+ 
+ | 값의 바이트 | 내용 |
+ |---|---|
+-| 01:00 | NVM Subsystem Hardware Error Event Code |
++| 01:00 | NVM Subsystem Hardware Error Event Code. 08h는 [생략하지 않으므로](persistent-event-hardware-error.md#unsafe-shutdown-08h) 나오지 않는다 |
+ | 03:02 | 예약. 0h |
+ | 07:04 | 건너뛴 횟수. 기록한 16번은 넣지 않는다. `[결정]` FFFFFFFFh에 이르면 더 늘리지 않는다 |
+ 
+diff -ruN -U1 전/shutdown.md 후/shutdown.md
+--- 전/shutdown.md	2026-12-28 02:32:15.858783986 +0000
++++ 후/shutdown.md	2026-12-28 14:13:08.326534797 +0000
+@@ -164,9 +164,51 @@
+ - 전원 차단 뒤의 [위치 정보 복구](power-loss-recovery.md#복구-중에-생기는-일)가 진행 중이면 끝나기를 기다리지 않는다. `[결정]`
+ - CQE를 올린 뒤 남은 할당 해제 작업과 [백그라운드 복구](read-verify.md#백그라운드-복구)는 기다리지 않는다. `[결정]`
+ 
+-## 그 밖의 규칙
++## 알림 없이 전원이 끊긴 컨트롤러 가리기
+ 
+-- 알림을 받지 못하고 전원이 끊기면 SMART / Health Information 로그의 Unsafe Shutdowns를 1 늘린다. EN을 끄는 쓰기에 함께 온 알림도 받은 것으로 친다. [5.14.1.2]
++`[제품]` 여러 서버가 드라이브 하나를 나눠 쓸 때, 고객 지원팀은 로그의 컨트롤러 번호만 보고 종료 절차를 빼먹은 부서에 통보한다. **어떤 로그에서든 "셧다운 알림을 받지 못한 채 전원이 끊겼다"는 항목의 컨트롤러 번호는 실제로 알림을 보내지 않은 컨트롤러의 것이어야 한다.** 절차를 지킨 컨트롤러의 번호는 한 번도 적지 않는다. 앞으로 더하는 로그에도 적용한다.
++
++아래 판정에서 "알림 없음"인 컨트롤러마다 다음 둘을 한다. 나머지 컨트롤러에는 둘 다 하지 않는다.
++
++- 그 컨트롤러의 SMART / Health Information 로그의 [Unsafe Shutdowns](smart-log.md)를 1 늘린다. [5.14.1.2]
++- 그 컨트롤러의 번호로 Persistent Event Log에 [Unsafe Shutdown(08h)](persistent-event-hardware-error.md#unsafe-shutdown-08h)을 하나 남긴다. 대표 컨트롤러의 번호로 남기지 않는다.
++
++### 판정
++
++주 전원이 끊길 때 컨트롤러마다 따로 판정한다. 위에서부터 처음 해당하는 줄을 따른다.
++
++| 전원이 끊길 때의 상태 | 판정 |
++|---|---|
++| 이번에 주 전원이 들어온 뒤 EN이 1이 된 적이 없음 | 대상 아님. **확인 필요:** 쓰지 않는 포트나 꺼 둔 서버의 번호가 적히지 않게 하는 임시 동작이다 |
++| 마지막으로 EN이 0에서 1로 바뀐 때부터 전원이 끊길 때까지 알림을 받음 | 알림 받음 |
++| [Offline](virtualization.md#online과-offline)인 부 컨트롤러 | 알 수 없음 `[결정]`. Offline에서는 레지스터 쓰기를 무시하므로 가상 머신이 알림을 보냈는지 알 수 없다 |
++| 알림을 받았는지 [확인할 수 없음](#판정에-쓰는-기록) | 알 수 없음 `[결정]` |
++| 그 밖 | 알림 없음 |
++
++- "알림 받음"은 SHN을 받은 것으로 정한다. SHST=10b가 되기 전에 전원이 끊겼거나, [캐시를 기록하지 못해](#캐시를-매체에-기록하지-못할-때) CFS가 1이 되었어도 같다. **확인 필요:** 알림만 보내고 완료를 기다리지 않은 컨트롤러를 따로 남길지 제품 담당자의 답을 기다린다. 그 전에는 남기지 않는다.
++- EN을 끄는 쓰기에 함께 온 알림, EN=0일 때 온 알림, EN을 켜는 쓰기에 함께 온 알림도 받은 것으로 친다. SHN=11b는 알림이 아니다. `[결정]`
++- `[결정]` **전원이 끊길 때의 SHST나 CC.SHN 값으로 판정하지 않는다.** 알림과 셧다운을 마친 뒤 EN을 끄거나 다른 서버가 NVM Subsystem Reset을 하면 둘 다 00b로 돌아가, 절차를 지킨 컨트롤러가 잘못 적힌다. 알림을 받았다는 사실을 따로 기억하고, EN이 0에서 1로 바뀔 때만 지운다. 어떤 Controller Level Reset이나 펌웨어 활성화로도 지우지 않는다.
++- `[결정]` 알림 뒤에 다시 활성화했으면 알림을 새로 보내야 한다.
++- **확인 필요:** 드라이브는 자신에게 닿은 알림만 알 수 있다. 서버가 보냈지만 링크가 끊겼거나 리셋 중이어서 닿지 않은 알림은 보내지 않은 것과 구별할 수 없다. 답을 받을 때까지 닿지 않은 알림은 "알림 없음"으로 판정한다.
++
++| 순서 (모두 이번 전원 주기) | 판정 |
++|---|---|
++| 활성화 → 알림 → SHST=10b → 전원 차단 | 알림 받음 |
++| 활성화 → 알림 → SHST=10b → EN=0(SHST=00b) → 전원 차단 | 알림 받음 |
++| 활성화 → 알림 → 다른 서버가 NVM Subsystem Reset → 전원 차단 | 알림 받음 |
++| 활성화 → 알림 → EN=0 → 다시 활성화 → 전원 차단 | 알림 없음 |
++| 활성화 → 알림 없이 EN=0 → 전원 차단 | 알림 없음 |
++| 활성화 → 서버만 꺼짐 → 한참 뒤 드라이브의 전원 차단 | 알림 없음 |
++| 한 번도 활성화하지 않음 → 전원 차단 | 대상 아님 |
++
++### 판정에 쓰는 기록
++
++`[결정]`
++
++- 전원 차단을 감지하면 모든 컨트롤러의 판정을 [전원 차단 보호 회로](power-loss-protection.md)의 전력으로 저장한다. 감지한 뒤 저장하기 직전까지 받은 알림도 받은 것으로 친다. 하드웨어가 받았지만 펌웨어가 아직 처리하지 않은 CC 쓰기도 확인한다.
++- 저장한 기록은 무결성을 확인할 수 있어야 하고, 어느 전원 차단의 것인지 구별할 수 있어야 한다. 이전 전원 주기의 기록을 이번 판정으로 쓰지 않는다.
++- 보호 회로나 펌웨어의 고장으로 저장하지 못했거나, 깨졌거나, 이 규칙이 없던 펌웨어로 동작하다가 전원이 끊겼으면 모든 컨트롤러를 "알 수 없음"으로 한다. 추측해서 채우지 않는다. 빠뜨리는 편이 엉뚱한 번호를 적는 것보다 낫다.
++- 다음에 전원이 들어오면 기록에 따라 횟수를 늘리고 이벤트를 남긴다. 전원 차단 한 번에 컨트롤러마다 많아야 한 번이다. 처리하다가 전원이 다시 끊겨도 빠뜨리거나 두 번 남기지 않는다.
+ 
+ ## 호스트가 지키는 전제 (권장)
+ 
+diff -ruN -U1 전/smart-log.md 후/smart-log.md
+--- 전/smart-log.md	2026-12-28 01:49:17.003646509 +0000
++++ 후/smart-log.md	2026-12-28 14:13:08.326924168 +0000
+@@ -24,7 +24,7 @@
+ | 111:96 | Controller Busy Time | 컨트롤러 | I/O 명령을 하나라도 처리하던 시간(분). Tail Doorbell로 제출된 때부터 CQE를 올린 때까지이며, 겹친 시간은 한 번만 센다 |
+ | 127:112 | Power Cycles | 전체 | 전원 주기의 수 |
+ | 143:128 | Power On Hours | 전체 | 전원이 들어온 시간. `[결정]` non-operational power state에 있던 시간도 넣는다 |
+-| 159:144 | Unsafe Shutdowns | 컨트롤러 | [셧다운 알림을 받지 못하고](shutdown.md) 전원이 끊긴 수 |
++| 159:144 | Unsafe Shutdowns | 컨트롤러 | 셧다운 알림을 받지 못하고 전원이 끊긴 수. [shutdown.md의 판정](shutdown.md#알림-없이-전원이-끊긴-컨트롤러-가리기)에서 "알림 없음"일 때만 늘린다 |
+ | 175:160 | Media and Data Integrity Errors | 전체 | 되살리지 못한 데이터 무결성 오류(정정할 수 없는 ECC, CRC, LBA 태그 불일치)의 수. [아래](#media-and-data-integrity-errors) |
+ | 191:176 | Number of Error Information Log Entries | 컨트롤러 | 지금까지 만든 [Error Information 항목](error-information-log.md)의 수. 로그를 지워도 줄지 않는다 |
+ | 195:192 | Warning Composite Temperature Time | 전체 | 종합 온도가 WCTEMP 이상 CCTEMP 미만인 채 동작한 시간(분). WCTEMP나 CCTEMP가 0h이면 0h |

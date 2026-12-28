@@ -1,0 +1,129 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 14:11:21.674129341 +0000
+@@ -144,8 +144,8 @@
+ | [interrupt-mask.md](interrupt-mask.md) | INTMS, INTMC, MSI-X를 쓸 때의 잘못된 쓰기 |
+ | [interrupts.md](interrupts.md) | 핀과 MSI의 인터럽트 조건, 병합(FID 08h, 09h), 매체 오류를 바로 알리기, 큐가 없어진 vector의 CD 되돌리기, 가벼운 부하에서 바로 보내기, MSI-X의 밀린 인터럽트 순서, 한 번 더 보내기 |
+ | [boot-partition.md](boot-partition.md) | BPINFO, BPRSEL, BPMBL, Boot Partition 읽기, 읽다가 실패했을 때의 버퍼 |
+-| [cmb-registers.md](cmb-registers.md) | CMBLOC, CMBSZ, CMBMSC, CMBSTS, CMB 주소, 켠 뒤의 내용 |
+-| [cmb-use.md](cmb-use.md) | 큐, PRP List/SGL, 데이터를 CMB에 둘 때의 조건, 처리 중의 주소 변경, 메모리 오류 |
++| [cmb-registers.md](cmb-registers.md) | CMBLOC, CMBSZ, CMBMSC, CMBSTS, CMB 주소, 크기의 기준(가장 긴 Write 512개), 켠 뒤의 내용 |
++| [cmb-use.md](cmb-use.md) | 큐, PRP List/SGL, 데이터를 CMB에 둘 때의 조건, 처리 중의 주소 변경, 메모리 오류, GPU가 CMB에 데이터를 써 두는 구성 |
+ | [pmr-registers.md](pmr-registers.md) | PMRCAP 등 PMR 레지스터, PMR 주소, 명령에서 PMR을 쓰는 조건 |
+ | [pmr-operation.md](pmr-operation.md) | PMR 켜고 끄기, 저장과 복원, 탄력 버퍼와 write barrier, 영속의 기준 |
+ | [pci-header.md](pci-header.md) | PCI 헤더(CMD, STS, Class Code, BAR, BIST 등), capability 목록, PCI Power Management |
+diff -ruN -U1 전/cmb-registers.md 후/cmb-registers.md
+--- 전/cmb-registers.md	2026-12-27 23:16:41.018361028 +0000
++++ 후/cmb-registers.md	2026-12-28 14:11:21.672049892 +0000
+@@ -13,7 +13,7 @@
+ 
+ ## 지원 범위
+ 
+-- CMB를 지원하고 CAP.CMBS를 1로 보고한다. [3.1.1] 따라서 CMBMSC와 CMBSTS는 반드시 구현한다. [3.1.16, 3.1.17] CMB를 지원하는 것은 `[제품]`, 크기와 용도는 `[결정]`이다.
++- CMB를 지원하고 CAP.CMBS를 1로 보고한다. [3.1.1] 따라서 CMBMSC와 CMBSTS는 반드시 구현한다. [3.1.16, 3.1.17] CMB를 지원하는 것과 크기는 `[제품]`([아래](#크기의-기준)), 용도는 `[결정]`이다.
+ - `[결정]` CMB는 컨트롤러마다 따로 있다. 한 컨트롤러의 설정이나 오류가 다른 컨트롤러의 CMB에 영향을 주지 않는다.
+ - 지원하지 않는 모델이 생기면 CAP.CMBS=0, CMBSZ=0h이고 CMBLOC, CMBMSC, CMBSTS는 예약이다. [3.1.11, 3.1.12, 3.1.16, 3.1.17]
+ 
+@@ -41,7 +41,7 @@
+ 
+ | 비트 | 필드 | 값 | 의미 |
+ |---|---|---|---|
+-| 31:12 | SZ | `[결정]` 40h (64 MiB) | 크기. SZU 단위 |
++| 31:12 | SZ | `[제품]` 104h (260 MiB) **확인 필요** | 크기. SZU 단위. [크기의 기준](#크기의-기준) |
+ | 11:08 | SZU | `[결정]` 2h | 0h 4 KiB, 1h 64 KiB, 2h 1 MiB, 3h 16 MiB, 4h 256 MiB, 5h 4 GiB, 6h 64 GiB |
+ | 07:05 | 예약 | 000b | |
+ | 04 | WDS | `[결정]` 1 | 호스트 → 컨트롤러 명령(Write 등)의 데이터와 메타데이터를 CMB에 둘 수 있음 |
+@@ -50,11 +50,35 @@
+ | 01 | CQS | `[결정]` 0 | Admin과 I/O Completion Queue를 CMB에 둘 수 있음 |
+ | 00 | SQS | `[결정]` 1 | Admin과 I/O Submission Queue를 CMB에 둘 수 있음 |
+ 
+-- 따라서 CRE=1일 때 CMBLOC은 00000002h, CMBSZ는 0004021Dh로 읽힌다.
++- 따라서 CRE=1일 때 CMBLOC은 00000002h, CMBSZ는 0010421Dh로 읽힌다. (SZ가 바뀌면 이 값도 바뀐다)
+ - OFST + SZ가 BAR의 길이를 넘으면 호스트가 쓸 수 있는 크기는 BAR의 길이로 제한된다. [3.1.12] `[결정]` 우리 제품은 넘지 않게 구성한다.
++- `[결정]` BAR2/BAR3의 크기는 CMB를 담는 가장 작은 2의 거듭제곱이다. 260 MiB이면 512 MiB이다. CMB 뒤의 나머지(OFST + SZ부터 BAR 끝까지)는 CRE=0일 때의 CMB와 같이 읽으면 FFh, 쓰면 버린다. BAR의 다른 속성은 [pci-header.md](pci-header.md#헤더의-값)에 있다.
+ - BAR가 지정하는 주소와 CMB에 할당한 주소 영역은 4 KiB로 정렬한다. 8 KiB 정렬이 권장된다. [3.1.11, 4.7]
+ - PCI Express로 들어오는 CMB 접근은 최대 payload 크기까지의 burst, byte enable, 임의의 바이트 정렬을 모두 지원한다. [4.7]
+ 
++## 크기의 기준
++
++`[제품]` GPU 서버가 호스트 메모리를 거치지 않고 학습 체크포인트를 저장하는 구성을 지원한다(requests/new.md). GPU가 CMB에 데이터를 직접 써 두고, Write 명령의 데이터 포인터가 그 CMB 주소를 가리킨다. 큐는 호스트 메모리에 둔다. 호스트가 이렇게 쓸 때 지킬 일은 [cmb-use.md](cmb-use.md#gpu가-cmb에-데이터를-써-두는-구성)에 있다.
++
++**CMB 하나의 크기는 그 컨트롤러가 받아 주는 가장 긴 Write 512개의 데이터를 한꺼번에 담을 수 있어야 한다.**
++
++- "받아 주는 가장 긴 Write"는 그 컨트롤러가 [지금 검사에 쓰는 MDTS](data-pointer-check.md#전송과의-순서)를 넘지 않는 Write 가운데, CMB에 두어야 하는 바이트가 가장 많은 것이다. 지원하는 [LBA 형식](identify-namespace.md#lba-형식-바이트-191128) 모두에서 따진다.
++- 메타데이터를 따로 보내는 형식(FLBAS 비트 4=0)은 MDTS의 전송 길이에 메타데이터가 들어가지 않지만, CDMMMS=0이므로 데이터가 CMB에 있으면 메타데이터도 CMB에 있어야 한다([cmb-use.md](cmb-use.md#사용-조건)). 그래서 메타데이터도 센다. **확인 필요** (질문 2)
++- 현재 값으로 계산하면 다음과 같다.
++
++| LBA 형식 | MDTS 512 KiB인 Write의 데이터 | 따로 보내는 메타데이터 | 합 |
++|---|---|---|---|
++| 512 + 0 | 512 KiB | 0 | 512 KiB |
++| 512 + 8, 이어 붙임 | 512 KiB(메타데이터 포함) | 0 | 512 KiB |
++| 512 + 8, 따로 보냄 | 512 KiB (1,024블록) | 8 KiB | **520 KiB** |
++| 4096 + 8, 따로 보냄 | 512 KiB (128블록) | 1 KiB | 513 KiB |
++
++  따라서 520 KiB × 512 = 260 MiB이고, SZU=2h(1 MiB)로 SZ=104h이다. 메타데이터를 세지 않기로 하면 256 MiB(SZ=100h)이다.
++- 512는 제품 담당자가 준 수이다. 컨트롤러가 512개를 동시에 처리해야 한다는 뜻은 아니다. 호스트가 데이터를 CMB에 써 두고 제출한, 완료되지 않은 Write가 512개까지 있을 수 있다는 뜻이다. 그 데이터를 CMB에 둘 공간만 보장한다. **확인 필요** (질문 1: 컨트롤러 하나마다의 수인지)
++- 크기는 바이트로만 맞춘다. 호스트가 CMB 안에 버퍼를 어떻게 나누어 두는지는 호스트가 정한다. 컨트롤러는 CMB의 일부를 자기 용도로 떼어 두지 않는다. `[결정]`
++- CMB를 두는 모든 컨트롤러가 이 기준을 지킨다. CMB는 [컨트롤러마다 따로](#지원-범위) 있으므로 CMB를 두는 컨트롤러가 N개이면 컨트롤러 DRAM에 260 MiB × N을 따로 잡아 두어야 하며, 쓰기 캐시 등 다른 용도와 나누어 쓰지 않는다. `[결정]` 관리 전용 컨트롤러와 [부 컨트롤러](secondary-controllers.md)는 CMB를 두지 않는다. **확인 필요** (질문 3, 4)
++- MDTS나 지원하는 LBA 형식을 바꾸는 모델이나 펌웨어는 이 기준으로 CMB 크기를 다시 계산한다. `[결정]` BAR 크기는 호스트가 장치를 다시 열거할 때만 바뀌므로, 계산한 CMB 크기가 지금과 다른 펌웨어는 리셋 없이 활성화하지 않고 [예전 값대로 동작할 수 없는 펌웨어](identify-controller.md#리셋-없이-펌웨어를-활성화했을-때)와 같은 상태로 완료한다. Controller Reset이나 Function Level Reset만으로 그런 펌웨어의 새 MDTS를 쓰기 시작하면 안 된다.
++
+ ## CMBMSC (50h, 64비트)
+ 
+ [3.1.16]
+diff -ruN -U1 전/cmb-use.md 후/cmb-use.md
+--- 전/cmb-use.md	2026-12-28 03:05:42.703376445 +0000
++++ 후/cmb-use.md	2026-12-28 14:11:21.673767647 +0000
+@@ -116,3 +116,17 @@
+ 
+ - 명령에 필요한 CMB 쓰기를 모두 보낸 뒤에 SQ Tail Doorbell을 쓴다. [4.7]
+ - SQ Tail Doorbell에 쓰는 Memory Write Request에는 Relaxed Ordering 비트를 1로 하지 않는다. 앞선 CMB 쓰기가 먼저 끝나게 하기 위해서다. [4.7] 컨트롤러는 Doorbell 쓰기를 앞서 도착한 CMB 쓰기보다 먼저 처리하지 않는다. `[결정]`
++
++## GPU가 CMB에 데이터를 써 두는 구성
++
++[CMB 크기](cmb-registers.md#크기의-기준)를 정한 이유인 구성이다. GPU가 PCI Express로 CMB에 데이터를 직접 쓰고, 호스트 메모리의 Submission Queue로 Write를 제출해 데이터 포인터가 그 CMB 주소를 가리키게 한다. Completion Queue도 호스트 메모리에 있다. 컨트롤러가 따로 하는 일은 없고, 위의 규칙이 그대로 적용된다. `[결정]`
++
++호스트(와 GPU)가 지키는 전제 (권장)
++
++- GPU가 PCI Express로 쓰는 주소는 PCI Express 주소 범위(BAR2 + CMBLOC.OFST)이고, Write의 PRP와 SGL에 적는 주소는 컨트롤러 주소 범위(CMBMSC.CBA)이다. 둘은 [시작 주소가 다를 수 있다](cmb-registers.md#주소-범위-두-가지). 보통은 CBA를 BAR2 주소와 같게 둔다.
++- 데이터를 CMB에 둔 Write는 메타데이터를 따로 보내는 형식이면 메타데이터도 CMB에 둔다(CDMMMS=0).
++- PRP List와 SGL은 호스트 메모리에 둔다. Submission Queue가 호스트 메모리에 있으므로 CMB에 두면 InvalidCmbUse이다(CDPCILS=0).
++- 데이터를 다 쓴 뒤에 SQ Tail Doorbell을 쓴다. GPU가 쓴 데이터와 Doorbell을 쓰는 쪽이 다르면, 그 데이터가 CMB에 도착한 것을 확인한 뒤에 Doorbell을 쓴다. 컨트롤러는 Doorbell보다 [먼저 도착한](#호스트가-지키는-전제) CMB 쓰기만 보장한다.
++- Write의 CQE를 받기 전에는 그 데이터가 있는 CMB 위치를 다시 쓰지 않는다.
++- 한 컨트롤러에 완료되지 않은 CMB Write를 512개보다 많이 두거나, MDTS를 넘는 Write를 보내면 CMB 공간이 모자랄 수 있다. 큐 하나는 1,023개까지 담을 수 있으므로(MQES) 큐 수와 관계없이 512개를 걸어 둘 수 있다.
++- CMB 범위를 바꾸거나 컨트롤러를 리셋하면 [처리 중인 Write가 실패하고](#처리-중에-cmb-범위가-바뀔-때) CMB를 [비운다](cmb-registers.md#켠-뒤-쓰지-않은-위치-읽기). 실패한 Write는 데이터를 다시 써서 보낸다.
+diff -ruN -U1 전/data-pointer-check.md 후/data-pointer-check.md
+--- 전/data-pointer-check.md	2026-12-28 01:44:08.809805625 +0000
++++ 후/data-pointer-check.md	2026-12-28 14:11:21.672909824 +0000
+@@ -33,7 +33,7 @@
+ - 매체, 할당 상태, Feature 값을 바꾸는 명령은 바꾸기 전에 데이터 포인터 전체를 검사한다. ([cmb-use.md](cmb-use.md#조건을-어겼을-때)와 같다)
+ - 호스트로 보내는 명령은 목록을 다 검사하기 전에 전송을 시작해도 된다. 전송 중에 포인터 오류를 찾으면 더 전송하지 않고 그 오류로 중단한다. LBA 범위 오류가 있는 명령은 전송하지 않는다.
+ - 목록을 읽기 전에 명령의 전송 길이가 최대 전송 크기(Identify Controller의 MDTS)를 넘는지 검사하고, 넘으면 Invalid Field in Command로 중단한다. [5.15.2.2] 읽을 목록의 길이를 한정하기 위해서다.
+-- MDTS는 7h로 보고한다. [부 컨트롤러](secondary-controllers.md#최대-전송-크기)는 6h(256 KiB)이다. `[제품]` 단위가 CAP.MPSMIN(4 KiB)이므로 512 KiB이다. [5.15.2.2] 4 KiB 조각으로 된 최대 전송도 129개면 되므로 [SGL 서술자 한도](sgl.md#서술자-수-제한)에 걸리지 않는다. 512 KiB(부 컨트롤러는 256 KiB)까지는 허용하고 넘으면 중단한다.
++- MDTS는 7h로 보고한다. [부 컨트롤러](secondary-controllers.md#최대-전송-크기)는 6h(256 KiB)이다. `[제품]` 단위가 CAP.MPSMIN(4 KiB)이므로 512 KiB이다. [5.15.2.2] 4 KiB 조각으로 된 최대 전송도 129개면 되므로 [SGL 서술자 한도](sgl.md#서술자-수-제한)에 걸리지 않는다. 512 KiB(부 컨트롤러는 256 KiB)까지는 허용하고 넘으면 중단한다. MDTS를 바꾸면 [CMB 크기의 기준](cmb-registers.md#크기의-기준)도 다시 따진다.
+ - 전송 길이에는 논리 블록에 이어 붙인 메타데이터도 넣는다. 호스트로 보내는 명령에서는 [Bit Bucket](sgl.md#bit-bucket)의 길이도 넣고, 호스트에서 가져오는 명령에서는 넣지 않는다. [5.15.2.2]
+ - 호스트 메모리와 데이터를 주고받지 않는 명령(Verify, Write Uncorrectable, Write Zeroes)에는 적용하지 않는다. [5.15.2.2]
+ 
+diff -ruN -U1 전/identify-controller.md 후/identify-controller.md
+--- 전/identify-controller.md	2026-12-28 03:00:01.774210161 +0000
++++ 후/identify-controller.md	2026-12-28 14:11:21.672558336 +0000
+@@ -182,7 +182,7 @@
+ 
+ - **다음 리셋 전까지** 바이트 3071:0을 활성화하기 전의 값으로 보고한다. 새 값이 더 크든 작든 같다. FR과 UNVMCAP만 예외이며 현재 값이다. 공급사 고유 영역도 [현재 값](identify-vendor-fields.md)이다. `[결정]`
+ - 보고만이 아니라 동작도 예전 값을 따른다. 예: MDTS가 512 KiB에서 256 KiB로 줄어든 펌웨어도 리셋 전까지 512 KiB 명령을 처리한다. 반대로 늘어났으면 리셋 전까지 예전 한도로 검사한다. `[제품]`
+-- `[결정]` 새 펌웨어가 예전 값대로 동작할 수 없으면 리셋 없이 활성화하지 않는다. [Firmware Activation Requires Conventional Reset](firmware-update.md#바로-활성화하기-ca011b)으로 완료한다. 포트가 둘 이상인 제품은 한 포트의 Conventional Reset으로 나머지 컨트롤러가 리셋되지 않으므로 Firmware Activation Requires NVM Subsystem Reset으로 한다.
++- `[결정]` 새 펌웨어가 예전 값대로 동작할 수 없으면 리셋 없이 활성화하지 않는다. [CMB 크기](cmb-registers.md#크기의-기준)가 달라지는 펌웨어도 여기에 든다. [Firmware Activation Requires Conventional Reset](firmware-update.md#바로-활성화하기-ca011b)으로 완료한다. 포트가 둘 이상인 제품은 한 포트의 Conventional Reset으로 나머지 컨트롤러가 리셋되지 않으므로 Firmware Activation Requires NVM Subsystem Reset으로 한다.
+ - `[결정]` 다른 컨트롤러의 리셋으로 펌웨어가 바뀐, 자기는 리셋되지 않은 컨트롤러에도 똑같이 적용한다. 새 펌웨어가 예전 값대로 동작할 수 없으면 CA=001b, 010b도 Successful Completion 대신 Firmware Activation Requires NVM Subsystem Reset으로 완료해, 모든 컨트롤러가 함께 리셋될 때만 활성화한다.
+ - "다음 리셋"과 여러 번 활성화했을 때의 기준은 [지원 명령 로그](commands-supported-log.md#리셋-없이-펌웨어를-활성화했을-때)와 같다. 컨트롤러마다 자기에게 일어난 Controller Level Reset이다. `[제품]`
+ 
+diff -ruN -U1 전/pci-header.md 후/pci-header.md
+--- 전/pci-header.md	2026-12-28 00:56:56.445341378 +0000
++++ 후/pci-header.md	2026-12-28 14:11:21.673086244 +0000
+@@ -27,7 +27,7 @@
+ | 0Eh | HTYPE | RO | HL=00h. MFD는 장치에 Function이 둘 이상이면 1 [2.1.8] |
+ | 0Fh | BIST | RO | `[결정]` 구현하지 않는다. 전체가 읽기 전용 0h [2.1.9] |
+ | 10h, 14h | BAR0/BAR1 (MLBAR/MUBAR) | | 컨트롤러 레지스터와 MSI-X 표. TP=10b(64비트 주소), PF=0, RTE=0 `[결정]` [2.1.10, 2.1.11] |
+-| 18h, 1Ch | BAR2/BAR3 | | [CMB](cmb-registers.md). 메모리 공간이며 Index/Data Pair로 쓰지 않는다 [2.1.12] |
++| 18h, 1Ch | BAR2/BAR3 | | [CMB](cmb-registers.md). 메모리 공간이며 Index/Data Pair로 쓰지 않는다 [2.1.12]. 크기는 [CMB를 담는 가장 작은 2의 거듭제곱](cmb-registers.md#cmbloc-38h과-cmbsz-3ch)(지금 512 MiB). `[결정]` TP=10b(64비트 주소), PF=1. 4 GiB 아래 주소 창에 넣지 않아도 되게 해 큰 CMB를 GPU 서버에서 배치할 수 있게 한다. CMB는 읽어도 내용이나 상태가 바뀌지 않고 쓰기를 합쳐도 결과가 같으므로 prefetchable 조건을 만족한다. 그러려면 CMB 읽기가 상태를 바꾸지 않는다는 성질을 유지해야 한다(예: 막힌 페이지는 [쓰기로만](cmb-use.md#막힌-페이지-풀기) 푼다) |
+ | 20h, 24h | BAR4/BAR5 | | [PMR](pmr-registers.md). 전체를 PMR이 차지한다 |
+ | 28h | CCPTR | RO | 0h [2.1.16] |
+ | 2Ch | SSID, SSVID | RO | [아래](#식별자) [2.1.17] |

@@ -1,0 +1,143 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 11:24:50.720470681 +0000
+@@ -21,7 +21,7 @@
+ | [autonomous-power-state.md](autonomous-power-state.md) | 자율 전원 상태 전환(APST, FID 0Ch)의 전환 표, 유휴 시간 재기, 설정을 바꾼 뒤 다시 재기 |
+ | [controller-id.md](controller-id.md) | 컨트롤러 번호(CNTLID)에 포트와 Function 번호 넣기 |
+ | [virtualization.md](virtualization.md) | SR-IOV와 주 컨트롤러, 큐와 vector의 배정(큐는 4개씩), Virtualization Management 명령, 부 컨트롤러의 Online과 Offline, 치명적 오류가 나도 자원을 빼지 않기 |
+-| [secondary-controllers.md](secondary-controllers.md) | 부 컨트롤러의 최대 전송 크기(256 KiB), 지원하지 않는 명령과 기능, Sanitize |
++| [secondary-controllers.md](secondary-controllers.md) | 부 컨트롤러의 최대 전송 크기(256 KiB), 지원하지 않는 명령과 기능, 자기에게만 연결된 네임스페이스의 Format NVM, Sanitize |
+ | [secondary-offline.md](secondary-offline.md) | 하이퍼바이저가 부 컨트롤러를 Offline으로 내릴 때 가져온 쓰기를 매체에 기록하기, 저장된 Feature 값 지우기, 다른 이유로 Offline이 될 때와의 차이 |
+ | [secondary-write-share.md](secondary-write-share.md) | 부 컨트롤러 사이의 쓰기 처리량을 큐 자원 수에 비례해 나누기 |
+ | [secondary-allocation-log.md](secondary-allocation-log.md) | 주 컨트롤러가 리셋되기 전에 부 컨트롤러마다 배정되어 있던 자원의 기록(로그 D3h) |
+diff -ruN -U1 전/admin-commands.md 후/admin-commands.md
+--- 전/admin-commands.md	2026-12-28 02:46:18.220395229 +0000
++++ 후/admin-commands.md	2026-12-28 11:24:49.316470597 +0000
+@@ -18,7 +18,7 @@
+ | 8 | Doorbell Buffer Config | I/O 컨트롤러 1 `[제품]`, 관리 전용 컨트롤러 0 | [doorbell-buffer-config.md](doorbell-buffer-config.md) |
+ | 9 | Get LBA Status | I/O 컨트롤러 1 `[결정]`, 관리 전용 컨트롤러 0 | [get-lba-status.md](get-lba-status.md) |
+ 
+-- [부 컨트롤러](secondary-controllers.md#지원하지-않는-명령)는 비트 1, 2, 3 `[제품]`과 비트 4, 7 `[결정]`을 0으로 보고하고 그 명령들을 지원하지 않는다. 비트 5도 [0이다](directives.md#지원). `[결정]`
++- [부 컨트롤러](secondary-controllers.md#지원하지-않는-명령)는 비트 2, 3 `[제품]`과 비트 4, 7 `[결정]`을 0으로 보고하고 그 명령들을 지원하지 않는다. 비트 5도 [0이다](directives.md#지원). `[결정]` 비트 1은 1이며 [Format NVM을 범위를 좁혀 지원한다](secondary-controllers.md#format-nvm). `[제품]`
+ - 나머지 Identify Controller 필드는 [identify-controller.md](identify-controller.md)에 있다.
+ 
+ ## I/O 큐의 상태와 무관하게 처리하기
+diff -ruN -U1 전/format-nvm.md 후/format-nvm.md
+--- 전/format-nvm.md	2026-12-28 02:33:57.464411113 +0000
++++ 후/format-nvm.md	2026-12-28 11:24:46.764470445 +0000
+@@ -4,7 +4,7 @@
+ 
+ ## 지원
+ 
+-- OACS 비트 1을 1로 보고한다. 부 컨트롤러는 [지원하지 않는다](secondary-controllers.md#지원하지-않는-명령). `[제품]`
++- OACS 비트 1을 1로 보고한다. [부 컨트롤러](secondary-controllers.md#format-nvm)도 지원하되, 포맷할 수 있는 네임스페이스가 좁다. `[제품]`
+ - FNA의 값은 [identify-controller.md](identify-controller.md#fna-바이트-524)에 있다. 비트 0과 1은 0이다. `[결정]`
+ - 포맷은 NVM subsystem에서 [한 번에 하나만](namespace-management.md#명령) 한다. 뒤에 온 명령은 앞의 것이 끝난 뒤 검사한다. `[결정]`
+ 
+@@ -45,6 +45,7 @@
+ | 0 (우리 제품) | 명령을 받은 컨트롤러에 연결된 네임스페이스가 없음 |
+ | 1 | NVM subsystem에 네임스페이스가 없음 |
+ 
++- 부 컨트롤러는 위 표와 달리 **자기에게만 연결된 네임스페이스만** 포맷할 수 있다. [secondary-controllers.md](secondary-controllers.md#포맷할-수-있는-네임스페이스)를 따른다. `[제품]` **확인 필요**
+ - 관리 전용 컨트롤러에는 [네임스페이스를 연결할 수 없으므로](controller-types.md#종류) FFFFFFFFh는 언제나 아무것도 포맷하지 않고 성공한다. 이 컨트롤러에서는 NSID를 하나씩 지정해야 한다.
+ - `[결정]` 대상은 [검사](#검사-순서)를 통과한 때의 네임스페이스로 정한다. 그 뒤의 연결과 분리로 늘거나 줄지 않는다. 연결과 분리 자체는 평소대로 처리한다.
+ - `[결정]` 대상이 없어 성공한 명령은 이벤트를 남기지 않고 포맷된 횟수도 바꾸지 않는다.
+@@ -58,6 +59,7 @@
+ | 1 | opcode, CID, sanitize 제한 | [Admin 명령의 공통 검사](reserved-fields.md#admin-명령의-예약된-비트) |
+ | 2 | NSID가 0h이거나, FFFFFFFFh가 아니면서 NN보다 큼 | Invalid Namespace or Format [6.1.5] |
+ | 2 | 할당되지 않은 NSID | Invalid Field in Command [6.1.5] |
++| 2 | 부 컨트롤러이고, 대상 가운데 [그 부 컨트롤러에만 연결되지 않은 것](secondary-controllers.md#포맷할-수-있는-네임스페이스)이 있음 | Invalid Field in Command `[제품]` **확인 필요** |
+ | 3 | 예약된 비트가 0이 아님 | Invalid Field in Command `[제품]` |
+ | 4 | SES나 PI가 예약 값, 또는 지원하지 않는 SES | Invalid Field in Command |
+ | 5 | LBAF가 NLBAF보다 큼 | Invalid Format [5.23.1] |
+diff -ruN -U1 전/namespace-attachment.md 후/namespace-attachment.md
+--- 전/namespace-attachment.md	2026-12-28 02:46:18.218763191 +0000
++++ 후/namespace-attachment.md	2026-12-28 11:25:03.292471428 +0000
+@@ -36,6 +36,7 @@
+ 
+ - 연결할 컨트롤러가 쓰기 캐시를 껐으면 [write-cache.md](write-cache.md#캐시를-끌-때)의 1, 2단계를 마친 뒤 연결한다.
+ - 연결되면 그 컨트롤러에서 NSID가 active가 된다. [6.1.4]
++- 부 컨트롤러가 보낸 Format NVM의 대상을 다른 컨트롤러에 연결하는 명령은 [그 포맷 명령이 끝난 뒤](secondary-controllers.md#포맷-중의-연결) 처리한다. `[결정]`
+ - 같은 호스트의 다른 컨트롤러에서 Streams를 켜 두었으면 [그 상태를 함께 쓴다](directives.md#켜짐-상태). [9.2.2.1] 분리로 그 호스트의 마지막 컨트롤러가 빠지면 [꺼진다](directives.md#상태가-없어지는-때). `[결정]`
+ 
+ ## 분리할 때 I/O 마치기
+diff -ruN -U1 전/secondary-controllers.md 후/secondary-controllers.md
+--- 전/secondary-controllers.md	2026-12-28 02:38:48.582636053 +0000
++++ 후/secondary-controllers.md	2026-12-28 11:24:41.463581292 +0000
+@@ -11,7 +11,8 @@
+ | CMIC 비트 2 | 1 | Virtual Function이다 [5.15.2.2] |
+ | MDTS | 6h | [아래](#최대-전송-크기) `[제품]` |
+ | CTRATT 비트 7, ANACAP 비트 7 | 0 | Namespace Management를 지원하지 않으면 반드시 0이다 [5.15.2.2] |
+-| OACS 비트 1, 2, 3 | 0 | [아래](#지원하지-않는-명령) `[제품]` |
++| OACS 비트 1 | 1 | [Format NVM을 지원한다](#format-nvm) `[제품]` |
++| OACS 비트 2, 3 | 0 | [아래](#지원하지-않는-명령) `[제품]` |
+ | OACS 비트 4, 7 | 0 | 비트 4는 [아래](#막는-다른-기능) `[결정]`. 비트 7은 주 컨트롤러만 지원한다 [5.22] |
+ | OACS 비트 5 | 0 `[결정]` | [Directive](directives.md#지원)를 지원하면 가상 머신 하나가 다른 가상 머신의 Streams까지 끌 수 있다 |
+ | EDSTT, DSTO | 0h | Device Self-test를 지원하지 않으면 예약이다 [5.15.2.2] |
+@@ -33,11 +34,10 @@
+ 
+ ## 지원하지 않는 명령
+ 
+-`[제품]` 가상 머신 하나가 펌웨어나 네임스페이스를 바꿔 옆 가상 머신에 영향을 주지 못하게 한다. 규격도 드라이브 전체에 영향을 주는 동작은 주 컨트롤러만 지원하기를 권장한다. [7.14, 8.5]
++`[제품]` 가상 머신 하나가 펌웨어나 네임스페이스 구성을 바꿔 옆 가상 머신에 영향을 주지 못하게 한다. Format NVM은 [범위를 좁혀 지원한다](#format-nvm). 규격도 드라이브 전체에 영향을 주는 동작은 주 컨트롤러만 지원하기를 권장한다. [7.14, 8.5]
+ 
+ | 명령 | OACS |
+ |---|---|
+-| Format NVM `[제품]` | 비트 1 = 0 |
+ | Firmware Image Download, Firmware Commit `[제품]` | 비트 2 = 0 |
+ | Namespace Management, Namespace Attachment `[제품]` | 비트 3 = 0 |
+ | Device Self-test `[결정]` | 비트 4 = 0 |
+@@ -51,6 +51,53 @@
+ - Namespace Management를 지원하지 않으므로 Identify CNS 00h에 NSID=FFFFFFFFh가 오면 [Invalid Namespace or Format으로 중단한다](identify.md#nsid-검사). [5.15.2.1]
+ - 다른 컨트롤러가 이 명령들을 실행해서 생기는 이벤트([네임스페이스 변경](namespace-change-notice.md), Firmware Activation Starting 등)는 부 컨트롤러도 보낸다. `[결정]`
+ 
++## Format NVM
++
++`[제품]` 백업 어플라이언스를 가상 머신으로 돌리는 고객이 보관 기한이 지난 네임스페이스를 가상 머신 안에서 바로 포맷할 수 있게 한다. 호스트 관리자에게 맡기면 한 건에 하루쯤 걸린다. 예전에는 부 컨트롤러가 Format NVM을 지원하지 않았으나 이 요청으로 바꿨다.
++
++- `[제품]` 부 컨트롤러도 [Format NVM](format-nvm.md)을 지원하고 OACS 비트 1을 1로 보고한다. [지원 명령 로그](commands-supported-log.md#명령별-값)의 Format NVM도 다른 I/O 컨트롤러와 같은 값(CSUPP=1)이다.
++- **확인 필요** 연결된 네임스페이스가 있는지와 관계없이 모든 부 컨트롤러가 늘 지원하는 것으로 임시로 정한다. OACS와 지원 명령 로그는 컨트롤러의 능력이므로 연결과 분리에 따라 바꾸지 않는다. 연결된 네임스페이스가 없으면 아래 범위 규칙 때문에 포맷할 대상이 없을 뿐이다.
++- 명령의 필드, 검사, I/O 기다리기, 지우는 방법, 실패, 진행률은 다른 I/O 컨트롤러와 같다. 다른 것은 아래의 범위뿐이다.
++- 이미 출하한 제품은 SR-IOV capability가 없으므로 [적용할 부 컨트롤러가 없다](virtualization.md#구성).
++
++### 포맷할 수 있는 네임스페이스
++
++규격(FNA 비트 0=0)으로는 명령을 받은 컨트롤러에 [연결되지 않은 네임스페이스도 NSID로 지정해 포맷할 수 있다](format-nvm.md#범위). 부 컨트롤러에서 그대로 두면 가상 머신 하나가 NSID만 알면 다른 가상 머신이나 호스트의 데이터를 지울 수 있다.
++
++**확인 필요** 임시로 다음과 같이 범위를 좁힌다. `[제품]`
++
++| 대상 네임스페이스 | 부 컨트롤러의 Format NVM |
++|---|---|
++| 이 부 컨트롤러에만 연결됨 | 포맷한다 |
++| 이 부 컨트롤러와 다른 컨트롤러(주 컨트롤러, 다른 부 컨트롤러)에 함께 연결됨 | 거절한다 |
++| 이 부 컨트롤러에 연결되지 않음(할당은 됨) | 거절한다 |
++
++- 거절은 [할당되지 않은 NSID](format-nvm.md#검사-순서)와 같은 Invalid Field in Command로 한다. `[결정]` 가상 머신에게 다른 네임스페이스가 있다는 사실을 드러내지 않는다. 어느 네임스페이스도 바꾸지 않는다.
++- NSID=FFFFFFFFh이면 이 부 컨트롤러에 연결된 모든 네임스페이스가 대상이며, 그 가운데 **하나라도** 다른 컨트롤러에 함께 연결되어 있으면 전체를 거절한다. `[결정]` [대상 전부를 먼저 검사한다](format-nvm.md#검사-순서)는 규칙과 같다. 연결된 것이 없으면 규격대로 성공으로 완료한다.
++- "함께 연결됨"은 Offline인 부 컨트롤러와 리셋 중인 컨트롤러로의 연결도 넣는다. [Offline에서도 연결은 유지된다](virtualization.md#online과-offline). `[결정]`
++- 검사 시점은 [검사 순서](format-nvm.md#검사-순서)의 2와 같은 단계이다. 대상을 정한 뒤의 연결과 분리는 [기존 규칙](format-nvm.md#범위)대로 대상을 바꾸지 않는다. `[결정]` 단, 기다리는 동안 대상이 다른 컨트롤러에 새로 연결되면 연결 명령은 [포맷 명령이 끝날 때까지 기다리게 한다](#포맷-중의-연결).
++- 공유할 수 있게 만든(NMIC 비트 0=1) 네임스페이스라도 지금 이 부 컨트롤러에만 연결되어 있으면 포맷한다. 판단은 NMIC가 아니라 현재의 연결 상태로 한다. `[결정]`
++
++#### 포맷 중의 연결
++
++`[결정]` 부 컨트롤러가 보낸 Format NVM이 검사를 통과한 뒤 CQE를 올리기 전에, 그 대상을 다른 컨트롤러에 연결하는 Namespace Attachment가 오면 포맷 명령이 끝난 뒤 처리한다. 다른 호스트가 지워지는 중인 네임스페이스에 붙지 않게 한다. 기다리는 한도는 두지 않는다. 포맷이 끝나면 [그때 상태로 검사한다](namespace-management.md#명령).
++
++### 다른 컨트롤러에 미치는 영향
++
++`[결정]` 위 범위 안에서도 다음은 드라이브 전체에 걸리는 기존 규칙이므로 그대로 둔다. **확인 필요** 제품 문서에 적는 것으로 임시로 정한다.
++
++- 포맷은 NVM subsystem에서 [한 번에 하나만](namespace-management.md#명령) 한다. 부 컨트롤러의 포맷이 User Data Erase로 오래 걸리면 그동안 호스트와 다른 가상 머신의 네임스페이스 생성, 삭제, Format NVM이 기다린다.
++- 다른 컨트롤러가 하던 [Device Self-test](device-self-test.md#format-nvm)가 포맷 동안 멈추거나, 같은 네임스페이스를 점검하던 것이면 중단된다.
++- [Persistent Event Log](persistent-event-log.md#이벤트마다의-기록-주체)의 Format NVM Start와 Completion은 명령을 받은 부 컨트롤러의 CNTLID로 남는다. 호스트 관리자는 이것으로 어느 가상 머신이 포맷했는지 안다.
++
++### 포맷 중에 부 컨트롤러가 리셋되거나 Offline이 될 때
++
++**확인 필요** 임시로 기존 규칙을 그대로 따른다.
++
++- 가상 머신이 VF에 Function Level Reset이나 Controller Reset을 하면, 포맷을 시작한 뒤이면 [도중에 실패한 것](format-nvm.md#실패했을-때)과 같다. 지우던 네임스페이스는 [포맷이 끊긴 상태](format-progress.md#끝까지-가지-못한-포맷)가 되고 다시 포맷해야 한다.
++- 하이퍼바이저가 [ACT=7h로 Offline으로 내리면](secondary-offline.md#순서) 포맷 명령은 남은 다른 명령으로 버려진다. 7h를 성공으로 완료한 뒤에는 이 부 컨트롤러로 들어온 명령이 매체를 바꾸면 안 되므로 포맷을 이어서 하지 않는다. 결과는 위와 같다.
++- 주 컨트롤러의 리셋이나 VF가 꺼져 Offline이 될 때도 같다.
++
+ ## 막는 다른 기능
+ 
+ `[결정]` 같은 이유로 다음도 막는다.

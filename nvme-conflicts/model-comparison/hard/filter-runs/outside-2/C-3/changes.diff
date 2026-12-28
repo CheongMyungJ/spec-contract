@@ -1,0 +1,158 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 12:46:42.813795399 +0000
+@@ -15,7 +15,7 @@
+ | [format-nvm.md](format-nvm.md) | Format NVM 명령의 필드와 범위, 검사 순서, 시작 전에 I/O 기다리기와 예약 다시 검사하기, 여러 네임스페이스를 NSID 순서로 포맷하기와 실패, 지우는 방법(키 바꾸기와 블록 지우기) |
+ | [format-progress.md](format-progress.md) | 포맷 진행률(FPI)의 5% 단위 보고와 0이 되는 때, 끝까지 가지 못한 포맷, 포맷된 횟수(바이트 387:384)와 이전 횟수를 모른다는 표시(바이트 388) |
+ | [identify-controller.md](identify-controller.md) | Identify Controller의 필드마다 보고할 값과 조건, 리셋 없이 활성화한 펌웨어의 능력 값 |
+-| [identify-vendor-fields.md](identify-vendor-fields.md) | Identify Controller의 공급사 고유 필드: 복구에 걸린 시간, 쓰기 속도를 낮추는 이유, 활성화를 기다리는 펌웨어 |
++| [identify-vendor-fields.md](identify-vendor-fields.md) | Identify Controller의 공급사 고유 필드: 복구에 걸린 시간, 쓰기 속도를 낮추는 이유, 활성화를 기다리는 펌웨어, 마지막 펌웨어 활성화에 걸린 시간 |
+ | [power-states.md](power-states.md) | Power State Descriptor의 필드와 조건, ACTP 재기, power state 바꾸기(FID 02h), I/O가 남았을 때의 절전 요청, non-operational 상태와 그때의 백그라운드 작업 한도(NOPPME, FID 11h) |
+ | [power-limits.md](power-limits.md) | 슬롯 전력 한도(CSPLV, CSPLS)에 맞춰 실제 전력 낮추기, 한도가 너무 낮을 때의 I/O 중단, 절전에서 깨어난 뒤 50 ms의 60% 한도와 컨트롤러끼리 나누기 |
+ | [autonomous-power-state.md](autonomous-power-state.md) | 자율 전원 상태 전환(APST, FID 0Ch)의 전환 표, 유휴 시간 재기, 설정을 바꾼 뒤 다시 재기 |
+@@ -61,7 +61,7 @@
+ | [error-recovery.md](error-recovery.md) | 오류 복구 설정(FID 05h): DULBE 켜기, 명령 하나에 한 번만 재는 복구 시간 한도(TLER) |
+ | [lba-range-type.md](lba-range-type.md) | LBA Range Type(FID 03h)을 지원하지 않는 범위, 지원하게 되면 지킬 조건 |
+ | [keep-alive.md](keep-alive.md) | Keep Alive 타이머, 펌웨어 활성화와 포맷 중의 만료 미루기, 만료할 때의 캐시 기록과 CFS, 간격 로그 |
+-| [firmware-update.md](firmware-update.md) | Firmware Image Download와 Firmware Commit, 먼저 성공한 컨트롤러만 남기고 다른 컨트롤러의 조각 버리기, 슬롯 고르기, 활성화와 그 전의 알림과 유예 시간, Boot Partition 갱신 |
++| [firmware-update.md](firmware-update.md) | Firmware Image Download와 Firmware Commit, 먼저 성공한 컨트롤러만 남기고 다른 컨트롤러의 조각 버리기, 슬롯 고르기, 활성화와 그 전의 알림과 유예 시간(알린 때부터 멈출 때까지의 1초 한도), 교체가 끝난 뒤 알리는 새 버전과 걸린 시간, Boot Partition 갱신 |
+ | [firmware-load-failure.md](firmware-load-failure.md) | 펌웨어 실행 실패의 기준, 이전 이미지로 돌아가기, 같은 슬롯에서 두 번 연달아 실패한 이미지 막기 |
+ | [device-self-test.md](device-self-test.md) | 점검 범위와 NSID, STC마다의 처리, 점검이 겹칠 때, 중단하는 조건(Format NVM 포함) |
+ | [device-self-test-progress.md](device-self-test-progress.md) | 점검에 걸리는 시간과 EDSTT, 명령 때문에 멈추기, 리셋과 전원 차단 뒤에 이어 하기 |
+diff -ruN -U1 전/async-event-reporting.md 후/async-event-reporting.md
+--- 전/async-event-reporting.md	2026-12-28 01:17:42.817050772 +0000
++++ 후/async-event-reporting.md	2026-12-28 12:46:57.220292289 +0000
+@@ -66,6 +66,7 @@
+ | 호스트가 [설정에서 끔](async-event-request.md#이벤트가-생기는-때) | 그 이벤트 |
+ | sanitize 시작 | [sanitize 완료 이벤트](sanitize-operation.md#시작할-때-할-일) [5.24] |
+ | 컨트롤러의 Controller Level Reset | 그 컨트롤러의 모든 이벤트. 가려진 유형도 모두 푼다 `[결정]` |
++| [펌웨어 활성화로 멈추기로 정함](firmware-update.md#알린-때부터-멈출-때까지의-1초-한도) | 그 활성화의 Firmware Activation Starting `[결정]` |
+ | 전원 차단 | 모두 [5.2] |
+ 
+ - `[결정]` Controller Level Reset이 시작된 뒤에 생긴 이벤트(예: Firmware Image Load Error, 그동안 끝난 sanitize)는 버리지 않고 보관했다가, 다시 활성화된 뒤 온 AER로 알린다.
+diff -ruN -U1 전/async-event-request.md 후/async-event-request.md
+--- 전/async-event-request.md	2026-12-28 03:05:42.700840868 +0000
++++ 후/async-event-request.md	2026-12-28 12:46:49.126585340 +0000
+@@ -104,7 +104,7 @@
+   1. 설정 비트가 1일 때 Critical Warning 비트가 0에서 1로 바뀜
+   2. Critical Warning 비트가 이미 1일 때 설정 비트가 0에서 1로 바뀜. 규격은 켤 때 조건이 이미 참이면 이벤트를 보내게 한다. [5.21.1.11] `[제품]` 통지를 꺼 둔 사이에 생긴 경고를 놓치지 않게 한다.
+ - `[제품]` 2에서 한꺼번에 켠 경고가 여러 개이면 **Temperature Threshold를 가장 먼저** 알린다. 호스트가 당장 손쓸 수 있기 때문이다. `[결정]` 이벤트는 종류마다 하나씩 만들고, 온도 다음은 Spare Below Threshold, NVM subsystem Reliability 순으로 한다. Reliability의 원인이 되는 비트를 여럿 켜도 이벤트는 하나이며 합친 횟수로 세지 않는다. 고르는 방법은 [async-event-reporting.md](async-event-reporting.md#고르는-순서)에 있다.
+-- 같은 이유로, 비트 8을 0에서 1로 켤 때 Changed Namespace List가 비어 있지 않으면 Namespace Attribute Changed가 생긴다. 비트 9를 켤 때 [활성화 전의 유예 시간](firmware-update.md#멈추기-전에-알리고-기다리기)이 진행 중이고 이번 활성화를 아직 알리지 않았으면 Firmware Activation Starting이 생긴다. 비트 10을 켤 때 Telemetry Controller-Initiated Data Available이 1h이면 Telemetry Log Changed가 생긴다. [5.21.1.11] 비트 12와 14를 켤 때 로그 0Bh와 0Fh에 항목이 있으면 그 이벤트가 생기고, 비트 13은 [보고 조건](lba-status-log.md#lba-status-information-alert-이벤트)이 맞으면 생긴다. 비트 11을 켤 때는 생기는 이벤트가 없다. `[결정]`
++- 같은 이유로, 비트 8을 0에서 1로 켤 때 Changed Namespace List가 비어 있지 않으면 Namespace Attribute Changed가 생긴다. 비트 9를 켤 때 [활성화 전의 유예 시간](firmware-update.md#멈추기-전에-알리고-기다리기)이 진행 중이고 이번 활성화를 아직 알리지 않았으면 Firmware Activation Starting이 생긴다. 멈추기로 정한 뒤에는 [생기지 않는다](firmware-update.md#알린-때부터-멈출-때까지의-1초-한도). 비트 10을 켤 때 Telemetry Controller-Initiated Data Available이 1h이면 Telemetry Log Changed가 생긴다. [5.21.1.11] 비트 12와 14를 켤 때 로그 0Bh와 0Fh에 항목이 있으면 그 이벤트가 생기고, 비트 13은 [보고 조건](lba-status-log.md#lba-status-information-alert-이벤트)이 맞으면 생긴다. 비트 11을 켤 때는 생기는 이벤트가 없다. `[결정]`
+ - `[결정]` 이미 1인 비트에 다시 1을 써도 이벤트가 생기지 않는다. Critical Warning이 1로 남아 있는 동안 스스로 되풀이해 보내지도 않는다.
+ - `[결정]` 리셋 뒤 기본값이 적용되는 것도 켜는 것으로 본다. 리셋 전부터 이어진 Critical Warning은 리셋 뒤에 한 번 다시 알린다.
+ - `[결정]` 비트를 끄면 아직 알리지 못한 그 이벤트를 버린다. 같은 이벤트의 원인이 여럿이면(예: 비트 2와 4가 모두 NVM subsystem Reliability) 켜져 있는 원인이 하나도 없을 때 버린다.
+diff -ruN -U1 전/firmware-update.md 후/firmware-update.md
+--- 전/firmware-update.md	2026-12-28 03:00:01.778935521 +0000
++++ 후/firmware-update.md	2026-12-28 12:46:02.253644158 +0000
+@@ -15,7 +15,7 @@
+ ### MTFA에 넣는 시간
+ 
+ - `[결정]` 실측값에는 [새 이미지가 실패해 이전 이미지로 돌아가는](firmware-load-failure.md) 시간도 넣는다. 이때도 명령 처리가 멈춰 있다.
+-- [멈추기 전의 유예 시간](#멈추기-전에-알리고-기다리기)은 넣지 않는다. MTFA는 명령 처리를 멈추는 최대 시간이고, 유예 시간에는 명령을 처리한다. `[제품]` [Figure 251]
++- [멈추기 전의 유예 시간](#멈추기-전에-알리고-기다리기)은 넣지 않는다. MTFA는 명령 처리를 멈추는 최대 시간이고, 유예 시간에는 명령을 처리한다. `[제품]` [Figure 251] 유예 시간은 [알린 때부터 멈출 때까지의 1초 한도](#알린-때부터-멈출-때까지의-1초-한도)로 따로 묶는다. 알린 때부터 명령 처리를 다시 시작할 때까지는 1초와 MTFA를 더한 시간 안이다. `[결정]`
+ 
+ ### 슬롯
+ 
+@@ -202,8 +202,8 @@
+ 
+ T_grace를 재는 방법
+ 
+-- `[결정]` 여러 컨트롤러가 알리면 컨트롤러마다 자기 CQE를 올린 때부터 재고, **모두 100 ms가 지난 뒤** 함께 멈춘다. 늦게 알린 컨트롤러의 호스트도 100 ms를 온전히 받아야 한다.
+-- `[결정]` 유예 시간이 끝나기 전에 보관했던 이벤트를 알리면(예: AER이 새로 옴) 그 컨트롤러도 그때부터 100 ms를 잰다. 한 번의 활성화에서 컨트롤러마다 한 번만 알리므로 한없이 늘어나지 않는다.
++- `[결정]` 여러 컨트롤러가 알리면 컨트롤러마다 자기 CQE를 올린 때부터 재고, **모두 100 ms가 지난 뒤** 함께 멈춘다. 늦게 알린 컨트롤러의 호스트도 100 ms를 온전히 받아야 한다. 단 [1초 한도](#알린-때부터-멈출-때까지의-1초-한도)를 넘기면서까지 기다리지는 않는다.
++- `[결정]` 유예 시간이 끝나기 전에 보관했던 이벤트를 알리면(예: AER이 새로 옴, [비트 9를 켬](async-event-request.md#이벤트가-생기는-때)) 그 컨트롤러도 그때부터 100 ms를 잰다. 한 번의 활성화에서 컨트롤러마다 한 번만 알리므로 한없이 늘어나지는 않지만, 이어 붙으면 길어지므로 [1초 한도](#알린-때부터-멈출-때까지의-1초-한도)로 자른다.
+ - `[결정]` 이벤트를 알린 컨트롤러가 하나도 없으면 기다리지 않고 4로 간다. 비트 9가 꺼져 있거나, 대기 중인 AER이 없거나, Notice 유형이 [가려졌거나](async-event-reporting.md#용어), CQE를 올릴 수 없는 경우이다. 알릴 수 있게 될 때까지 기다리면 활성화가 한없이 미뤄질 수 있고, 알리지 않은 호스트는 기다려 주어도 I/O를 옮기지 않는다. 보관한 이벤트는 나중에 알린다.
+ - `[결정]` I/O가 없어도 T_grace를 줄이지 않는다.
+ 
+@@ -230,10 +230,45 @@
+ | A에는 알렸고 B는 비트 9가 꺼짐 | A에 알린 때부터 100 ms 뒤 A와 B를 함께 멈춘다 |
+ | A와 B 모두 비트 9가 꺼짐 | 바로 멈춘다 |
+ 
++### 알린 때부터 멈출 때까지의 1초 한도
++
++`[제품]` 다중 경로 호스트는 Firmware Activation Starting을 받자마자 I/O를 다른 드라이브로 옮기고 교체가 끝나기를 기다린다. 알리기만 하고 실제로 멈추기까지가 길면 그동안은 서비스 용량만 줄어든 채로 지나간다. **알린 때부터 멈출 때까지는 어떤 경우에도 1초(T_act_max)를 넘지 않는다.**
++
++- `[결정]` 기준이 되는 "알린 때"(**T0**)는 **이번 활성화에서 어느 컨트롤러든 Firmware Activation Starting을 가장 먼저 알린 AER의 CQE를 올린 때**이다. 먼저 알린 호스트가 가장 오래 기다리므로 가장 이른 때를 쓴다. 어느 컨트롤러로 Firmware Commit이 들어왔는지, 그 컨트롤러가 알렸는지는 따지지 않는다.
++- `[결정]` "멈출 때"는 위 절차의 4단계, 즉 **CSTS.PP를 1로 하고 명령을 새로 가져오지 않기 시작한 때**이다. 활성화 자체에 걸리는 시간은 1초에 들어가지 않는다. 그 시간은 [MTFA](#mtfa에-넣는-시간)로 따로 알린다.
++- `[결정]` 따라서 멈추는 때는 **다음 둘 가운데 이른 때**이다.
++  - 알린 모든 컨트롤러의 T_grace(100 ms)가 끝난 때
++  - T0 + 1초
++- `[결정]` 한도에 걸려 멈추면 100 ms를 채우지 못한 컨트롤러가 있어도 **함께 멈춘다.** 늦게 알린 컨트롤러의 호스트는 100 ms보다 짧게 받는다. 줄어든 용량으로 지내는 시간을 1초 안에 두는 쪽을 우선한다.
++- `[결정]` 한도가 필요한 까닭은 유예 시간이 컨트롤러마다 이어 붙기 때문이다. [PF마다 부 컨트롤러가 32개](virtualization.md#구성)이므로, 늦게 알리는 컨트롤러가 이어지면 100 ms씩 쌓여 3초를 넘을 수 있다.
++- `[결정]` 멈추기로 정한 때부터는 이번 활성화의 Firmware Activation Starting을 **새로 알리지 않고, 보관한 것도 버린다.** 이미 멈추는 중이거나 멈춘 뒤에 받은 통보는 호스트가 I/O를 옮길 시간을 주지 못하고, 활성화가 끝난 뒤에 알리면 호스트가 이미 끝난 교체를 기다린다. 다른 컨트롤러가 알린 것을 [합친 횟수](async-event-merge-log.md)에도 넣지 않는다.
++- `[결정]` 한도는 [리셋으로 활성화할 때](#리셋으로-활성화하기-ca001b-010b)도 같다. 리셋된 컨트롤러가 RDY를 0으로 두고 기다리는 시간도 이 1초 안에 들어간다.
++- `[결정]` 알린 컨트롤러가 하나도 없으면 T0가 없다. 기다리지 않고 바로 멈추므로 한도를 따질 것이 없다.
++- `[결정]` 한도는 유예 시간에만 걸리고, 유예 시간에 할 일을 줄이지는 않는다. T_grace 동안에는 위의 표대로 평소처럼 명령을 처리한다.
++
++| 상황 | 멈추는 때 |
++|---|---|
++| A에 0 ms, B에 60 ms에 알림 | 160 ms. 한도에 걸리지 않는다 |
++| A에 0 ms, B에 950 ms에 알림 | 1,000 ms. B의 호스트는 50 ms만 받는다 |
++| A에 0 ms, 그 뒤 컨트롤러 열 개가 90 ms 간격으로 이어서 알림 | 1,000 ms. 아직 알리지 않은 컨트롤러에는 알리지 않고 멈춘다 |
++| 0 ms에 A에 알렸고 B는 1,000 ms 뒤에야 Notice 유형이 풀림 | 1,000 ms에 멈춘다. B에는 이번 활성화를 알리지 않는다 |
++
+ ## 이력 남기기
+ 
+ Firmware Commit을 완료할 때마다 Persistent Event Log에 [Firmware Commit 이벤트](persistent-event-types.md#firmware-commit-02h)를, 리셋으로 활성화한 결과는 [Power-on or Reset 이벤트](persistent-event-types.md#power-on-or-reset-04h)에 남긴다. [5.14.1.13.1.2, 5.14.1.13.1.4]
+ 
++## 교체가 끝난 뒤 알리는 값
++
++`[제품]` 관리 도구가 교체를 마친 뒤 새 버전과 교체에 걸린 시간을 한 번 조회해서 보여 줄 수 있게 한다.
++
++| 보여 줄 값 | 어디서 읽는가 |
++|---|---|
++| 새 버전 | Identify Controller의 FR(바이트 71:64). 실행 중인 펌웨어의 버전이며 [리셋 없이 활성화한 뒤에도 현재 값](identify-controller.md#리셋-없이-펌웨어를-활성화했을-때)이다. 슬롯마다의 버전은 [Firmware Slot Information 로그](firmware-slot-log.md) |
++| 걸린 시간 | [Identify Controller 바이트 3092:3089](identify-vendor-fields.md#마지막-펌웨어-활성화에-걸린-시간-바이트-30923089) `[제품]` |
++
++- `[결정]` 걸린 시간은 [T0](#알린-때부터-멈출-때까지의-1초-한도)부터 명령 처리를 다시 시작한 때까지이다. 호스트가 I/O를 옮겨 두고 기다린 시간 전체이므로 유예 시간과 명령 처리를 멈춘 시간을 모두 넣는다.
++- `[결정]` 교체가 끝났음은 Firmware Commit의 CQE(바로 활성화)나 FR 값으로 알 수 있으므로 이 값이 바뀌었다고 따로 알리지 않는다. [공급사 고유 필드의 공통 규칙](identify-vendor-fields.md)을 따른다.
++
+ ## 이미지를 올리지 못했을 때
+ 
+ 이전 이미지나 읽기 전용 기본 이미지로 돌아가고 Firmware Image Load Error로 알린다. [8.1] 같은 슬롯의 같은 이미지가 두 번 연달아 실패하면 더 활성화하지 않는다. `[제품]` [firmware-load-failure.md](firmware-load-failure.md)를 따른다.
+diff -ruN -U1 전/identify-vendor-fields.md 후/identify-vendor-fields.md
+--- 전/identify-vendor-fields.md	2026-12-28 03:00:01.780332952 +0000
++++ 후/identify-vendor-fields.md	2026-12-28 12:46:30.113645814 +0000
+@@ -9,7 +9,8 @@
+ | 3079:3077 | 예약. 0h |
+ | 3087:3080 | [활성화를 기다리는 펌웨어의 버전](#활성화를-기다리는-펌웨어-바이트-30873080). `[제품]` |
+ | 3088 | [필요한 리셋의 종류](#필요한-리셋의-종류-바이트-3088) `[결정]` |
+-| 4095:3089 | 예약. 0h |
++| 3092:3089 | [마지막 펌웨어 활성화에 걸린 시간](#마지막-펌웨어-활성화에-걸린-시간-바이트-30923089) `[제품]` |
++| 4095:3093 | 예약. 0h |
+ 
+ - 이 형식은 [UUID List 1번](uuid-selection.md#우리-제품의-목록)의 정의이다. `[결정]`
+ - `[결정]` 드라이브 전체의 상태이므로 관리 전용 컨트롤러와 부 컨트롤러를 포함해 모든 컨트롤러가 같은 값을 보고한다.
+@@ -97,3 +98,31 @@
+ - 바이트 3087:3080과 함께 바꾼다. 둘 중 하나만 바뀐 상태가 보이면 안 된다.
+ 
+ 예: 버전 "FW12"를 저장했고 NVM Subsystem Reset이 필요함 → 3087:3080은 "FW12    ", 3088은 3h. Controller Reset 뒤에도 그대로이다.
++
++## 마지막 펌웨어 활성화에 걸린 시간 (바이트 3092:3089)
++
++`[제품]` 관리 도구가 교체를 마친 뒤 [새 버전](firmware-update.md#교체가-끝난-뒤-알리는-값)과 함께 교체에 걸린 시간을 보여 줄 수 있게 한다. 다중 경로 호스트가 I/O를 다른 드라이브로 옮겨 두고 기다린 시간이기도 하다.
++
++| 상황 | 값 |
++|---|---|
++| 활성화가 진행 중(알린 때부터 명령 처리를 다시 시작하기 전까지) | FFFFFFFFh `[결정]` |
++| 활성화를 마침 | 걸린 시간(ms) `[제품]`. 1 ms보다 짧으면 1h, FFFFFFFDh를 넘으면 FFFFFFFDh `[결정]` |
++| 공장에서 넣은 이미지로 동작하며 아직 한 번도 활성화한 적이 없음 | 0h `[결정]` |
++
++`[결정]` 재는 구간
++
++- [T0](firmware-update.md#알린-때부터-멈출-때까지의-1초-한도)(어느 컨트롤러든 Firmware Activation Starting을 가장 먼저 알린 AER의 CQE를 올린 때)부터, 새 이미지로 **명령 처리를 다시 시작하고 CSTS.PP를 0으로 한 때**까지 잰다. 유예 시간과 명령 처리를 멈춘 시간을 모두 넣는다. [1초 한도](firmware-update.md#알린-때부터-멈출-때까지의-1초-한도)와 [MTFA](firmware-update.md#mtfa에-넣는-시간)를 더한 시간을 넘지 않는다.
++- 알린 컨트롤러가 하나도 없어 바로 멈췄으면 명령 처리를 멈춘 때부터 잰다. 그 활성화에는 유예 시간이 없다.
++- 리셋으로 활성화하면([CA=001b, 010b](firmware-update.md#리셋으로-활성화하기-ca001b-010b)) 리셋된 컨트롤러가 RDY를 1로 올린 때까지 잰다. 리셋되지 않은 컨트롤러가 명령 처리를 다시 시작한 때가 더 늦으면 그때까지이다. 둘 다 호스트가 기다리는 시간이다.
++- 전원을 켜면서 한 활성화(이전에 예약해 둔 이미지를 전원 인가로 활성화한 경우 등)는 재지 않고 앞의 값을 그대로 둔다. 호스트가 I/O를 옮겨 두고 기다린 교체가 아니다.
++
++`[결정]` 값을 두는 방법
++
++- 비휘발성으로 저장하고 전원 주기와 모든 리셋을 넘겨 유지한다. 리셋으로 활성화하면 새 펌웨어가 이 값을 보고해야 하므로, 명령 처리를 다시 시작하기 전에 저장한다.
++- 다음 활성화가 T0에 이르면 FFFFFFFFh로 바꾸고, 그 활성화가 끝날 때 새 값으로 바꾼다. 여러 컨트롤러가 알려도 활성화는 하나이므로 값도 하나이다.
++- [새 이미지가 실행에 실패해 이전 이미지로 돌아간](firmware-load-failure.md#이전-이미지로-돌아가기) 경우에도 돌아와 명령 처리를 다시 시작한 때까지의 시간을 넣는다. 그동안도 호스트는 기다렸다. 버전이 바뀌지 않은 것은 FR과 Firmware Image Load Error로 알 수 있다.
++- 활성화하지 않은 Firmware Commit(CA=000b, 110b, 111b, 리셋을 기다리는 상태로 끝난 경우)으로는 바꾸지 않는다. 멈춘 적이 없다.
++- 전원이 끊겨 활성화가 중단되면 다시 켰을 때 앞의 값으로 되돌린다. FFFFFFFFh인 채로 두지 않는다.
++- [막힌 이미지](firmware-load-failure.md#막힌-이미지를-다룰-때)처럼 알리지도 멈추지도 않고 중단한 요청으로는 바꾸지 않는다.
++
++예: 0 ms에 알리고 150 ms에 멈춘 뒤 900 ms에 명령 처리를 다시 시작 → 900

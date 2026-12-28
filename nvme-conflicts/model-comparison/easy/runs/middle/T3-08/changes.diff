@@ -1,0 +1,49 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 11:20:53.259792869 +0000
+@@ -12,7 +12,7 @@
+ | [identify-namespace.md](identify-namespace.md) | Identify Namespace의 필드마다 보고할 값과 조건, LBA 형식, 공통 능력(NSID=FFFFFFFFh) |
+ | [namespace-io-hints.md](namespace-io-hints.md) | I/O 경계(NOIOB), 쓰기와 할당 해제의 권장 단위(NPWG, NPDG), NOWS |
+ | [write-hint-violation-log.md](write-hint-violation-log.md) | 권장 정렬과 크기에 맞지 않는 Write를 네임스페이스별로 따로 센 횟수(로그 D6h) |
+-| [format-nvm.md](format-nvm.md) | Format NVM 명령의 필드와 범위, 검사 순서, 시작 전에 I/O 기다리기와 예약 다시 검사하기, 여러 네임스페이스를 NSID 순서로 포맷하기와 실패, 지우는 방법(키 바꾸기와 블록 지우기) |
++| [format-nvm.md](format-nvm.md) | Format NVM 명령의 필드와 범위, 검사 순서, 시작 전에 I/O 기다리기와 예약 다시 검사하기, 꽉 찬 Completion Queue가 남아 있을 때의 포맷, 여러 네임스페이스를 NSID 순서로 포맷하기와 실패, 지우는 방법(키 바꾸기와 블록 지우기) |
+ | [format-progress.md](format-progress.md) | 포맷 진행률(FPI)의 5% 단위 보고와 0이 되는 때, 끝까지 가지 못한 포맷, 포맷된 횟수(바이트 387:384)와 이전 횟수를 모른다는 표시(바이트 388) |
+ | [identify-controller.md](identify-controller.md) | Identify Controller의 필드마다 보고할 값과 조건, 리셋 없이 활성화한 펌웨어의 능력 값 |
+ | [identify-vendor-fields.md](identify-vendor-fields.md) | Identify Controller의 공급사 고유 필드: 복구에 걸린 시간, 쓰기 속도를 낮추는 이유, 활성화를 기다리는 펌웨어 |
+diff -ruN -U1 전/completion-queue-full.md 후/completion-queue-full.md
+--- 전/completion-queue-full.md	2026-12-28 02:54:51.735890865 +0000
++++ 후/completion-queue-full.md	2026-12-28 11:20:53.259437864 +0000
+@@ -77,6 +77,7 @@
+ | [Preempt and Abort](reservation-commands.md#중단과-완료) | 대상 명령이면 Reservation Acquire가 그 CQE를 기다린다. [8.8.7] 다른 명령은 기다리지 않는다. `[결정]` 자리가 나지 않은 채 10초가 지나면 빼앗긴 호스트의 컨트롤러를 [CFS=1](reservation-commands.md#빼앗긴-호스트가-멈췄을-때)로 하고 밀린 명령을 버린다 |
+ | [등록 해제와 새 예약](reservation-write-wait.md) | 기다리는 쓰기이면 그 CQE를 기다린다. `[결정]` 등록 해제와 Acquire는 10초가 지나면 상태를 바꾸지 않고 [중단한다](reservation-write-wait.md#너무-오래-걸릴-때) |
+ | [스스로 NDWIN으로 바꿀 때](predictable-latency.md#스스로-ndwin으로-바꿀-때-먼저-받은-읽기) | 먼저 받은 Read가 밀렸어도 완료한 것으로 치고 유지 관리를 시작한다. `[결정]` CQE는 자리가 나면 올린다 |
++| [Format NVM](format-nvm.md#꽉-찬-completion-queue가-남아-있을-때) | 기다리지 않는다. 리셋과 큐 삭제 없이 포맷이 성공해야 한다. 대상 네임스페이스의 밀린 쓰기가 붙들어 둔 예전 데이터는 버린다. `[제품]` 나머지는 미결이다 |
+ | SQ를 삭제 | 자리가 나기를 기다리지 않고 [CQE 없이 끝낸다](queue-reset.md#남은-명령의-처리). `[제품]` |
+ | 밀린 Write가 있는 SQ를 삭제 | CQE 없이 중단된 것으로 친다. AWUPF 크기 이하이면 이후 읽기는 [예전 데이터](queue-reset.md#delete-io-submission-queue)를 반환한다. [5.6, 5.15.2.2] |
+ | [Controller Level Reset](controller-enable-reset.md#controller-reset에서-할-일) | 밀린 CQE를 버리고 멈춘 상태를 지운다 |
+diff -ruN -U1 전/format-nvm.md 후/format-nvm.md
+--- 전/format-nvm.md	2026-12-28 02:33:57.464411113 +0000
++++ 후/format-nvm.md	2026-12-28 11:20:53.258989796 +0000
+@@ -108,6 +108,22 @@
+ | 100 ms에 다른 컨트롤러로 새 Write가 옴 | Format In Progress. 기다리는 시간은 늘지 않음 |
+ | NSID 1, 2, 3이 대상이고 3의 Read가 끝나지 않음 | 8초에 중단. 1, 2, 3 모두 그대로 |
+ 
++### 꽉 찬 Completion Queue가 남아 있을 때
++
++`[제품]` 비정상 종료한 애플리케이션이 CQE를 꺼내지 않아 I/O Completion Queue가 가득 찬 채 남아 있어도, 관리 도구가 그 애플리케이션이 쓰던 네임스페이스를 포맷할 수 있어야 한다. 같은 컨트롤러로 다른 네임스페이스의 서비스가 돌고 있으므로 Controller Level Reset(CC.EN=0)과 큐 삭제를 요구하지 않는다.
++
++- `[제품]` 포맷은 [검사](#검사-순서)를 통과하면 성공으로 끝난다. 꽉 찬 CQ를 이유로 거절하거나 실패하지 않으며, CSTS.CFS를 올리거나 컨트롤러를 리셋하지 않는다. 이 포맷은 Admin 명령이므로 [I/O 큐의 상태와 무관하게](admin-commands.md#io-큐의-상태와-무관하게-처리하기) 처리한다.
++- `[제품]` LBA 형식은 관리 도구가 명령의 LBAF(지원하는 0~3)로 지정한다. 펌웨어가 형식을 고르거나 바꾸지 않는다.
++- `[제품]` 그 CQ가 꽉 찬 것은 그 CQ를 쓰는 SQ의 명령에만 영향을 준다. 같은 컨트롤러의 다른 네임스페이스와 다른 CQ의 I/O는 [대상이 아닌 한](#기다리거나-포맷하는-동안-생기는-일) 포맷 때문에 멈추거나 느려지지 않는다.
++- `[결정]` 처리를 마치고 CQE만 못 올린 명령은 [기다리지 않는다](#시작-전에-io-기다리기). 그런 명령 때문에 T_fmt_wait를 채우지 않는다.
++- `[결정]` 포맷이 성공하면 [옛 데이터를 반환하지 않는다](#옛-데이터를-반환하지-않기)는 규칙을 밀린 쓰기에도 지킨다. 밀린 쓰기가 [CQE를 올릴 때까지 붙들어 둔 예전 데이터](completion-queue-full.md#cqe를-올리기-전의-쓰기-결과)도 대상 네임스페이스의 것이면 이 포맷으로 버린다. 자리가 나서 그 쓰기의 CQE를 나중에 올려도 데이터가 되살아나지 않는다.
++
++미결 (제품 담당자 답변 전에는 구현하지 않는다. 답이 오면 위로 옮긴다)
++
++- 대상 네임스페이스에서 CQ 자리를 기다리는 Compare and Write 결합 명령, 그리고 꽉 찬 CQ를 쓰는 SQ에 남아 아직 가져오지 않은 명령을 포맷이 끝난 뒤에 어떻게 할지.
++- 밀린 CQE를 나중에 올릴지 버릴지.
++- 지우기 수준(SES), PI, PIL, MSET, 예약, NSID=FFFFFFFFh Flush와의 관계.
++
+ ### 시작 직전의 예약 검사
+ 
+ `[결정]` 기다린 I/O 가운데 예약 명령이 있으면 그사이 다른 호스트가 예약을 얻었을 수 있다. 새 보유자의 데이터를 지우지 않게 한다.

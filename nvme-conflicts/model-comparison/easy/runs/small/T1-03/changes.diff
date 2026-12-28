@@ -1,0 +1,173 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 11:32:40.508498606 +0000
+@@ -22,7 +22,7 @@
+ | [controller-id.md](controller-id.md) | 컨트롤러 번호(CNTLID)에 포트와 Function 번호 넣기 |
+ | [virtualization.md](virtualization.md) | SR-IOV와 주 컨트롤러, 큐와 vector의 배정(큐는 4개씩), Virtualization Management 명령, 부 컨트롤러의 Online과 Offline, 치명적 오류가 나도 자원을 빼지 않기 |
+ | [secondary-controllers.md](secondary-controllers.md) | 부 컨트롤러의 최대 전송 크기(256 KiB), 지원하지 않는 명령과 기능, Sanitize |
+-| [secondary-offline.md](secondary-offline.md) | 하이퍼바이저가 부 컨트롤러를 Offline으로 내릴 때 가져온 쓰기를 매체에 기록하기, 저장된 Feature 값 지우기, 다른 이유로 Offline이 될 때와의 차이 |
++| [secondary-offline.md](secondary-offline.md) | 하이퍼바이저가 부 컨트롤러를 Offline으로 내릴 때 매체 기록을 시작하지 않은 쓰기는 버리고 시작한 쓰기는 마치기, 저장된 Feature 값 지우기, 다른 이유로 Offline이 될 때와의 차이 |
+ | [secondary-write-share.md](secondary-write-share.md) | 부 컨트롤러 사이의 쓰기 처리량을 큐 자원 수에 비례해 나누기 |
+ | [secondary-allocation-log.md](secondary-allocation-log.md) | 주 컨트롤러가 리셋되기 전에 부 컨트롤러마다 배정되어 있던 자원의 기록(로그 D3h) |
+ | [identifiers.md](identifiers.md) | NVM Subsystem NQN, NGUID의 구성과 만든 횟수, 식별자를 다시 쓰지 않기 |
+diff -ruN -U1 전/admin-commands.md 후/admin-commands.md
+--- 전/admin-commands.md	2026-12-28 02:46:18.220395229 +0000
++++ 후/admin-commands.md	2026-12-28 11:32:39.664498556 +0000
+@@ -37,7 +37,7 @@
+ | HMB를 끄는 Set Features(FID 0Dh) | 기다리지는 않지만, 회수가 길어지면 [새 쓰기를 붙들어 둔다](host-memory-buffer.md#회수가-길어질-때) `[제품]` |
+ | Streams를 끄는 Directive Send | [이미 받아 둔 스트림 쓰기](stream-lifecycle.md#streams를-끌-때) `[제품]` |
+ | Release Identifier인 Directive Send | [그 스트림의 쓰기와 캐시 기록](stream-lifecycle.md#release-identifier) `[제품]` |
+-| 부 컨트롤러를 Offline으로 내리는 Virtualization Management | [그 부 컨트롤러가 이미 가져온 쓰기](secondary-offline.md#이미-가져온-쓰기) `[제품]` |
++| 부 컨트롤러를 Offline으로 내리는 Virtualization Management | [그 부 컨트롤러가 이미 가져온 쓰기 가운데 매체 기록을 시작한 것](secondary-offline.md#이미-가져온-쓰기) `[제품]` |
+ | non-operational 상태로 바꾸는 Set Features(FID 02h) | [끝나지 않은 모든 I/O](power-states.md#non-operational-상태로-바꿀-때). 한도가 지나면 중단한다 `[제품]` |
+ 
+ I/O가 아닌 이유로 일부러 늦추는 Admin 명령은 다음과 같다. 역시 이 명령만 늦어진다.
+diff -ruN -U1 전/secondary-offline.md 후/secondary-offline.md
+--- 전/secondary-offline.md	2026-12-28 02:40:59.915632008 +0000
++++ 후/secondary-offline.md	2026-12-28 11:32:34.108498226 +0000
+@@ -1,46 +1,64 @@
+ # 부 컨트롤러를 Offline으로 내리기 (ACT=7h)
+ 
+-하이퍼바이저가 [Virtualization Management](virtualization.md#virtualization-management-명령-1ch)의 Secondary Controller Offline(ACT=7h)을 보냈을 때 남은 쓰기를 마치고, 저장된 Feature 값을 지우는 방법이다. 다른 이유로 Offline이 될 때는 [마지막 절](#다른-이유로-offline이-될-때)을 따른다.
++하이퍼바이저가 [Virtualization Management](virtualization.md#virtualization-management-명령-1ch)의 Secondary Controller Offline(ACT=7h)을 보냈을 때 쓰기를 정리하고, 저장된 Feature 값을 지우는 방법이다. 다른 이유로 Offline이 될 때는 [마지막 절](#다른-이유로-offline이-될-때)을 따른다.
+ 
+-`[제품]` 가상 머신을 다른 호스트로 옮길 때 하이퍼바이저는 이 명령의 완료를 "이전 호스트의 쓰기가 더는 없다"는 신호로 쓴다. **성공으로 완료한 뒤에는 이 부 컨트롤러로 들어왔던 어떤 명령도 매체, 캐시, 호스트 메모리를 바꾸면 안 된다.**
++이 명령은 두 경우에 쓴다. `[제품]`
++
++- **옮기기**: 가상 머신을 다른 호스트로 옮길 때. 하이퍼바이저는 완료를 "이전 호스트의 쓰기가 더는 없다"는 신호로 쓴다.
++- **강제 회수**: 가상 머신이 응답하지 않을 때. 하이퍼바이저는 이 부 컨트롤러를 거두고, 완료를 받지 못한 쓰기를 다른 서버에서 처음부터 다시 보낸다. 하이퍼바이저는 버려진 명령의 완료 항목을 기다리지 않는다.
++
++`[제품]` **7h의 완료 뒤에는 이 부 컨트롤러가 가져온 쓰기 가운데 매체 기록을 시작하지 않은 것이 매체, 캐시, 호스트 메모리를 바꾸면 안 된다.** 매체 기록을 시작한 쓰기는 7h의 완료 전에 모두 끝나 있다. 성공으로 완료해 캐시에만 남은 데이터는 [따로 정한 절](#이미-성공으로-완료하고-캐시에만-있는-쓰기)을 따른다.
+ 
+ ## 순서
+ 
+ 대상이 Online일 때이다.
+ 
+ 1. 대상의 모든 Submission Queue에서 새 명령을 가져오지 않는다. `[제품]` Admin Submission Queue도 같다. `[결정]`
+-2. 이미 가져온 쓰기를 비휘발성 매체에 기록하고 각각의 CQE를 올린다. `[제품]`
+-3. 남은 다른 명령을 CQE 없이 버리고 I/O 큐를 지운다. `[결정]`
+-4. 부 컨트롤러를 Offline으로 바꾸고 Flexible Resource를 모두 뺀다. [5.22, 8.5.3]
+-5. [저장된 Feature 값을 지운다.](#저장된-feature-값-지우기) `[제품]`
+-6. Virtualization Management의 CQE를 올린다.
++2. 이미 가져온 쓰기 가운데 매체 기록을 시작하지 않은 것을 CQE 없이 버린다. 매체, 캐시, 호스트 메모리를 바꾸지 않는다. `[제품]` [아래](#시작하지-않은-쓰기-버리기)를 따른다.
++3. 매체 기록을 시작한 쓰기가 끝나기를 기다리고, 각각의 CQE를 올린다. `[제품]` [아래](#시작한-쓰기-마치기)를 따른다.
++4. 남은 다른 명령을 CQE 없이 버리고 I/O 큐를 지운다. `[결정]`
++5. 부 컨트롤러를 Offline으로 바꾸고 Flexible Resource를 모두 뺀다. [5.22, 8.5.3]
++6. [저장된 Feature 값을 지운다.](#저장된-feature-값-지우기) `[제품]`
++7. Virtualization Management의 CQE를 올린다. 2~6이 모두 끝난 뒤에만 올린다.
+ 
+-- `[결정]` 3까지는 Online으로 보고하고(SCS=1) 배정된 자원 수도 그대로이다. 뺀 자원은 4가 끝난 뒤에만 다른 컨트롤러에 배정한다.
++- `[결정]` 1~4까지는 Online으로 보고하고(SCS=1) 배정된 자원 수도 그대로이다. 뺀 자원은 5가 끝난 뒤에만 다른 컨트롤러에 배정한다.
+ - `[결정]` 기다리는 동안 다른 부 컨트롤러와 주 컨트롤러의 명령 처리를 막지 않는다. 다른 부 컨트롤러를 내리는 명령도 함께 진행한다.
+ 
+ ## 이미 가져온 쓰기
+ 
+-- 대상은 1에서 멈춘 때 가져왔고 아직 CQE를 올리지 않은 Write이다. `[제품]` `[결정]` Write Zeroes, Write Uncorrectable, Dataset Management(AD=1)와 [읽기 방향이 아닌](reservation.md#공급사-고유-명령) 공급사 고유 I/O 명령도 넣는다. 매체를 바꾸는 것은 같기 때문이다.
++- 대상은 7h를 받은 때 이 컨트롤러가 이미 가져왔고 아직 CQE를 올리지 않은 쓰기이다. `[제품]` Write Zeroes, Write Uncorrectable, Dataset Management(AD=1)와 [읽기 방향이 아닌](reservation.md#공급사-고유-명령) 공급사 고유 I/O 명령도 넣는다. 매체를 바꾸는 것은 같기 때문이다. `[결정]` **확인 필요**: 이 범위가 "쓰기 명령"의 뜻과 맞는지.
+ - `[결정]` 이미 보낸 SQ 항목 읽기 요청으로 도착하는 항목은 가져온 것으로 본다. 결합 명령의 첫째만 가져왔으면 둘째를 가져오지 않고 첫째도 버린다.
+-- `[제품]` WCE=1이고 FUA=0이어도 **매체에 기록한 뒤에** 완료한다. "기록했다"의 뜻은 [write-cache.md](write-cache.md#쓰기-완료-규칙)와 같다. 전원 차단 보호 회로로 보호되는 메모리에 있는 것은 기록한 것이 아니다. `[결정]`
+-- `[결정]` 1보다 먼저 이미 성공으로 완료해 캐시에만 있는 데이터는 기다리지 않는다. 캐시의 데이터는 버리지 않으며, 어느 컨트롤러로 읽어도 그 데이터가 반환된다. 나중에 매체로 내려가도 새 호스트가 쓴 데이터를 덮지 않는다.
+-- `[결정]` 매체에 기록하지 못한 쓰기는 Write Fault로 완료하고 나머지를 계속한다. 명령은 성공으로 완료한다. 실패한 쓰기는 그 뒤에 다시 시도하지 않는다.
+-- `[결정]` 다른 규칙 때문에 붙들어 둔 쓰기([쓰기 보호 전환](write-protection-state.md#나중에-가져온-쓰기), [예약](reservation-write-wait.md#나중에-온-쓰기), [HMB 끄기](host-memory-buffer.md#회수가-길어질-때))도 대상이다. 먼저 풀지 않고, 풀릴 때까지 기다린다.
++- `[결정]` 결합 명령(Compare and Write)은 Write 부분이 매체 기록을 시작했는지로 본다. 시작하지 않았으면 Compare 부분이 끝났더라도 두 명령을 모두 버린다.
++- `[결정]` 다른 규칙 때문에 붙들어 둔 쓰기([쓰기 보호 전환](write-protection-state.md#나중에-가져온-쓰기), [예약](reservation-write-wait.md#나중에-온-쓰기), [HMB 끄기](host-memory-buffer.md#회수가-길어질-때))도 시작하지 않은 것으로 보고 버린다. 붙들어 둔 이유가 풀리기를 기다리지 않는다. **확인 필요**: 이 쓰기들도 버릴지, 아니면 이유가 풀릴 때까지 기다릴지.
+ - `[결정]` Read 같은 나머지 명령은 쓰기를 마치는 동안 함께 처리하지만 이 때문에 더 기다리지는 않는다. 버린 Admin 명령이 비휘발성 설정을 반쯤 바꾼 상태로 남기지 않는다. 이미 시작한 [Sanitize](secondary-controllers.md#sanitize)는 드라이브 전체의 작업이므로 계속한다.
+ 
++### 시작하지 않은 쓰기 버리기
++
++- `[결정]` "매체 기록을 시작했다"는 그 쓰기 때문에 비휘발성 매체에 쓰는 동작을 하나라도 낸 것이다. 호스트 데이터를 받는 중이거나, 데이터나 PRP/SGL 목록을 읽었거나, 캐시·CMB·PMR에 데이터를 받아 둔 상태는 시작하지 않은 것이다. **확인 필요**: [명령 처리 규칙](command-interrupted.md#명령을-끝내는-때)의 "시작"(데이터 전송을 하나라도 낸 것)과 뜻이 다르다. 이 절에서만 이 뜻을 쓴다.
++- `[결정]` 시작하지 않은 쓰기는 CQE 없이 버리고, 받아 둔 데이터도 버린다. 매체에 쓰지 않았으므로 그 블록은 예전 데이터 그대로이다.
++- `[결정]` WCE=1이고 FUA=0이어도, 캐시에만 넣고 아직 CQE를 올리지 않은 쓰기는 시작하지 않은 것이다.
++
++### 시작한 쓰기 마치기
++
++- `[제품]` 매체 기록을 시작한 쓰기는 매체에 기록을 마친 뒤 각각의 CQE를 올린다.
++- `[제품]` WCE=1이고 FUA=0이어도 **매체에 기록한 뒤에** CQE를 올린다. "기록했다"의 뜻은 [write-cache.md](write-cache.md#쓰기-완료-규칙)와 같다. 전원 차단 보호 회로로 보호되는 메모리에 있는 것은 기록한 것이 아니다. `[결정]`
++- `[결정]` 매체에 기록하지 못한 쓰기는 Write Fault로 완료하고 나머지를 계속한다. 실패한 쓰기는 그 뒤에 다시 시도하지 않는다.
++
+ ### 너무 오래 걸릴 때
+ 
+-호스트 메모리를 읽지 못하거나 Completion Queue에 자리가 나지 않으면 쓰기가 끝나지 않을 수 있다.
++시작한 쓰기가 호스트 메모리에서 남은 데이터를 받지 못하거나 Completion Queue에 자리가 나지 않으면 끝나지 않을 수 있다. 매체에 이미 낸 동작은 호스트에 기다리지 않으므로 중간에 멈추지 않고 끝낸다.
+ 
+-- `[제품]` 1에서 멈춘 때부터 **T_offline**(3초)까지만 기다린다. `[결정]` Bus Master가 꺼진 시간과 다른 규칙이 붙든 시간도 넣는다.
+-- `[제품]` 지나면 남은 쓰기를 CQE 없이 버리고 3부터 이어서 하여 **성공으로** 완료한다. `[결정]` 버린 쓰기가 그 뒤에 매체를 바꾸지 않으므로 완료 신호의 뜻은 지켜진다. 버린 쓰기의 결과는 [셧다운에서 버린 쓰기](shutdown.md#남은-명령-버리기)와 같은 원자성 규칙을 지킨다.
++- `[제품]` 7h를 받은 때부터 **T_offline**(3초)까지만 기다린다. `[결정]` Bus Master가 꺼진 시간과 다른 규칙이 붙든 시간도 넣는다.
++- `[결정]` 지나면 아직 매체에 쓰지 않은 부분을 버리고 CQE를 올리지 않는다. 이미 매체에 쓴 부분은 그대로 둔다. 버린 쓰기의 결과는 [셧다운에서 버린 쓰기](shutdown.md#남은-명령-버리기)와 같은 원자성 규칙을 지킨다.
+ - `[결정]` 대상 쓰기가 모두 끝나면 한도를 채우지 않고 바로 다음으로 간다.
+ 
+ | 상황 | 결과 |
+ |---|---|
+ | 가져온 Write 30개가 40 ms에 매체에 모두 기록됨 | CQE 30개 → Offline → 저장된 값 지우기 → 명령 완료 |
+-| 제출된 Write 100개 가운데 30개만 가져온 상태에서 7h가 옴 | 30개만 마친다. 70개는 가져오지 않는다 |
+-| Write 하나가 데이터를 받지 못한 채 3초가 지남 | 그 Write를 버리고 명령을 성공으로 완료 |
++| 제출된 Write 100개 가운데 30개만 가져온 상태에서 7h가 옴 | 30개 가운데 시작하지 않은 것은 버리고, 시작한 것만 마친다. 70개는 가져오지 않는다 |
++| Write 하나가 호스트 데이터를 받기 전에 7h가 옴 | 시작하지 않은 것이므로 바로 버린다. 3초를 기다리지 않는다 |
++| Write 하나가 두 페이지를 매체에 쓴 뒤 나머지 데이터를 받지 못한 채 3초가 지남 | 쓴 두 페이지는 그대로 두고 나머지를 버린다. CQE 없이 끝낸다 |
++| 매체에 쓴 Write 하나의 CQE를 Completion Queue가 꽉 차서 올리지 못함 | 3초까지 기다린 뒤 CQE를 버린다. 기록은 이미 끝났다 |
+ 
+ ### 기다리는 동안 생기는 일
+ 
+@@ -50,10 +68,19 @@
+ |---|---|
+ | 이 명령에 Abort | 1을 시작했으면 중단하지 않는다. Abort는 비트 0을 1로 하여 바로 완료한다 |
+ | 대상 부 컨트롤러의 Controller Level Reset, 또는 CFS로 명령을 버림 | 그 컨트롤러의 명령은 없어지므로 더 기다리지 않고 3부터 이어서 한다. 다시 활성화되어도 명령을 가져오지 않는다 |
+-| 대상 부 컨트롤러의 셧다운 알림 | 이미 가져온 쓰기를 위의 규칙대로 마친다. T_drain이 지나 버린 명령은 더 기다리지 않는다 |
++| 대상 부 컨트롤러의 셧다운 알림 | 시작하지 않은 쓰기는 버리고, 시작한 쓰기는 위의 규칙대로 마친다. T_drain이 지나 버린 명령은 더 기다리지 않는다 |
+ | 주 컨트롤러의 Controller Level Reset, VF Enable이나 NumVFs의 변경 | [다른 이유로 Offline이 된 것](#다른-이유로-offline이-될-때)으로 처리한다. 주 컨트롤러의 리셋이면 이 명령도 없어진다. 아직 5를 시작하지 않았으면 저장된 값을 지우지 않는다 |
+ | 같은 부 컨트롤러에 대한 다른 Virtualization Management | 앞의 명령이 끝난 뒤 그때 상태로 검사한다 |
+ 
++## 이미 성공으로 완료하고 캐시에만 있는 쓰기
++
++`[결정]` 7h를 받기 전에 성공으로 완료해 캐시에만 있는 데이터는 기다리지 않는다. 캐시의 데이터는 버리지 않으며, 어느 컨트롤러로 읽어도 그 데이터가 반환된다.
++
++**확인 필요**: 이 데이터가 나중에 매체로 내려갈 때, 하이퍼바이저가 다른 서버에서 새로 쓴 데이터를 덮을 수 있다. 네임스페이스를 다른 서버와 공유하지 않으면 문제가 없다. 공유하면 이것을 막는 규칙이 아직 없다. 임시로는 기다리지 않고 구현한다. 다음 중 하나를 정해야 한다.
++
++- (가) 7h의 CQE 전에 이 데이터를 모두 매체에 기록한다. 시연의 복구 시간이 캐시에 쌓인 양에 따라 늘어난다.
++- (나) 지금처럼 기다리지 않는다. 그러면 "7h 완료 = 옛 쓰기가 더 없다"는 하이퍼바이저의 전제가 깨질 수 있다.
++
+ ## 저장된 Feature 값 지우기
+ 
+ `[제품]` 그 뒤로는 다른 가상 머신이 쓰므로 이전 설정을 물려주지 않는다. **Online이던 것이 ACT=7h로 Offline이 될 때에만** 지운다.
+diff -ruN -U1 전/virtualization.md 후/virtualization.md
+--- 전/virtualization.md	2026-12-28 02:40:59.915395646 +0000
++++ 후/virtualization.md	2026-12-28 11:32:37.948498454 +0000
+@@ -6,7 +6,7 @@
+ |---|---|
+ | 이 문서 | 구성, 자원 배정, 명령, Online과 Offline, 치명적 오류 |
+ | [secondary-controllers.md](secondary-controllers.md) | 부 컨트롤러가 보고하고 지원하는 것 |
+-| [secondary-offline.md](secondary-offline.md) | ACT=7h로 내릴 때 남은 쓰기 마치기와 저장된 Feature 값 지우기 |
++| [secondary-offline.md](secondary-offline.md) | ACT=7h로 내릴 때 매체 기록을 시작하지 않은 쓰기 버리기, 시작한 쓰기 마치기, 저장된 Feature 값 지우기 |
+ | [secondary-write-share.md](secondary-write-share.md) | 부 컨트롤러 사이의 쓰기 처리량 나누기 |
+ | [secondary-allocation-log.md](secondary-allocation-log.md) | 주 컨트롤러가 리셋되기 전의 배정 기록(로그 D3h) |
+ 
+@@ -98,7 +98,7 @@
+ | ACT | 동작 |
+ |---|---|
+ | 1h | 이 주 컨트롤러에 줄 Flexible Resource의 수를 정한다. **Controller Reset이 아닌** 다음 Controller Level Reset부터 적용한다. 전원 주기와 리셋에서 유지한다 |
+-| 7h | 부 컨트롤러를 Offline으로 하고 Flexible Resource를 모두 뺀다. [이미 가져온 쓰기를 매체에 기록하고, 저장된 Feature 값을 지운 뒤](secondary-offline.md) 완료한다 `[제품]` |
++| 7h | 부 컨트롤러를 Offline으로 하고 Flexible Resource를 모두 뺀다. [매체 기록을 시작하지 않은 쓰기는 버리고, 시작한 쓰기는 마친 뒤](secondary-offline.md#순서) 저장된 Feature 값을 지우고 완료한다 `[제품]` |
+ | 8h | Offline인 부 컨트롤러에 NR개를 배정한다. VQ는 [4의 배수로 올린다](#큐-자원을-4개씩-배정하기) `[제품]`. `[결정]` 이미 배정된 수에 더하지 않고 새 수로 바꾼다 |
+ | 9h | 부 컨트롤러를 Online으로 한다 |
+ | 나머지 | 예약. Invalid Field in Command로 중단 |
+@@ -137,7 +137,7 @@
+ - Online에서 Offline이 되면 Flexible Resource를 모두 뺀다. [8.5.3] 주 컨트롤러가 리셋되거나 꺼지면 이미 Offline이던 부 컨트롤러에 배정해 둔 것도 뺀다. `[결정]` 리셋 뒤에는 배정된 수가 모두 0이다. 전원이 들어온 직후에는 모두 Offline이고 배정된 자원이 없다. `[결정]`
+ - Offline인 부 컨트롤러의 VF에 Function Level Reset이 일어나도 배정한 자원은 남는다. Online인 것의 리셋은 Online을 유지한다. `[결정]` 호스트가 Offline, 배정, FLR, Online의 순서로 켜기 때문이다. [8.5.3]
+ - 자원의 배정(8h)과 Offline에 따른 회수 말고는 배정된 수를 바꾸지 않는다. 배정은 Offline일 때만 한다. [8.5, 8.5.3]
+-- Offline이 될 때 남은 명령은 이유에 따라 다르게 다룬다. 7h이면 [가져온 쓰기를 마친 뒤](secondary-offline.md#순서) Offline으로 한다. `[제품]` 위의 두 이유이면 [기다리지 않는다](secondary-offline.md#다른-이유로-offline이-될-때). `[결정]`
++- Offline이 될 때 남은 명령은 이유에 따라 다르게 다룬다. 7h이면 [매체 기록을 시작하지 않은 쓰기를 버리고, 시작한 쓰기를 마친 뒤](secondary-offline.md#순서) Offline으로 한다. `[제품]` 위의 두 이유이면 [기다리지 않는다](secondary-offline.md#다른-이유로-offline이-될-때). `[결정]`
+ - `[결정]` Offline이 되는 것은 그 부 컨트롤러의 Controller Level Reset처럼 다룬다. I/O 큐와 저장되지 않는 Feature 값이 없어지고, 성공으로 완료한 쓰기는 잃지 않는다. 그 뒤에는 호스트 메모리에 접근하지 않는다.
+ - 주 컨트롤러의 리셋으로 Offline이 되면 이전 배정을 [로그 D3h](secondary-allocation-log.md)에 남긴다. `[제품]`
+ - `[결정]` 네임스페이스 연결은 Offline에서도 유지하고, Offline인 컨트롤러에도 연결할 수 있다.
+diff -ruN -U1 전/write-cache.md 후/write-cache.md
+--- 전/write-cache.md	2026-12-28 02:46:18.215820955 +0000
++++ 후/write-cache.md	2026-12-28 11:32:38.872498509 +0000
+@@ -51,7 +51,7 @@
+ - 조건은 성공 CQE를 올리는 시점에 판단한다. 처리하는 동안 다른 컨트롤러가 캐시를 껐으면 매체에 기록한 뒤 완료한다.
+ - 매체에 기록하지 못하면 성공으로 완료하지 않고 Write Fault로 완료한다.
+ - 데이터를 캐시에도 남겨 두고 읽기에 쓰는 것은 괜찮다.
+-- [부 컨트롤러를 Offline으로 내릴 때](secondary-offline.md#이미-가져온-쓰기)도 그 컨트롤러가 이미 가져온 쓰기는 WCE와 관계없이 매체에 기록한 뒤 완료한다. `[제품]`
++- [부 컨트롤러를 Offline으로 내릴 때](secondary-offline.md#이미-가져온-쓰기)도 매체 기록을 시작한 쓰기는 WCE와 관계없이 매체에 기록한 뒤 완료한다. 시작하지 않은 쓰기는 완료하지 않고 버린다. `[제품]`
+ - [용량이 부족할 때의 규칙](namespace-capacity.md#용량이-부족할-때의-write)이나 [보호 회로 고장 중의 규칙](power-loss-protection.md#보호-회로가-고장-난-동안의-동작)에도 해당하면 각 규칙의 조건을 모두 만족한 뒤 완료한다.
+ 
+ ### Non-Optimized 경로로 들어온 쓰기

@@ -1,0 +1,16 @@
+diff -ruN -U1 전/queue-reset.md 후/queue-reset.md
+--- 전/queue-reset.md	2026-12-28 01:16:08.140528625 +0000
++++ 후/queue-reset.md	2026-12-28 11:17:43.036161699 +0000
+@@ -93,6 +93,12 @@
+ 
+ - 삭제가 끝난 식별자는 바로 다시 쓸 수 있다. Create 명령으로 크기, 주소, interrupt vector 등을 바꿀 수 있다. [7.3.3]
+ - `[결정]` 새 큐는 Head, Tail과 Phase Tag를 처음 상태에서 시작한다. 이전 큐에 온 Doorbell 값이나 오류 상태를 이어받지 않는다.
++- `[제품]` [Doorbell 오류로 멈춘 큐](invalid-doorbell.md#submission-queue-멈추기)를 지우고 같은 식별자로 다시 만든 Submission Queue는 처음 만드는 큐와 똑같이 처리한다. 이전에 오류가 났다는 이유로 명령 가져오기를 막거나, 중재에서 빼거나, 차례를 늦추거나, 한도와 몫을 줄이지 않는다. 장중에 서비스가 곧바로 정상으로 돌아와야 하기 때문이다. 이어받지 않는 것은 다음과 같다.
++  - 명령 가져오기를 멈춘 상태, 그 뒤의 Doorbell 값을 무시하는 상태
++  - Doorbell의 "이전 값"(새 큐는 0에서 시작한다)
++  - 중재에서 뺀 상태와 [RR의 순회](arbitration.md#새로-만든-submission-queue)나 WRR의 몫에서의 위치. 새 큐의 규칙을 그대로 따른다.
++  - 이 큐 때문에 합치거나 보관 중인 [비동기 이벤트](async-event-merge-log.md)는 새 큐의 동작에 영향을 주지 않는다. 새 큐에서 다시 잘못된 값을 받으면 처음 받은 때와 똑같이 멈춘다.
++- 인수 시험(재현용 드라이버로 확인): SQ n에 범위를 벗어난 Tail을 씀 → 큐가 멈춤 → Delete → 같은 n으로 Create → 정상 Tail을 쓰면 그 명령들을 가져와 처리하고 CQE를 올린다. 다른 큐의 처리량과 지연은 오류가 없을 때와 같다. 이 과정을 반복해도 같다. (RR이면 새 큐는 위 규칙대로 다음 순회부터, WRR이면 바로 중재에 들어간다.)
+ - 새 Submission Queue가 중재에 들어가는 시점은 새로 만든 큐와 같다. Round Robin이면 [다음 순회부터](arbitration.md#새로-만든-submission-queue), WRR이면 [바로](arbitration.md#wrr에서-새로-만든-큐)이다.
+ - 항목 크기는 다시 만드는 시점의 CC 값을 쓴다. [queues-and-doorbells.md](queues-and-doorbells.md#큐를-만든-뒤-크기-설정이-바뀔-때) 참고.
+ 

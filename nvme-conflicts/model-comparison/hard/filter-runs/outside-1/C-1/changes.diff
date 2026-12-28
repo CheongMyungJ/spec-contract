@@ -1,0 +1,134 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 12:42:49.876246182 +0000
+@@ -122,7 +122,7 @@
+ | [sanitize-bad-blocks.md](sanitize-bad-blocks.md) | Block Erase에서 지워지지 않는 블록을 영구히 빼고 계속하기, 64개 한도, 뺀 블록에 접근 막기 |
+ | [sanitize-thermal-pause.md](sanitize-thermal-pause.md) | sanitize 중에 온도가 높으면 멈췄다가 이어서 하기, 식지 않을 때 |
+ | [sanitize-indicator.md](sanitize-indicator.md) | sanitize의 진행 중과 실패를 활동 표시등으로 구분하기 |
+-| [write-protection-state.md](write-protection-state.md) | 쓰기 보호 상태, Set Features로 바꾸는 절차, 먼저 가져온 쓰기 마치기, 전환 전체의 10초 한도, 상태 보고 |
++| [write-protection-state.md](write-protection-state.md) | 쓰기 보호 상태, Set Features로 바꾸는 절차, 여러 네임스페이스를 한꺼번에 잠글 때, 먼저 가져온 쓰기 마치기, 전환 전체의 10초 한도, 상태 보고 |
+ | [write-protection-commands.md](write-protection-commands.md) | 보호된 네임스페이스에서 허용하거나 중단하는 명령, Error Information 로그 제한 |
+ | [media-write-block.md](media-write-block.md) | 매체 문제로 쓰기를 막는 조건, 전원을 껐다 켤 때만 푸는 조건, 막힌 동안의 명령과 보고 |
+ | [permanent-protection-scan.md](permanent-protection-scan.md) | 영구 보호된 데이터의 주기 점검과 옮겨 적기 |
+diff -ruN -U1 전/admin-commands.md 후/admin-commands.md
+--- 전/admin-commands.md	2026-12-28 02:46:18.220395229 +0000
++++ 후/admin-commands.md	2026-12-28 12:42:49.875724118 +0000
+@@ -25,7 +25,7 @@
+ 
+ - Admin 명령의 처리는 I/O 큐의 상태에 영향을 받지 않는다. 예컨대 I/O Completion Queue가 꽉 찼어도 Delete I/O Submission Queue를 늦추거나 멈추지 않는다. 규격의 권장(should)이며 그대로 따른다. `[결정]` [5]
+ - 관련 규칙: [completion-queue-full.md](completion-queue-full.md#admin-completion-queue), [queue-reset.md](queue-reset.md#delete-io-submission-queue)
+-- 다음은 제품 규칙이나 규격의 다른 문장 때문에 I/O 명령을 기다리는 예외이다. 모두 이 명령만 늦어지고 다른 Admin 명령은 막지 않는다.
++- 다음은 제품 규칙이나 규격의 다른 문장 때문에 I/O 명령을 기다리는 예외이다. 모두 이 명령만 늦어지고 다른 Admin 명령은 막지 않는다. 쓰기 보호 변경 명령이 [여러 개 남아 있을 때](write-protection-state.md#여러-네임스페이스를-한꺼번에-잠글-때)도 같다.
+ 
+ | 명령 | 기다리는 것 |
+ |---|---|
+diff -ruN -U1 전/internal-error-limit.md 후/internal-error-limit.md
+--- 전/internal-error-limit.md	2026-12-28 03:08:16.013392591 +0000
++++ 후/internal-error-limit.md	2026-12-28 12:42:49.875583047 +0000
+@@ -17,7 +17,7 @@
+ - `[제품]` 이번 명령까지 넣어 최근 T_ie_window 안에 Internal Error로 끝난 명령이 N_ie_fatal개가 되면 [아래 절차](#절차)를 시작한다.
+ - `[결정]` 시간은 이벤트의 횟수와 같은 방법으로 잰다. 명령이 끝난 시점에서 거슬러 재고, 정확히 T_ie_window 전의 것도 넣으며, 전원 인가 시간을 쓴다.
+ - `[결정]` 컨트롤러마다 따로 세고, 그 컨트롤러의 Controller Level Reset에서 0부터 다시 센다. Admin 명령과 I/O 명령을 합친다.
+-- `[제품]` **Internal Error로 끝난 명령은 원인과 관계없이 모두 센다.** 원인이 특정 메모리나 명령으로 좁혀진 것, 리셋해도 풀리지 않는 것(예: [손상된 네임스페이스 식별자](namespace-id-descriptors.md))도 센다. 이런 원인은 리셋한 뒤 같은 명령이 다시 오면 CFS가 되풀이될 수 있다. 제품 담당자가 알고 정했다(2026-12-27).
++- `[제품]` **Internal Error로 끝난 명령은 [쓰기 보호 변경 명령](internal-error.md#쓰기-보호-변경-명령)을 빼고 원인과 관계없이 모두 센다.** 원인이 특정 메모리나 명령으로 좁혀진 것, 리셋해도 풀리지 않는 것(예: [손상된 네임스페이스 식별자](namespace-id-descriptors.md))도 센다. 이런 원인은 리셋한 뒤 같은 명령이 다시 오면 CFS가 되풀이될 수 있다. 제품 담당자가 알고 정했다(2026-12-27). 쓰기 보호 변경 명령을 빼는 것은 2026-12-28의 요구에 따른 예외이다.
+ - 이벤트의 횟수에서 [빼는 두 원인](internal-error.md#세는-범위)(진단 실패, 펌웨어 적재 실패)도 명령이 Internal Error로 끝났으면 여기서는 센다. 두 횟수는 따로 둔다.
+ - `[결정]` 셧다운 알림을 받은 뒤(SHST가 00b가 아님)이거나 다른 이유로 이미 CFS=1이면 이 절차를 시작하지 않는다.
+ 
+diff -ruN -U1 전/internal-error.md 후/internal-error.md
+--- 전/internal-error.md	2026-12-28 03:07:18.785158690 +0000
++++ 후/internal-error.md	2026-12-28 12:42:49.875270961 +0000
+@@ -25,18 +25,26 @@
+ 
+ - [CMB 메모리 오류](cmb-use.md#메모리-오류)
+ - [PMR의 정정할 수 없는 오류나 HSTS=011b](pmr-registers.md#명령에서-pmr-쓰기)
+-- [쓰기 보호 변경 명령](write-protection-state.md#보호로-전환하는-절차)의 중단. [10초를 넘겨 중단한 것](write-protection-state.md#전환이-너무-오래-걸릴-때)도 넣는다
+ - [Streams 끄기](stream-lifecycle.md#streams를-끌-때)가 한도를 넘겨 중단된 것 `[결정]`
+ 
+ 완료된 명령만 센다. Internal Error로 끝난 명령 없이 발견한 오류(예: 호스트가 PCI Express로 CMB를 읽다가 난 오류)는 세지 않는다. `[제품]`
+ 
+-명령이 Internal Error로 끝났는데도 이 횟수에 세지 않는 것은 (CFS를 올리는 [16개의 횟수](internal-error-limit.md#조건)에는 이것도 센다) 다음 둘뿐이다. `[결정]` 명령이 Internal Error로 끝났더라도 Transient나 Persistent가 아니라 각각의 이벤트로 알린다. [5.2.1]
++명령이 Internal Error로 끝났는데도 이 횟수에 세지 않는 것은 [쓰기 보호 변경 명령](#쓰기-보호-변경-명령)과 다음 둘뿐이다. 다음 둘은 CFS를 올리는 [16개의 횟수](internal-error-limit.md#조건)에는 센다. `[결정]` 명령이 Internal Error로 끝났더라도 Transient나 Persistent가 아니라 각각의 이벤트로 알린다. [5.2.1]
+ 
+ | 원인 | Asynchronous Event Information |
+ |---|---|
+ | 진단 실패 | 02h (Diagnostic Failure) |
+ | 펌웨어 적재 실패 | 05h (Firmware Image Load Error) |
+ 
++### 쓰기 보호 변경 명령
++
++`[결정]` [쓰기 보호 변경 명령](write-protection-state.md#보호로-전환하는-절차)(Set Features FID 84h)의 Internal Error는 원인(10초 초과, 먼저 가져온 쓰기의 실패, 캐시 기록 실패 등)과 지정한 값에 관계없이, 하나만 보냈어도 다음과 같이 한다. [여러 네임스페이스를 한꺼번에 잠글 때](write-protection-state.md#여러-네임스페이스를-한꺼번에-잠글-때)의 `[제품]` 요구를 지키기 위해서다.
++
++- 위의 "최근 10분의 수"와 [16개의 횟수](internal-error-limit.md#조건)에 넣지 않는다.
++- 비동기 이벤트는 Transient Internal Error(04h)이다. 다른 명령의 횟수가 4 이상이어도 같다.
++- Error Information 항목과 More 비트는 [다른 Internal Error](#이벤트-보내기)와 같다.
++- 이 변경 명령과 함께 실패한 Write는 그 Write의 상태에 따라 평소대로 센다.
++
+ ## 이벤트 보내기
+ 
+ - 대기 중인 Asynchronous Event Request를 완료해 알린다. CQE Dword 0은 다음과 같다. [5.2.1]
+diff -ruN -U1 전/write-protection-state.md 후/write-protection-state.md
+--- 전/write-protection-state.md	2026-12-28 01:55:35.405884790 +0000
++++ 후/write-protection-state.md	2026-12-28 12:42:49.874750517 +0000
+@@ -53,6 +53,24 @@
+ - NSID=FFFFFFFFh인 변경 명령은 명령을 처리하는 컨트롤러에 연결된 모든 네임스페이스에 적용한다. [7.8] 하나라도 바꿀 수 없으면 명령을 중단하고 아무 네임스페이스도 바꾸지 않으며, 걸린 네임스페이스를 오류 로그에 남긴다. `[제품]` [set-features.md](set-features.md#모든-네임스페이스에-적용할-때)를 따른다.
+ - Get Features는 현재 상태를 CQE Dword 0에 위와 같은 형식으로 반환한다. [5.21.1.29] NSID=FFFFFFFFh이면 Invalid Namespace or Format으로 중단한다. [7.8]
+ 
++## 여러 네임스페이스를 한꺼번에 잠글 때
++
++`[제품]` 월말 마감 때 운영 도구가 네임스페이스 수십 개에서 전부까지를 잠근다. 네임스페이스마다 변경 명령을 하나씩 만들고, 앞 명령의 CQE를 기다리지 않고 이어서 보낸다. 이 방식을 지원한다(2026-12-28).
++
++- `[제품]` 잠그지 못하면 그 네임스페이스의 명령만 실패로 완료한다. 도구가 나중에 다시 보낸다.
++- `[제품]` **몇 개를 보내든, 이 잠금 작업 때문에 같은 컨트롤러로 들어오는 Read가 실패하거나 CQE를 받지 못하면 안 된다.**
++
++위의 두 규칙을 지키는 조건
++
++- `[결정]` 명령마다 결과를 따로 정한다. 한 명령의 실패(10초 초과, 먼저 가져온 쓰기의 실패, 캐시 기록 실패)는 다른 네임스페이스의 명령을 실패시키거나 되돌리지 않는다. 먼저 성공한 잠금은 그대로 남는다.
++- `[결정]` 서로 다른 네임스페이스의 변경 명령은 함께 진행한다. 앞 네임스페이스의 명령이 끝날 때까지 뒤의 것을 시작하지 않는 식으로 줄 세우지 않는다. [10초](#전환이-너무-오래-걸릴-때)는 명령마다 가져온 때부터 잰다.
++- `[결정]` 변경 명령이 [MNAN](namespace-management.md#지원)(128)개, 또는 그보다 많이(같은 네임스페이스에 거듭 보낸 것 포함) 남아 있어도 Admin Submission Queue에서 다음 명령을 계속 가져온다. Keep Alive, Abort, [조회 명령](admin-commands.md#조회-명령을-바로-처리하기)을 처리할 자원을 남긴다. [Keep Alive가 만료하면](keep-alive.md#만료했을-때) 남은 Read를 CQE 없이 버리게 된다.
++- `[결정]` 변경 명령의 Internal Error는 [CFS를 올리는 16개](internal-error-limit.md#조건)와 [Persistent Internal Error의 횟수](internal-error.md#세는-범위)에 넣지 않는다. 16개가 쌓이면 Read를 가져오지 않게 되고, Persistent Internal Error를 받은 호스트는 리셋하도록 권장받기 때문이다.
++- 붙들어 둔 쓰기 때문에 Read가 밀리지 않아야 한다. [나중에 가져온 쓰기](#나중에-가져온-쓰기)를 따른다.
++- `[결정]` 여러 네임스페이스의 캐시를 함께 기록하는 동안에도 Read를 계속 가져와 처리한다. 캐시 기록이 끝날 때까지 Read를 미루지 않는다.
++
++예: 네임스페이스 64개의 변경 명령을 이어서 보냄. 40개는 10초 안에 끝나고 24개는 넘김 → 40개는 성공, 24개는 각각 Internal Error(DNR=0). CFS는 0이고 Persistent Internal Error는 나가지 않는다. 그동안의 Read는 정상으로 완료한다. 도구가 24개를 다시 보낸다.
++
+ ## 보호로 전환하는 절차
+ 
+ No Write Protect에서 보호 상태로 바꿀 때 적용한다. 보호 상태끼리의 전환과 보호 해제는 기다릴 쓰기가 없으므로 3과 4만 한다.
+@@ -84,12 +102,12 @@
+ `[제품]` 관리 명령이 한없이 기다리면 호스트가 시간 초과로 리셋을 걸고, 아직 못 쓴 데이터까지 위험해진다.
+ 
+ - `[제품]` **변경 명령을 가져온 때부터 10초(T_wp)** 안에 먼저 가져온 쓰기와 캐시 기록을 모두 마치지 못하면, **보호 상태를 바꾸지 않고 변경 명령을 Internal Error로 중단한다.** 1단계와 2단계에 한도를 따로 두지 않고 합쳐서 잰다. 예전에는 먼저 가져온 쓰기를 한도 없이 기다렸으나 제품 담당자가 바꿨다(2026-12-27).
+-- `[결정]` 앞의 변경 명령을 기다린 시간, Sanitize 명령 때문에 미뤄진 시간, Bus Master가 꺼져 있던 시간, [HMB를 끄느라 붙들린 쓰기](host-memory-buffer.md#회수가-길어질-때)를 기다린 시간도 모두 넣는다. 호스트의 시간 초과도 그동안 흐르기 때문이다.
++- `[결정]` 같은 네임스페이스의 앞 변경 명령을 기다린 시간, Sanitize 명령 때문에 미뤄진 시간, Bus Master가 꺼져 있던 시간, [HMB를 끄느라 붙들린 쓰기](host-memory-buffer.md#회수가-길어질-때)를 기다린 시간도 모두 넣는다. 호스트의 시간 초과도 그동안 흐르기 때문이다.
+ - `[결정]` 3단계는 10초가 지나기 전에 상태 적용을 끝낼 수 있을 때만 시작한다. 중단한 뒤에 상태가 바뀌면 안 된다.
+ - `[결정]` NSID=FFFFFFFFh이면 모든 네임스페이스를 합쳐 한 번만 재고, 넘으면 어느 네임스페이스도 바꾸지 않는다.
+ - `[결정]` DNR은 0으로 둔다. 남은 쓰기는 중단하지 않고 평소대로 완료한다. 캐시에 남은 데이터는 버리지 않고 계속 매체에 기록하며, 붙들어 둔 나중 쓰기는 정상 처리한다.
+-- `[제품]` 이 중단도 [Internal Error의 횟수](internal-error.md#세는-범위)에 넣는다. 10분 안에 네 번이면 Persistent Internal Error가 나간다.
+-- `[결정]` 캐시 기록을 시작하면 이 네임스페이스의 데이터를 다른 내부 작업보다 먼저 기록한다.
++- `[제품]` 이 중단은 [Internal Error의 횟수](internal-error.md#세는-범위)와 [16개의 횟수](internal-error-limit.md#조건)에 넣지 않는다. 비동기 이벤트는 Transient Internal Error이다. 예전에는 횟수에 넣었으나 [여러 개를 한꺼번에 잠글 때](#여러-네임스페이스를-한꺼번에-잠글-때)의 요구 때문에 바꿨다(2026-12-28).
++- `[결정]` 캐시 기록을 시작하면 이 네임스페이스의 데이터를 다른 내부 작업보다 먼저 기록한다. 호스트의 Read는 내부 작업이 아니며 뒤로 미루지 않는다.
+ - `[결정]` 이 한도 때문에 캐시의 양을 줄이지 않는다. 캐시에는 [14초 안에 기록할 수 있는 만큼](controller-enable-reset.md#capto에-넣어야-하는-시간)까지 쌓일 수 있으므로, 캐시가 거의 차 있으면 정상인 드라이브에서도 10초를 넘겨 중단될 수 있다. 드문 전환 때문에 평소의 쓰기 성능을 낮추지 않기 위해서다. 남은 데이터는 계속 기록되므로 호스트가 다시 보내면 성공하기 쉽다. 이 점을 제품 문서에 적는다.
+ 
+ | 변경 명령을 가져온 때부터 | 결과 |
+@@ -100,7 +118,9 @@
+ 
+ ### 나중에 가져온 쓰기
+ 
+-- `[결정]` 매체를 바꾸는 명령이 변경 명령보다 늦게 가져온 것이면, 변경 명령의 결과가 정해질 때까지 실행하지 않는다. 가져온 뒤 붙들어 둘지, 가져오기를 미룰지는 구현에서 정한다.
++- `[결정]` 매체를 바꾸는 명령이 변경 명령보다 늦게 가져온 것이면, 변경 명령의 결과가 정해질 때까지 실행하지 않는다. 가져온 뒤 붙들어 둘지, 가져오기를 미룰지는 구현에서 정한다. 단, 아래 조건을 지켜야 한다.
++- `[결정]` 붙든 쓰기가 몇 개이든, 몇 개의 네임스페이스가 전환 중이든, 그 뒤에 제출된 Read는 같은 Submission Queue에 있어도 가져와 완료할 수 있어야 한다. 따라서 Read 앞에 있는 쓰기의 가져오기를 미루어 Read까지 막으면 안 된다.
++- `[결정]` 붙든 쓰기는 데이터를 가져오지 않는 등 자원을 적게 쓰고, Read를 처리할 자원을 남긴다. 호스트가 모든 I/O Submission Queue를 붙든 쓰기로 채워도 같다. 자원이 모자란다고 붙든 쓰기를 실패로 완료하지 않는다.
+ 
+ | 변경 명령의 결과 | 나중에 가져온 쓰기 |
+ |---|---|
+@@ -113,8 +133,8 @@
+ 
+ ### 전환 중에 생기는 일
+ 
+-- `[결정]` 캐시 내용을 매체에 기록하지 못하면 변경 명령을 Internal Error로 중단하고 상태를 바꾸지 않는다.
+-- 변경 명령을 Internal Error로 중단하면 [internal-error.md](internal-error.md)에 따라 횟수에 넣고 비동기 이벤트를 보낸다. `[제품]`
++- `[결정]` 캐시 내용을 매체에 기록하지 못하면 변경 명령을 Internal Error로 중단하고 상태를 바꾸지 않는다. DNR은 0이다.
++- 변경 명령을 Internal Error로 중단하면 원인과 관계없이 [internal-error.md](internal-error.md)에 따라 Transient Internal Error 비동기 이벤트를 보내고, 두 횟수에는 넣지 않는다. `[결정]`
+ - `[결정]` 상태를 적용하기 전에 Abort 명령이 변경 명령을 지정하면, 상태를 바꾸지 않고 Command Abort Requested로 완료한다.
+ - `[결정]` 상태를 적용하기 전에 변경 명령을 받은 컨트롤러에 Controller Level Reset이 일어나거나 전원이 끊기면, 그 명령은 없어지고 상태는 바뀌지 않는다. 다른 컨트롤러가 리셋되면 그 컨트롤러의 쓰기는 더 기다리지 않는다.
+ - `[결정]` 변경 명령을 받은 컨트롤러가 셧다운 알림을 받으면 [shutdown.md](shutdown.md#남은-명령-처리하기-정상-셧다운)에 따라 처리한다. 상태를 적용하기 전에 CQE 없이 버려지면 상태는 바뀌지 않는다.

@@ -1,0 +1,118 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 11:19:17.876450895 +0000
+@@ -140,7 +140,7 @@
+ | [completion-queue-full.md](completion-queue-full.md) | Completion Queue가 꽉 찼을 때 CQE 미루기, 명령 가져오기를 멈추고 다시 시작하는 조건, CQE를 올리기 전의 쓰기 결과 |
+ | [invalid-doorbell.md](invalid-doorbell.md) | 잘못된 Doorbell 값의 판정, 비동기 이벤트, 오류가 난 Submission Queue 멈추기 |
+ | [arbitration.md](arbitration.md) | Round Robin과 WRR, 한 차례의 한도, 결합 명령 미루기, 새로 만든 큐, 가중치 변경 |
+-| [queue-reset.md](queue-reset.md) | I/O 큐 삭제와 다시 만들기, 가져온 명령의 중단과 CQE, 병합으로 못 보낸 인터럽트, 만들고 지우는 순서 |
++| [queue-reset.md](queue-reset.md) | I/O 큐 삭제와 다시 만들기, 가져온 명령의 중단과 CQE, 병합으로 못 보낸 인터럽트, 다시 만든 큐를 앞선 오류로 차별하지 않기, 만들고 지우는 순서 |
+ | [interrupt-mask.md](interrupt-mask.md) | INTMS, INTMC, MSI-X를 쓸 때의 잘못된 쓰기 |
+ | [interrupts.md](interrupts.md) | 핀과 MSI의 인터럽트 조건, 병합(FID 08h, 09h), 매체 오류를 바로 알리기, 큐가 없어진 vector의 CD 되돌리기, 가벼운 부하에서 바로 보내기, MSI-X의 밀린 인터럽트 순서, 한 번 더 보내기 |
+ | [boot-partition.md](boot-partition.md) | BPINFO, BPRSEL, BPMBL, Boot Partition 읽기, 읽다가 실패했을 때의 버퍼 |
+diff -ruN -U1 전/arbitration.md 후/arbitration.md
+--- 전/arbitration.md	2026-12-28 02:38:48.582859127 +0000
++++ 후/arbitration.md	2026-12-28 11:19:02.700449993 +0000
+@@ -15,7 +15,7 @@
+ 
+ - `[결정]` 다른 규칙 때문에 지금 시작할 수 없는 명령은 후보가 아니다. 예: 쓰기 보호로 바뀌는 동안 [미룬 쓰기](write-protection-state.md#나중에-가져온-쓰기). 후보가 없는 큐는 건너뛰며, 다른 큐나 낮은 등급을 막지 않는다.
+ - 명령 가져오기를 멈춘 큐는 다음과 같이 다룬다.
+-  - [잘못된 Doorbell 값](invalid-doorbell.md#submission-queue-멈추기)을 받은 큐는 삭제될 때까지 중재에서 뺀다. `[제품]` 이미 가져온 명령의 처리는 [그 문서](invalid-doorbell.md#이미-가져온-명령)를 따른다.
++  - [잘못된 Doorbell 값](invalid-doorbell.md#submission-queue-멈추기)을 받은 큐는 삭제될 때까지 중재에서 뺀다. `[제품]` 이미 가져온 명령의 처리는 [그 문서](invalid-doorbell.md#이미-가져온-명령)를 따른다. 지운 뒤 같은 식별자로 다시 만든 큐는 [차별하지 않는다](queue-reset.md#앞선-오류로-차별하지-않기).
+   - [Completion Queue가 꽉 차서](completion-queue-full.md#명령-가져오기-멈추기) 멈춘 큐는 중재에 남는다. 이미 가져온 명령은 후보이다. `[결정]`
+ - 명령을 시작한 순서는 완료 순서를 뜻하지 않는다. [4.13]
+ 
+@@ -109,7 +109,7 @@
+ - 새 큐는 다음 순회에서 **Admin Submission Queue 바로 다음**에 넣는다. 기존 I/O 큐는 그 뒤에 원래 순서대로 온다.
+ - `[결정]` 새 큐가 여러 개이면 그 사이에서는 만든 순서를 따른다. 이렇게 정한 순서는 이후 순회에서도 유지한다.
+ - `[결정]` "만든 시점"은 Create I/O Submission Queue를 성공으로 완료하는 때이다.
+-- `[결정]` 삭제한 큐는 진행 중인 순회에서 바로 뺀다. 같은 식별자로 다시 만들면 새 큐로 보고 다음 순회부터 넣는다.
++- `[결정]` 삭제한 큐는 진행 중인 순회에서 바로 뺀다. 같은 식별자로 다시 만들면 새 큐로 보고 다음 순회부터 넣는다. 이전 큐에 오류가 있었어도 위치와 한도는 처음 만든 큐와 같다. `[제품]` [queue-reset.md](queue-reset.md#앞선-오류로-차별하지-않기)
+ 
+ 예: 순서가 Admin, SQ 1, SQ 2, SQ 3이고 SQ 1의 차례에 SQ 4와 SQ 5가 만들어짐 → 이번 순회는 SQ 2, SQ 3으로 끝난다. 다음 순회는 Admin, SQ 4, SQ 5, SQ 1, SQ 2, SQ 3이다.
+ 
+@@ -150,7 +150,7 @@
+ 
+ - `[결정]` 큐를 만들면 바로 그 등급(Urgent, High, Medium, Low)의 RR에 넣는다. 위치는 그 등급에서 맨 뒤, 즉 지금 있는 큐가 모두 한 차례씩 지난 다음이다. 등급에 다른 후보가 없으면 바로 차례를 받는다.
+ - 큐가 늘어도 High, Medium, Low의 몫은 늘지 않으므로 진행 중인 순회가 가중치보다 길어지지 않는다.
+-- `[결정]` 삭제한 큐는 바로 뺀다. 같은 식별자로 다시 만들면 새 큐로 본다.
++- `[결정]` 삭제한 큐는 바로 뺀다. 같은 식별자로 다시 만들면 새 큐로 본다. 이전 큐에 오류가 있었어도 위치와 몫은 처음 만든 큐와 같다. `[제품]` [queue-reset.md](queue-reset.md#앞선-오류로-차별하지-않기)
+ 
+ 예: High에 SQ 1, SQ 2, SQ 3이 있고 다음 차례가 SQ 2일 때 High 큐 SQ 4가 만들어짐 → High의 차례는 SQ 2, SQ 3, SQ 1, SQ 4 순으로 이어진다.
+ 
+diff -ruN -U1 전/doorbell-buffer-config.md 후/doorbell-buffer-config.md
+--- 전/doorbell-buffer-config.md	2026-12-28 00:11:46.165150864 +0000
++++ 후/doorbell-buffer-config.md	2026-12-28 11:19:12.304450564 +0000
+@@ -41,6 +41,7 @@
+ - 명령의 CQE를 올리기 전에, 이미 있는 모든 큐의 EventIdx 항목에 그 큐의 현재 Tail이나 Head를 적는다.
+ - 명령을 성공으로 완료한 뒤부터 이미 있는 I/O 큐와 새로 만드는 I/O 큐에 모두 적용한다.
+ - I/O 큐를 만들 때는 EventIdx 항목에 0h를 적은 뒤 Create 명령의 CQE를 올린다.
++- 새로 만든 I/O Submission Queue는 [쉬는 중](#submission-queue)에서 시작한다. 그 큐의 SQyTDBL 쓰기를 처음 받을 때까지 섀도의 Tail을 읽지 않는다. 같은 식별자로 다시 만든 큐이면 섀도에 이전 큐의 Tail(잘못된 값일 수도 있다)이 남아 있으므로, 이를 읽어 새 큐를 곧바로 [멈추면](invalid-doorbell.md#submission-queue-멈추기) 안 된다. 호스트는 새 큐의 Tail을 0에서 세므로 첫 명령을 넣을 때 EventIdx(0h)를 지나 레지스터를 쓴다. 다시 만든 큐의 다른 처리는 [queue-reset.md](queue-reset.md#앞선-오류로-차별하지-않기)를 따른다.
+ - 큐를 지우는 명령의 CQE를 올린 뒤에는 그 큐의 항목을 읽거나 쓰지 않는다.
+ 
+ ## Submission Queue
+diff -ruN -U1 전/invalid-doorbell.md 후/invalid-doorbell.md
+--- 전/invalid-doorbell.md	2026-12-28 00:11:46.165276801 +0000
++++ 후/invalid-doorbell.md	2026-12-28 11:19:08.504450338 +0000
+@@ -53,7 +53,7 @@
+ - 오류 전에 정상으로 제출되었더라도 아직 가져오지 않은 명령은 가져오지 않는다. CQE도 올리지 않는다.
+ - `[결정]` 오류가 났을 때 이미 보낸 SQ 항목 읽기 요청으로 도착하는 항목은 가져온 명령으로 본다. 앞서 정상으로 제출된 항목만 읽기 때문이다.
+ - 다른 SQ, 같은 CQ를 쓰는 다른 SQ, 다른 컨트롤러는 정상으로 처리한다.
+-- 저절로 풀지 않는다. Delete I/O Submission Queue나 Controller Level Reset으로만 풀린다. 같은 식별자로 다시 만든 큐는 [오류 상태를 이어받지 않는다](queue-reset.md#다시-만들기).
++- 저절로 풀지 않는다. Delete I/O Submission Queue나 Controller Level Reset으로만 풀린다. 같은 식별자로 다시 만든 큐는 [오류 상태를 이어받지 않고](queue-reset.md#다시-만들기), 중재와 명령 가져오기에서 처음 만든 큐와 [똑같이 다룬다](queue-reset.md#앞선-오류로-차별하지-않기). `[제품]`
+ 
+ ### 이미 가져온 명령
+ 
+@@ -73,7 +73,7 @@
+ | 2. 0~11번 | 완료하고 CQE를 올린다 |
+ | 3. 12~19번 | 가져오지 않는다. CQE도 없다 |
+ | 4. 호스트가 SQ1TDBL에 25를 씀 | 무시한다 |
+-| 5. 호스트가 SQ 1을 지우고 다시 만듦 | 새 큐로 정상 처리한다 |
++| 5. 호스트가 SQ 1을 지우고 다시 만듦 | 처음 만든 큐와 똑같이 중재에 넣고 정상 처리한다 |
+ 
+ ### Admin Submission Queue
+ 
+@@ -98,3 +98,4 @@
+ ## 호스트가 지키는 전제 (권장)
+ 
+ - 이 오류가 난 큐는 지우고 다시 만든다. [4.1] CQ이면 그 CQ를 쓰는 SQ를 [먼저 지운다](queue-reset.md#호스트가-지키는-전제).
++- 이벤트를 받으면 로그 01h를 RAE=0으로 읽는다. 읽기 전에는 Error status 유형이 [가려져](async-event-reporting.md) 다음 Doorbell 오류를 이벤트로 알리지 못한다. 큐는 그래도 멈춘다. [5.2]
+diff -ruN -U1 전/queue-reset.md 후/queue-reset.md
+--- 전/queue-reset.md	2026-12-28 01:16:08.140528625 +0000
++++ 후/queue-reset.md	2026-12-28 11:19:23.438643687 +0000
+@@ -94,8 +94,35 @@
+ - 삭제가 끝난 식별자는 바로 다시 쓸 수 있다. Create 명령으로 크기, 주소, interrupt vector 등을 바꿀 수 있다. [7.3.3]
+ - `[결정]` 새 큐는 Head, Tail과 Phase Tag를 처음 상태에서 시작한다. 이전 큐에 온 Doorbell 값이나 오류 상태를 이어받지 않는다.
+ - 새 Submission Queue가 중재에 들어가는 시점은 새로 만든 큐와 같다. Round Robin이면 [다음 순회부터](arbitration.md#새로-만든-submission-queue), WRR이면 [바로](arbitration.md#wrr에서-새로-만든-큐)이다.
++- [섀도 도어벨](doorbell-buffer-config.md#켜는-때)을 쓰면 섀도에 남은 이전 큐의 값을 읽지 않는다.
+ - 항목 크기는 다시 만드는 시점의 CC 값을 쓴다. [queues-and-doorbells.md](queues-and-doorbells.md#큐를-만든-뒤-크기-설정이-바뀔-때) 참고.
+ 
++### 앞선 오류로 차별하지 않기
++
++`[제품]` 드라이버는 [잘못된 Doorbell 값](invalid-doorbell.md#submission-queue-멈추기)으로 멈춘 Submission Queue를 지우고 같은 식별자로 다시 만들어 복구한다. 장중에 쓰는 증권사 고객의 요청이며, 다시 만든 큐는 곧바로 정상으로 처리되어야 한다.
++
++같은 식별자로 다시 만든 Submission Queue는 처음 만드는 큐와 **똑같이** 다룬다. 그 식별자의 이전 큐에 오류가 있었다는 이유로 다음 중 어느 것도 하지 않는다.
++
++- 중재에서 빼거나, 들어가는 시점이나 순회 안의 위치를 처음 만든 큐보다 늦춘다.
++- [한 차례의 한도](arbitration.md#한-차례의-한도)나 WRR의 몫을 줄인다. QPRIO는 Create 명령에 적힌 값만 쓴다.
++- 명령을 가져오는 시점, 양, 간격을 바꾼다. 가져오기를 일부러 미루거나 오류가 다시 나는지 지켜보는 기간을 둔다.
++- 다시 만들기를 거절하거나 Create 명령의 완료를 늦춘다.
++
++나머지 규칙 `[결정]`
++
++- 이전 큐가 멈춘 이유와 관계없다. 잘못된 Doorbell 값 말고도 [SQ 항목 읽기의 타임아웃](host-memory-read.md#제출-큐-항목-읽기의-타임아웃), [CMB 범위 변경](cmb-use.md#큐가-이전-범위에-있을-때)으로 멈춘 큐를 다시 만든 때도 같다.
++- 같은 식별자에서 오류와 다시 만들기가 몇 번 되풀이되어도 같다. 오류 횟수를 큐 식별자에 묶어 두고 처리에 쓰지 않는다. 오류마다의 [이벤트와 Error Information 로그 항목](invalid-doorbell.md#비동기-이벤트로-알리기)은 지금처럼 남긴다.
++- 다시 만든 큐에서 새로 잘못된 값을 받으면 그 큐도 [똑같이 멈춘다](invalid-doorbell.md#submission-queue-멈추기). 다시 만든 큐라는 이유로 더 너그럽거나 엄하게 판정하지 않는다.
++- 같은 Completion Queue를 쓰는 다른 Submission Queue의 중재 위치와 몫도 이 일로 바꾸지 않는다.
++
++예 (RR, AB=3h. 순서는 Admin, SQ 1, SQ 2, SQ 3. SQ 2가 잘못된 Tail로 멈춤)
++
++| 순서 | 결과 |
++|---|---|
++| 1. SQ 2가 멈춤 | 이미 가져온 명령을 다 시작하면 중재에서 뺀다. 순회는 Admin, SQ 1, SQ 3 |
++| 2. 호스트가 SQ 2를 지우고 Create로 다시 만듦 | 진행 중인 순회에는 넣지 않는다 |
++| 3. 다음 순회 | Admin, SQ 2, SQ 1, SQ 3. 처음 만든 큐와 같이 Admin 바로 다음이고 한도도 8개이다 |
++
+ ## 호스트가 지키는 전제
+ 
+ 다음은 필수(shall)이다. 큐를 만들고 지우는 순서는 호스트 소프트웨어가 맞춘다. [4.1, 5.5]

@@ -1,0 +1,108 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 11:22:54.996463802 +0000
+@@ -89,7 +89,7 @@
+ | [ana-host.md](ana-host.md) | ANA를 쓰는 호스트가 컨트롤러를 고르고 다시 보내는 방법(권장) |
+ | [persistent-event-log.md](persistent-event-log.md) | Persistent Event Log(LID 0Dh)의 지원, 대표 컨트롤러, header 형식, 읽기와 reporting context |
+ | [persistent-event-retention.md](persistent-event-retention.md) | 이벤트의 저장과 순서, 공간이 모자랄 때 지우는 순서, 전원 차단을 넘긴 이벤트, sanitize 뒤의 내용 |
+-| [persistent-event-types.md](persistent-event-types.md) | 스냅샷, 펌웨어, 시각, 리셋(보조 전원 값), 네임스페이스, 포맷, sanitize, 텔레메트리, 온도 이벤트의 조건과 형식 |
++| [persistent-event-types.md](persistent-event-types.md) | 스냅샷, 펌웨어, 시각, 리셋(보조 전원 값, Controller Reset 때 밀려 있던 I/O 명령 수), 네임스페이스, 포맷, sanitize, 텔레메트리, 온도 이벤트의 조건과 형식 |
+ | [persistent-event-hardware-error.md](persistent-event-hardware-error.md) | 하드웨어 오류 이벤트의 코드와 형식, 잦은 오류 생략 |
+ | [persistent-event-set-feature.md](persistent-event-set-feature.md) | Set Feature 이벤트의 대상과 형식, 잦은 변경 모으기 |
+ | [persistent-event-vendor.md](persistent-event-vendor.md) | 공급사 고유 이벤트: 생략한 오류(0310h), 온도 초과 정리(0311h), 놓친 예약 알림(0312h), 스스로 닫은 스트림(0313h), RPMB 쓰기 카운터 만료 임박(0314h), 장치 구성 변경(0315h) |
+diff -ruN -U1 전/controller-enable-reset.md 후/controller-enable-reset.md
+--- 전/controller-enable-reset.md	2026-12-28 01:55:35.407062498 +0000
++++ 후/controller-enable-reset.md	2026-12-28 11:22:57.352463942 +0000
+@@ -19,6 +19,8 @@
+ 
+ EN을 0으로 쓴 것을 받은 순간부터 새 명령을 가져오지 않고 CQE도 올리지 않는다. [3.1.5, 7.3.2]
+ 
++`[제품]` 그 순간 가져왔지만 CQE를 올리지 못한 I/O 명령의 수를 1단계보다 먼저 세어 두었다가, 리셋이 끝날 때 남기는 [Power-on or Reset 이벤트](persistent-event-types.md#리셋-때-밀려-있던-io-명령-수)에 넣는다.
++
+ 1. 처리 중인 Admin 명령과 I/O 명령을 멈춘다.
+ 2. I/O Submission Queue와 I/O Completion Queue를 모두 삭제한다.
+ 3. Admin Submission Queue와 Admin Completion Queue의 head와 tail을 초기화한다.
+diff -ruN -U1 전/persistent-event-log.md 후/persistent-event-log.md
+--- 전/persistent-event-log.md	2026-12-28 02:01:25.721858078 +0000
++++ 후/persistent-event-log.md	2026-12-28 11:22:53.996463742 +0000
+@@ -85,7 +85,7 @@
+ - 공급사 고유 정보는 바이트 24부터 VSIL바이트이고, 이벤트 데이터가 그 뒤에 이어진다. VSIL이 0h이면 데이터가 바로 바이트 24에서 시작한다.
+ - 이벤트의 전체 길이는 EL + EHL + 3바이트이다. 다음 이벤트는 바로 뒤에 온다.
+ - 호스트는 EHL로 공급사 고유 정보의 위치를 계산한다. (권장) [Figure 216]
+-- 공급사 고유 정보를 넣는 이벤트는 [Power-on or Reset](persistent-event-types.md#보조-전원-값)과 [네임스페이스마다 있는 Feature의 Set Feature](persistent-event-set-feature.md#형식)뿐이다. `[결정]`
++- 공급사 고유 정보를 넣는 이벤트는 Power-on or Reset([전원 인가](persistent-event-types.md#보조-전원-값), [Controller Reset](persistent-event-types.md#리셋-때-밀려-있던-io-명령-수))과 [네임스페이스마다 있는 Feature의 Set Feature](persistent-event-set-feature.md#형식)뿐이다. `[결정]`
+ 
+ ## 읽기
+ 
+diff -ruN -U1 전/persistent-event-types.md 후/persistent-event-types.md
+--- 전/persistent-event-types.md	2026-12-28 02:48:30.891588306 +0000
++++ 후/persistent-event-types.md	2026-12-28 11:22:49.224463459 +0000
+@@ -98,11 +98,67 @@
+ | 셧다운 알림 없이 전원이 끊김 | 측정한 값 |
+ | 직전이 정상 셧다운 | **8바이트 모두 FFh** `[제품]` |
+ | 보조 전원이 모자라거나 고장 나 값을 남기지 못함, 직전 전원 차단이 없음(첫 전원 인가) | 각각 FFFFFFFEh `[결정]`. 정상 셧다운과 구별한다 |
+-| **전원이 유지된 리셋** | 넣지 않는다. VSIL은 0h `[제품]` |
++| **전원이 유지된 리셋** | 넣지 않는다. 단, [Controller Reset](#리셋-때-밀려-있던-io-명령-수)이면 보조 전원 값 대신 밀려 있던 I/O 명령 수를 넣는다 `[제품]` |
+ 
+ - `[결정]` "정상 셧다운"은 전원이 끊기기 전에 켜져 있던 모든 컨트롤러의 CSTS.SHST가 10b가 된 것이다. 급종료 알림이어도 10b까지 마쳤으면 같다. 하나라도 마치지 못했으면 측정한 값을 넣는다.
+ - `[결정]` 바이트 순서는 little endian이다. 4 KiB보다 작은 나머지는 올림한다. 측정값의 최댓값은 FFFFFFFDh이다.
+ 
++### 리셋 때 밀려 있던 I/O 명령 수
++
++`[제품]` 현장에서 드라이버가 컨트롤러를 리셋한 원인을 찾을 수 있도록, **Controller Reset**(전원이 켜진 채 호스트가 CC.EN을 1에서 0으로 바꾼 리셋, [정의](controller-enable-reset.md))으로 남기는 Power-on or Reset 이벤트의 공급사 고유 정보에, 리셋이 시작될 때 그 컨트롤러가 가져왔지만 CQE를 올리지 못한 I/O 명령의 수를 넣는다. **VSIL은 4h이다.** 로그 분석 도구의 다음 버전이 이 값을 보여 준다.
++
++| 공급사 고유 정보의 바이트 | 값 `[제품]` |
++|---|---|
++| 03:00 | 밀려 있던 I/O 명령 수. little endian `[결정]` |
++
++리셋의 종류마다 넣는 공급사 고유 정보는 다음과 같다. 도구는 VSIL로 둘을 구별한다. `[결정]`
++
++| 리셋 | 공급사 고유 정보 | VSIL |
++|---|---|---|
++| 전원 인가 | [보조 전원 값](#보조-전원-값) | 8h |
++| Controller Reset | 밀려 있던 I/O 명령 수 | 4h |
++| 전원이 유지된 NVM Subsystem Reset, Conventional Reset, Function Level Reset | 없음 | 0h. **확인 필요**(FLR도 넣을지) |
++
++#### 세는 시점
++
++- 리셋이 시작되는 때는 컨트롤러가 EN을 0으로 쓴 것을 받은 순간이다. [Controller Reset](controller-enable-reset.md#controller-reset에서-할-일)의 1단계(명령을 멈추기) 전에 센다. `[결정]`
++- 이벤트는 지금처럼 리셋이 끝날 때 [기록한다](#power-on-or-reset-04h). 센 값은 그때까지 보관한다. `[결정]`
++
++#### 세는 명령
++
++이번 활성화(CC.EN이 0에서 1로 바뀐 때) 뒤로 **그 컨트롤러가 I/O Submission Queue에서 가져온 I/O 명령 가운데, 리셋이 시작될 때까지 CQE를 올리지 않은 것**을 모두 센다. Admin 명령은 세지 않는다. `[제품]`
++
++| 명령의 상태 | 세는가 |
++|---|---|
++| 실행 중이거나, 가져온 뒤 차례를 기다림(모아 둔 Flush, [쓰기 보호 전환으로 미룬 쓰기](write-protection-state.md#나중에-가져온-쓰기), [Bus Master가 꺼져 들고 있는 명령](bus-master-disable.md) 등) | 센다 `[결정]` |
++| 항목을 읽는 요청을 보냈지만 아직 받지 못함 | 센다. [셧다운](shutdown.md#남은-명령-처리하기-정상-셧다운)과 같은 기준이다 `[결정]` |
++| 처리를 마쳤지만 CQ에 자리가 없어 CQE를 올리지 못함([밀린 명령](completion-queue-full.md)) | 센다. **확인 필요** |
++| 리셋 전에 셧다운 알림 때문에 CQE 없이 [버린 명령](shutdown.md#남은-명령-버리기) | 센다. **확인 필요** |
++| CQE를 올림(SQ 삭제, Abort 등으로 중단해 CQE를 올린 것 포함) | 세지 않는다 |
++| Submission Queue에 있지만 가져오지 않음 | 세지 않는다 |
++
++- `[결정]` CQE를 "올렸다"는 것은 CQE를 호스트 메모리에 쓰는 일이 끝난 것이다. 인터럽트를 보냈는지는 따지지 않는다.
++- `[결정]` 결합 명령은 가져온 명령마다 하나씩 센다. 첫 명령만 가져왔으면 1이다.
++- `[결정]` 주 컨트롤러가 리셋되어 [딸린 부 컨트롤러의 명령이 없어져도](function-level-reset.md) 그 명령은 주 컨트롤러의 수에 넣지 않는다. 컨트롤러마다 자기가 가져온 명령만 센다.
++- `[결정]` 관리 전용 컨트롤러는 I/O 큐가 없으므로 언제나 0이다. VSIL은 그래도 4h이다.
++- `[결정]` 4바이트를 넘을 수는 없지만, 넘으면 FFFFFFFFh로 한다.
++
++#### 경우마다
++
++| 경우 | 처리 `[결정]` |
++|---|---|
++| EN을 끄는 쓰기에 셧다운 알림이 함께 옴, 알림 뒤 SHST=10b가 되기 전이나 뒤에 EN=0 | Controller Reset이므로 넣는다. 셀 때 위 표를 따른다 |
++| [활성화가 끝나기 전에 끔](controller-enable-reset.md#활성화가-끝나기-전에-끌-때) | 넣는다. 명령을 가져온 적이 없으므로 0이다 |
++| [잘못된 설정](controller-enable-reset.md#잘못된-설정으로-활성화할-때)으로 CFS=1인 뒤 EN=0 | 넣는다. 0이다 |
++| [리셋이 끝나기 전에 다시 켬](controller-enable-reset.md#리셋이-끝나기-전에-다시-켤-때) | 처음 EN=0을 받은 때의 수를 넣는다. 리셋 하나에 이벤트 하나이다 |
++| 리셋으로 새 펌웨어를 활성화함 | 넣는다. 예전 이미지가 센 값을 새 이미지가 이어받아 기록한다 |
++| [캐시를 기록하지 못해](shutdown.md#캐시를-매체에-기록하지-못할-때) Controller Reset이 끝나지 않음 | 끝나지 않은 Controller Reset의 이벤트는 만들지 않는다. 벗어나게 한 리셋의 이벤트를 그 리셋의 규칙대로 남긴다 |
++| Controller Reset이 끝나기 전에 전원이 끊김 | Controller Reset의 이벤트는 만들지 않는다. 다음 전원 인가의 이벤트만 남긴다 |
++| 부 컨트롤러의 Controller Reset | 부 컨트롤러도 이벤트를 남기고(Controller Identifier는 그 부 컨트롤러) 이 값을 넣는다. **확인 필요** |
++
++- `[결정]` 이 규칙이 생기기 전에 기록한 이벤트는 고치지 않는다. VSIL은 0h로 남는다.
++- 이 값의 정의는 Persistent Event Log에 대한 UUID 1(우리 회사)의 정의에 더한다. 새 UUID를 주지 않는다. **확인 필요**([UUID 규칙](uuid-selection.md#우리-제품의-목록)과의 관계)
++
+ ## Change Namespace (06h)
+ 
+ [Figure 226] Namespace Management 명령의 생성이나 삭제가 성공할 때 기록한다. 실패한 명령과 연결, 분리는 기록하지 않는다. `[결정]` CQE 없이 끝까지 마친 [확정한 삭제](namespace-management.md#확정과-완료)도 완료할 때 기록한다.

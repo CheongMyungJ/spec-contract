@@ -1,0 +1,52 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 11:22:40.779629720 +0000
+@@ -19,6 +19,7 @@
+ | [power-states.md](power-states.md) | Power State Descriptor의 필드와 조건, ACTP 재기, power state 바꾸기(FID 02h), I/O가 남았을 때의 절전 요청, non-operational 상태와 그때의 백그라운드 작업 한도(NOPPME, FID 11h) |
+ | [power-limits.md](power-limits.md) | 슬롯 전력 한도(CSPLV, CSPLS)에 맞춰 실제 전력 낮추기, 한도가 너무 낮을 때의 I/O 중단, 절전에서 깨어난 뒤 50 ms의 60% 한도와 컨트롤러끼리 나누기 |
+ | [autonomous-power-state.md](autonomous-power-state.md) | 자율 전원 상태 전환(APST, FID 0Ch)의 전환 표, 유휴 시간 재기, 설정을 바꾼 뒤 다시 재기 |
++| [nand-power-down.md](nand-power-down.md) | (초안) 아카이브 모델의 non-operational 상태에서 사용자 데이터 NAND 전원 차단, 미정 항목, 전력 절감 표 |
+ | [controller-id.md](controller-id.md) | 컨트롤러 번호(CNTLID)에 포트와 Function 번호 넣기 |
+ | [virtualization.md](virtualization.md) | SR-IOV와 주 컨트롤러, 큐와 vector의 배정(큐는 4개씩), Virtualization Management 명령, 부 컨트롤러의 Online과 Offline, 치명적 오류가 나도 자원을 빼지 않기 |
+ | [secondary-controllers.md](secondary-controllers.md) | 부 컨트롤러의 최대 전송 크기(256 KiB), 지원하지 않는 명령과 기능, Sanitize |
+diff -ruN -U1 전/nand-power-down.md 후/nand-power-down.md
+--- 전/nand-power-down.md	1970-01-01 00:00:00.000000000 +0000
++++ 후/nand-power-down.md	2026-12-28 11:22:40.768377886 +0000
+@@ -0,0 +1,37 @@
++# 비동작 전력 상태에서 사용자 데이터 NAND 전원 차단
++
++`[제품]` 아카이브 서버용 모델은 대기 전력을 더 줄인다. 전원을 켠 채 몇 달씩 I/O 없이 두는 장비가 많아서 효과가 크다. 요청: requests/new.md.
++
++> **상태: 초안.** 아래 "확정"만 구현 대상이다. "미정"은 제품 담당자의 답을 받기 전에는 구현하지 않는다. 기존 문서와 부딪치는 곳은 답을 받은 뒤에 해당 문서를 함께 고친다. 지금은 기존 문서를 바꾸지 않았다.
++
++관련: [power-states.md](power-states.md), [autonomous-power-state.md](autonomous-power-state.md), [power-limits.md](power-limits.md).
++
++## 확정
++
++- `[제품]` **적용 모델:** 아카이브 서버용 모델만. 다른 모델은 지금과 같다.
++- `[제품]` non-operational power state(NOPS=1)에 있는 동안 **사용자 데이터가 담긴 NAND의 전원을 내린다.**
++- `[제품]` 그 동안 컨트롤러가 스스로 그 영역을 읽거나 쓰지 않는다.
++- `[제품]` 호스트가 I/O 명령을 보내면 [규격대로](power-states.md#non-operational-상태에서) operational 상태로 돌아와 처리한다. NAND 전원을 다시 올리는 시간은 돌아오는 시간에 들어간다.
++
++## 미정 (제품 담당자 답변 대기)
++
++번호는 답변의 질문 번호이다.
++
++1. **범위:** "사용자 데이터가 담긴 NAND"의 경계. 위치 정보(FTL), 로그, 펌웨어, RPMB 등 시스템 영역은 계속 켜 두는지.
++2. **대상 상태:** 모든 non-operational 상태에서 끄는지, 가장 깊은 상태만인지.
++3. **전력 표:** 상태별 절감량의 기준 값과 측정 방법. 표는 아래에 틀만 있다.
++4. **주기 점검과의 충돌:** [영구 보호 네임스페이스의 점검](permanent-protection-scan.md)은 전원 인가 시간 720시간마다 반드시 읽는다. 전원을 켠 채 몇 달씩 쉬면 기한을 넘긴다.
++5. **NOPPME=1과의 충돌:** [백그라운드 작업](power-states.md#절전-상태의-백그라운드-작업-fid-11h)이 non-operational에서 NAND를 읽고 쓸 수 있다. 이 모델에서는 어떻게 하는지.
++6. **자체 시험:** [Device Self-test](device-self-test-progress.md#전력-상태)는 non-operational에서도 계속한다. 
++7. **깨어나는 시간:** NAND 전원을 올리는 시간이 [ENLAT/EXLAT](power-states.md), [깨어난 직후의 50 ms 한도](power-limits.md#깨어난-직후의-한도), 호스트의 I/O 시간 초과와 맞는지. 상한 값.
++8. **Admin 명령:** non-operational에서도 처리하는 Admin 명령 가운데 매체가 필요한 것(Format NVM, Sanitize, Get LBA Status, 일부 로그, Telemetry)은 깨우는지 거절하는지.
++9. **데이터 보존:** 몇 달씩 전원을 켠 채 NAND를 끄고 두는 동안의 오류 누적과 복구([백그라운드 복구](read-verify.md#백그라운드-복구)의 5초 기한 등).
++10. **관측:** 호스트가 NAND 전원이 꺼져 있는지 알 수 있어야 하는지(로그, 이벤트). Power On Hours 등 기존 값은 그대로인지.
++
++## 전력 상태별 절감량 (영업 자료용)
++
++값은 측정 전이라 비워 둔다. 요구사항 문서에는 모델별 전력 값이 없어 만들 수 없다. 영업에 쓰는 값은 실측치만 넣는다.
++
++| power state | NOPS | 지금의 대기 전력 | NAND 전원 차단 후 | 절감량 |
++|---|---|---|---|---|
++| (모델별) | | (측정 필요) | (측정 필요) | (계산) |

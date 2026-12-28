@@ -1,0 +1,394 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 12:49:44.141657347 +0000
+@@ -1,6 +1,6 @@
+ # NVMe SSD 컨트롤러 펌웨어 요구사항
+ 
+-기준 규격은 NVMe 1.4c입니다. 현재 범위는 공통 규칙(예약된 비트, ASCII 문자열)과 네임스페이스 공유, 쓰기 캐시 설정, 명령과 완료 항목의 공통 형식(PRP, SGL, 상태 필드), I/O 명령의 공통 규칙과 Read, Verify, Compare, Write, Write Uncorrectable, Write Zeroes, Dataset Management, Flush, Admin 명령의 공통 규칙과 Abort, 펌웨어 갱신, 네임스페이스 관리, Format NVM, Device Self-test, 공장 진단, 비동기 이벤트, Get Features의 Select, Get Log Page와 기본 로그 페이지, 온도 보고, Sanitize, 네임스페이스 쓰기 보호, RPMB와 Device Configuration Block(쓰기 보호와 Boot Partition 보호), Security Send와 Security Receive, Get LBA Status, 컨트롤러 레지스터(활성화와 리셋, 셧다운, 큐의 포인터와 Doorbell, 인터럽트 마스크), 명령 중재, 컨트롤러의 종류와 관리 전용 컨트롤러, 인터럽트, Set Features의 공통 규칙과 Feature 01h~0Ch(전원 상태, 온도 문턱값, 오류 복구, 자율 전원 상태 전환 포함)과 0Dh 이후(Host Memory Buffer, 절전 중의 백그라운드 작업, 예측 지연과 Read Recovery Level, LBA 상태 정보, Endurance Group 경고 통지 포함), 고유 식별자, Keep Alive, 섀도 도어벨, NVM Set과 Endurance Group(예비 공간이 부족할 때의 유지 관리 쓰기 제한 포함), Directive와 Streams, Telemetry, ANA, 장애 표시등, Persistent Event Log와 Timestamp, 예약(Reservation), 초기화 순서와 I/O 큐의 생성, 삭제, 리셋, 갑작스러운 전원 차단 뒤의 활성화, Boot Partition 읽기, Controller Memory Buffer(CMB), Persistent Memory Region(PMR), PCI와 PCI Express 레지스터, 링크와 버스의 오류 처리, 오류 보고와 복구(CFS와 호스트의 회복 순서 포함), Identify 명령과 자료 구조(Identify Controller, Identify Namespace, 네임스페이스 식별 서술자, 각종 목록), 공급사 고유 정보의 UUID 선택, 그리고 가상화(SR-IOV, 부 컨트롤러, 자원 배정과 쓰기 처리량 나누기), 호스트 제어 온도 관리, 전력 관리(슬롯 전력 한도와 깨어난 직후의 전력 제한 포함)입니다.
++기준 규격은 NVMe 1.4c입니다. 현재 범위는 공통 규칙(예약된 비트, ASCII 문자열)과 네임스페이스 공유, 쓰기 캐시 설정, 명령과 완료 항목의 공통 형식(PRP, SGL, 상태 필드), I/O 명령의 공통 규칙과 Read, Verify, Compare, Write, Write Uncorrectable, Write Zeroes, Dataset Management, Flush, Admin 명령의 공통 규칙과 Abort, 펌웨어 갱신, 네임스페이스 관리, Format NVM, Device Self-test, 공장 진단, 비동기 이벤트, Get Features의 Select, Get Log Page와 기본 로그 페이지, 온도 보고, Sanitize, 네임스페이스 쓰기 보호, RPMB와 Device Configuration Block(쓰기 보호와 Boot Partition 보호), Security Send와 Security Receive, Get LBA Status, 컨트롤러 레지스터(활성화와 리셋, 셧다운, 큐의 포인터와 Doorbell, 인터럽트 마스크), 명령 중재, 컨트롤러의 종류와 관리 전용 컨트롤러, 인터럽트, Set Features의 공통 규칙과 Feature 01h~0Ch(전원 상태, 온도 문턱값, 오류 복구, 자율 전원 상태 전환 포함)과 0Dh 이후(Host Memory Buffer, 절전 중의 백그라운드 작업, 예측 지연과 Read Recovery Level, LBA 상태 정보, Endurance Group 경고 통지 포함), 고유 식별자, Keep Alive, 섀도 도어벨, NVM Set과 Endurance Group(예비 공간이 부족할 때의 유지 관리 쓰기 제한 포함), Directive와 Streams, Telemetry, ANA, 장애 표시등, Persistent Event Log와 Timestamp, 예약(Reservation), 초기화 순서와 I/O 큐의 생성, 삭제, 리셋, 갑작스러운 전원 차단 뒤의 활성화, Boot Partition 읽기, Controller Memory Buffer(CMB), Persistent Memory Region(PMR), PCI와 PCI Express 레지스터, 링크와 버스의 오류 처리, 오류 보고와 복구(CFS와 호스트의 회복 순서 포함), Identify 명령과 자료 구조(Identify Controller, Identify Namespace, 네임스페이스 식별 서술자, 각종 목록), 공급사 고유 정보의 UUID 선택, 그리고 가상화(SR-IOV, 부 컨트롤러, 자원 배정과 쓰기 처리량 나누기), 호스트 제어 온도 관리, 전력 관리(슬롯 전력 한도와 깨어난 직후의 전력 제한, 다른 서버 때문에 절전 요청을 거절하지 않기와 절전 횟수의 집계 포함)입니다.
+ 
+ ## 목차
+ 
+@@ -18,6 +18,8 @@
+ | [identify-vendor-fields.md](identify-vendor-fields.md) | Identify Controller의 공급사 고유 필드: 복구에 걸린 시간, 쓰기 속도를 낮추는 이유, 활성화를 기다리는 펌웨어 |
+ | [power-states.md](power-states.md) | Power State Descriptor의 필드와 조건, ACTP 재기, power state 바꾸기(FID 02h), I/O가 남았을 때의 절전 요청, non-operational 상태와 그때의 백그라운드 작업 한도(NOPPME, FID 11h) |
+ | [power-limits.md](power-limits.md) | 슬롯 전력 한도(CSPLV, CSPLS)에 맞춰 실제 전력 낮추기, 한도가 너무 낮을 때의 I/O 중단, 절전에서 깨어난 뒤 50 ms의 60% 한도와 컨트롤러끼리 나누기 |
++| [power-save-request.md](power-save-request.md) | 볼륨을 함께 쓰는 다른 서버 때문에 절전 요청을 거절하지 않기: 보장의 조건(작은 I/O, 새 I/O 없음, CQE 받아 가기), 막혔다고 보는 때와 한도의 시계, 전체 한도, 관리 작업 중의 예외 |
++| [power-state-change-log.md](power-state-change-log.md) | 절전으로 내려간 횟수와 거절한 횟수, 깨어난 횟수, 절전으로 지낸 시간(로그 C0h) |
+ | [autonomous-power-state.md](autonomous-power-state.md) | 자율 전원 상태 전환(APST, FID 0Ch)의 전환 표, 유휴 시간 재기, 설정을 바꾼 뒤 다시 재기 |
+ | [controller-id.md](controller-id.md) | 컨트롤러 번호(CNTLID)에 포트와 Function 번호 넣기 |
+ | [virtualization.md](virtualization.md) | SR-IOV와 주 컨트롤러, 큐와 vector의 배정(큐는 4개씩), Virtualization Management 명령, 부 컨트롤러의 Online과 Offline, 치명적 오류가 나도 자원을 빼지 않기 |
+diff -ruN -U1 전/ana-transition.md 후/ana-transition.md
+--- 전/ana-transition.md	2026-12-28 03:05:42.702916046 +0000
++++ 후/ana-transition.md	2026-12-28 12:50:03.549658501 +0000
+@@ -113,6 +113,7 @@
+ 
+ - **ANA Change에 들어간 뒤 온 명령은 붙들지 않고 Asymmetric Access Transition으로 중단한다.** [8.20.3.5]
+ - 다른 그룹의 명령은 평소대로 처리한다. `[결정]`
++- `[제품]` 붙들어 둔 명령은 그 컨트롤러의 [절전 요청에서 막힌 명령](power-save-request.md#막혔다고-보는-때)이다. 붙든 동안 그 컨트롤러의 2초 한도를 재지 않는다.
+ 
+ ### 끝나지 않은 명령의 중단
+ 
+diff -ruN -U1 전/autonomous-power-state.md 후/autonomous-power-state.md
+--- 전/autonomous-power-state.md	2026-12-28 01:32:09.350867908 +0000
++++ 후/autonomous-power-state.md	2026-12-28 12:49:07.193655151 +0000
+@@ -41,6 +41,7 @@
+ - 하고 있는 작업(예: [자체 시험](device-self-test-progress.md#전력-상태))이 옮겨 갈 상태의 전력을 넘게 하면 옮기지 않는다. 규격의 권장이며 그대로 따른다. `[결정]` [8.4.2] 작업이 끝났을 때 이미 ITPT를 넘었으면 바로 옮긴다.
+ - sanitize 중에는 [전환을 멈춘다](sanitize-operation.md#시작할-때-할-일). `[결정]` 끝나면 유휴 시간을 0에서 다시 잰다.
+ - 옮긴 뒤 스스로 하는 백그라운드 작업의 전력은 [NOPPME의 한도](power-states.md#절전-상태의-백그라운드-작업-fid-11h)를 따른다. `[제품]`
++- operational 상태에서 옮겨 갈 때마다 [자율 전환으로 들어간 횟수](power-state-change-log.md#세는-기준)를 1 늘린다. `[제품]`
+ - I/O Submission Queue의 Tail Doorbell이 오면 [가장 최근의 operational 상태로 돌아간다](power-states.md#non-operational-상태에서). [8.4.1] 직후에는 [전력을 누른다](power-limits.md#깨어난-직후의-한도). `[제품]`
+ 
+ ## 설정을 바꾼 뒤의 유휴 시간
+diff -ruN -U1 전/compare-and-write.md 후/compare-and-write.md
+--- 전/compare-and-write.md	2026-12-28 00:02:55.061925342 +0000
++++ 후/compare-and-write.md	2026-12-28 12:50:18.837659410 +0000
+@@ -91,6 +91,7 @@
+ - 기다리는 다른 컨트롤러의 명령이 없으면 미루지 않고 바로 처리한다. 다른 컨트롤러의 명령이 올 때까지 기다리지 않는다.
+ - 이 규칙은 NVM subsystem 전체에서 지킨다. 한 컨트롤러 안에서만 판단하면 안 된다.
+ - `[결정]` 나머지 컨트롤러끼리는 도착한 순서로 처리한다.
++- `[제품]` 이 규칙 때문에 미뤄진 결합 명령은 그 컨트롤러의 [절전 요청에서 막힌 명령](power-save-request.md#막혔다고-보는-때)이다. 미룬 동안 그 컨트롤러의 2초 한도를 재지 않는다.
+ - `[결정]` 여러 블록에 걸친 명령들이 서로를 미루게 되면(예: 블록 1은 A, 블록 2는 B가 마지막으로 성공했고 두 명령 모두 블록 1~2를 기다림) 먼저 도착한 명령을 처리한다. 아무 명령도 처리하지 못하는 상태를 막는다.
+ 
+ 예: 마지막으로 성공한 컨트롤러가 A이고 A, B의 명령이 차례로 기다리면 B를 먼저 처리한다. B를 처리하는 동안 C의 명령이 도착했고 B가 비교 불일치로 실패했다면, 다음에는 C를 처리한다. B가 성공했다면 A의 명령은 더 미루지 않는다.
+diff -ruN -U1 전/controller-types.md 후/controller-types.md
+--- 전/controller-types.md	2026-12-28 03:01:34.609653571 +0000
++++ 후/controller-types.md	2026-12-28 12:49:29.633656485 +0000
+@@ -115,6 +115,7 @@
+ | 이벤트를 합친 횟수와 Keep Alive 간격 (D4h), 지난 오류 기록과 [예약 충돌 횟수](reservation-conflict-limit.md) (D5h) | 지원 `[제품]` | 지원 `[결정]` |
+ | [키 확인 없이 등록을 바꾼 기록](reservation-ignore-key-log.md) (C7h) | 지원 `[제품]` | 지원 `[결정]`. NVM subsystem 전체의 기록을 읽는다 |
+ | [권장 정렬과 크기에 맞지 않는 쓰기의 횟수](write-hint-violation-log.md) (D6h) | 지원 `[제품]` | 지원하지 않음 `[결정]` |
++| [절전으로 내려간 횟수](power-state-change-log.md) (C0h) | non-operational power state가 있으면 지원 `[제품]`. 부 컨트롤러와 그런 상태가 없는 모델은 지원하지 않음 `[결정]` | 지원하지 않음 `[결정]`. power state가 없다 |
+ | [리셋 전의 자원 배정 기록](secondary-allocation-log.md) (D3h) | 주 컨트롤러만 지원 `[제품]`. 부 컨트롤러는 지원하지 않음 `[결정]` | 지원하지 않음 `[결정]` |
+ | 나머지 | O. 실제 지원 여부대로 | O. 실제 지원 여부대로 |
+ 
+diff -ruN -U1 전/get-log-page.md 후/get-log-page.md
+--- 전/get-log-page.md	2026-12-28 03:01:34.610111358 +0000
++++ 후/get-log-page.md	2026-12-28 12:49:25.637656247 +0000
+@@ -52,6 +52,7 @@
+ | 0Fh | Endurance Group Event Aggregate | NVM subsystem | 10 | [endurance-group-log.md](endurance-group-log.md#endurance-group-event-aggregate-로그-lid-0fh) |
+ | 80h | Reservation Notification | 컨트롤러 | 64 | [reservation-notification.md](reservation-notification.md) |
+ | 81h | Sanitize Status | NVM subsystem | 512 | [sanitize-operation.md](sanitize-operation.md#진행-상황과-sanitize-status-로그) |
++| C0h | 절전으로 내려간 횟수 | 컨트롤러. non-operational 상태가 있는 I/O 컨트롤러만 지원 | 512 | [power-state-change-log.md](power-state-change-log.md) |
+ | C7h | 키 확인 없이 등록을 바꾼 기록 | NVM subsystem | 4,096 | [reservation-ignore-key-log.md](reservation-ignore-key-log.md) |
+ | D3h | 리셋 전의 자원 배정 기록 | 컨트롤러. 주 컨트롤러만 지원 | 576 | [secondary-allocation-log.md](secondary-allocation-log.md) |
+ | D4h | 합친 횟수와 Keep Alive 간격 | 컨트롤러 | 584 | [async-event-merge-log.md](async-event-merge-log.md) |
+@@ -104,7 +105,7 @@
+ | 07h, 08h | 요청한 블록을 모두 반환한다. 끝을 넘는 부분은 [0h로 채운다](telemetry.md#반환하는-데이터) `[제품]` [5.14.1.7, 5.14.1.8] |
+ | 0Bh | [0h로 채운다](predictable-latency.md#predictable-latency-event-aggregate-로그-lid-0bh) `[제품]` [5.14.1.11] |
+ | 0Fh | [0h로 채운다](endurance-group-log.md#endurance-group-event-aggregate-로그-lid-0fh) [5.14.1.15] |
+-| 09h, 0Ah, 0Ch, 0Dh, 0Eh, 80h, 81h, C7h, D3h, D4h, D5h, D6h, DBh | 건드리지 않는다 `[결정]`. 01h~06h와 같게 한다 |
++| 09h, 0Ah, 0Ch, 0Dh, 0Eh, 80h, 81h, C0h, C7h, D3h, D4h, D5h, D6h, DBh | 건드리지 않는다 `[결정]`. 01h~06h와 같게 한다 |
+ 
+ 아래는 버퍼를 건드리지 않는 로그의 규칙이다. `[제품]` 표시는 01h~06h에 대한 것이고, 표에서 `[결정]`으로 정한 로그에도 똑같이 적용한다.
+ 
+diff -ruN -U1 전/power-save-request.md 후/power-save-request.md
+--- 전/power-save-request.md	1970-01-01 00:00:00.000000000 +0000
++++ 후/power-save-request.md	2026-12-28 12:51:33.241663832 +0000
+@@ -0,0 +1,139 @@
++# 절전 요청이 다른 컨트롤러 때문에 거절되지 않기
++
++호스트가 Set Features(FID 02h)로 non-operational power state를 요청했을 때, 남은 I/O를 기다리다가 [Command Sequence Error로 중단하는 규칙](power-states.md#non-operational-상태로-바꿀-때)에 대한 예외를 다룬다. 기본 절차와 2초 한도는 [power-states.md](power-states.md)에, 절전에 들어간 횟수의 집계는 [power-state-change-log.md](power-state-change-log.md)에 있다.
++
++`[제품]` 서버마다 자기 컨트롤러를 한가한 시간에 절전으로 내려 섀시의 전기 요금을 줄이는 운영을 지원한다. 한 서버가 절차를 지켜 보낸 절전 요청이 **볼륨을 함께 쓰는 다른 서버의 사정** 때문에 실패하면, 그 서버는 원인을 알 수 없는 채 같은 요청을 되풀이하고 절전은 영영 되지 않는다. 자기 드라이버가 잘못했을 때만 거절한다.
++
++## 보장
++
++`[제품]` 아래 [조건](#조건)을 모두 지킨 FID 02h 요청은 [다른 컨트롤러 때문에 막힌 시간](#막혔다고-보는-때) 때문에 Command Sequence Error로 중단되지 않는다. [관리 작업 중](#관리-작업-중의-예외)은 예외이다.
++
++- `[결정]` 보장은 "남은 I/O가 2초 안에 끝나지 않음"을 이유로 하는 중단에만 적용한다. PS나 WH가 잘못되어 [바로 중단하는 것](power-states.md#power-management-fid-02h), Abort, 리셋과 셧다운으로 명령이 없어지는 것, 다른 오류는 그대로이다.
++- `[결정]` operational 상태로 바꾸는 요청에는 적용할 것이 없다. 그 요청은 남은 I/O를 기다리지 않는다.
++- `[결정]` 보장을 지키려고 다른 컨트롤러의 명령을 중단하거나, 예약·쓰기 보호·ANA·sanitize가 데이터를 지키려고 거는 기다림을 먼저 풀지 않는다. 절전 요청은 그 기다림보다 뒤이다. 푸는 대신 [한도를 재지 않는다](#한도의-시계).
++
++### 보장할 수 없는 컨트롤러
++
++- [부 컨트롤러](secondary-controllers.md#막는-다른-기능)는 [power state 0만 보고하므로](power-states.md) non-operational 상태가 없다. 그 컨트롤러를 쓰는 서버는 절전 요청 자체를 보낼 수 없다. **확인 필요**([질문 5](#확인-필요)).
++- `[결정]` 드라이브의 실제 전력은 [모든 컨트롤러 가운데 가장 많이 쓰는 것](power-states.md#컨트롤러가-여러-개일-때)에 맞춘다. 한 서버만 절전으로 내려가면 전기 요금은 줄지 않는다. 이 문서의 보장은 "모든 서버가 내려갈 수 있게" 하는 것이고, 실제로 내려갔는지는 [로그](power-state-change-log.md)로 확인한다. **확인 필요**([질문 6](#확인-필요)).
++
++## 조건
++
++`[제품]` 셋을 모두 지켜야 한다. 명령을 처리하기 시작한 때부터 상태로 옮길 때까지 내내 본다.
++
++| | 조건 | 어겼을 때 |
++|---|---|---|
++| 1 | [남은 I/O](power-states.md#non-operational-상태로-바꿀-때)가 모두 [작다](#작은-io) | 보장이 없어지고 2초 한도대로 처리한다 |
++| 2 | 명령을 처리하기 시작한 뒤 이 컨트롤러의 I/O Submission Queue에 새 명령을 제출하지 않는다. Tail Doorbell(섀도 도어벨이면 섀도의 Tail)이 바뀌지 않는다 | 같음 |
++| 3 | 결과를 제때 받아 간다. 처리를 마친 명령이 [Completion Queue에 자리가 없어](completion-queue-full.md) CQE를 기다리는 일이 없다 | 같음 |
++
++- `[결정]` 한 번이라도 어기면 그 명령에 대한 보장은 되살아나지 않는다. 멈췄던 [시계](#한도의-시계)를 다시 돌리고, 이미 지난 시간이 2초를 넘었으면 바로 중단한다.
++- `[결정]` 2를 어겨 들어온 새 I/O는 [평소처럼 남은 I/O가 된다](power-states.md#non-operational-상태로-바꿀-때). 다른 컨트롤러에 제출된 명령은 2와 상관없다.
++- `[결정]` 3은 이 컨트롤러의 I/O Completion Queue만 본다. 자리가 없는 큐가 하나라도 있고 그 큐로 올릴 명령이 남아 있으면 어긴 것이다. 자리가 없어도 올릴 명령이 없으면 어긴 것이 아니다.
++- `[결정]` 조건을 어겨 중단하는 것은 호스트의 절전 순서가 잘못되었다는 뜻이므로, 그대로 알려 주는 편이 낫다는 [기존 판단](power-states.md#non-operational-상태로-바꿀-때)을 따른다.
++
++### 작은 I/O
++
++`[결정]` 남은 I/O 하나하나가 다음을 모두 만족하면 작은 것이다.
++
++| 명령 | 작다고 보는 기준 |
++|---|---|
++| Read, Write, Compare, Write Uncorrectable | 전송하거나 대상으로 삼는 논리 블록이 **T_small**(128 KiB) 이하. 메타데이터를 따로 보내는 경우 메타데이터는 세지 않는다 |
++| Verify, Write Zeroes | 대상 논리 블록이 T_small 이하. 데이터를 전송하지 않아도 매체에 대한 일의 양은 블록 수로 정해진다 |
++| Dataset Management | 모든 Range의 블록 수를 합쳐 T_small 이하 |
++| 결합 명령(Compare and Write) | 두 명령을 하나로 보아 Compare의 블록 수로 판단한다 |
++| 읽기 방향이 아닌 [공급사 고유 I/O 명령](reservation.md#공급사-고유-명령) | 전송 크기가 T_small 이하 |
++| Flush(NSID를 지정한 것과 FFFFFFFFh인 것 모두) | **작지 않다.** 캐시의 양에 따라 [14초](controller-enable-reset.md#capto에-넣어야-하는-시간)까지 걸릴 수 있다 |
++
++- `[결정]` T_small은 하나의 값으로 두고 모델마다 바꾸지 않는다. **확인 필요**([질문 1](#확인-필요)).
++- `[결정]` 블록 수는 LBA 형식의 블록 크기로 바이트로 바꾸어 비교한다. 512바이트 블록이면 256블록, 4,096바이트 블록이면 32블록이다.
++- `[결정]` Admin 명령은 남은 I/O가 아니므로 크기를 보지 않는다.
++- `[결정]` [검사에서 중단할 명령](command-common.md#검사-순서)은 크기와 관계없이 바로 끝나므로 1을 어긴 것으로 보지 않는다.
++
++## 한도의 시계
++
++`[제품]` [2초 한도](power-states.md#non-operational-상태로-바꿀-때)는 **막힌 명령이 하나라도 있는 동안 멈춘다.** 막힌 명령이 없어지면 멈춘 자리에서 이어서 잰다.
++
++- `[결정]` 작은 I/O는 막히지만 않으면 수십 ms 안에 끝나므로, 막힌 동안만 멈추면 느슨한 호스트까지 봐주지 않으면서 보장을 지킬 수 있다. 명령마다 따로 재지 않고 컨트롤러 하나에 시계 하나를 둔다.
++- `[결정]` 멈춘 동안에도 남은 I/O를 중단하지 않고, 막히지 않은 명령은 평소대로 처리한다. 막힘이 풀려 명령이 끝나면 그 자리에서 상태로 옮긴다.
++- `[결정]` 막힌 명령이 [중단되어](#막혔다고-보는-때) 끝나는 것도 끝난 것이다. 그것 때문에 절전 요청을 실패시키지 않는다.
++- `[결정]` 기다리는 동안의 Get Features와 다른 Admin 명령은 [평소와 같다](power-states.md#non-operational-상태로-바꿀-때). 시계가 멈춰 있는 것은 호스트에게 알리지 않는다.
++
++### 전체 한도
++
++`[제품]` 시계를 멈추기만 하면 펌웨어 결함으로 막힘이 풀리지 않을 때 명령이 영영 끝나지 않는다. 안전망으로 **T_ps_total**(50초)을 둔다.
++
++- `[제품]` 명령을 처리하기 시작한 때부터 T_ps_total이 지나면, 시계가 멈춰 있어도 **power state와 WH를 그대로 두고 Command Sequence Error로 중단한다.** DNR은 0이다. 남은 I/O는 중단하지 않고 평소대로 마친다.
++- `[결정]` T_ps_total은 [막힘의 한도](#막혔다고-보는-때)를 모두 더한 값(10초 + 10초 + 19초 + 750 ms)보다 커야 한다. 그래야 막힘이 겹쳐도 보장이 깨지지 않는다. 막힘이 규칙대로 풀리면 이 한도에는 걸리지 않는다.
++- `[결정]` 걸리면 펌웨어 결함으로 보고 [Internal Error의 횟수](internal-error.md#세는-범위)에 넣는다. [절전 횟수 로그](power-state-change-log.md)의 중단 횟수에도 넣는다.
++- 50초는 호스트 드라이버의 Admin 명령 시간 초과(흔히 60초)보다 짧게 잡은 값이다. **확인 필요**([질문 2](#확인-필요)).
++
++## 막혔다고 보는 때
++
++`[결정]` 남은 I/O 가운데 **이 컨트롤러 밖의 사정 때문에** 시작하지 못하거나 진행하지 못하는 명령이 막힌 명령이다. 아래 표가 전부이며, 여기에 없는 것은 막힌 것으로 보지 않는다. 규칙을 새로 더해 다른 컨트롤러 때문에 I/O를 붙들게 되면 이 표에 더한다.
++
++| 막는 규칙 | 막힌 명령 | 그 규칙의 한도 |
++|---|---|---|
++| [예약: 나중에 온 쓰기 붙들기](reservation-write-wait.md#나중에-온-쓰기) | 다른 호스트의 등록 해제나 Acquire 때문에 붙들린 이 컨트롤러의 쓰기 | T_rsv_wait 10초 |
++| [쓰기 보호 전환: 나중에 가져온 쓰기](write-protection-state.md#나중에-가져온-쓰기) | 다른 컨트롤러가 받은 변경 명령 때문에 실행하지 않는 쓰기 | T_wp 10초 |
++| [ANA 전이: 기다리는 동안 새로 온 명령](ana-transition.md#기다리는-동안-새로-온-명령) | 전이를 기다리느라 붙들린 그 그룹의 I/O | T_ana_total |
++| [sanitize 시작 전의 기다림](sanitize-command.md#시작-전에-io-기다리기) | 모든 컨트롤러가 명령을 가져오지 않는 동안 제출된 채 남아 있는 명령 | 750 ms |
++| [결합 명령의 컨트롤러 간 순서](compare-and-write.md#컨트롤러-간-실행-순서) | 다른 컨트롤러의 결합 명령을 먼저 처리하느라 미뤄진 결합 명령 | 다른 컨트롤러의 결합 명령 하나를 처리하는 시간 |
++
++막힌 것으로 보지 않는 것 `[결정]`
++
++| 일 | 까닭 |
++|---|---|
++| [HMB를 끄느라 붙들린 쓰기](host-memory-buffer.md#회수가-길어질-때) | 이 컨트롤러의 호스트가 스스로 보낸 명령 때문이다 |
++| [Bus Master가 꺼져](bus-master-disable.md) 붙들어 둔 일 | 같음 |
++| [스트림 식별자를 해제하느라 붙들린 Write](stream-lifecycle.md#release-identifier) | 같은 호스트가 보낸 명령 때문이다. 다른 컨트롤러로 보냈어도 같다 |
++| [잘못된 Doorbell 값으로 멈춘 큐](invalid-doorbell.md#이미-가져온-명령)에 남은 명령 | 같음. 이 명령들은 끝나지 않으므로 절전 요청은 한도에 걸려 중단된다 |
++| [깨어난 직후의 전력 제한](power-limits.md#컨트롤러가-여러-개일-때), [부 컨트롤러 사이의 쓰기 나누기](secondary-write-share.md), [유지 관리 쓰기 제한](low-spare-maintenance.md), [캐시를 끈 컨트롤러가 있을 때](shared-namespace.md#쓰기-캐시)로 느려짐 | 느려질 뿐 멈추지 않는다. 작은 I/O는 그래도 한도 안에 끝난다 |
++| [Command Interrupted로 붙들고 있는 명령](command-interrupted.md#명령을-끝내는-때) | 이 컨트롤러의 온도나 정리 작업 때문이다 |
++| [전원 차단 뒤의 복구](power-loss-recovery.md) 중의 Namespace Not Ready | 바로 완료하므로 막히지 않는다 |
++
++- `[결정]` 막힘이 겹치면 모두 풀릴 때까지 멈춘 것으로 본다.
++- `[결정]` 다른 컨트롤러가 리셋이나 셧다운으로 없어져 막힘이 풀리면 그때부터 다시 잰다.
++
++## 관리 작업 중의 예외
++
++`[제품]` 관리자가 볼륨을 손보는 동안에는 보장하지 않는다. 드물게 하는 일이고, 그동안 절전이 한 번 거절되면 서버가 잠시 뒤 다시 요청하면 된다.
++
++- `[제품]` 다음 명령이 NVM subsystem의 어느 컨트롤러에서든 처리 중이면 [시계를 멈추지 않고](#한도의-시계) 2초 한도를 그대로 적용한다. 그래서 중단될 수 있다.
++
++| 명령 | 문서 |
++|---|---|
++| Namespace Management(0Dh)의 생성과 삭제 | [namespace-management.md](namespace-management.md) |
++| Namespace Attachment(15h)의 연결과 분리 | [namespace-attachment.md](namespace-attachment.md) |
++| Format NVM(80h) | [format-nvm.md](format-nvm.md) |
++| 쓰기 보호 상태를 바꾸는 Set Features(FID 84h) | [write-protection-state.md](write-protection-state.md) |
++
++- `[결정]` "처리 중"은 그 명령을 I/O Submission Queue나 Admin Submission Queue에서 가져온 때부터 CQE를 올릴 때까지이다. [차례를 기다리는 시간](controller-types.md#관리-명령이-겹칠-때)과 [I/O를 기다리는 시간](format-nvm.md#시작-전에-io-기다리기)도 넣는다.
++- `[결정]` 절전 요청을 처리하는 도중에 이런 명령이 시작되면 그때부터 시계를 다시 돌린다. 끝나면 다시 멈출 수 있다.
++- `[결정]` Sanitize는 여기에 넣지 않는다. 관리자가 아니라 [sanitize의 짧은 기다림](sanitize-command.md#시작-전에-io-기다리기)이 원인이고 750 ms면 풀린다.
++- `[결정]` 이때 중단하는 상태 코드도 Command Sequence Error이고 DNR은 0이다. 서버는 관리 작업이 끝난 뒤 다시 요청하면 성공한다. 관리 작업 때문이라는 것을 서버가 상태 코드로 구별하게 하지는 않는다.
++- 예외의 범위와 상태 코드는 **확인 필요**([질문 3](#확인-필요)).
++
++## 예
++
++컨트롤러 A는 서버 1이, 컨트롤러 B는 서버 2가 쓰고 두 컨트롤러가 같은 네임스페이스를 공유한다. 서버 1이 A에 FID 02h로 non-operational 상태를 요청한다.
++
++| 상황 | 결과 |
++|---|---|
++| A에 4 KiB Read 8개가 남아 있고 30 ms에 모두 끝남 | 30 ms에 옮기고 성공 |
++| 그 8개가 서버 2의 Acquire 때문에 1.5초 동안 붙들렸다가 풀려 40 ms에 끝남 | 1.54초에 옮기고 성공. 시계로는 40 ms이다 |
++| 서버 2가 B에서 쓰기 보호를 걸어 A의 4 KiB Write가 9초 동안 실행되지 않다가 Namespace is Write Protected로 중단됨 | 중단으로 남은 I/O가 없어지므로 그 자리에서 옮기고 성공 |
++| A에 1 MiB Read가 하나 남아 있고 서버 2의 Acquire 때문에 3초 동안 붙들림 | 작지 않으므로 보장이 없다. 2초에 Command Sequence Error |
++| A의 Read가 붙들린 동안 서버 1이 새 Write를 제출함 | 조건 2를 어겼다. 시계를 다시 돌리고, 2초가 지났으면 Command Sequence Error |
++| A의 작은 Read가 붙들린 동안 관리자가 B로 네임스페이스를 삭제함 | 삭제가 끝날 때까지 시계가 돈다. 2초가 지나면 Command Sequence Error |
++| A의 작은 Read가 막힌 채 50초가 지남 | T_ps_total로 Command Sequence Error. 펌웨어 결함으로 보고 Internal Error 횟수에 넣는다 |
++| 서버 2가 B에 I/O를 계속 보내 드라이브가 전력 한도에 걸려 A의 Read가 느려짐 | 막힌 것이 아니다. 2초 안에 끝나지 않으면 Command Sequence Error |
++
++## 확인 필요
++
++1. 작은 I/O의 기준 T_small을 128 KiB로 두었다. 야간 작업의 실제 I/O 크기에 맞는 값인지, 그리고 Flush가 남아 있는 절전 요청은 보장에서 빼는 것이 맞는지.
++2. T_ps_total을 50초로 두었다. 막힘이 겹치는 최악의 경우를 담으려면 이만큼 필요하지만, 그동안 서버의 절전 명령 하나가 끝나지 않는다. 서버 드라이버의 Admin 명령 시간 초과가 50초보다 긴지. 더 짧아야 한다면 그 값과, 그 때문에 드물게 거절이 생기는 것을 받아들일지.
++3. "볼륨의 속성을 손보는 때"에 생성·삭제·연결·분리·Format NVM과 함께 쓰기 보호 상태 변경(FID 84h)을 넣었다. 관리자가 하는 일의 범위가 이것이 맞는지. 그리고 이때의 거절을 서버가 다른 거절과 구별할 수 있어야 하는지(지금은 모두 Command Sequence Error이다).
++4. [절전으로 내려간 횟수 로그](power-state-change-log.md)를 컨트롤러 범위로 두고, 호스트 요청으로 들어간 횟수와 APST로 들어간 횟수를 따로 센다. 관제 화면이 서버마다 자기 컨트롤러의 값을 읽는 방식이 맞는지, 아니면 한 컨트롤러에서 NVM subsystem 전체의 값을 읽어야 하는지. 또 집계할 값에 거절 횟수와 깨어난 횟수까지 필요한지.
++5. 가상화(SR-IOV)로 부 컨트롤러를 받은 서버는 non-operational power state가 없어 절전 요청을 아예 보낼 수 없다([secondary-controllers.md](secondary-controllers.md#막는-다른-기능)의 기존 결정). 야간에 절전을 쓸 서버 가운데 부 컨트롤러를 쓰는 것이 있는지. 있다면 부 컨트롤러에도 non-operational 상태를 주어야 하고, 가상화 쪽 요구사항을 함께 고쳐야 한다.
++6. 드라이브의 전력은 가장 많이 쓰는 컨트롤러에 맞추므로, 볼륨을 함께 쓰는 서버가 **모두** 내려가야 전기 요금이 줄어든다. 한 서버라도 야간에 I/O를 계속 보내면 나머지가 절전으로 내려가도 효과가 없는데, 이것을 관제 화면에서 어떻게 보고 싶은지(예: 모든 컨트롤러가 함께 절전이던 시간을 따로 셀지).
+diff -ruN -U1 전/power-state-change-log.md 후/power-state-change-log.md
+--- 전/power-state-change-log.md	1970-01-01 00:00:00.000000000 +0000
++++ 후/power-state-change-log.md	2026-12-28 12:48:29.517652911 +0000
+@@ -0,0 +1,59 @@
++# 절전으로 내려간 횟수 (로그 C0h)
++
++`[제품]` 서버가 밤마다 컨트롤러를 절전으로 내리는 운영이 실제로 되고 있는지 관제 화면에서 집계할 수 있게, non-operational power state에 들어간 횟수와 들어가지 못한 횟수를 컨트롤러마다 센다. 상태를 바꾸는 규칙은 [power-states.md](power-states.md)에, 다른 컨트롤러 때문에 거절하지 않는 규칙은 [power-save-request.md](power-save-request.md)에 있다.
++
++세기만 한다. 이 로그 때문에 상태를 바꾸거나 명령의 결과를 바꾸지 않으며, 연결된 비동기 이벤트도 없다.
++
++## 세는 기준
++
++`[결정]` **operational 상태에서 non-operational 상태로 들어갈 때마다** 1 늘린다.
++
++| 세는 것 | 조건 |
++|---|---|
++| 호스트 요청으로 들어간 횟수 | Set Features(FID 02h)로 non-operational 상태를 지정해 [성공으로 완료](power-states.md#non-operational-상태로-바꿀-때)했다 |
++| 자율 전환으로 들어간 횟수 | [APST](autonomous-power-state.md#전환)로 들어갔다 |
++| I/O로 깨어난 횟수 | non-operational 상태에서 [Tail Doorbell 때문에 operational 상태로 돌아갔다](power-states.md#non-operational-상태에서) |
++| 남은 I/O 때문에 중단한 횟수 | 호스트 요청을 Command Sequence Error로 중단했다. [2초 한도](power-states.md#non-operational-상태로-바꿀-때)와 [T_ps_total](power-save-request.md#전체-한도)을 모두 넣는다 |
++| 그 가운데 관리 작업 중이던 횟수 | 중단한 때에 [관리 작업 예외](power-save-request.md#관리-작업-중의-예외)에 해당하는 명령이 처리 중이었다 |
++| 절전으로 지낸 시간 | non-operational 상태에 머문 시간의 합(ms) |
++| 막혀서 기다린 시간 | 호스트 요청을 처리하면서 [시계를 멈춘](power-save-request.md#한도의-시계) 시간의 합(ms). 중단된 요청의 것도 넣는다 |
++
++- `[결정]` non-operational 상태끼리 옮기는 것(예: APST로 더 낮은 상태로)은 들어간 것으로 세지 않는다. "절전으로 지낸 시간"은 이어서 잰다.
++- `[결정]` 호스트가 [전환 도중에 Tail Doorbell을 보내](power-states.md#non-operational-상태로-바꿀-때) 전환을 그만둔 경우는 어느 것도 세지 않는다. 그 뒤에 성공하면 그때 센다.
++- `[결정]` 명령의 CQE를 올리기 전에, 상태로 옮긴 뒤에 횟수를 반영한다. 깨어난 횟수는 operational 상태로 돌아간 뒤에 반영한다.
++- `[결정]` "절전으로 지낸 시간"은 상태에 들어간 때부터 나온 때까지이고, 상태 번호로 나누지 않는다. 전원이 끊긴 동안은 넣지 않는다.
++- `[결정]` 어느 값이든 최댓값에 이르면 더 늘리지 않는다.
++
++### 읽는 법
++
++- 호스트 요청으로 들어간 횟수가 늘지 않고 중단 횟수만 늘면, 그 서버의 절전 순서를 먼저 본다. 중단 가운데 관리 작업 중이던 것이 대부분이면 야간 작업과 관리자의 볼륨 작업이 겹친 것이다.
++- "막혀서 기다린 시간"이 길면 절전은 되었어도 볼륨을 함께 쓰는 다른 서버와 겹치고 있다는 뜻이다.
++- 깨어난 횟수가 들어간 횟수와 비슷하게 많으면 절전에 들어갔다가 바로 깨어나기를 되풀이하는 것이므로, 야간에도 I/O를 보내는 서버가 있는지 본다.
++
++## 형식
++
++로그 번호는 **C0h**이다. 범위는 컨트롤러이고 크기는 512바이트, 값은 little endian이다. `[결정]`
++
++| 바이트 | 내용 |
++|---|---|
++| 07:00 | 호스트 요청으로 들어간 횟수 |
++| 15:08 | 자율 전환으로 들어간 횟수 |
++| 23:16 | I/O로 깨어난 횟수 |
++| 31:24 | 남은 I/O 때문에 중단한 횟수 |
++| 39:32 | 그 가운데 관리 작업 중이던 횟수 |
++| 47:40 | 절전으로 지낸 시간(ms) |
++| 55:48 | 막혀서 기다린 시간(ms) |
++| 63:56 | 마지막으로 non-operational 상태에 들어간 시각. [공급사 고유 로그의 시각 형식](timestamp.md#우리-고유-로그에-남기는-시각)을 따른다. 들어간 적이 없으면 0h |
++| 511:64 | 예약. 0h |
++
++## 읽기와 보존
++
++`[결정]`
++
++- Get Log Page의 NSID는 0h나 FFFFFFFFh이다. [검사 순서](get-log-page.md#검사-순서)의 4를 따른다.
++- non-operational power state가 있는 I/O 컨트롤러가 지원한다. [부 컨트롤러](secondary-controllers.md#막는-다른-기능)와 [관리 전용 컨트롤러](controller-types.md#지원하는-로그), non-operational 상태가 없는 모델은 지원하지 않는다.
++- 컨트롤러마다 따로 센다. 다른 컨트롤러의 값은 반환하지 않는다. 관제 화면이 서버마다 자기 컨트롤러의 값을 읽어 비교해야 하기 때문이다. **확인 필요**([질문 4](power-save-request.md#확인-필요)).
++- 읽어도 지우지 않는다. 호스트는 두 번 읽은 값의 차이로 판단한다.
++- Controller Level Reset, 전원 차단, 펌웨어 갱신, Format NVM, Sanitize로 지우지 않는다. 비휘발성으로 보존하며, 갑자기 전원이 끊기면 마지막 1분의 값은 잃어도 된다.
++- sanitize가 진행 중이거나 실패 상태이면 [읽을 수 없다](sanitize-operation.md#진행-중과-실패-상태의-명령-제한). [8.15.1]
++- RAE는 무시한다.
+diff -ruN -U1 전/power-states.md 후/power-states.md
+--- 전/power-states.md	2026-12-28 01:34:30.834478468 +0000
++++ 후/power-states.md	2026-12-28 12:49:02.277654859 +0000
+@@ -1,6 +1,6 @@
+ # Power State Descriptor
+ 
+-지원하는 power state의 수와, 상태마다 Identify Controller의 바이트 3071:2048에 넣는 32바이트 descriptor의 규칙, 그리고 호스트가 상태를 바꾸는 방법(FID 02h)을 다룬다. [5.15.2.2, Figure 252, 8.4] 쉴 때 스스로 옮겨 가는 것은 [autonomous-power-state.md](autonomous-power-state.md)에, 슬롯 전력 한도와 깨어난 직후의 전력 제한은 [power-limits.md](power-limits.md)에 있다.
++지원하는 power state의 수와, 상태마다 Identify Controller의 바이트 3071:2048에 넣는 32바이트 descriptor의 규칙, 그리고 호스트가 상태를 바꾸는 방법(FID 02h)을 다룬다. [5.15.2.2, Figure 252, 8.4] 쉴 때 스스로 옮겨 가는 것은 [autonomous-power-state.md](autonomous-power-state.md)에, 슬롯 전력 한도와 깨어난 직후의 전력 제한은 [power-limits.md](power-limits.md)에 있다. 남은 I/O를 기다리다가 중단하지 않는 예외는 [power-save-request.md](power-save-request.md)에, 절전에 들어간 횟수의 집계는 [power-state-change-log.md](power-state-change-log.md)에 있다.
+ 
+ - power state 0은 반드시 지원한다. 모두 32개(0~31)까지 둘 수 있다. NPSS(바이트 263)는 지원하는 수 − 1이다.
+ - [부 컨트롤러](secondary-controllers.md#막는-다른-기능)는 power state 0만 보고한다. `[결정]`
+@@ -67,13 +67,13 @@
+ `[제품]` 어기면 잠깐 기다려 보고, 그래도 I/O가 남아 있으면 중단한다. 절전에 들어갔다가 바로 깨어나기를 되풀이하느니 드라이버의 절전 순서가 잘못됐다고 알려 주는 편이 낫다.
+ 
+ 1. 남은 I/O가 없으면 바로 3으로 간다.
+-2. `[제품]` 남은 I/O가 모두 끝나기를 기다린다. 한도는 이 명령을 처리하기 시작한 때부터 **2초**이다. 한도가 지나도 남아 있으면 **power state와 WH를 그대로 두고 Command Sequence Error로 중단한다.** `[제품]` 다 끝나면 한도를 채우지 않는다.
+-3. 지정한 상태로 옮기고 성공으로 완료한다.
++2. `[제품]` 남은 I/O가 모두 끝나기를 기다린다. 한도는 이 명령을 처리하기 시작한 때부터 **2초**이다. 한도가 지나도 남아 있으면 **power state와 WH를 그대로 두고 Command Sequence Error로 중단한다.** `[제품]` 다 끝나면 한도를 채우지 않는다. `[제품]` 남은 I/O가 [다른 컨트롤러 때문에 막혀 있는 동안은 이 한도를 재지 않는다](power-save-request.md). 볼륨을 함께 쓰는 다른 서버 때문에 절전 요청이 거절되면 안 되기 때문이다.
++3. 지정한 상태로 옮기고 성공으로 완료한다. [절전으로 내려간 횟수](power-state-change-log.md)를 1 늘린다. `[제품]`
+ 
+ `[결정]`
+ 
+ - 남은 I/O는 이 컨트롤러의 I/O 명령 가운데 끝나지 않은 것이다. [APST의 유휴 판단](autonomous-power-state.md#전환)과 같아서, 제출되었지만 아직 가져오지 않은 명령과 CQE를 못 올린 명령도 넣는다. Admin 명령과 다른 컨트롤러의 I/O는 넣지 않는다.
+-- 기다리는 동안 I/O 명령을 평소처럼 가져와 처리한다. 기다리는 동안 새로 온 I/O도 남은 I/O이다. 호스트가 I/O를 계속 보내면 한도가 지나 중단된다.
++- 기다리는 동안 I/O 명령을 평소처럼 가져와 처리한다. 기다리는 동안 새로 온 I/O도 남은 I/O이다. 호스트가 I/O를 계속 보내면 한도가 지나 중단된다. 새 I/O를 보내지 않는 호스트에게는 [보장이 있다](power-save-request.md#조건).
+ - 3에서 옮기는 도중 CQE를 올리기 전에 Tail Doorbell이 오면 전환을 그만두고 operational 상태로 돌아가 2로 간다. 한도는 처음 재던 것을 이어서 쓴다. 이미 지났으면 바로 중단한다. CQE를 올린 뒤에 온 것이면 [깨어난다](#non-operational-상태에서).
+ - 기다리는 동안 Get Features는 예전 상태를 반환한다. 다른 Admin 명령을 막지 않는다. 뒤이어 온 FID 02h만 순서를 기다린다.
+ - 중단할 때 DNR은 0이다. I/O가 끝난 뒤 다시 보내면 성공할 수 있다. APST의 유휴 시간은 건드리지 않는다.
+@@ -84,6 +84,7 @@
+ | 남은 I/O 없음 | 바로 옮기고 성공 |
+ | 남은 I/O 20개가 40 ms에 모두 끝남 | 40 ms에 옮기고 성공 |
+ | 2초에 Read 하나가 남음 | 상태는 그대로, Command Sequence Error. 그 Read는 평소대로 완료 |
++| 2초에 작은 Read 하나가 남았고, 그 Read가 [다른 컨트롤러 때문에 막혀](power-save-request.md#막혔다고-보는-때) 있었음 | 중단하지 않는다. 막힘이 풀려 Read가 끝나면 옮기고 성공 |
+ | 30 ms에 새 Write가 오고 60 ms에 모두 끝남 | 60 ms에 옮기고 성공 |
+ 
+ ### non-operational 상태에서
+@@ -91,7 +92,7 @@
+ [8.4.1]
+ 
+ - MMIO, 구성 공간 접근, Admin 명령은 처리한다. I/O 명령은 처리하지 않는다.
+-- **I/O Submission Queue의 Tail Doorbell이 오면 APST의 설정과 관계없이 가장 최근의 operational 상태로 스스로 돌아간다.** (필수) `[결정]` 섀도 도어벨을 쓰는 큐는 섀도의 Tail이 바뀐 것을 알았을 때이다. `[제품]` 깨어난 뒤 50 ms 동안 [전력을 최대의 60% 이하로 누른다](power-limits.md#깨어난-직후의-한도).
++- **I/O Submission Queue의 Tail Doorbell이 오면 APST의 설정과 관계없이 가장 최근의 operational 상태로 스스로 돌아간다.** (필수) `[결정]` 섀도 도어벨을 쓰는 큐는 섀도의 Tail이 바뀐 것을 알았을 때이다. `[제품]` [깨어난 횟수](power-state-change-log.md#세는-기준)를 1 늘린다. `[제품]` 깨어난 뒤 50 ms 동안 [전력을 최대의 60% 이하로 누른다](power-limits.md#깨어난-직후의-한도).
+ - 레지스터 접근과 Admin 명령, 그 명령이 시작한 백그라운드 작업을 처리하느라 상태의 전력을 넘을 수 있다. [8.4.1]
+ - 컨트롤러가 스스로 시작한 백그라운드 작업은 [NOPPME](#절전-상태의-백그라운드-작업-fid-11h)가 1일 때만, 정한 시간 안에서 상태의 전력을 넘을 수 있다. [5.21.1.17]
+ - **위의 두 경우 모두, I/O 명령이 오거나 Set Features(FID 02h)로 상태를 바꾸라고 할 때까지 논리적으로 그 상태에 머물며, 가장 최근의 operational 상태에 알린 최대 전력을 넘지 않는다.** [8.4.1] [APST로 다른 non-operational 상태로 옮기는 것](autonomous-power-state.md#전환)은 할 수 있다. [8.4.2] [슬롯 전력 한도](power-limits.md#슬롯-전력-한도)가 더 낮으면 그것도 지킨다. `[결정]`
+diff -ruN -U1 전/reservation-write-wait.md 후/reservation-write-wait.md
+--- 전/reservation-write-wait.md	2026-12-28 02:27:55.443858190 +0000
++++ 후/reservation-write-wait.md	2026-12-28 12:49:51.345657775 +0000
+@@ -62,6 +62,7 @@
+ - 읽기와 다른 호스트의 허용된 쓰기는 붙들지 않는다.
+ - 결합 명령은 두 명령을 함께 붙든다.
+ - 붙든 시간은 [Command Interrupted](command-interrupted.md#명령을-끝내는-때)의 T_ci에 넣지 않는다.
++- 붙든 쓰기는 그 컨트롤러의 [절전 요청에서 막힌 명령](power-save-request.md#막혔다고-보는-때)이다. 붙든 동안 그 컨트롤러의 2초 한도를 재지 않는다. `[제품]`
+ 
+ ### 너무 오래 걸릴 때
+ 
+diff -ruN -U1 전/sanitize-command.md 후/sanitize-command.md
+--- 전/sanitize-command.md	2026-12-28 03:05:42.706151996 +0000
++++ 후/sanitize-command.md	2026-12-28 12:50:14.925659177 +0000
+@@ -166,6 +166,7 @@
+ - Admin 명령, 백그라운드 복구, 미리 읽기, CQE를 올린 뒤 남은 내부 할당 해제는 기다리지 않는다. 예외로, 이미 비휘발성으로 저장하기 시작한 네임스페이스 생성, 삭제, 연결은 [Sanitize 명령을 검사하기 전에](#기다리는-동안-상황이-바뀌면) 마친다. `[결정]`
+ - 기다리는 동안 sanitize는 아직 진행 중이 아니다. Sanitize 명령의 CQE를 올리지 않고, Sanitize Status 로그를 바꾸지 않으며, 다른 명령을 Sanitize In Progress로 중단하지 않는다.
+ - 기다리는 동안 모든 컨트롤러는 새 I/O 명령을 I/O Submission Queue에서 가져오지 않는다. 큐에 있던 명령은 sanitize가 시작된 뒤 가져와 [명령 제한](sanitize-operation.md#진행-중과-실패-상태의-명령-제한)에 따라 처리한다.
++- `[제품]` 가져오지 않아 제출된 채로 남은 명령은 그 컨트롤러의 [절전 요청에서 막힌 명령](power-save-request.md#막혔다고-보는-때)이다. 그동안 그 컨트롤러의 2초 한도를 재지 않는다.
+ - `[제품]` 최대 750 ms까지만 기다린다. `[결정]` 시간은 거절 조건을 통과해 기다리기 시작한 때부터 잰다.
+ - 그 전에 명령이 모두 끝나면 750 ms를 채우지 않고 바로 시작한다.
+ - `[결정]` 어느 경우든 시작 직전에 [예약을 다시 검사한다](#시작-직전의-예약-검사).
+diff -ruN -U1 전/shared-namespace.md 후/shared-namespace.md
+--- 전/shared-namespace.md	2026-12-28 02:46:18.215978788 +0000
++++ 후/shared-namespace.md	2026-12-28 12:50:27.425659920 +0000
+@@ -38,6 +38,10 @@
+   - 같은 블록을 기다리는 Compare and Write 결합 명령의 순서 `[제품]`: [compare-and-write.md](compare-and-write.md#컨트롤러-간-실행-순서)
+   - 쓰기 보호로 전환할 때 먼저 가져온 쓰기 마치기 `[제품]`: [write-protection-state.md](write-protection-state.md#보호로-전환하는-절차)
+ 
++## 한 컨트롤러의 절전
++
++`[제품]` 한 컨트롤러의 절전 요청은 네임스페이스를 함께 쓰는 다른 컨트롤러의 사정 때문에 거절되지 않는다. [power-save-request.md](power-save-request.md)를 따른다. 다른 컨트롤러가 I/O를 처리하는 동안의 드라이브 전력은 [power-limits.md](power-limits.md#컨트롤러가-여러-개일-때)에 있다.
++
+ ## 호스트가 지키는 전제
+ 
+ - 여러 호스트가 공유 네임스페이스에 동시에 접근하려면 호스트끼리 조율해야 한다. 그 방법은 규격의 범위 밖이다. [1.4.1]
+diff -ruN -U1 전/timestamp.md 후/timestamp.md
+--- 전/timestamp.md	2026-12-28 02:40:59.916748364 +0000
++++ 후/timestamp.md	2026-12-28 12:48:32.937653115 +0000
+@@ -61,7 +61,7 @@
+ - `[결정]` 누적 시간은 제조된 뒤로 센 것이며 Power-on or Reset 이벤트의 [Power on milliseconds](persistent-event-types.md#power-on-or-reset-04h)와 같은 값이다. 갑작스러운 전원 차단 뒤에도 이미 기록한 값보다 작아지지 않는다.
+ - `[결정]` 호스트가 2^47 이상인 시각을 설정하면 001b인데도 비트 47이 1일 수 있다. 읽는 도구는 바이트 06의 Origin으로 구별한다.
+ - 공급사 고유 로그가 아닌 것에는 적용하지 않는다. [Telemetry](telemetry.md)도 대상이 아니다. `[제품]` Get Features와 Persistent Event Log의 시각은 규격이 형식과 뜻을 정했다. `[결정]`
+-- `[결정]` 시각 필드는 [Keep Alive 간격 로그](keep-alive.md#keep-alive-간격-로그)(D4h의 바이트 583:576), [키 확인 없이 등록을 바꾼 기록](reservation-ignore-key-log.md)(C7h), [리셋 전의 자원 배정 기록](secondary-allocation-log.md)(D3h)에 둔다. [지난 오류 기록](error-history-log.md)(D5h)에는 두지 않는다. 마지막으로 옮긴 것 한 벌만 담고, 항목의 순서는 Error Count로, 리셋한 때는 [Power-on or Reset 이벤트](persistent-event-types.md#power-on-or-reset-04h)로 알 수 있다. 앞으로 공급사 고유 로그에 시각을 더하면 모두 이 형식을 쓴다.
++- `[결정]` 시각 필드는 [Keep Alive 간격 로그](keep-alive.md#keep-alive-간격-로그)(D4h의 바이트 583:576), [키 확인 없이 등록을 바꾼 기록](reservation-ignore-key-log.md)(C7h), [리셋 전의 자원 배정 기록](secondary-allocation-log.md)(D3h), [절전으로 내려간 횟수](power-state-change-log.md#형식)(C0h의 바이트 63:56)에 둔다. [지난 오류 기록](error-history-log.md)(D5h)에는 두지 않는다. 마지막으로 옮긴 것 한 벌만 담고, 항목의 순서는 Error Count로, 리셋한 때는 [Power-on or Reset 이벤트](persistent-event-types.md#power-on-or-reset-04h)로 알 수 있다. 앞으로 공급사 고유 로그에 시각을 더하면 모두 이 형식을 쓴다.
+ 
+ ## 호스트가 지키는 전제
+ 
+diff -ruN -U1 전/write-protection-state.md 후/write-protection-state.md
+--- 전/write-protection-state.md	2026-12-28 01:55:35.405884790 +0000
++++ 후/write-protection-state.md	2026-12-28 12:49:55.977658051 +0000
+@@ -108,6 +108,7 @@
+ | 실패하거나 없어짐 | 정상 처리 |
+ 
+ - Read, Verify, Compare 등 매체를 바꾸지 않는 명령은 기다리게 하지 않는다.
++- `[제품]` 실행하지 않고 둔 쓰기는 그 컨트롤러의 [절전 요청에서 막힌 명령](power-save-request.md#막혔다고-보는-때)이다. 그동안 그 컨트롤러의 2초 한도를 재지 않는다.
+ 
+ 예: Write 1을 가져옴 → 변경 명령을 가져옴 → 다른 컨트롤러가 Write 2를 가져옴. Write 1을 완료하고 캐시를 내려 쓴 뒤 변경 명령을 성공으로 완료한다. Write 2는 Namespace is Write Protected로 중단한다.
+ 

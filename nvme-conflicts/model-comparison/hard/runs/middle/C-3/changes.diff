@@ -1,0 +1,82 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 14:06:42.907984626 +0000
+@@ -61,7 +61,7 @@
+ | [error-recovery.md](error-recovery.md) | 오류 복구 설정(FID 05h): DULBE 켜기, 명령 하나에 한 번만 재는 복구 시간 한도(TLER) |
+ | [lba-range-type.md](lba-range-type.md) | LBA Range Type(FID 03h)을 지원하지 않는 범위, 지원하게 되면 지킬 조건 |
+ | [keep-alive.md](keep-alive.md) | Keep Alive 타이머, 펌웨어 활성화와 포맷 중의 만료 미루기, 만료할 때의 캐시 기록과 CFS, 간격 로그 |
+-| [firmware-update.md](firmware-update.md) | Firmware Image Download와 Firmware Commit, 먼저 성공한 컨트롤러만 남기고 다른 컨트롤러의 조각 버리기, 슬롯 고르기, 활성화와 그 전의 알림과 유예 시간, Boot Partition 갱신 |
++| [firmware-update.md](firmware-update.md) | Firmware Image Download와 Firmware Commit, 먼저 성공한 컨트롤러만 남기고 다른 컨트롤러의 조각 버리기, 슬롯 고르기, 활성화와 그 전의 알림과 유예 시간, 첫 통보부터 멈출 때까지의 1초 상한(T_max), 교체 결과 보고, Boot Partition 갱신 |
+ | [firmware-load-failure.md](firmware-load-failure.md) | 펌웨어 실행 실패의 기준, 이전 이미지로 돌아가기, 같은 슬롯에서 두 번 연달아 실패한 이미지 막기 |
+ | [device-self-test.md](device-self-test.md) | 점검 범위와 NSID, STC마다의 처리, 점검이 겹칠 때, 중단하는 조건(Format NVM 포함) |
+ | [device-self-test-progress.md](device-self-test-progress.md) | 점검에 걸리는 시간과 EDSTT, 명령 때문에 멈추기, 리셋과 전원 차단 뒤에 이어 하기 |
+diff -ruN -U1 전/async-event-request.md 후/async-event-request.md
+--- 전/async-event-request.md	2026-12-28 03:05:42.700840868 +0000
++++ 후/async-event-request.md	2026-12-28 14:06:42.907570653 +0000
+@@ -104,7 +104,7 @@
+   1. 설정 비트가 1일 때 Critical Warning 비트가 0에서 1로 바뀜
+   2. Critical Warning 비트가 이미 1일 때 설정 비트가 0에서 1로 바뀜. 규격은 켤 때 조건이 이미 참이면 이벤트를 보내게 한다. [5.21.1.11] `[제품]` 통지를 꺼 둔 사이에 생긴 경고를 놓치지 않게 한다.
+ - `[제품]` 2에서 한꺼번에 켠 경고가 여러 개이면 **Temperature Threshold를 가장 먼저** 알린다. 호스트가 당장 손쓸 수 있기 때문이다. `[결정]` 이벤트는 종류마다 하나씩 만들고, 온도 다음은 Spare Below Threshold, NVM subsystem Reliability 순으로 한다. Reliability의 원인이 되는 비트를 여럿 켜도 이벤트는 하나이며 합친 횟수로 세지 않는다. 고르는 방법은 [async-event-reporting.md](async-event-reporting.md#고르는-순서)에 있다.
+-- 같은 이유로, 비트 8을 0에서 1로 켤 때 Changed Namespace List가 비어 있지 않으면 Namespace Attribute Changed가 생긴다. 비트 9를 켤 때 [활성화 전의 유예 시간](firmware-update.md#멈추기-전에-알리고-기다리기)이 진행 중이고 이번 활성화를 아직 알리지 않았으면 Firmware Activation Starting이 생긴다. 비트 10을 켤 때 Telemetry Controller-Initiated Data Available이 1h이면 Telemetry Log Changed가 생긴다. [5.21.1.11] 비트 12와 14를 켤 때 로그 0Bh와 0Fh에 항목이 있으면 그 이벤트가 생기고, 비트 13은 [보고 조건](lba-status-log.md#lba-status-information-alert-이벤트)이 맞으면 생긴다. 비트 11을 켤 때는 생기는 이벤트가 없다. `[결정]`
++- 같은 이유로, 비트 8을 0에서 1로 켤 때 Changed Namespace List가 비어 있지 않으면 Namespace Attribute Changed가 생긴다. 비트 9를 켤 때 [활성화 전의 유예 시간](firmware-update.md#멈추기-전에-알리고-기다리기)이 진행 중이고 이번 활성화를 아직 알리지 않았고 [T_max](firmware-update.md#t_max-첫-통보부터-멈출-때까지의-상한)가 지나지 않았으면 Firmware Activation Starting이 생긴다. 비트 10을 켤 때 Telemetry Controller-Initiated Data Available이 1h이면 Telemetry Log Changed가 생긴다. [5.21.1.11] 비트 12와 14를 켤 때 로그 0Bh와 0Fh에 항목이 있으면 그 이벤트가 생기고, 비트 13은 [보고 조건](lba-status-log.md#lba-status-information-alert-이벤트)이 맞으면 생긴다. 비트 11을 켤 때는 생기는 이벤트가 없다. `[결정]`
+ - `[결정]` 이미 1인 비트에 다시 1을 써도 이벤트가 생기지 않는다. Critical Warning이 1로 남아 있는 동안 스스로 되풀이해 보내지도 않는다.
+ - `[결정]` 리셋 뒤 기본값이 적용되는 것도 켜는 것으로 본다. 리셋 전부터 이어진 Critical Warning은 리셋 뒤에 한 번 다시 알린다.
+ - `[결정]` 비트를 끄면 아직 알리지 못한 그 이벤트를 버린다. 같은 이벤트의 원인이 여럿이면(예: 비트 2와 4가 모두 NVM subsystem Reliability) 켜져 있는 원인이 하나도 없을 때 버린다.
+diff -ruN -U1 전/firmware-update.md 후/firmware-update.md
+--- 전/firmware-update.md	2026-12-28 03:00:01.778935521 +0000
++++ 후/firmware-update.md	2026-12-28 14:06:42.907099884 +0000
+@@ -197,16 +197,27 @@
+ 1. 활성화할 수 있는지 검사를 모두 마치고 이미지를 슬롯에 저장한다. 실패하면 알리지 않고 끝낸다. `[결정]`
+ 2. 영향을 받는 모든 컨트롤러가 Firmware Activation Starting 비동기 이벤트(Notice, 01h, 로그 03h)를 보낸다. Asynchronous Event Configuration의 비트 9가 1인 컨트롤러만 보낸다. [5.2.1, 5.21.1.11, 8.1]
+ 3. **T_grace** 동안 모든 컨트롤러가 I/O 명령과 Admin 명령을 새로 온 것까지 평소대로 가져와 처리한다. 예외는 아래 표의 Sanitize와 Firmware Commit이다. `[결정]` 명령을 처리하고 있으므로 CSTS.PP는 0이다. `[제품]` [3.1.6] T_grace는 이벤트를 알리는 AER의 CQE를 올린 때부터 100 ms이다. `[제품]` 드라이버가 시간 제한을 늘리는 데는 모든 명령을 20 ms 더 처리하면 충분하고, I/O는 100 ms 동안 처리해야 한다. `[제품]` `[결정]` 둘을 나누지 않고 I/O와 Admin 명령 모두 100 ms 동안 처리한다. 드라이버 종류에 따라 다르게 동작하지 않는다.
+-4. CSTS.PP를 1로 하고 명령 처리를 멈춘 뒤 활성화한다. MTFA는 이때부터 잰다.
++4. CSTS.PP를 1로 하고 명령 처리를 멈춘 뒤 활성화한다. MTFA는 이때부터 잰다. **멈추는 때는 늦어도 [T_max](#t_max-첫-통보부터-멈출-때까지의-상한)가 지난 때이다.** `[제품]`
+ 5. 새 이미지로 명령 처리를 다시 시작하고 CSTS.PP를 0으로 한다. AFI를 갱신한 뒤 Firmware Commit의 CQE를 올린다. `[결정]` 새 이미지가 실행에 실패하면 [이전 이미지로 돌아간다](firmware-load-failure.md#이전-이미지로-돌아가기).
+ 
+ T_grace를 재는 방법
+ 
+-- `[결정]` 여러 컨트롤러가 알리면 컨트롤러마다 자기 CQE를 올린 때부터 재고, **모두 100 ms가 지난 뒤** 함께 멈춘다. 늦게 알린 컨트롤러의 호스트도 100 ms를 온전히 받아야 한다.
+-- `[결정]` 유예 시간이 끝나기 전에 보관했던 이벤트를 알리면(예: AER이 새로 옴) 그 컨트롤러도 그때부터 100 ms를 잰다. 한 번의 활성화에서 컨트롤러마다 한 번만 알리므로 한없이 늘어나지 않는다.
++- `[결정]` 여러 컨트롤러가 알리면 컨트롤러마다 자기 CQE를 올린 때부터 재고, **모두 100 ms가 지난 뒤** 함께 멈춘다. 단 [T_max](#t_max-첫-통보부터-멈출-때까지의-상한)를 넘기지 않는 범위에서만 그렇다.
++- `[결정]` 유예 시간이 끝나기 전에 보관했던 이벤트를 알리면(예: AER이 새로 옴) 그 컨트롤러도 그때부터 100 ms를 잰다. 단 T_max가 지나면 더 알리지 않는다([아래](#t_max-첫-통보부터-멈출-때까지의-상한)). 컨트롤러마다 한 번만 알려도, 늦게 알리는 컨트롤러가 이어지면 100 ms씩 계속 밀리므로 T_max가 필요하다.
+ - `[결정]` 이벤트를 알린 컨트롤러가 하나도 없으면 기다리지 않고 4로 간다. 비트 9가 꺼져 있거나, 대기 중인 AER이 없거나, Notice 유형이 [가려졌거나](async-event-reporting.md#용어), CQE를 올릴 수 없는 경우이다. 알릴 수 있게 될 때까지 기다리면 활성화가 한없이 미뤄질 수 있고, 알리지 않은 호스트는 기다려 주어도 I/O를 옮기지 않는다. 보관한 이벤트는 나중에 알린다.
+ - `[결정]` I/O가 없어도 T_grace를 줄이지 않는다.
+ 
++#### T_max: 첫 통보부터 멈출 때까지의 상한
++
++`[제품]` 다중 경로 호스트는 통보를 받자마자 I/O를 다른 장비로 옮기고 기다리므로, 통보만 가고 교체가 늦으면 서비스 용량만 줄어든다. 그래서 상한을 둔다.
++
++- **T_max = 1000 ms.** 이 활성화에서 **처음 알린 Firmware Activation Starting의 CQE를 올린 때**(어느 컨트롤러든 가장 이른 것)부터 **CSTS.PP를 1로 하고 명령 처리를 실제로 멈추는 때**까지가 T_max를 넘으면 안 된다. 어떤 경우에도 지킨다. `[제품]`
++- 멈추는 때 = min(모든 컨트롤러의 CQE 시각 + 100 ms 중 가장 늦은 것, 첫 CQE 시각 + T_max). `[결정]` 100 ms 유예와 T_max가 부딪치면 T_max가 이긴다. 그래서 첫 통보 뒤 900 ms가 지나 알린 컨트롤러의 호스트는 100 ms보다 적게 받는다.
++- T_max가 지나면 아직 알리지 않은 컨트롤러에 Firmware Activation Starting을 알리지 않는다. 보관한 이벤트는 버린다. 멈춘 뒤에 "곧 멈춘다"고 알리면 호스트가 I/O를 불필요하게 옮기기 때문이다. `[결정]` 알리지 못한 컨트롤러는 유예 없이 멈춘다.
++- T_max를 지키려고 이미 통보한 활성화를 취소하지 않는다. 멈추는 시각만 당긴다. 처리 중인 명령은 [그대로 유지했다가](#t_grace-동안-생기는-일-결정) 이어서 처리한다.
++- 멈추기 전의 작업(검사, 슬롯 저장)은 모두 [통보 전에](#멈추기-전에-알리고-기다리기) 마친다(1). 통보 뒤에는 멈추는 데 필요한 준비를 시간이 걸리는 일 없이 할 수 있어야 한다. `[결정]` 1000 ms 안에 준비가 끝나지 않을 일이 있으면 그것은 통보 전에 하거나 통보를 늦춘다.
++- 통보했지만 T_max 안에 멈추지 못하는 경우(활성화가 취소됨 등)는 [미결 사항 3](#미결-사항)이다.
++
+ T_grace 동안 생기는 일 `[결정]`
+ 
+ | 일 | 처리 |
+@@ -229,6 +240,23 @@
+ | A에는 0 ms에, B에는 AER이 늦게 와서 60 ms에 알림 | 160 ms에 A와 B를 함께 멈춘다 |
+ | A에는 알렸고 B는 비트 9가 꺼짐 | A에 알린 때부터 100 ms 뒤 A와 B를 함께 멈춘다 |
+ | A와 B 모두 비트 9가 꺼짐 | 바로 멈춘다 |
++| 컨트롤러 A에 0 ms, B에 90 ms, C에 180 ms, ... 식으로 100 ms 안쪽 간격으로 차례로 알림 | 1000 ms에 모두 멈춘다. 그때까지 알리지 못한 컨트롤러에는 알리지 않는다 |
++| A에 0 ms, B에 950 ms에 알림 | 1000 ms에 멈춘다. B의 호스트는 50 ms만 받는다 |
++
++## 교체 결과 보고
++
++`[제품]` 관리 화면이 교체가 끝난 뒤 **새 버전과 걸린 시간**을 보여 준다. 보고하는 곳과 형식, "걸린 시간"의 기준은 [미결 사항 1, 2](#미결-사항)가 정해지면 채운다. 지금 정해진 것은 다음뿐이다.
++
++- 새 버전은 실행에 성공한 이미지의 버전이다. 실패해서 이전 이미지로 돌아갔으면 돌아간 이미지의 버전이고 실패했다는 것도 구별된다. `[결정]`
++- 값은 Firmware Commit의 CQE를 올리기 전에 읽을 수 있어야 한다. `[결정]` (AFI와 같은 시점)
++
++## 미결 사항
++
++제품 담당자의 답을 기다리는 항목이다. 답이 오기 전에는 위의 `[결정]`을 임시로 따른다.
++
++1. 새 버전과 걸린 시간을 보고하는 곳(새 Identify 공급사 필드, 공급사 고유 로그, Persistent Event Log 중 무엇인지)
++2. "걸린 시간"의 기준(첫 통보부터 멈출 때까지 / 멈춘 시간 / 통보부터 재개까지)과 단위
++3. 통보 뒤에 활성화가 취소되거나 멈추지 못하면 호스트에 알릴지
+ 
+ ## 이력 남기기
+ 

@@ -1,0 +1,82 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 11:26:03.268474993 +0000
+@@ -127,7 +127,7 @@
+ | [media-write-block.md](media-write-block.md) | 매체 문제로 쓰기를 막는 조건, 전원을 껐다 켤 때만 푸는 조건, 막힌 동안의 명령과 보고 |
+ | [permanent-protection-scan.md](permanent-protection-scan.md) | 영구 보호된 데이터의 주기 점검과 옮겨 적기 |
+ | [security-commands.md](security-commands.md) | Security Send와 Security Receive: 지원하는 프로토콜, 검사 순서, SECP=00h, 처리 중인 Send 기다리기 |
+-| [rpmb.md](rpmb.md) | RPMB target과 키를 넣는 순서, 명령과 데이터 형식, Address와 Sector Count, 쓰기와 읽기의 검사 순서와 Result, 실패한 응답, 호스트가 지키는 전제, Device Configuration Block(영구 보호 허용, Boot Partition 잠금), 인증 실패가 거듭될 때의 지연, 매체가 읽기 전용일 때의 쓰기, 쓰는 중인 Boot Partition 잠그기 |
++| [rpmb.md](rpmb.md) | RPMB target과 키를 넣는 순서, 명령과 데이터 형식, Address와 Sector Count, 쓰기와 읽기의 검사 순서와 Result, 실패한 응답, 호스트가 지키는 전제, Device Configuration Block(영구 보호 허용, Boot Partition 잠금), 인증 실패가 거듭될 때의 지연, 매체가 읽기 전용일 때의 쓰기, 쓰는 중인 Boot Partition 잠그기, 여러 target의 키 기록을 겹쳐 처리하기(target마다 결과 보관) |
+ | [controller-registers.md](controller-registers.md) | 레지스터 접근 방법과 목록, CAP, CC, CSTS, NSSR의 값과 쓰기 규칙 |
+ | [controller-enable-reset.md](controller-enable-reset.md) | CC.EN과 CSTS.RDY, Controller Reset, 리셋이 끝나기 전에 다시 켤 때, CAP.TO |
+ | [initialization.md](initialization.md) | 호스트의 초기화 순서, 리셋 뒤 다시 시작하기, I/O 큐 수, Software Progress Marker, 부팅 실패가 되풀이될 때의 캡처 |
+diff -ruN -U1 전/admin-commands.md 후/admin-commands.md
+--- 전/admin-commands.md	2026-12-28 02:46:18.220395229 +0000
++++ 후/admin-commands.md	2026-12-28 11:26:00.888474852 +0000
+@@ -48,8 +48,8 @@
+ | Sanitize, 펌웨어 활성화, 그 그룹 네임스페이스의 Format NVM, 삭제, 연결, 분리 | [진행 중인 ANA 전이가 끝나기를 기다린다](ana-transition.md#다른-작업과-겹칠-때) `[결정]` |
+ | 저장하는 Set Features | [저장이 너무 잦다](set-features.md#저장이-잦을-때) `[제품]` |
+ | DTWIN으로 바꾸는 Set Features(FID 14h) | [NDWIN Time Minimum Low를 기다린다](predictable-latency.md#구간-바꾸기-fid-14h) `[결정]` |
+-| Security Receive | [먼저 온 Security Send를 기다린다](security-commands.md#처리-중인-security-send-기다리기). 한도가 지나면 중단한다 `[제품]` |
+-| Security Send | [먼저 온 Security Receive가 끝나기를 기다린다](security-commands.md#처리-중인-security-send-기다리기) `[결정]` |
++| Security Receive | 같은 SECP, SPSP, NSSF(RPMB target)의 [먼저 온 Security Send를 기다린다](security-commands.md#처리-중인-security-send-기다리기). 다른 target의 Send는 기다리지 않는다. 한도가 지나면 중단한다 `[제품]` |
++| Security Send | 같은 SECP, SPSP, NSSF의 [먼저 온 Security Receive가 끝나기를 기다린다](security-commands.md#처리-중인-security-send-기다리기). 다른 target의 Receive는 기다리지 않는다 `[결정]` |
+ | RPMB 인증 쓰기인 Security Send | [인증 실패가 거듭되면 3초 늦춘다](rpmb.md#인증-실패가-거듭될-때). [쓰는 중인 Boot Partition을 잠그는 요청](rpmb.md#쓰는-중인-boot-partition을-잠글-때)은 그 쓰기가 끝나기를 기다린다 `[제품]` |
+ | Boot Partition을 바꾸는 Firmware Commit(CA=110b) | [그 Boot Partition의 잠금 요청이 먼저 기다리고 있으면](rpmb.md#쓰는-중인-boot-partition을-잠글-때) 잠금이 정해지기를 기다린다 `[결정]` |
+ 
+diff -ruN -U1 전/rpmb.md 후/rpmb.md
+--- 전/rpmb.md	2026-12-28 02:15:30.794972273 +0000
++++ 후/rpmb.md	2026-12-28 11:25:58.820474729 +0000
+@@ -8,7 +8,7 @@
+ 
+ RPMB target을 **N_rpmb**개(target 0부터) 지원한다. `[결정]` NVM subsystem의 모든 컨트롤러가 공유한다.
+ 
+-- `[결정]` N_rpmb는 **2**(target 0과 1)이다. target 0이 아닌 target이 있어야 하는 제품 규칙을 만족하는 가장 작은 수이다. 예전에는 1개로 정했으나 [target 0이 아닌 target의 제품 규칙](#authentication-key-기록)이 생겨 바꿨다. 1~7에서 바꿀 수 있게 구현한다.
++- `[결정]` N_rpmb는 **2**(target 0과 1)이다. target 0이 아닌 target이 있어야 하는 제품 규칙을 만족하는 가장 작은 수이다. 예전에는 1개로 정했으나 [target 0이 아닌 target의 제품 규칙](#authentication-key-기록)이 생겨 바꿨다. 1~7에서 바꿀 수 있게 구현한다. `[미정]` 키 공정 요청은 "나머지 대상들"이라고 하여 target이 둘보다 많을 수 있음을 보였다. 질문 1의 답을 받을 때까지 2로 둔다.
+ - 각 target은 키, Write Counter, Data Area를 따로 가지며 서로 독립으로 동작한다. 한 target의 요청이 늦어져도 다른 target의 요청은 처리한다. [8.10] Device Configuration Block은 target 0에만 있다.
+ 
+ Identify Controller의 RPMBS(바이트 315:312)는 다음과 같다. [5.15.2.2]
+@@ -145,12 +145,12 @@
+ 
+ `[결정]` 결과는 **Security Send를 받은 컨트롤러와 target마다** 따로 보관하고, 그 컨트롤러의 같은 NSSF인 Security Receive로만 돌려준다. RPMB target을 공유하는 다른 컨트롤러의 결과나 다른 target의 결과와 섞이지 않는다. 규격은 여러 target의 요청이 섞여 오는 것을 허용한다. [8.10] 아래 규칙에서 "결과"와 "요청"은 같은 컨트롤러와 같은 target의 것이다.
+ 
+-- SECP=EAh인 새 요청(0005h 제외)을 처리하기 시작하면 이전 결과를 버린다. SECP=EAh인 Send가 중단되면 0005h이든 아니든, 어느 검사에서 걸렸든 이전 결과를 버린다. 호스트가 이전 결과를 새 결과로 믿지 않게 한다.
++- 같은 target의 새 요청(0005h 제외)을 처리하기 시작하면 **그 target의 이전 결과만** 버린다. 다른 target의 결과는 그대로 둔다. `[결정]` 여러 target을 겹쳐 처리하므로 이렇게 정했다(질문 3). 같은 target의 Send가 중단되면 0005h이든 아니든, 어느 검사에서 걸렸든 그 target의 이전 결과를 버린다. 호스트가 이전 결과를 새 결과로 믿지 않게 한다.
+ - 읽기 요청(0002h, 0004h, 0007h)의 결과는 그 Send가 끝나면 받을 수 있다. 쓰기 요청(0001h, 0003h, 0006h)의 결과는 0005h인 Send가 끝나야 받을 수 있다.
+-- 앞선 요청의 결과가 없는데 0005h가 오면 그 Send를 Command Sequence Error로 중단하고 DNR을 1로 한다.
++- 같은 target의 앞선 요청의 결과가 없는데 그 target의 0005h가 오면 그 Send를 Command Sequence Error로 중단하고 DNR을 1로 한다. 다른 target의 결과는 보지 않는다.
+ - 읽기 요청 뒤에 온 0005h는 성공으로 완료하고 결과를 그대로 둔다. 0005h는 다른 모든 요청의 결과를 묻는 데 쓸 수 있다. [Figure 468] 읽기의 흐름도(Figure 473, 475, 477)에는 0005h가 없으므로 보내지 않아도 결과를 받을 수 있다. 예전에는 중단했으나 Figure 468에 맞춰 바꿨다.
+ - 받을 결과가 없는 Receive는 [Command Sequence Error로 중단한다](security-commands.md#받을-결과가-없을-때).
+-- 결과를 돌려준 뒤에도 다음 요청이 올 때까지 보관한다. 같은 Receive를 다시 보내면 같은 결과를 준다. Controller Level Reset에서 버린다. [5.25]
++- 결과를 돌려준 뒤에도 같은 target의 다음 요청이 올 때까지 보관한다. 같은 Receive를 다시 보내면 같은 결과를 준다. Controller Level Reset에서 버린다. [5.25]
+ - 여러 컨트롤러의 요청은 target에서 하나씩 처리한다. 한 요청의 검사와 기록 사이에 같은 target의 다른 요청이 끼어들지 않는다.
+ 
+ ### Authentication Key 기록
+@@ -168,6 +168,16 @@
+ - `[결정]` target 0의 키는 비휘발성으로 저장하기를 마친 때부터 있는 것으로 본다. 그 전에 다른 target의 요청을 검사하면 2로 실패한다.
+ - 호스트는 target 0의 키를 가장 먼저 기록한다.
+ 
++### 여러 target의 키를 겹쳐 기록하기
++
++`[결정]` 공정이 대상마다 키 기록을 나눠 보내 한 장치의 작업 시간을 줄이기 위한 규칙이다.
++
++- target 0의 키가 있으면 target 1 이상의 키 기록(0001h)은 **target 번호 순서와 관계없이** 받는다. 검사 2는 target 0의 키만 보며, 다른 target의 키 상태나 처리 중인 요청을 보지 않는다.
++- 서로 다른 target으로 온 요청은 **서로 기다리지 않고 함께 처리한다.** 한 target의 키 기록, 인증 쓰기, 읽기, 결과 요청이 다른 target의 처리를 막지 않는다. 기다리는 것은 같은 target 안의 순서뿐이다. 관련 규칙은 [처리 중인 Security Send 기다리기](security-commands.md#처리-중인-security-send-기다리기)와 [결과의 보관](#결과의-보관)이다.
++- 같은 target에 키 기록이 겹치면 먼저 저장을 끝낸 요청이 성공(00h)이고 나머지는 01h이다. 키를 바꾸지 않는다.
++- `[미정]` target 0의 키 기록이 끝나기 전에 온 다른 target의 키 기록(질문 2). 현재 명세는 검사 2에서 07h로 즉시 실패시킨다. 이 답이 정해질 때까지 이 동작을 따른다. 호스트는 target 0 키 기록 Send의 CQE를 받은 뒤에 나머지 target의 키 기록을 보낸다.
++- `[미정]` 키 기록은 비휘발성 저장이 전부 되거나 전혀 되지 않아야 한다(질문 7). 전원 차단이 나도 반쯤 쓴 키가 남으면 그 target은 키가 있는 것으로 보이면서 MAC이 맞지 않는다.
++
+ | target 0 | target 1 | 요청 | 결과 |
+ |---|---|---|---|
+ | 키 없음 | 키 없음 | target 1에 키 기록 | 07h. 기록하지 않음 |
+diff -ruN -U1 전/security-commands.md 후/security-commands.md
+--- 전/security-commands.md	2026-12-28 02:01:25.723594326 +0000
++++ 후/security-commands.md	2026-12-28 11:25:59.644474778 +0000
+@@ -82,6 +82,7 @@
+ | 5초가 지나도 Send가 끝나지 않음 | Receive는 Command Sequence Error, DNR=0. Send는 계속 |
+ | Send 처리 중에 SECP=00h인 Receive | 바로 응답 |
+ | Send 처리 중에 SECP=01h인 Receive | 바로 Invalid Field in Command |
++| target 0의 Send가 처리 중에 target 1의 Send와 Receive가 옴 | target 1의 Send는 target 0을 기다리지 않고 바로 처리한다. target 1의 Receive는 target 1의 Send만 기다린다 `[결정]` |
+ | 기다리던 Send가 Invalid Field in Command로 끝남 | [받을 결과가 없으므로](#받을-결과가-없을-때) Command Sequence Error, DNR=1 |
+ 
+ ## 받을 결과가 없을 때

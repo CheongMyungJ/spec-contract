@@ -1,0 +1,175 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 14:11:32.270697481 +0000
+@@ -107,6 +107,7 @@
+ | [read-verify.md](read-verify.md) | Read, 보호 정보 오류가 난 블록 앞까지만 보내기, 읽지 못한 블록을 BDh로 채우고 나머지는 모두 보내기, 메타데이터를 따로 받는 Read의 전송 순서, 매체 오류의 DNR, 복구 한도나 Read Recovery Level 15로 실패한 블록의 백그라운드 복구 |
+ | [verify.md](verify.md) | Verify: 불량 블록이 있어도 끝까지 검사하고 추적 목록에 넣기, 상태 고르기 |
+ | [write.md](write.md) | Write의 필드, 완료하는 때, 보호 정보 넣기, Directive |
++| [write-separate-buffers.md](write-separate-buffers.md) | 데이터와 보호 정보를 복사 없이 따로 된 버퍼에서 Write 한 명령으로 받기: 두 형식의 포인터, 정렬, PI 값 그대로 기록, 열린 질문 Q1~Q7 |
+ | [directives.md](directives.md) | Directive Send와 Directive Receive의 필드와 검사, Identify Directive, 호스트와 네임스페이스마다의 켜짐 상태, Write의 DTYPE과 DSPEC |
+ | [streams.md](streams.md) | Streams의 전용 자원과 공용 자원, Return Parameters(SWS 64 KiB, SGS 192 MiB), Get Status, Allocate Resources와 모자랄 때 절반만 주기 |
+ | [stream-lifecycle.md](stream-lifecycle.md) | 스트림을 열고 닫기, 자원이 모자랄 때 닫을 것 고르기와 횟수 세기, Release Identifier의 캐시 기록, Release Resources, Streams 끄기, 포맷 등으로 한꺼번에 해제하기 |
+diff -ruN -U1 전/write-separate-buffers.md 후/write-separate-buffers.md
+--- 전/write-separate-buffers.md	1970-01-01 00:00:00.000000000 +0000
++++ 후/write-separate-buffers.md	2026-12-28 14:11:31.434697431 +0000
+@@ -0,0 +1,160 @@
++# Write: 데이터와 보호 정보를 복사 없이 따로 된 버퍼에서 받기
++
++보호 정보(PI)를 켠 네임스페이스에서, 호스트가 데이터와 PI를 각각 물리적으로 연속된 메모리 한 곳에 둔 채 128 KiB Write를 **명령 하나**로 보내는 규칙이다. 호스트는 두 버퍼를 복사해 모양을 맞추지 않는다. Write의 공통 규칙은 [write.md](write.md), 메타데이터의 전송 방법은 [command-format.md](command-format.md#메타데이터), 데이터 포인터는 [prp.md](prp.md)와 [sgl.md](sgl.md), 보호 정보 검사는 [protection-information.md](protection-information.md)를 따른다.
++
++> **상태: 제품 담당자 답변 대기.** 아래 열린 질문 Q1~Q7에 답을 받기 전에는 해당 항목을 구현하지 않는다. 답을 받으면 이 문서와 관련 문서를 함께 고친다. 질문 번호가 붙은 곳이 그 항목이다.
++
++## 요청 배경
++
++- 호스트 DB는 한 번에 쓰는 데이터 128 KiB를 메모리 한 곳에 물리적으로 연속으로 둔다.
++- 미리 계산한 PI는 다른 메모리 한 곳에 물리적으로 연속으로 둔다.
++- 지금은 쓰기 전에 CPU가 두 버퍼를 새 버퍼로 복사해 네임스페이스의 형식에 맞춘다. 이 복사가 쓰기 지연의 큰 몫이다.
++- **목표:** PI를 켠 네임스페이스는 포맷이 이어 붙인 형식이든 따로 된 버퍼 형식이든, 데이터와 PI를 있는 자리에 둔 채 128 KiB Write를 한 명령으로 보낼 수 있어야 한다.
++- PI는 호스트가 계산한 값을 그대로 검사하고 그대로 기록한다.
++- 두 버퍼의 시작 주소는 아래 [정렬 요구](#정렬-요구)에 맞춘다.
++
++## 적용 범위
++
++- 명령: Write(opcode 01h)이다. 나머지 명령은 이 문서 대상이 아니다. [Q4]
++- 네임스페이스: DPS 비트 2:0이 000b가 아닌 것(보호 정보 켬). 이 문서의 대상 형식은 LBA 형식 1(512바이트 + 8바이트)과 3(4,096바이트 + 8바이트)이다. 형식 0과 2는 PI가 없으므로 해당하지 않는다. ([identify-namespace.md](identify-namespace.md#lba-형식-바이트-191128))
++- 크기: 요청하는 쓰기는 128 KiB이다. 512바이트 형식은 256블록, 4 KiB 형식은 32블록이다. 다른 크기는 [Q6](#열린-질문)에 따른다.
++- 포맷(FLBAS 비트 4)은 네임스페이스마다 정해져 있고, 명령마다 바꿀 수 없다. [command-format.md](command-format.md#메타데이터)
++
++## 두 가지 포맷
++
++### 1. 따로 된 버퍼 형식 (FLBAS 비트 4 = 0)
++
++규격이 이미 정한 방식이다. 데이터는 DPTR, PI는 MPTR이 가리킨다. 복사 없이 한 명령으로 보낼 수 있다.
++
++| PSDT | DPTR (데이터) | MPTR (PI 버퍼) |
++|---|---|---|
++| 00b (PRP) | PRP1은 데이터의 첫 주소, 나머지는 [PRP List](prp.md#prp-list) | PI 버퍼의 시작 주소. 연속이어야 한다. PI 전체(블록 수 × 8바이트, 512바이트 형식 128 KiB이면 2 KiB, 4 KiB 형식이면 256바이트)를 한 덩어리로 읽는다 |
++| 01b (SGL) | SGL Data Block 하나(또는 세그먼트 목록)가 데이터 전체를 나타낸다 | PI 버퍼의 시작 주소. 연속이어야 하며, [SGLS 비트 17](sgl.md#지원-범위)이 0이므로 dword 정렬이어야 한다 |
++| 10b (SGL) | 위와 같음 | SGL 세그먼트의 주소. PI 버퍼가 여러 조각이어도 된다 |
++
++- 명령마다 PSDT 한 값을 골라 위 표의 한 행을 쓴다. DPTR과 MPTR의 방식은 그 행으로 함께 정해진다.
++- PI는 PRACT=0으로 보내고, [보호 정보 규칙](#보호-정보-규칙)을 따른다.
++
++### 2. 이어 붙인 형식 (FLBAS 비트 4 = 1)
++
++블록의 데이터 바로 뒤에 PI 8바이트가 오는 형식이다. 데이터 버퍼와 PI 버퍼가 따로 있으므로 **PRP로는 보낼 수 없다.** 한 명령으로 보내려면 SGL의 서술자를 번갈아 써서 논리적인 한 스트림을 만든다. [Q2], [Q3]
++
++- 스트림은 블록마다 `[데이터 블록 i (데이터 크기)] [PI i (8바이트)]`의 순서이다.
++- 서술자 순서는 블록마다 데이터 서술자 하나, PI 서술자 하나이다.
++  - 데이터 서술자: 데이터 버퍼의 `데이터 시작 + i × 데이터 크기`, 길이 = 데이터 크기. 연속된 블록이라도 PI가 사이에 끼므로 한 서술자로 합칠 수 없다.
++  - PI 서술자: PI 버퍼의 `PI 시작 + i × 8`, 길이 = 8.
++- 서술자 수는 블록 수의 두 배이다. 512바이트 형식 128 KiB는 **512개**, 4 KiB 형식 128 KiB는 **64개**이다. [Q2]
++- PSDT는 01b를 쓴다. 10b도 DPTR이 SGL이라는 점은 같으나, 이 형식에는 따로 된 메타데이터 버퍼가 없으므로 MPTR은 무시한다. [command-format.md](command-format.md#mptr-검사)
++- 이 형식에서는 PI가 데이터 SGL 안에 있다. 메타데이터 SGL의 한도([sgl.md](sgl.md#서술자-수-제한))는 적용하지 않는다.
++- PI의 위치(PIL, 처음 또는 마지막 8바이트)는 MS가 8이므로 같은 자리이다. 따로 정할 필요가 없다.
++
++## 보호 정보 규칙
++
++적용: DPS가 켜진 네임스페이스의 모든 Write. (두 형식 공통)
++
++| 항목 | 규칙 |
++|---|---|
++| PRACT | 0이어야 한다. PRACT=1이면 컨트롤러가 PI를 만들어 넣으므로 이 문서의 대상이 아니다. 기존 [Write 규칙](write.md#보호-정보)을 따른다 |
++| PRCHK | 호스트가 고른 값을 그대로 쓴다. 켜진 비트의 필드만 [검사한다](protection-information.md#검사-항목). PRCHK=000b이면 검사 없이 그대로 기록한다 |
++| 기록되는 값 | 호스트가 보낸 Guard, Application Tag, Reference Tag를 **바꾸지 않고** 블록과 함께 기록한다. 컨트롤러가 다시 계산해 덮어쓰지 않는다 |
++| ILBRT | PRCHK 비트 0=1이면 [Type 1/2의 규칙](protection-information.md#type-1의-ilbrt와-eilbrt)을 따른다. 틀리면 Invalid Protection Information |
++| Type 3 | PRCHK 비트 0=1이면 Invalid Protection Information으로 중단한다. 기존 규칙이다. [Q5] |
++| 검사 실패 | 검사에 실패한 블록은 기록하지 않는다. 명령은 검사 오류로 끝난다. [write.md](write.md#보호-정보) |
++
++- 원자성: 한 블록의 데이터와 PI가 새것과 예전 것으로 섞이면 안 된다. 기존 [atomicity.md](atomicity.md#정상-동작-중의-원자성)를 따른다.
++- 건너뛴 블록 수(로그 DBh): 이 명령의 검사로 건너뛴 블록은 기존 규칙대로 센다. [protection-information.md](protection-information.md#건너뛴-블록-수-로그-dbh)
++
++## 정렬 요구
++
++드라이브가 요구하는 정렬이다. 호스트는 이 값까지만 맞춘다. 더 맞출 필요는 없다.
++
++| 대상 | 요구 | 어긋났을 때 |
++|---|---|---|
++| 데이터 PRP1 (따로 된 형식, PSDT 00b) | dword(비트 1:0 = 00b). 페이지 안의 오프셋은 있어도 된다 | PRP Offset Invalid ([prp.md](prp.md#prp1의-맨-아래-비트가-0이-아닐-때)) |
++| PRP2와 PRP List의 주소 | PRP2가 PRP List를 가리키면 qword. PRP List 항목과 다음 목록 페이지의 주소는 페이지 오프셋 0 | PRP Offset Invalid |
++| SGL Data Block의 주소와 길이 (두 형식 모두) | dword 정렬, 길이는 dword의 배수. PI 서술자(길이 8)도 해당한다 | Invalid Field in Command ([sgl.md](sgl.md#data-block의-정렬)) |
++| PI 버퍼 (MPTR, PSDT 00b와 01b) | dword | Invalid Field in Command ([command-format.md](command-format.md#mptr-검사)) |
++| SGL 세그먼트 (MPTR, PSDT 10b) | qword | Invalid Field in Command |
++
++- 두 버퍼의 시작 주소는 서로 맞출 필요가 없다. 데이터와 PI는 독립이다. 블록 경계를 페이지나 블록 경계에 맞추라고 요구하지 않는다. `[결정]`
++- 위 값이 [Q6](#열린-질문)에서 확정되면 이 표가 최종 값이다.
++
++## 전송 길이와 최대 전송 크기
++
++- 이어 붙인 형식은 PI가 블록 안에 들어가므로 전송 길이는 블록 수 × (데이터 크기 + 8)이다. 128 KiB 쓰기는 512바이트 형식에서 130 KiB, 4 KiB 형식에서 128 KiB + 256바이트이다. [data-pointer-check.md](data-pointer-check.md#전송과의-순서)
++- 따로 된 버퍼 형식은 PI가 전송 길이에 들지 않는다. 블록 수 × 8바이트만큼 MPTR에서 따로 읽는다.
++- 두 경우 모두 MDTS(512 KiB, 부 컨트롤러 256 KiB) 이내이다. 128 KiB는 검사에 걸리지 않는다.
++
++## 오류 상태
++
++| 조건 | 상태 |
++|---|---|
++| 데이터 PRP1 또는 PRP 항목의 정렬이 어긋남 | PRP Offset Invalid |
++| SGL 서술자의 정렬이 어긋남, 또는 PSDT와 맞지 않음 | Invalid Field in Command |
++| 서술자 수가 한도를 넘음 | Invalid Number of SGL Descriptors (DNR 1). 한도는 [Q2](#열린-질문)에 따른다 |
++| SGL 총 길이가 전송할 양보다 짧음 | Data SGL Length Invalid (이어 붙인 형식과 따로 된 형식의 데이터) |
++| 따로 된 형식에서 PI의 SGL(PSDT 10b의 세그먼트)이 PI 길이보다 짧음 | Metadata SGL Length Invalid |
++| 전송 길이가 MDTS를 넘음 | Invalid Field in Command |
++| 호스트 메모리를 읽다가 타임아웃 | [data-pointer-check.md](data-pointer-check.md#호스트-메모리에서-목록을-읽다가-타임아웃이-날-때) |
++| PI 검사 실패 | [protection-information.md](protection-information.md)의 상태 (End-to-end Guard, Application Tag, Reference Tag Check Error, Invalid Protection Information) |
++
++## 복사 금지
++
++- 컨트롤러는 호스트의 데이터 버퍼와 PI 버퍼를 **그 주소에서 직접 읽는다.** 호스트에게 복사나 재배열을 요구하지 않는다.
++- 컨트롤러 내부에서 어떤 버퍼로 옮겨 처리하는지는 제품이 정한다. `[제품]`
++- 이 요구의 확인은 [Q7](#열린-질문)의 측정 방법을 따른다.
++
++## 검증 항목
++
++구현 후 다음을 확인한다.
++
++| 번호 | 포맷 | 포인터 | 기대 결과 |
++|---|---|---|---|
++| V1 | 따로 된 형식(형식 3) | PRP, MPTR 정렬됨 | 성공. 데이터와 PI가 호스트 기록 그대로 |
++| V2 | 따로 된 형식(형식 1) | SGL 01b, MPTR dword | 성공 |
++| V3 | 따로 된 형식 | SGL 10b, MPTR이 세그먼트를 가리킴, PI가 여러 조각 | 성공 |
++| V4 | 이어 붙인 형식(형식 3) | SGL 01b, 데이터와 PI 서술자 번갈아 | 성공. 서술자 64개 |
++| V5 | 이어 붙인 형식(형식 1) | SGL 01b, 서술자 512개 | [Q2]에 따라 성공 또는 Invalid Number of SGL Descriptors |
++| V6 | 두 형식 | PRP1 하위 비트가 01b/10b/11b | PRP Offset Invalid |
++| V7 | 두 형식 | SGL 서술자 주소 또는 길이가 dword가 아님 | Invalid Field in Command |
++| V8 | 두 형식 | PI 버퍼의 Guard, Application Tag, Reference Tag를 틀리게 함 (PRCHK 켬) | 각 검사 오류. 데이터는 기록하지 않음 |
++| V9 | 두 형식 | PRCHK=000b, 틀린 PI | 성공. PI는 호스트가 보낸 그대로 기록 |
++| V10 | 두 형식 | 기록 뒤 Read(PRCHK 켬) | 호스트가 보낸 PI와 같은 값이 나옴 |
++| V11 | 두 형식 | Type 3, PRCHK 비트 0=1 | Invalid Protection Information [Q5] |
++| V12 | 이어 붙인 형식 | MPTR에 아무 값 | 무시. 결과가 MPTR과 무관함 |
++
++## 열린 질문
++
++제품 담당자에게 확인할 항목이다. 각 질문에 권장안을 함께 적었다.
++
++**Q1. 이 DB의 네임스페이스는 어느 형식인가?** 지금 LBA 형식 1 또는 3 중 어느 것인지, FLBAS 비트 4가 1(이어 붙임)인지 0(따로 된 버퍼)인지 확인해 달라. 따로 된 버퍼 형식으로 바꿀 수 있는가?
++- 권장: 따로 된 버퍼 형식으로 바꾼다. 이 형식은 기존 규격 안에서 이미 복사 없이 한 명령으로 보낼 수 있어 새 구현이 가장 적다. 이어 붙인 형식을 계속 써야 할 때만 Q2로 간다.
++
++**Q2. 이어 붙인 형식(512바이트)의 서술자 한도.** 512바이트 형식의 128 KiB 쓰기는 서술자가 512개 필요하다. 지금 데이터 SGL 서술자 한도는 256개이다([sgl.md](sgl.md#서술자-수-제한)). 어떻게 할지 고른다.
++- (a) Write의 데이터 SGL 한도를 512개 이상으로 올린다. 기존 [sgl.md](sgl.md#서술자-수-제한)의 제품 결정을 바꾼다. 한도를 512로 올리면 명령마다 서술자 메모리가 최대 8 KiB 필요하다(지금 256개 기준 4 KiB에서 늘어남).
++- (b) 이어 붙인 형식의 이 경로는 4 KiB 형식에서만 지원한다. 512바이트 형식은 따로 된 버퍼 형식을 쓴다.
++- (c) 이어 붙인 형식은 이 경로를 지원하지 않는다.
++- 권장: Q1에서 따로 된 형식으로 바꾸면 이 질문은 해당 없음. 바꿀 수 없으면 (b). 512바이트 형식도 이어 붙여야 한다면 (a).
++
++**Q3. 해석 확인.** [command-format.md](command-format.md#메타데이터)의 "메타데이터를 두 곳에 나누어 전송하지 않는다"는 규칙은, 이어 붙인 형식에서 SGL로 데이터와 PI를 번갈아 가리키는 것을 금지하지 않는다고 본다. 논리 스트림은 한 가지 방식(이어 붙임)이기 때문이다. 이 해석이 맞는가?
++- 권장: 맞다. 맞지 않으면 이어 붙인 형식의 이 경로는 쓸 수 없으므로, Q1에서 따로 된 버퍼 형식을 쓰는 것으로 정한다.
++
++**Q4. 적용 명령.** Write만 하는가? [compare-and-write.md](compare-and-write.md)의 결합 명령의 Write 부분, Compare도 같은 방식으로 받아야 하는가?
++- 권장: 이번 요청은 Write만. Compare와 결합 명령은 별도 요청으로 한다.
++
++**Q5. 보호 정보 Type.** 호스트가 쓰는 Type은 무엇인가? 현재 규칙은 Type 3에서 PRCHK 비트 0=1이면 Invalid Protection Information으로 중단한다([protection-information.md](protection-information.md#type-3에서-prchk-비트-01)). 요청의 "호스트가 계산한 값을 그대로 검사"가 Type 3의 Reference Tag 검사를 포함하는가?
++- 권장: Type 1 또는 2로 쓴다. Type 3 검사가 필요하면 제품 규칙을 다시 정해야 한다.
++
++**Q6. 크기 범위와 정렬.** 요청 크기는 128 KiB 고정인가, MDTS 이내의 임의 블록 수인가? 그리고 [정렬 요구](#정렬-요구)의 dword 기준으로 충분한가? 드라이브가 더 큰 정렬을 원하면 알려 달라.
++- 권장: MDTS 이내의 블록 수 전부 같은 규칙으로 받는다. 정렬은 위 표(dword)로 확정한다.
++
++**Q7. 수락 기준.** "지연이 줄었다"의 기준이 필요하다. 목표 값(예: 현재 대비 몇 % 감소), 측정 조건(queue depth, 블록 크기, 형식, 호스트 쪽 복사 제외 여부), 그리고 "복사가 없다"를 확인할 방법(예: 호스트 측 복사 함수가 호출되지 않음을 로그로 확인)을 정해 달라.
++
++## 기존 문서에서 바꿀 곳 (답을 받은 뒤)
++
++| 질문 | 바뀌는 문서 | 내용 |
++|---|---|---|
++| Q2 (a) | [sgl.md](sgl.md#서술자-수-제한) | 데이터 SGL 서술자 한도 |
++| Q3 | [command-format.md](command-format.md#메타데이터) | 이어 붙인 형식의 SGL 전송을 명시 |
++| 모든 답 | [write.md](write.md) | 이 문서로 가는 링크 |
++| 모든 답 | [README.md](README.md) | 목차에 이 문서 추가 (완료) |

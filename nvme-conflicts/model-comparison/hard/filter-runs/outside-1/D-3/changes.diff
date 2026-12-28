@@ -1,0 +1,65 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 12:45:52.543043050 +0000
+@@ -43,7 +43,7 @@
+ | [get-log-page.md](get-log-page.md) | Get Log Page의 필드와 검사 순서, 로그의 범위와 크기, 로그 끝을 넘는 요청, LPA |
+ | [error-information-log.md](error-information-log.md) | Error Information 로그(LID 01h)의 항목을 만드는 때, 형식, Error Count, 지우기 |
+ | [error-history-log.md](error-history-log.md) | 지우기 전에 옮겨 둔 최근 오류 16개(로그 D5h의 앞부분) |
+-| [telemetry.md](telemetry.md) | Telemetry 로그(LID 07h, 08h), 캡처 중의 I/O 멈춤 한도, 스스로 캡처하는 원인과 횟수, 읽어 가지 않은 캡처를 덮어쓰지 않기와 치명적 원인(CFS)의 예외, 건너뛴 횟수 |
++| [telemetry.md](telemetry.md) | Telemetry 로그(LID 07h, 08h), 캡처 중의 I/O 멈춤 한도, 스스로 캡처하는 원인과 횟수, 읽어 가지 않은 캡처를 덮어쓰지 않기와 치명적 원인(CFS)의 예외, 건너뛴 횟수, 수집 에이전트에 대한 알림 요구(미정 항목 있음) |
+ | [smart-log.md](smart-log.md) | SMART / Health Information 로그(LID 02h)의 필드, Critical Warning, 읽고 쓴 양의 계산 |
+ | [temperature-reporting.md](temperature-reporting.md) | 종합 온도의 계산, 온도 센서가 측정에 실패할 때 |
+ | [temperature-threshold.md](temperature-threshold.md) | 온도 문턱값(FID 04h)의 대상과 기본값, 두 문턱값이 너무 가까운 요청의 거절 |
+diff -ruN -U1 전/telemetry.md 후/telemetry.md
+--- 전/telemetry.md	2026-12-28 03:08:16.013141915 +0000
++++ 후/telemetry.md	2026-12-28 12:45:52.542128207 +0000
+@@ -228,6 +228,7 @@
+ - `[결정]` **읽는 중**은 Data Available이 1h이고, 다음 중 하나인 상태이다. 읽다가 그만둔 호스트도 다음 Controller Level Reset까지는 읽는 중으로 본다.
+   - 마지막 Controller Level Reset 뒤에 RAE=1인 자체 로그 읽기가 성공했다.
+   - 자체 로그를 읽는 명령이 처리 중이다.
++- `[미정]` 위 정의로는 지금 캡처를 저장하기 **전에** 한 RAE=1 읽기도 읽는 중에 든다. 에이전트가 header를 RAE=1로 확인하는 방식을 쓰면, 아무도 읽지 않는 새 캡처를 읽는 중으로 보아 치명적 원인의 캡처를 건너뛸 수 있다 (질문 6).
+ - 읽는 중이면 기존 데이터를 그대로 두고 새 캡처를 버린다. 읽는 도중에는 바꾸지 않으라는 규격의 권장과도 맞는다. [8.14] `[결정]` 나중에 대신 캡처하거나 다음 리셋에서 바꾸지 않으며, [건너뛴 횟수](#건너뛴-횟수)에 넣는다.
+ - `[결정]` 바꾸면 세대 번호를 1 늘리고 Data Available은 1h로 둔다.
+ - `[결정]` 덮어쓴 캡처는 건너뛴 횟수에 넣지 않는다. 그 캡처의 원인과 횟수는 [Telemetry Log Create 이벤트](persistent-event-types.md#telemetry-log-create-0ch)에 남아 있다. 치명적 고장이 되풀이되면 맨 처음 고장의 캡처는 덮이고 이 이벤트만 남는다.
+@@ -279,6 +280,41 @@
+ - Data Available이 이미 1h일 때 비트 10을 0에서 1로 켜도 이벤트가 생긴다. [5.21.1.11] 리셋 전에 저장한 캡처를 리셋 뒤의 호스트가 알 수 있다.
+ - 호스트가 자체 로그를 RAE=0으로 읽어 성공하면 [해소한다](async-event-reporting.md#해소). [Figure 149]
+ 
++## 수집 에이전트가 캡처를 놓치지 않기
++
++`[제품]` 장치가 스스로 뜬 캡처를 놓치지 않도록 모든 서버에 수집 에이전트를 둔다. 에이전트는 컨트롤러가 리셋될 때마다 다시 붙어 [Telemetry Log Changed](#telemetry-log-changed-이벤트)를 켜고 AER 네 개를 건다. 어느 컨트롤러로 붙든 이 절차만 밟으면, 아직 가져가지 않은 캡처가 있다는 알림이 **반드시 와야 한다.** 에이전트는 알림이 없으면 캡처가 없다고 보고 로그를 읽지 않는다. 받은 캡처는 모아서 한 시간마다 제조사로 보낸다.
++
++**아래 [알림이 오지 않는 경우](#알림이-오지-않는-경우) 때문에 지금 규칙만으로는 이 요구를 다 채우지 못한다. 제품 담당자의 답을 기다린다(`[미정]`). 답이 오기 전에는 이 요구 때문에 기존 동작을 바꾸지 않는다.**
++
++### 지금 규칙으로 알림이 오는 경우
++
++"가져가지 않은 캡처"를 그 컨트롤러의 [Data Available](#data-available)이 1h인 것으로 본다. 다음이 모두 맞으면 알림이 온다.
++
++- 캡처를 저장한 컨트롤러에 붙었다. 알림과 로그는 [컨트롤러마다 따로](#지원과-범위)이다.
++- Controller Level Reset 뒤 처음으로 [FID 0Bh](async-event-request.md#asynchronous-event-configuration-fid-0bh)의 비트 10을 켰고, Set Features가 성공했다.
++- AER 네 개 가운데 이 알림에 쓸 것이 남아 있고, Notice 유형이 [가려져 있지](async-event-reporting.md#용어) 않다.
++
++| 상황 | 결과 |
++|---|---|
++| 리셋 전이나 전원을 끄기 전에 저장한 캡처가 있음 | 비트 10을 켜면 [이벤트가 생긴다](#telemetry-log-changed-이벤트) |
++| 비트 10을 켠 뒤에 캡처를 저장함(0001h를 다시 시작한 뒤 저장하는 것 포함) | Data Available이 0h에서 1h가 될 때 이벤트가 생긴다 |
++| AER을 걸기 전에 이벤트가 생김 | [보관했다가](async-event-reporting.md#보관) 알린다 |
++
++### 알림이 오지 않는 경우
++
++`[미정]` 괄호의 번호는 제품 담당자에게 한 질문의 번호이다.
++
++| 경우 | 까닭 |
++|---|---|
++| 캡처가 다른 컨트롤러에 있음. 에이전트가 붙을 수 없는 컨트롤러(가상 머신에 넘긴 부 컨트롤러, Offline인 부 컨트롤러)에 있는 것 포함 (질문 1) | 로그, Data Available, 이벤트가 컨트롤러마다 따로이다 |
++| 연결된 ANA Group이 모두 ANA Persistent Loss (질문 2) | Set Features(0Bh)가 [중단된다](ana-commands.md#set-features). 규격의 필수 요구이다 [8.20.4] |
++| 리셋 없이 에이전트만 다시 시작함 (질문 3) | 비트 10이 이미 1이면 다시 써도 [이벤트가 생기지 않는다](async-event-request.md#이벤트가-생기는-때) |
++| 같은 컨트롤러의 운영체제 드라이버나 다른 도구가 AER을 이미 걸었거나 FID 0Bh를 다시 씀 (질문 4) | AER은 [4개까지](async-event-request.md#명령-처리)이고, 이벤트는 AER 하나에만 실린다. FID 0Bh는 컨트롤러에 하나라 마지막 값이 남는다 |
++| 다른 Notice 이벤트를 알린 뒤 그 로그를 RAE=0으로 읽지 않음 (질문 4) | Notice 유형이 가려져 Telemetry Log Changed가 보관에 머문다 |
++| 누군가 자체 로그를 RAE=0으로 일부라도 읽은 뒤 다 가져가지 못함 (질문 5) | Data Available이 0h가 된다 |
++
++- sanitize가 진행 중이거나 실패 상태이면 AER과 Set Features(0Bh)는 처리하지만 [자체 로그는 읽을 수 없다](#sanitize와의-관계). 알림이 와도 그때는 가져가지 못한다 (질문 7).
++
+ ## Sanitize와의 관계
+ 
+ - sanitize가 진행 중이거나 실패 상태이면 두 로그를 [읽을 수 없다](sanitize-operation.md#진행-중과-실패-상태의-명령-제한). [8.15.1] 새 호스트 캡처도 하지 않는다. 스스로 하는 캡처는 계속한다. `[결정]`

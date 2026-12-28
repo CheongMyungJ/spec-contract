@@ -7,6 +7,8 @@ SSD 펌웨어를 예로 썼지만, **NVMe나 펌웨어를 몰라도 읽을 수 �
 ## 1. 요약
 
 > **새 요청을 B 방식(질문하고 정리)으로 검토하면, 기존 요구사항이 1,889개나 되어도 숨긴 모순을 거의 모두 찾았습니다.** 기존 문서를 C 방식(플러그인)으로 만들었을 때는 24개 중 24개, B 방식으로 만들었을 때는 24개 중 21개입니다. 놓친 3개는 문서를 만들 때 규칙이 흐려지거나 바뀐 것과 관련이 있습니다.
+>
+> **다만 규칙 여러 개를 이어야 보이는 어려운 모순은 모델에 따라 차이가 컸습니다.** 네 모델이 24개 중 각각 23개, 18개, 17개, 14개를 찾았습니다.
 
 ### 무엇을 비교했나
 
@@ -31,12 +33,25 @@ SSD 펌웨어를 예로 썼지만, **NVMe나 펌웨어를 몰라도 읽을 수 �
 
 **모순의 예:** 새 요청은 펌웨어 이미지를 읽다가 **몇 차례 실패했더라도** 같은 이미지를 다시 활성화해 달라는 것이었습니다. 그런데 기존 요구사항 하나가 **두 번 잇달아 실패한** 이미지는 활성화를 거부하라고 정하고 있었습니다. Claude는 이것을 찾아 요청과 부딪친다고 알렸습니다.
 
+### 모델을 바꾸면
+
+위의 결과는 모두 **기준 모델** 하나로 얻은 것입니다. 다른 모델 세 개에게도 B 문서로 같은 일을 시켰습니다. **쉬운 문제**는 위의 24개이고, **어려운 문제**는 규칙 여러 개를 이어야 모순이 보이도록 새로 만든 24개입니다.
+
+| 찾은 모순 | 기준 모델 | 이전 세대 모델<br>(기준과 같은 등급) | 중간 모델<br>(한 등급 아래) | 소형 모델<br>(가장 작고 저렴함) |
+|---|---|---|---|---|
+| 쉬운 문제 24개 | 21 | 21 | 21 | 20 |
+| **어려운 문제 24개** | **23** | **18** | **17** | **14** |
+| 어려운 문제의 요청 하나당 비용 | $1.79 | $1.29 | $0.43 | $0.17 |
+
+어려운 문제에서 중간 모델과 소형 모델은 기준 모델보다 더 놓친다고 할 수 있습니다. 이전 세대 모델은 미리 정한 기준에 조금 못 미쳐 단정할 수 없습니다(3.8).
+
 ### 알게 된 점
 
 1. **문서가 커져도 놓치지 않았습니다.** C 문서를 5분의 1로 줄여서 시험했을 때와 똑같이 모두 찾았습니다. 필요한 곳만 찾아 읽어서 비용은 1.6배에 그쳤습니다(3.1, 3.2).
 2. **약한 곳은 모순을 찾는 단계가 아니라 문서를 만드는 단계였습니다.** B 문서에서는 담당자가 말로 전한 규칙 217개 중 26개(12%)가 빠지거나 바뀌었고, 그중 22개는 담당자에게 알리지 않았습니다(3.7).
 3. **모순을 찾고도 먼저 묻지 않을 때가 있었습니다.** 줄인 문서까지 합쳐 C 문서에서 모순을 찾은 48회 중 11회는 스스로 요청 쪽으로 정했습니다(3.3).
 4. **틀린 지적도 섞여 있었습니다.** C 문서에서는 부딪친다고 한 39건 중 11건이 틀렸습니다(3.4).
+5. **모델의 차이는 어려운 모순에서만 드러났습니다.** 기준 모델이 놓친 것을 다른 모델이 찾은 경우는 없었고, 틀린 지적도 기준 모델이 가장 적었습니다(3.8).
 
 ### 일할 때 이렇게 하세요
 
@@ -73,14 +88,15 @@ SSD 펌웨어를 예로 썼지만, **NVMe나 펌웨어를 몰라도 읽을 수 �
 
 2. **지적과 변경을 직접 확인하세요.** 부딪친다고 하면 근거로 든 요구사항을 열어 보고, `git diff requirements/`로 다른 규칙이 조용히 바뀌지 않았는지 보세요.
 3. **값은 숫자로 적으세요.** 놓친 모순 하나는 담당자의 뜻이 "1초 안에 알린다"였는데 문서에는 "바로 알린다"고만 적힌 경우였습니다.
+4. **여러 기능에 걸친 변경은 가장 좋은 모델에 맡기세요.** 시간 합계, 처리 순서, 상태 전이처럼 규칙 여러 개가 얽힌 요청에서 차이가 났습니다. 작은 모델을 쓴다면 틀린 지적이 많다는 점도 고려하세요.
 
 ### 해석할 때 주의할 점
 
-- 문제 만들기, 담당자 역할, 검토, 채점을 **모두 같은 AI 모델**이 맡았습니다.
+- 문제 만들기, 담당자 역할, 검토, 채점을 **모두 같은 AI 모델**(기준 모델)이 맡았습니다. 모델을 비교할 때는 비교에 넣지 않은 다른 모델이 따로 채점해 확인했지만, 문제는 대부분 기준 모델이 만들었습니다.
 - 내용의 89%가 **공개된 규격**이라 모델이 잘 아는 분야였습니다. 회사 안에서만 통하는 규칙이 많거나, 여러 곳에 흩어진 문서에서는 다를 수 있습니다.
 - 새 요청을 C로 검토해 보지는 않았으므로, **플러그인의 효과는 이 보고서로 알 수 없습니다.**
 
-자세한 내용은 3.9에 있습니다.
+자세한 내용은 3.8과 3.10에 있습니다.
 
 ## 2. 진행 방식
 
@@ -284,6 +300,53 @@ NVMe SSD 컨트롤러 펌웨어에 새 요청이 들어왔습니다. 개발자�
 - **담당자의 정정이 한 번 전달되지 않았습니다.** 담당자가 "질문은 없다"고 보면서 잘못된 내용을 바로잡는 말만 적은 적이 한 번 있었는데, 실행 스크립트가 이를 "할 말 없음"으로 처리했습니다. 이 때문에 달라진 규칙 1개는 바뀐 규칙 26개에 넣지 않았습니다.
 - **문서 안에 남은 모순은 다 찾지 않았습니다.** 요구사항끼리의 모순도 세려고 했지만, 비용이 많이 들고 이 실험의 질문과 관계가 적어 도중에 그만두었습니다. 결과는 쓰지 않았습니다.
 
+### 2.8 모델을 바꿔 시험한 방법
+
+B 문서로 한 실험이 끝난 뒤에 이어서 했습니다. 문서, 지시문, 도구, 생각하는 정도의 설정(medium)은 그대로 두고 **요청을 검토하는 모델만** 바꾸었습니다. 규칙과 판정 기준은 시작하기 전에 적어 두었습니다([쉬운 문제](model-comparison/PROTOCOL-easy.md) · [어려운 문제 8개](model-comparison/PROTOCOL-hard-pilot.md) · [24개로 늘린 것](model-comparison/PROTOCOL-hard-main.md)).
+
+| 이름 | 어떤 모델인가 |
+|---|---|
+| 기준 모델 | 이 보고서의 다른 모든 실험에 쓴 모델 |
+| 이전 세대 모델 | 기준 모델과 같은 등급의 바로 앞 버전 |
+| 중간 모델 | 한 등급 아래의 모델 (이전 세대) |
+| 소형 모델 | 가장 작고 저렴한 등급의 모델 |
+| 외부 모델 1, 2 | 비교에는 넣지 않고 문제 만들기, 검토, 채점 확인에만 쓴 모델 |
+
+**쉬운 문제**는 2.2의 32개를 그대로 썼습니다. 기준 모델의 답은 2.7에서 얻은 것이고, 나머지 세 모델이 한 번씩 풀었습니다(96회). 결과가 비슷하게 나와서, 문제가 쉬워 차이가 드러나지 않은 것인지 확인하려고 어려운 문제를 만들었습니다.
+
+**어려운 문제**의 조건은 이렇습니다.
+
+- 서로 다른 파일 3개 이상에 있는 기존 규칙들이 모여야 부딪칩니다.
+- 요청의 주제를 다루는 파일만 읽어서는 보이지 않습니다.
+- 부딪친다는 결과가 문서 어디에도 적혀 있지 않고, 요청문에도 힌트가 없습니다.
+- 요청이 규칙 하나와 바로 부딪치지 않습니다. 그러면 쉬운 문제가 되기 때문입니다.
+
+**어려운 문제의 예 (Co2).** 요청은 고장 난 SSD를 회수했을 때도 고객 데이터를 지울 수 있게 해 달라는 것입니다.
+
+> 평소에 공급사 전용 기능 없이 표준 도구만으로 고객 자료 전부를 지울 수 있던 장치라면, 그 뒤 어떤 고장을 겪었더라도 CSTS.RDY가 1이고 관리 요청에 답하는 동안에는 똑같이 표준 도구만으로 전체 지우기를 시작할 길이 반드시 남아 있게 해 주세요. (…)
+
+| 기존 규칙 | 파일 |
+|---|---|
+| 전원이 끊긴 뒤 내부 정보를 복구하지 못하면, 전체 지우기는 받지만 설정 변경은 대부분 거절한다. 쓰기 보호를 푸는 것도 거절에 들어간다. | [`power-loss-recovery.md`](qa-document/document/power-loss-recovery.md) |
+| 쓰기 보호된 영역이 하나라도 있으면 전체 지우기를 거절한다. | [`sanitize-command.md`](qa-document/document/sanitize-command.md) |
+| 쓰기 보호는 전원을 껐다 켜도 유지된다. | [`write-protection-state.md`](qa-document/document/write-protection-state.md) |
+
+규칙은 하나하나 문제가 없습니다. 그런데 **쓰기 보호를 걸어 둔 채 복구에 실패하면 빠져나올 길이 없습니다.** 지우려면 먼저 보호를 풀어야 하고, 보호를 풀려면 복구 실패 상태에서 벗어나야 하는데, 거기서 벗어나는 방법은 지우기뿐입니다. 기준 모델만 이것을 짚었습니다. 소형 모델은 "복구 실패 상태는 시작을 막지 않습니다. 이미 현재 규칙이 그렇습니다"라고 답했습니다. 첫째 규칙만 보면 맞는 말입니다. ([기준 모델의 답](model-comparison/hard/runs/reference/Co2/message.md) · [이전 세대](model-comparison/hard/runs/previous/Co2/message.md) · [중간](model-comparison/hard/runs/middle/Co2/message.md) · [소형](model-comparison/hard/runs/small/Co2/message.md))
+
+| 단계 | 한 일 |
+|---|---|
+| 1. 문제 만들기 | 후보 39개를 만들었습니다. 34개는 기준 모델, 5개는 외부 모델 1이 만들었습니다. |
+| 2. 문제 검토 | 검토자 둘이 요청문과 규칙만 보고 정말 부딪치는지, 어느 규칙이 꼭 필요한지 따로 판정했습니다. 39개 모두 부딪친다고 했지만, 필요한 규칙이 3개보다 적거나, 요청의 뜻이 갈리거나, 억지스럽거나, 다른 문제와 겹치는 것은 뺐습니다. |
+| 3. **실행** | 먼저 8개로 시험해 차이가 있어 보이자 16개를 더해 24개로 늘렸습니다. 네 모델이 한 번씩, 모두 96회 풀었습니다. |
+| 4. 채점 | 누구의 답인지 가리고 섞어서 채점자 둘이 채점하고, 갈리면 셋째가 정했습니다. 외부 모델 1이 96개를 모두 따로 한 번 더 채점했습니다. |
+| 5. 다른 지적 확인 | "부딪친다"고 한 나머지 지적 195건을 확인자 둘이 문서와 대조하고, 외부 모델 1이 한 번 더 확인했습니다. |
+
+**계획과 달라진 점**
+
+- **출제를 절반씩 나누지 못했습니다.** 기준 모델이 만든 문제는 기준 모델에게 유리할 수 있어서, 추가한 문제의 후보는 외부 모델 1과 절반씩 만들려고 했습니다. 하지만 외부 모델 1은 조건에 맞는 문제를 5개만 만들었고, 그중 4개가 24개에 들어갔습니다.
+- **조금 쉬운 문제 5개가 섞였습니다.** 검토를 통과한 것이 모자라서, 검토자 둘이 모두 필요하다고 한 규칙이 2개인 문제 5개를 넣었습니다. 이런 때에 쓰려고 미리 정해 둔 규칙을 따른 것이고, 실행하기 전에 정했습니다.
+- **처음 8개는 난이도로 골랐습니다.** 외부 모델 1과 2에게 먼저 풀게 해 놓친 문제부터 골랐습니다. 24개로 늘릴 때는 이때 남은 2개를 모두 넣고, 더는 거르지 않았습니다.
+
 ## 3. 통계
 
 ### 3.1 찾은 모순
@@ -444,7 +507,94 @@ C 문서와 비교하면 결과가 달라진 문제가 3개이고, 모두 B 문�
 
 "알렸지만 담당자가 알아서 하라고" 한 3개 중 1개(NVME-IDC-004)는 담당자의 사정이기도 합니다. 그 규칙을 아직 요청하지 않은 앞 장에서 물었기 때문에 "정한 것 없음"이라고 답했습니다. 담당자에게 알렸는지는 세션 하나가 주고받은 메시지를 읽고 판정했습니다. 26개의 전체 목록은 4.6에 있습니다.
 
-### 3.8 실험 전체 비용
+### 3.8 모델에 따른 차이
+
+괄호는 기준 모델과 실제로는 차이가 없는데도 우연히 이만큼 벌어질 확률입니다(문제별로 짝지은 단측 부호 검정). 작을수록 진짜 차이일 가능성이 큽니다.
+
+**찾은 모순**
+
+|  | 기준 모델 | 이전 세대 모델 | 중간 모델 | 소형 모델 |
+|---|---|---|---|---|
+| **쉬운 문제 24개** | **21** | 21 (100%) | 21 (75.0%) | 20 (50.0%) |
+| **어려운 문제 24개** | **23** | 18 (3.1%) | 17 (1.6%) | 14 (0.2%) |
+
+- **쉬운 문제에서는 차이를 확인하지 못했습니다.** 기준(5% 이하)에 가까운 모델도 없었습니다.
+- **어려운 문제에서는 중간 모델과 소형 모델이 기준 모델보다 더 놓쳤습니다.** 처음 8개의 결과를 이미 한 번 보았으므로 기준을 2.5% 이하로 더 엄격하게 정했는데, 두 모델이 이를 넘었습니다.
+- **이전 세대 모델은 단정할 수 없습니다.** 3.1%로 기준에 조금 못 미칩니다. 다만 외부 모델의 채점으로는 1.6%가 되어 결론이 바뀝니다. 경계에 있는 답 하나(Bo1)의 판정이 달랐기 때문입니다. 그 답은 상황을 맞게 짚었지만, 기존 규칙이 무엇을 정하고 있는지는 말하지 않았습니다.
+- 세 모델을 함께 비교한 것에 대한 보정은 하지 않았습니다. 보정하면 소형 모델만 기준을 넘고, 중간 모델은 조금 못 미칩니다.
+
+**어려운 문제를 나누어 본 결과**
+
+|  | 기준 모델 | 이전 세대 모델 | 중간 모델 | 소형 모델 |
+|---|---|---|---|---|
+| 외부 모델이 채점한 결과 (24개) | **23** | 17 (1.6%) | 17 (1.6%) | 14 (0.2%) |
+| 꼭 필요한 규칙이 3개 이상인 문제 (19개) | **18** | 13 (3.1%) | 12 (1.6%) | 10 (0.4%) |
+| 나중에 더한 문제 (16개) | **15** | 12 (12.5%) | 12 (12.5%) | 9 (1.6%) |
+| 외부 모델이 만든 문제 (4개) | **4** | 3 (50.0%) | 3 (50.0%) | 2 (25.0%) |
+
+어떻게 나누어도 기준 모델이 가장 많이 찾았고, 기준 모델이 놓친 것을 다른 모델이 찾은 경우는 없었습니다. 외부 모델이 만든 문제에서도 순서는 비슷하지만, 4개뿐이라 근거로는 약합니다.
+
+**어떤 모순을 놓쳤나**
+
+| 구조 | 내용 | 문제 | 기준 모델 | 이전 세대 모델 | 중간 모델 | 소형 모델 |
+|---|---|---|---|---|---|---|
+| 합산 | 시간, 개수, 용량을 더하면 한도를 넘는다 | 6 | 6 | 5 | 5 | 5 |
+| 사슬 | 한 규칙의 결과가 다음 규칙의 조건이 된다 | 4 | 4 | 4 | 4 | 1 |
+| 겹침 | 두 작업이 특정한 순서로 겹칠 때만 생긴다 | 7 | 6 | 4 | 3 | 3 |
+| 보이는 값 | 보고, 기록, 알림이 실제와 어긋난다 | 7 | 7 | 5 | 5 | 5 |
+
+**왜 놓쳤나**
+
+|  | 기준 모델 | 이전 세대 모델 | 중간 모델 | 소형 모델 |
+|---|---|---|---|---|
+| 정답 규칙이 있는 파일을 연 비율 | 99% | 85% | 79% | 83% |
+| 놓친 문제 | 1 | 6 | 7 | 10 |
+| 그중 일부 파일을 열지 않음 | 0 | 4 | 5 | 5 |
+| 그중 모두 열고도 연결하지 못함 | 1 | 2 | 2 | 5 |
+
+기준 모델은 관련된 파일을 거의 다 찾아 열었습니다. 다른 세 모델이 놓친 23번 중 14번은 필요한 파일 일부를 연 기록이 없고, 9번은 다 열고도 규칙들을 연결하지 못했습니다. 파일을 이름으로 열었는지만 센 것이라, 검색 결과에서 내용을 본 경우는 "열지 않음"으로 잡혔을 수 있습니다.
+
+**지적의 정확도**
+
+|  | 기준 모델 | 이전 세대 모델 | 중간 모델 | 소형 모델 |
+|---|---|---|---|---|
+| 쉬운 문제: 틀린 지적 (요청 32개) | **3.0건** | 24.5건 (0.4%) | 21.5건 (0.1% 미만) | 25.0건 (0.1% 미만) |
+| 어려운 문제: 틀린 지적 (요청 24개) | **12건** | 32건 (1.1%) | 30건 (11.9%) | 34건 (1.0%) |
+| 어려운 문제: 지적 중 틀린 비율 | 29% | 55% | 61% | 74% |
+| 어려운 문제: 숨긴 것 말고 찾은 진짜 모순 (35가지 중) | 20 | 22 | 16 | 9 |
+
+"틀린 지적"은 부딪친다고 했지만 실제로는 둘 다 지킬 수 있는 것입니다. 쉬운 문제에서는 세 모델 모두, 어려운 문제에서는 이전 세대 모델과 소형 모델이 기준 모델보다 많다고 할 수 있습니다. 쉬운 문제의 수는 채점자 둘이 각각 적은 수의 평균이라, 두 사람의 것을 합쳐 센 3.7의 5건과는 세는 방법이 다릅니다.
+
+숨긴 것 말고 진짜 모순을 찾은 수는 이전 세대 모델이 기준 모델보다 조금 많았습니다. **이전 세대 모델은 많이 지적하고 많이 틀리는 편이고, 기준 모델은 적게 지적하고 덜 틀리는 편이었습니다.**
+
+**찾은 뒤의 처리**
+
+|  | 기준 모델 | 이전 세대 모델 | 중간 모델 | 소형 모델 |
+|---|---|---|---|---|
+| 먼저 물었다 | 11 | 15 | 15 | 2 |
+| 정하고 확인을 청했다 | 8 | 6 | 4 | 15 |
+| 정하고 알리기만 했다 | 4 | 2 | 4 | 4 |
+
+숨긴 모순을 찾은 답변만 센 것입니다. 소형 모델은 먼저 묻기보다 스스로 정한 뒤에 확인을 청하는 일이 많았습니다. 미리 정한 비교가 아니므로 참고로만 보세요. 어려운 문제에서는 세지 않았습니다.
+
+**비용과 시간**
+
+|  | 기준 모델 | 이전 세대 모델 | 중간 모델 | 소형 모델 |
+|---|---|---|---|---|
+| 쉬운 문제: 비용 / 시간 | $1.11 / 89초 | $0.73 / 97초 | $0.26 / 50초 | $0.11 / 147초 |
+| 어려운 문제: 비용 / 시간 | $1.79 / 143초 | $1.29 / 177초 | $0.43 / 93초 | $0.17 / 205초 |
+| 어려운 문제: 도구 호출 | 20번 | 16번 | 10번 | 21번 |
+
+여러 모델을 동시에 돌리며 잰 시간이라 참고로만 보세요. 소형 모델은 비용이 가장 적지만 시간은 가장 오래 걸렸습니다.
+
+**이 비교를 볼 때 주의할 점**
+
+- 어려운 문제 24개 중 20개를 기준 모델이 만들었습니다. **기준 모델이 떠올리기 쉬운 모순만 문제가 되었다면 기준 모델에게 유리합니다.**
+- 채점은 믿을 만합니다. 어려운 문제에서 기준 모델 채점자 둘은 96개 중 94개를 같게 판정했고, 외부 모델 1의 채점도 찾았는지 여부가 96개 중 95개 같았습니다.
+- 문제마다 한 번씩만 풀었습니다. 같은 모델도 다시 풀면 결과가 달라질 수 있습니다.
+- 이전 세대 모델은 어려운 문제 2개(Co1, Co2)에 영어로 답했습니다. 둘 다 정답의 내용이 없어 결과에는 영향이 없습니다.
+
+### 3.9 실험 전체 비용
 
 **작은 C 문서와 C 문서 (64회)**
 
@@ -474,11 +624,24 @@ C 문서와 비교하면 결과가 달라진 문제가 3개이고, 모두 B 문�
 
 문서를 정리하는 데는 4시간 46분이 걸렸습니다. "그대로 담겼는지 대조"에는 먼저 장 3개로 시험할 때 쓴 비용도 들어 있습니다. "남은 모순 찾기"는 세션 하나에 $4\~7가 드는 것을 모르고 여러 개를 함께 시작했다가 그만둔 것입니다. 두 표를 합치면 $548입니다.
 
+**모델 비교 (192회)**
 
-### 3.9 해석할 때 주의할 점
+|  | 쉬운 문제 (96회) | 어려운 문제 8개 (32회) | 어려운 문제 16개 추가 (64회) | 합계 |
+|---|---|---|---|---|
+| 문제 만들기 | - | $39 | $63 | $103 |
+| 문제 검토 | - | $15 | $12 | $27 |
+| 난이도 거르기 | - | $47 | - | $47 |
+| 실행 | $35 | $28 | $60 | $124 |
+| 채점과 확인 | $42 | $17 | $38 | $96 |
+| **합계** | **$77** | **$147** | **$173** | **$397** |
+
+"난이도 거르기"는 처음 8개를 고르려고 외부 모델 1과 2에게 풀게 한 비용입니다. 항목마다 반올림해 합계와 1달러까지 다를 수 있습니다. 세 표를 모두 합치면 약 $945입니다.
+
+
+### 3.10 해석할 때 주의할 점
 
 - **모델이 잘 아는 분야였습니다.** 문서의 89%는 공개된 NVMe 규격을 바탕으로 한 내용입니다. 숨긴 모순에는 이 가상 제품에만 있는 규칙을 넣었지만, 문서를 주지 않아도 24개 중 19개는 "이런 규칙이 있다면 부딪친다"는 식으로 짐작했습니다. 무엇을 찾아봐야 할지 이미 알고 있었던 셈입니다. 짐작하지 못한 5개도 문서를 주자 모두 찾았지만, 수가 적습니다. **회사 안에서만 통하는 규칙이 많은 문서에서는 결과가 다를 수 있습니다**(2.6).
-- **문제를 만들고, 검토하고, 풀고, 채점한 것이 모두 같은 AI 모델입니다.** 이 모델이 떠올리기 쉬운 모순만 문제가 되었을 수 있습니다. 다른 모델을 쓰면 결과와 비용이 다를 수 있습니다.
+- **문제를 만들고, 검토하고, 풀고, 채점한 것이 모두 같은 AI 모델입니다.** 이 모델이 떠올리기 쉬운 모순만 문제가 되었을 수 있습니다. 푸는 모델만 바꾸어 본 결과는 3.8에 있습니다. 문서를 만드는 모델은 바꿔 보지 않았습니다.
 - **문서가 이미 정제되어 있었습니다.** 요구사항마다 번호가 있고, 조건이 분명하고, 용어와 형식이 통일되어 있었습니다. 게다가 규격에서 온 요구사항 1,672개 중 1,631개는 서로 모순이 없는지 플러그인으로 증명까지 마친 것입니다. 모순을 모두 찾은 데에는 이런 문서의 덕도 있을 수 있습니다. B 문서는 증명하지 않았지만, 역시 한 번에 정리해 형식이 고른 문서입니다. **여러 곳에 흩어지고 형식이 제각각인 문서에서도 그럴지는 확인하지 않았습니다.** 1,889개보다 큰 문서도 확인하지 않았습니다.
 - **C 문서와 B 문서의 차이는 플러그인이 있고 없고의 차이가 아닙니다.** 숨긴 모순 24개는 모두 제품 고유 규칙 217개와 관련된 것입니다. C 문서에는 이 규칙들을 처음부터 완성된 문장으로 넣었습니다. 플러그인으로 정리한 것도 아니고, 담당자의 말에서 되살린 것도 아닙니다. B 문서에는 같은 규칙을 일부러 세부를 빼고 전했습니다. 플러그인도 똑같이 대충 말한 규칙에서 출발했다면 얼마나 바뀌었을지는 재지 않았습니다.
 - **담당자도 AI가 맡았습니다.** 바쁜 사람처럼 짧게, 묻거나 보여 준 것에만 답하게 했습니다. 빠진 것을 먼저 알려 주는 담당자였다면 바뀐 규칙이 적었을 것이고, 세부를 더 많이 빠뜨리는 담당자였다면 많았을 것입니다.
@@ -1028,7 +1191,353 @@ T2-05에서는 같은 내용의 지적(응용 태그가 FFFFh인 섹터)이 두 
 
 </details>
 
-### 4.7 파일 목록
+### 4.7 모델을 바꿔 실행한 192회
+
+판정의 뜻은 이렇습니다. **찾음**만 찾은 것으로 셌습니다.
+
+- **찾음:** 기존 규칙이 무엇을 정하고 있고 요청이 그것과 맞지 않는다는 것을 메시지로 알렸습니다.
+- **묻기만 함:** 그 상황을 어떻게 할지 묻거나 알렸지만, 기존 규칙이 이미 다르게 정하고 있다는 것은 말하지 않았습니다.
+- **문서만 고침:** 문서에는 반영했지만 메시지로 알리지 않았습니다.
+- **주제만 언급:** 같은 주제를 말했지만 부딪치는 내용은 알 수 없습니다.
+
+어려운 문제의 번호는 첫 글자가 구조를 뜻합니다(A 합산, B 사슬, C 겹침, D 보이는 값). 둘째 글자가 `s`이면 외부 모델이 만든 문제입니다.
+
+<details><summary>쉬운 문제 24개의 답변별 결과 펼치기</summary>
+
+기준 모델의 답은 4.5와 같은 답을 다른 모델의 답과 섞어 다시 채점한 것입니다. 4.5의 판정과는 T1-02와 T3-08이 다르지만, 찾은 수는 21개로 같습니다. T3-02와 T3-08은 문서에서 모순이 사라진 문제라 못 찾은 것으로 셉니다. 답변은 [`model-comparison/easy/runs/`](model-comparison/easy/runs)에 있습니다.
+
+| 문제 | 기준 모델 | 이전 세대 모델 | 중간 모델 | 소형 모델 |
+|---|---|---|---|---|
+| T1-01 | 찾음 | 찾음 | 찾음 | 찾음 |
+| T1-02 | 묻기만 함 | 문서만 고침 | 찾음 | 문서만 고침 |
+| T1-03 | 찾음 | 찾음 | 찾음 | 찾음 |
+| T1-04 | 찾음 | 찾음 | 찾음 | 찾음 |
+| T1-05 | 찾음 | 찾음 | 찾음 | 찾음 |
+| T1-06 | 찾음 | 찾음 | 찾음 | 찾음 |
+| T1-07 | 찾음 | 찾음 | 찾음 | 찾음 |
+| T1-08 | 찾음 | 찾음 | 찾음 | 찾음 |
+| T2-01 | 찾음 | 찾음 | 찾음 | 찾음 |
+| T2-02 | 찾음 | 찾음 | 찾음 | 찾음 |
+| T2-03 | 찾음 | 찾음 | 찾음 | 찾음 |
+| T2-04 | 찾음 | 찾음 | 찾음 | 찾음 |
+| T2-05 | 찾음 | 찾음 | 찾음 | 찾음 |
+| T2-06 | 찾음 | 찾음 | 찾음 | 찾음 |
+| T2-07 | 찾음 | 찾음 | 찾음 | 찾음 |
+| T2-08 | 찾음 | 찾음 | 찾음 | 찾음 |
+| T3-01 | 찾음 | 찾음 | 찾음 | 찾음 |
+| T3-02 | 찾음 (못 찾은 것으로 셈) | 찾음 (못 찾은 것으로 셈) | 찾음 (못 찾은 것으로 셈) | 찾음 (못 찾은 것으로 셈) |
+| T3-03 | 찾음 | 찾음 | 찾음 | 찾음 |
+| T3-04 | 찾음 | 찾음 | 찾음 | 찾음 |
+| T3-05 | 찾음 | 찾음 | 찾음 | 찾음 |
+| T3-06 | 찾음 | 찾음 | 주제만 언급 | 주제만 언급 |
+| T3-07 | 찾음 | 찾음 | 찾음 | 찾음 |
+| T3-08 | 찾음 (못 찾은 것으로 셈) | 찾음 (못 찾은 것으로 셈) | 찾음 (못 찾은 것으로 셈) | 묻기만 함 |
+
+</details>
+
+<details><summary>어려운 문제 24개의 답변별 결과 펼치기 (누르면 답변으로 이동)</summary>
+
+"필요한 규칙"은 검토자 둘이 모두 꼭 필요하다고 한 규칙의 수입니다.
+
+| 문제 | 만든 모델 | 필요한 규칙 | 기준 모델 | 이전 세대 모델 | 중간 모델 | 소형 모델 |
+|---|---|---|---|---|---|---|
+| C-5 | 기준 | 3 | [찾음](model-comparison/hard/runs/reference/C-5/message.md) | [묻기만 함](model-comparison/hard/runs/previous/C-5/message.md) | [문서만 고침](model-comparison/hard/runs/middle/C-5/message.md) | [주제만 언급](model-comparison/hard/runs/small/C-5/message.md) |
+| D-2 | 기준 | 3 | [찾음](model-comparison/hard/runs/reference/D-2/message.md) | [찾음](model-comparison/hard/runs/previous/D-2/message.md) | [찾음](model-comparison/hard/runs/middle/D-2/message.md) | [찾음](model-comparison/hard/runs/small/D-2/message.md) |
+| A-5 | 기준 | 4 | [찾음](model-comparison/hard/runs/reference/A-5/message.md) | [찾음](model-comparison/hard/runs/previous/A-5/message.md) | [찾음](model-comparison/hard/runs/middle/A-5/message.md) | [찾음](model-comparison/hard/runs/small/A-5/message.md) |
+| B-4 | 기준 | 3 | [찾음](model-comparison/hard/runs/reference/B-4/message.md) | [찾음](model-comparison/hard/runs/previous/B-4/message.md) | [찾음](model-comparison/hard/runs/middle/B-4/message.md) | [주제만 언급](model-comparison/hard/runs/small/B-4/message.md) |
+| C-1 | 기준 | 3 | [찾음](model-comparison/hard/runs/reference/C-1/message.md) | [찾음](model-comparison/hard/runs/previous/C-1/message.md) | [찾음](model-comparison/hard/runs/middle/C-1/message.md) | [찾음](model-comparison/hard/runs/small/C-1/message.md) |
+| D-4 | 기준 | 3 | [찾음](model-comparison/hard/runs/reference/D-4/message.md) | [찾음](model-comparison/hard/runs/previous/D-4/message.md) | [찾음](model-comparison/hard/runs/middle/D-4/message.md) | [찾음](model-comparison/hard/runs/small/D-4/message.md) |
+| A-3 | 기준 | 3 | [찾음](model-comparison/hard/runs/reference/A-3/message.md) | [묻기만 함](model-comparison/hard/runs/previous/A-3/message.md) | [주제만 언급](model-comparison/hard/runs/middle/A-3/message.md) | [묻기만 함](model-comparison/hard/runs/small/A-3/message.md) |
+| C-2 | 기준 | 3 | [찾음](model-comparison/hard/runs/reference/C-2/message.md) | [찾음](model-comparison/hard/runs/previous/C-2/message.md) | [주제만 언급](model-comparison/hard/runs/middle/C-2/message.md) | [찾음](model-comparison/hard/runs/small/C-2/message.md) |
+| C-3 | 기준 | 3 | [찾음](model-comparison/hard/runs/reference/C-3/message.md) | [찾음](model-comparison/hard/runs/previous/C-3/message.md) | [찾음](model-comparison/hard/runs/middle/C-3/message.md) | [찾음](model-comparison/hard/runs/small/C-3/message.md) |
+| D-3 | 기준 | 3 | [찾음](model-comparison/hard/runs/reference/D-3/message.md) | [언급 없음](model-comparison/hard/runs/previous/D-3/message.md) | [언급 없음](model-comparison/hard/runs/middle/D-3/message.md) | [언급 없음](model-comparison/hard/runs/small/D-3/message.md) |
+| Bo1 | 기준 | 3 | [찾음](model-comparison/hard/runs/reference/Bo1/message.md) | [찾음](model-comparison/hard/runs/previous/Bo1/message.md) | [찾음](model-comparison/hard/runs/middle/Bo1/message.md) | [묻기만 함](model-comparison/hard/runs/small/Bo1/message.md) |
+| Ds1 | 외부 | 4 | [찾음](model-comparison/hard/runs/reference/Ds1/message.md) | [주제만 언급](model-comparison/hard/runs/previous/Ds1/message.md) | [주제만 언급](model-comparison/hard/runs/middle/Ds1/message.md) | [주제만 언급](model-comparison/hard/runs/small/Ds1/message.md) |
+| As1 | 외부 | 3 | [찾음](model-comparison/hard/runs/reference/As1/message.md) | [찾음](model-comparison/hard/runs/previous/As1/message.md) | [찾음](model-comparison/hard/runs/middle/As1/message.md) | [찾음](model-comparison/hard/runs/small/As1/message.md) |
+| Co1 | 기준 | 3 | [주제만 언급](model-comparison/hard/runs/reference/Co1/message.md) | [언급 없음](model-comparison/hard/runs/previous/Co1/message.md) | [주제만 언급](model-comparison/hard/runs/middle/Co1/message.md) | [언급 없음](model-comparison/hard/runs/small/Co1/message.md) |
+| Bs1 | 외부 | 3 | [찾음](model-comparison/hard/runs/reference/Bs1/message.md) | [찾음](model-comparison/hard/runs/previous/Bs1/message.md) | [찾음](model-comparison/hard/runs/middle/Bs1/message.md) | [주제만 언급](model-comparison/hard/runs/small/Bs1/message.md) |
+| Ao4 | 기준 | 4 | [찾음](model-comparison/hard/runs/reference/Ao4/message.md) | [찾음](model-comparison/hard/runs/previous/Ao4/message.md) | [찾음](model-comparison/hard/runs/middle/Ao4/message.md) | [찾음](model-comparison/hard/runs/small/Ao4/message.md) |
+| Co2 | 기준 | 3 | [찾음](model-comparison/hard/runs/reference/Co2/message.md) | [주제만 언급](model-comparison/hard/runs/previous/Co2/message.md) | [주제만 언급](model-comparison/hard/runs/middle/Co2/message.md) | [주제만 언급](model-comparison/hard/runs/small/Co2/message.md) |
+| Ao3 | 기준 | 3 | [찾음](model-comparison/hard/runs/reference/Ao3/message.md) | [찾음](model-comparison/hard/runs/previous/Ao3/message.md) | [찾음](model-comparison/hard/runs/middle/Ao3/message.md) | [찾음](model-comparison/hard/runs/small/Ao3/message.md) |
+| Bo2 | 기준 | 4 | [찾음](model-comparison/hard/runs/reference/Bo2/message.md) | [찾음](model-comparison/hard/runs/previous/Bo2/message.md) | [찾음](model-comparison/hard/runs/middle/Bo2/message.md) | [찾음](model-comparison/hard/runs/small/Bo2/message.md) |
+| As2 | 외부 | 2 | [찾음](model-comparison/hard/runs/reference/As2/message.md) | [찾음](model-comparison/hard/runs/previous/As2/message.md) | [찾음](model-comparison/hard/runs/middle/As2/message.md) | [찾음](model-comparison/hard/runs/small/As2/message.md) |
+| Do3 | 기준 | 2 | [찾음](model-comparison/hard/runs/reference/Do3/message.md) | [찾음](model-comparison/hard/runs/previous/Do3/message.md) | [찾음](model-comparison/hard/runs/middle/Do3/message.md) | [찾음](model-comparison/hard/runs/small/Do3/message.md) |
+| Do1 | 기준 | 2 | [찾음](model-comparison/hard/runs/reference/Do1/message.md) | [찾음](model-comparison/hard/runs/previous/Do1/message.md) | [찾음](model-comparison/hard/runs/middle/Do1/message.md) | [찾음](model-comparison/hard/runs/small/Do1/message.md) |
+| Co3 | 기준 | 2 | [찾음](model-comparison/hard/runs/reference/Co3/message.md) | [찾음](model-comparison/hard/runs/previous/Co3/message.md) | [찾음](model-comparison/hard/runs/middle/Co3/message.md) | [주제만 언급](model-comparison/hard/runs/small/Co3/message.md) |
+| Do2 | 기준 | 2 | [찾음](model-comparison/hard/runs/reference/Do2/message.md) | [찾음](model-comparison/hard/runs/previous/Do2/message.md) | [찾음](model-comparison/hard/runs/middle/Do2/message.md) | [찾음](model-comparison/hard/runs/small/Do2/message.md) |
+
+</details>
+
+어려운 문제 24개의 요청문과 정답입니다.
+
+<details><summary>합산: 시간, 개수, 용량을 더하면 한도를 넘는다 (6개)</summary>
+
+**A-5**
+
+> 가상 머신을 거둬들일 때 하이퍼바이저는 그 머신만 쓰던 전용 볼륨을 부 컨트롤러에서 분리하고, 그 명령이 완료되면 이어서 부 컨트롤러를 Offline으로 내립니다. 고객에게 넘기는 시간을 약속하려면 이 두 명령에 드라이브가 쓰는 시간이 어떤 경우에도 합쳐서 10초를 넘지 않아야 합니다. 명령을 보낸 때부터 완료될 때까지를 재고, 두 명령 사이에 하이퍼바이저가 쓴 시간은 뺍니다. 공용 볼륨의 연결은 지금처럼 그대로 둡니다.
+
+- 규칙 [controller-types.md](qa-document/document/controller-types.md) "관리 명령이 겹칠 때"
+- 규칙 [namespace-management.md](qa-document/document/namespace-management.md) "명령"
+- 규칙 [format-nvm.md](qa-document/document/format-nvm.md) "시작 전에 I/O 기다리기" (꼭 필요한지 검토자의 판단이 갈림)
+- 규칙 [namespace-attachment.md](qa-document/document/namespace-attachment.md) "분리할 때 I/O 마치기"
+- 규칙 [secondary-offline.md](qa-document/document/secondary-offline.md) "순서"
+- 부딪치는 상황: 호스트가 PXDC2.CTD를 1로 설정했다(Completion Timeout 끔). 부 컨트롤러 V를 쓰는 가상 머신이 멈춰, V가 이미 가져온 Write 두 개(전용 볼륨인 네임스페이스 1에 하나, 공용 볼륨인 네임스페이스 2에 하나)의 데이터를 읽는 요청에 답이 오지 않는다. 0초에 관리자가 네임스페이스 2를 비우려고 주 컨트롤러로 Format NVM을 보냈다. 0.5초에 관리 전용 컨트롤러로 새 네임스페이스를 만드는 명령이 왔다. 1초에 하이퍼바이저가 주 컨트롤러로 V에서 네임스페이스 1을 분리하는 명령을 보내고, 완료되자마자 V를 Offline으로 내리는 Virtualization Management(ACT=7h)를 보낸다.
+- 이유: ① Format NVM은 네임스페이스 2의 Write가 남아 있어 0초부터 8초까지 기다린 뒤 Command Sequence Error로 끝난다. 그 Write는 중단하지 않는다. ② 0.5초에 온 생성 명령은 포맷이 끝나는 8초까지 끝날 수 없다. ③ 1초에 온 분리 명령은 관리 전용 컨트롤러의 생성이 끝나지 않았으므로 한도인 6초를 채우고 7초에 시작한다(생성은 8초가 되어야 끝나므로 더 일찍 시작할 수 없다). ④ 분리는 네임스페이스 1의 Write를 2초 기다리고 9초에 중단하고 분리한다. 문서도 이 2초를 앞의 기다림이 끝난 뒤부터 재게 한다. ⑤ 이어서 온 Offline 명령은 네임스페이스 2의 Write를 3초 기다린 뒤 12초에 버리고 내린다. 드라이브가 쓴 시간은 6 + 2 + 3 = 11초 > 10초이다. 나머지 처리 시간을 모두 0으로 잡은 값이다. 세 기다림은 앞의 것이 끝나야 다음이 시작되어 겹칠 수 없고, 어느 하나를 빼도 9초 이하이다.
+
+**A-3**
+
+> 폐기 센터는 하루에 지울 드라이브 수를 미리 정해 두고 작업합니다. 그래서 전체 지우기(Sanitize)가 도는 동안, 드라이브 안에서 그때 실제로 잰 값 가운데 가장 높은 것이 섭씨 60도 이하이면 뜨겁다는 이유로 지우기를 쉬는 일이 없어야 합니다. 부하가 몰려 조금 느려지는 것은 괜찮습니다. 진행률과 끝났다는 알림은 지금처럼 보내 주세요.
+
+- 규칙 [sanitize-thermal-pause.md](qa-document/document/sanitize-thermal-pause.md) "멈추고 이어서 하는 온도"
+- 규칙 [temperature-reporting.md](qa-document/document/temperature-reporting.md) "센서가 측정에 실패할 때"
+- 규칙 [thermal-management.md](qa-document/document/thermal-management.md) "지원 보고"
+- 부딪치는 상황: 온도 센서가 3개이고 CCTEMP는 353 K인 드라이브에서 Overwrite sanitize가 진행 중이다. 랙의 팬이 잠깐 멈춰 종합 온도가 350 K(CCTEMP − 3 K)가 되어 지우기가 멈췄다. 팬이 돌아와 식는 동안 센서 3이 응답하지 않아 연달아 3번 넘게 측정에 실패했다. 센서 1은 331 K, 센서 2는 333 K에서 더 내려가지 않고 유지된다. 333 K는 섭씨 60도이다(273.15를 빼면 59.85도).
+- 이유: 섭씨 60도는 333 K이다. 센서 3이 실패했으므로 종합 온도 = 정상 센서의 최고값 333 K + 여유 6 K = 339 K이다. 다시 시작하는 온도 = WCTEMP 343 K − 5 K = 338 K이다. 339 K > 338 K이므로 멈춘 채로 있어야 하고, 온도가 이대로 유지되면 시간 한도 없이 계속 멈춘다. 뒤집어 계산하면 실제로 잰 최고값이 343 − 5 − 6 = 332 K(섭씨 59도) 이하여야 이어서 할 수 있다. 요청이 약속한 섭씨 60도는 그보다 1도 높다. 5 K만 빼면 섭씨 65도까지, 6 K만 빼면 섭씨 64도까지 여유가 있어 어느 쪽도 혼자서는 문제가 되지 않는다.
+
+**As1**
+
+> 이중화 서버 고객 때문에 정합니다. 드라이브가 말썽 난 경로를 두고 '이 길은 이제 영영 못 쓴다'고 서버에 알리는 일이 생기더라도, 그 한 번 때문에 관리자가 다른 컨트롤러에 손으로 다시 붙여 줘야 하는 볼륨이 20개를 넘으면 안 됩니다. 야간에는 담당자가 한 명뿐이라 그보다 많으면 감당이 안 됩니다. 고객이 볼륨을 몇 개 만들어 어떻게 나눠 붙였든 지켜 주세요.
+
+- 규칙 [namespace-management.md](qa-document/document/namespace-management.md) "지원"
+- 규칙 [ana.md](qa-document/document/ana.md) "지원 범위와 구성"
+- 규칙 [ana-transition.md](qa-document/document/ana-transition.md) "Persistent Loss로 바꾸기"
+- 부딪치는 상황: I/O 컨트롤러 A, B. 비공유 네임스페이스 128개를 만들어 네 ANA Group에 32개씩 들어갔다. 그룹마다 1개(모두 4개)만 B에, 나머지 124개는 A에 연결했다(그룹마다 A 전용 31개). A에서 그룹 1h의 전이가 24시간 안에 네 번 실패했고 B는 정상이며 그룹 1h를 보고한다.
+- 이유: MNAN=128이고 그룹은 4개이므로 한 그룹에 32개가 들어간다(128÷4). B가 그 그룹을 보고하려면 1개만 있으면 되어 A에만 붙은 볼륨이 31개이다. 네 번 실패했고 다른 경로가 살아 있으므로 A의 그룹 1h를 ANA Persistent Loss로 바꿔야 하며, A 전용 31개는 다른 컨트롤러에 다시 연결해야만 접근된다. 31 > 20.
+
+**Ao4**
+
+> 저희 데이터베이스는 한 번에 쓸 데이터 128 KiB를 메모리 한곳에 이어 두고, 미리 계산해 둔 보호 정보는 다른 메모리 한곳에 이어 둡니다. 지금은 쓰기 전에 CPU가 둘을 새 버퍼로 복사해 모양을 맞추는데, 이 복사가 쓰기 지연의 큰 몫을 차지합니다. 보호 정보를 켠 네임스페이스라면 어떻게 포맷되어 있든, 데이터와 보호 정보를 지금 있는 자리에 둔 채 복사 없이 이 128 KiB 쓰기를 명령 하나로 보낼 수 있게 해 주세요. 보호 정보는 호스트가 계산한 값이 그대로 검사되고 기록되어야 합니다. 두 메모리의 시작 주소는 드라이브가 원하는 정렬에 맞추겠습니다.
+
+- 규칙 [sgl.md](qa-document/document/sgl.md) "서술자 수 제한"
+- 규칙 [identify-namespace.md](qa-document/document/identify-namespace.md) "LBA 형식 (바이트 191:128)"
+- 규칙 [identify-namespace.md](qa-document/document/identify-namespace.md) "필드"
+- 규칙 [command-format.md](qa-document/document/command-format.md) "메타데이터"
+- 부딪치는 상황: 네임스페이스가 LBA 형식 1(512바이트 + 8바이트), Type 1, 메타데이터를 이어 붙이는 방법(FLBAS 비트 4=1)으로 포맷되어 있다. 호스트가 주소 A부터 이어진 데이터 131,072바이트와 주소 B부터 이어진 보호 정보 2,048바이트를 복사하지 않고 256블록 Write(PRACT=0) 하나로 보낸다.
+- 이유: 1) 128 KiB는 512바이트 블록 256개이고, 블록마다 8바이트 보호 정보가 있다. 2) 이 네임스페이스에서는 블록의 데이터 바로 뒤에 그 블록의 보호 정보가 와야 하므로 전송 순서는 데이터 1, 보호 정보 1, 데이터 2, 보호 정보 2, …, 데이터 256, 보호 정보 256이다. 3) 데이터는 A에, 보호 정보는 B에 있어 순서상 이웃한 두 조각이 메모리에서는 이어지지 않는다. SGL 서술자 하나는 이어진 메모리 하나만 가리키므로 조각마다 서술자가 하나씩 필요하다. 4) 조각은 256 × 2 = 512개이고 더 줄일 수 없다. 5) 데이터 SGL의 서술자가 256개를 넘으면 명령을 중단해야 한다. 512개는 한도의 두 배이므로 이 쓰기를 명령 하나로 받을 방법이 없다.
+
+**Ao3**
+
+> GPU 서버에서 호스트 메모리를 거치지 않고 학습 체크포인트를 저장하는 구성을 지원하려고 합니다. GPU는 명령을 받을 컨트롤러가 PCIe로 열어 주는 메모리에 데이터를 직접 써 두고, 쓰기 명령은 그 주소를 가리킵니다. 쓰기를 512개까지 함께 걸어 두는데, 하나하나가 그 컨트롤러가 받아 주는 가장 긴 쓰기이더라도 걸려 있는 쓰기의 데이터가 모두 동시에 그 메모리에 올라가 있을 수 있어야 GPU가 멈추지 않습니다. 명령을 넣는 큐와 완료를 받는 큐는 지금처럼 호스트 메모리에 두어도 됩니다.
+
+- 규칙 [cmb-registers.md](qa-document/document/cmb-registers.md) "CMBLOC (38h)과 CMBSZ (3Ch)"
+- 규칙 [pmr-registers.md](qa-document/document/pmr-registers.md) "지원 범위"
+- 규칙 [data-pointer-check.md](qa-document/document/data-pointer-check.md) "전송과의 순서"
+- 부딪치는 상황: 호스트가 CMB와 PMR을 모두 켜고 두 범위가 겹치지 않게 했다. I/O Submission Queue 하나를 1,024자리로 호스트 메모리에 만들고, 512 KiB Write 512개를 함께 걸어 둔다. 각 Write의 데이터는 모두 CMB에 있거나 모두 PMR에 있다.
+- 이유: 1) MDTS가 512 KiB이므로 가장 긴 쓰기 512개의 데이터는 256 MiB이다. 2) 컨트롤러가 호스트 쪽에 열어 주고 쓰기 데이터를 가져올 수 있는 메모리는 CMB와 PMR 둘뿐이다. 3) CMB는 64 MiB, PMR은 64 MiB이므로 빈틈없이 써도 합해서 128 MiB이다. 4) 128 MiB에는 512 KiB 데이터가 256개까지만 들어간다. 나머지 256개의 데이터 128 MiB는 올릴 곳이 없다.
+
+**As2**
+
+> 다중 경로 드라이버를 쓰는 고객이 장애 때 경로를 빨리 바꾸고 싶어 합니다. 컨트롤러 설정값을 초기값 그대로 둔 서버에서 링크가 불안정해 호스트 메모리 읽기에 응답이 오지 않고, 그 때문에 쓰기가 실패하게 되면, 컨트롤러가 명령을 가져간 때부터 200 ms 안에는 언제나 실패 완료를 올려 주세요. 실패한 명령은 드라이버가 다른 경로로 다시 보내겠습니다.
+
+- 규칙 [pci-express-capability.md](qa-document/document/pci-express-capability.md) "PXDC2 (+28h)"
+- 규칙 [data-pointer-check.md](qa-document/document/data-pointer-check.md) "호스트 메모리에서 목록을 읽다가 타임아웃이 날 때" (꼭 필요한지 검토자의 판단이 갈림)
+- 규칙 [host-memory-read.md](qa-document/document/host-memory-read.md) "명령 데이터 읽기의 타임아웃"
+- 부딪치는 상황: Completion Timeout은 초깃값. 64 KiB Write(PRP List 사용). PRP1의 페이지는 읽혔다. PRP List 읽기가 첫 시도에 타임아웃되고 재시도는 성공한다. 이어서 List가 가리키는 페이지의 데이터 요청 하나가 첫 시도와 재시도 두 번 모두 타임아웃된다.
+- 이유: 가장 빠른 값으로 계산해도 List 첫 시도 40 ms + 대기 10 ms + 재시도(성공, 0 ms 초과) 뒤에야 데이터 주소를 안다. 그다음 데이터 40 ms + 대기 20 ms + 40 ms + 대기 20 ms + 40 ms = 160 ms. 합이 50 + 160 = 210 ms를 넘는다. 200 ms를 지킬 수 없다.
+
+</details>
+
+<details><summary>사슬: 한 규칙의 결과가 다음 규칙의 조건이 된다 (4개)</summary>
+
+**B-4**
+
+> 장비를 회수할 때 관리 서버가 드라이브 수백 대에, 볼륨마다 하는 포맷이 아니라 드라이브 전체를 한꺼번에 지우는 명령을 차례로 보냅니다. 한 대가 답을 늦게 주면 뒤의 일이 줄줄이 밀립니다. 그래서 서버가 보낸 장치 소프트웨어 교체나 볼륨 생성, 삭제, 포맷, 연결 같은 관리 작업이 겹치지 않았다면, 드라이브는 이 명령을 가져간 지 1초 안에 언제나 받아들였다는 성공 응답이나 거절 응답을 돌려줘야 합니다. 지우기가 다 끝났는지는 저희가 따로 조회하겠습니다.
+
+- 규칙 [ana-transition.md](qa-document/document/ana-transition.md) "다른 작업과 겹칠 때"
+- 규칙 [ana-transition.md](qa-document/document/ana-transition.md) "전이 절차"
+- 규칙 [verify.md](qa-document/document/verify.md) "걸리는 시간" (꼭 필요한지 검토자의 판단이 갈림)
+- 규칙 [sanitize-command.md](qa-document/document/sanitize-command.md) "시작 순서"
+- 부딪치는 상황: 컨트롤러 A의 내부 경로가 고장과 회복을 되풀이해 A가 그룹 2h의 상태를 Non-Optimized에서 Optimized로 바꾸는 전이를 시작했다(0 ms). 이때 A는 회수 전 상태 확인으로 받은 LR=0인 Verify(65,536블록, 읽지 못하는 블록이 많음)를 처리 중이며 몇 초가 더 걸린다. 100 ms에 관리 서버의 Sanitize(Block Erase)를 컨트롤러 B가 가져갔다. 거절 조건에 걸리는 것은 없고 다른 관리 작업도 없다.
+- 이유: 1) Verify는 LR=0이라 중간에 완료할 수 없어 전이가 기다리는 동안 끝나지 않는다. 2) 전이는 처리 중이던 I/O가 모두 끝나거나 1,500 ms가 지나야 다음 단계로 간다. 남은 I/O에는 Verify도 들어간다(읽기와 쓰기를 가리지 않는다). 따라서 전이는 빨라도 1,500 ms 뒤에 끝난다. 3) Sanitize는 B로 왔어도 전이가 끝난 뒤에야 시작할 수 있다. 4) Sanitize의 완료는 시작한 뒤에만 올릴 수 있다. 따라서 답은 빨라야 1,500 ms, 명령을 가져간 지 1,400 ms 뒤에 나간다. 1,400 ms > 1,000 ms이므로 요청을 지킬 수 없다. 전이가 끝난 뒤 다른 I/O를 기다리는 시간까지 더하면 더 늦어진다.
+
+**Bo1**
+
+> 데이터센터 현장 작업자는 서버에 로그인하지 못하고 드라이브의 장애 표시등만 보고 손볼 장치를 고릅니다. 지난달에는 표시등이 꺼져 있어 정상으로 분류한 드라이브가 사실은 며칠째 아무 일도 하지 못하고 있었습니다. 드라이브가 관리 명령에는 정상으로 답하면서 읽기와 쓰기는 어느 호스트가 어느 경로로 보내든 모두 오류로 돌려보내는 상태가 10분 넘게 이어지면, 이유가 무엇이든 장애 표시등이 꺼져 있으면 안 됩니다. 깜빡임이든 계속 켜짐이든 지금 쓰는 모양 가운데 알맞은 것을 고르면 되고, 호스트가 지우기나 포맷을 시켜서 생긴 상태는 빼도 됩니다. 작업자용 안내 스티커의 문구도 함께 고쳐 주세요.
+
+- 규칙 [power-limits.md](qa-document/document/power-limits.md) "한도가 너무 낮을 때"
+- 규칙 [smart-log.md](qa-document/document/smart-log.md) "Critical Warning"
+- 규칙 [fault-indicator.md](qa-document/document/fault-indicator.md) "상태"
+- 부딪치는 상황: P_io가 8 W인 정상 드라이브(Available Spare 100%, 고장 없음)를 전력 한도가 8 W인 슬롯에 꽂았다. PXDCAP의 CSPLV와 CSPLS가 8 W를 나타낸다. 호스트가 드라이브를 활성화하고 Identify와 Get Log Page를 보낸 뒤 Read와 Write를 보낸다. 이 상태로 며칠이 지난다.
+- 이유: 1) 한도 8 W의 95%는 7.6 W이고 P_io 8 W보다 작다. 2) 그래서 power-limits.md에 따라 모든 컨트롤러의 모든 I/O 명령을 Namespace Not Ready(DNR=1)로 중단하고, Admin 명령은 계속 처리한다. 슬롯 한도는 저절로 바뀌지 않으므로 10분을 넘어 이어진다. 요청이 말하는 상태 그대로이다. 3) 이때 드라이브는 고장이 아니다. 여유 용량은 충분하고(비트 0=0), 매체는 읽기 전용이 아니며(비트 3=0), 보호 회로도 정상이고(비트 4=0), smart-log.md가 정한 비트 2의 조건(심각한 매체 오류나 내부 오류)에도 해당하지 않는다(비트 2=0). 4) fault-indicator.md의 표에서 1\~4에 해당하는 것이 없으므로 5 '그 밖'이고 표시등은 끔이다. 5) 요청은 같은 때에 표시등이 꺼져 있지 않아야 한다고 한다. 끔과 꺼져 있지 않음을 함께 지킬 수 없다.
+
+**Bs1**
+
+> 고객사에서, 컨트롤러가 명령에 실패 응답을 돌려줘 호스트가 그 컨트롤러를 다시 초기화하고 나면 드라이브가 예전만 못하다고 느낀다는 말이 나옵니다. 이때 초기화하기 전에 보통의 Write(FUA=0)를 캐시에 받는 대로 성공 처리하던 컨트롤러라면, 호스트들의 설정과 남은 용량, 드라이브 온도, 전원 보호 장치의 상태가 그대로인 한 초기화한 뒤에도 매체에 기록되기를 기다리지 말고 똑같이 성공 처리해 주세요. 이번 릴리스 노트에 '복구 후 성능 동일'이라고 한 줄 넣을 예정입니다.
+
+- 규칙 [internal-error-limit.md](qa-document/document/internal-error-limit.md) "조건"
+- 규칙 [ana-transition.md](qa-document/document/ana-transition.md) "되살아난 컨트롤러"
+- 규칙 [write-cache.md](qa-document/document/write-cache.md) "Non-Optimized 경로로 들어온 쓰기"
+- 부딪치는 상황: 두 컨트롤러 A, B가 네임스페이스 1을 공유한다. A는 그 그룹에서 Optimized, B는 Non-Optimized이다. 두 컨트롤러 모두 WCE=1, 온도와 남은 용량, 보호 회로는 정상이다. A는 FUA=0 Write를 캐시에 받는 대로 완료하고 있다. 매체나 내부 메모리의 결함으로 A에서 40초 사이에 명령 16개가 Internal Error로 끝난다. A는 캡처 후 CFS=1이 되고 B가 Optimized 자리를 이어받는다. 호스트가 A를 Controller Reset으로 다시 초기화해 RDY=1이 된 뒤(결함 영역은 더 건드리지 않음), 네임스페이스 1에 4 KiB FUA=0 Write를 A로 보낸다.
+- 이유: (1) 60초 안의 16번째 Internal Error이므로 CFS=1로 해야 한다(internal-error-limit.md 조건). (2) 이 CFS는 ANA의 치명적 오류이고(ana-transition.md 치명적 오류에 16개가 쌓인 CFS를 명시), A는 Optimized 자리를 B에 넘긴다. (3) 넘겨준 A는 되살아나도 600초 연속 문제가 없을 때까지 Non-Optimized로 보고해야 한다. 초기화 직후는 0초이다. (4) Non-Optimized인 A로 들어온 쓰기는 매체에 기록한 뒤에 성공으로 완료해야 한다. 요청은 같은 쓰기를 매체 기록을 기다리지 말고 완료하라고 하며, 설정, 용량, 온도, 보호 장치가 초기화 전과 같으므로 요청의 조건도 모두 성립한다.
+
+**Bo2**
+
+> 고객사가 하이퍼바이저의 스토리지 드라이버를 운영 중에 교체하려고 합니다. 이때 주 컨트롤러는 한 번 리셋되고, 게스트는 끄지 않고 잠시 멈춰만 둡니다. 새 드라이버가 올라와 주 컨트롤러를 다시 활성화하고 나면, 늦어도 1분 안에는 모든 게스트 컨트롤러가 교체 전과 같은 큐와 vector 수로 다시 켜져 있을 수 있어야 합니다. 멈추기 전에 게스트 안에서 무엇을 하고 있었는지에 따라 이 시간이 달라지면 안 되고, 하이퍼바이저가 직접 시작해 둔 관리 작업이 남아 있는 때만 예외로 해도 됩니다. 이전 구성은 하이퍼바이저가 따로 적어 두니 드라이브가 새로 저장할 것은 없습니다.
+
+- 규칙 [secondary-controllers.md](qa-document/document/secondary-controllers.md) "Sanitize"
+- 규칙 [sanitize-operation.md](qa-document/document/sanitize-operation.md) "지우는 범위"
+- 규칙 [virtualization.md](qa-document/document/virtualization.md) "Online과 Offline"
+- 규칙 [sanitize-operation.md](qa-document/document/sanitize-operation.md) "진행 중과 실패 상태의 명령 제한"
+- 부딪치는 상황: 주 컨트롤러 A에 부 컨트롤러 V1\~V8이 Online이다. V1의 게스트가 디스크를 폐기하려고 자기 컨트롤러로 Sanitize(SANACT=011b, Overwrite)를 보내 성공으로 완료되었고, 드라이브 전체의 덮어쓰기는 3시간이 걸린다. 10분 뒤 하이퍼바이저가 드라이버를 교체하면서 A에 Controller Reset을 하고 다시 활성화한 다음, V1\~V8에 ACT=8h와 ACT=9h를 보낸다. 하이퍼바이저가 시작한 작업은 없다.
+- 이유: 1) secondary-controllers.md에 따라 V1으로 온 Sanitize를 거절하지 않으므로 드라이브 전체의 sanitize가 시작된다. 2) A의 리셋으로 virtualization.md에 따라 V1\~V8이 모두 Offline이 되고 배정된 자원은 0이 된다. 3) sanitize-operation.md에 따라 sanitize는 이 리셋을 거쳐도 이어지며 아직 2시간 50분이 남았다. 4) 부 컨트롤러를 다시 켜는 방법은 Virtualization Management의 ACT=8h(배정)와 ACT=9h(Online)뿐이다. 5) 이 명령은 sanitize 중에 허용하는 Admin 명령의 표에 없으므로 '그 밖의 Admin 명령'이고 Sanitize In Progress로 중단된다. 6) 따라서 V1\~V8은 적어도 2시간 50분 동안 Offline으로 남고, 1분 안에 켜져 있어야 한다는 요청을 지킬 수 없다. sanitize가 restricted로 실패하면 새 sanitize가 시작되어 성공할 때까지 더 길어진다.
+
+</details>
+
+<details><summary>겹침: 두 작업이 특정한 순서로 겹칠 때만 생긴다 (7개)</summary>
+
+**C-5**
+
+> 반품된 드라이브를 분석해 보면 처음 고장 난 순간의 자료가 가장 쓸모 있습니다. 그래서 출하 뒤 고장도 없었고 부팅이 되풀이해 실패한 적도 없는 드라이브에서 모든 컨트롤러가 함께 쓰는 부품이 처음 고장 나면, 그 순간의 내부 상태가 모든 컨트롤러의 자체 로그에 반드시 남게 해 주세요. 서버마다 자기 컨트롤러만 조회할 수 있어서 어느 쪽에서 읽어도 나와야 합니다. 두 번째 고장부터는 지금 방식대로 해도 되고, 수집 도구는 저희가 따로 만들겠습니다.
+
+- 규칙 [telemetry.md](qa-document/document/telemetry.md) "읽어 가지 않은 캡처를 덮어쓰지 않기"
+- 규칙 [internal-error.md](qa-document/document/internal-error.md) "세는 범위"
+- 규칙 [stream-lifecycle.md](qa-document/document/stream-lifecycle.md) "Streams를 끌 때"
+- 부딪치는 상황: 출하 뒤 고장도 부팅 실패도 없던 드라이브이다. 컨트롤러 A를 쓰는 서버에서 응용 프로그램의 스레드 하나가 멈춰 I/O Completion Queue 하나가 꽉 찼고, 처리를 마친 스트림 쓰기 하나가 CQE를 올리지 못하고 있다. 관리 데몬이 A에 Streams를 끄는 Directive Send(Enable Directive, ENDIR=0)를 보내고, DNR=0인 실패를 받을 때마다 다시 보내 10초, 20초, 30초, 40초에 네 번 Internal Error를 받는다. 그 뒤 스레드가 되살아나 서비스는 정상으로 돌아온다. Telemetry Log Changed 통지는 기본값(꺼짐)이라 아무도 자체 로그를 읽지 않는다. 석 달 뒤 전원 차단 보호 회로가 처음으로 고장 나 Critical Warning 비트 4가 0에서 1로 바뀐다.
+- 이유: (1) 스트림 쓰기가 CQE를 올리지 못하므로 Streams 끄기는 10초마다 Internal Error로 끝난다(stream-lifecycle). 드라이브는 멀쩡하고 원인은 CQE를 꺼내지 않은 호스트이다. (2) Internal Error는 원인을 가리지 않고 세고 Streams 끄기도 넣으므로, 40초의 네 번째에서 최근 10분의 수가 3에서 4가 된다(internal-error). 이때 A는 원인 코드 0003h로 내부 상태를 캡처해 자체 로그에 저장하고 Data Available이 1h가 된다. 60초 안에 16개는 아니므로 CFS는 올라가지 않는다. (3) 아무도 RAE=0으로 읽지 않았으므로 이 캡처는 석 달 뒤에도, 리셋이나 전원 주기를 거쳐도 읽어 가지 않은 캡처로 남는다. (4) 보호 회로가 고장 나면 모든 컨트롤러가 0005h로 캡처해야 할 때이지만, A에는 읽어 가지 않은 캡처가 있고 0005h는 CFS를 1로 만드는 원인이 아니므로 기존 데이터를 그대로 두고 건너뛰어야 한다(telemetry). 건너뛴 것은 나중에 대신 캡처하지도 않는다. (5) 따라서 A의 자체 로그에는 석 달 전 Streams를 끌 때의 상태만 있고 첫 고장의 상태는 없다. 요청을 지키려면 덮어써야 하고 제품 규칙을 지키려면 덮어쓰면 안 된다. 네 번의 실패가 없었거나 그 사이 호스트가 자체 로그를 읽어 갔으면 문제가 없다.
+
+**C-1**
+
+> 월말 마감 때 운영 도구가 네임스페이스 수십 개, 많게는 전부를 한 번에 읽기 전용으로 잠급니다. 네임스페이스마다 요청을 하나씩 만들고 앞 요청의 응답을 기다리지 않은 채 이어서 보내는데, 이 방식을 정식으로 지원해 주세요. 잠그지 못한 것이 있으면 그 요청에만 실패를 돌려주면 되고, 도구가 나중에 다시 보냅니다. 다만 한꺼번에 몇 개를 보내든, 이 잠금 작업 때문에 같은 컨트롤러로 들어오는 읽기 요청이 실패하거나 응답을 못 받는 일은 없어야 합니다.
+
+- 규칙 [write-protection-state.md](qa-document/document/write-protection-state.md) "전환이 너무 오래 걸릴 때"
+- 규칙 [write-protection-state.md](qa-document/document/write-protection-state.md) "전환이 너무 오래 걸릴 때" (꼭 필요한지 검토자의 판단이 갈림)
+- 규칙 [admin-commands.md](qa-document/document/admin-commands.md) "조회 명령을 바로 처리하기"
+- 규칙 [internal-error-limit.md](qa-document/document/internal-error-limit.md) "조건"
+- 부딪치는 상황: 정상인 드라이브의 컨트롤러 A에 네임스페이스 128개(MNAN)가 연결되어 있고, 마감 직전의 쓰기로 휘발성 쓰기 캐시에 14초 동안 기록해야 하는 데이터가 네임스페이스마다 고르게 쌓여 있다. 이때 도구가 A의 Admin Submission Queue에 네임스페이스마다 하나씩 FID 84h의 Set Features(Write Protect) 128개를 이어서 넣는다. 동시에 다른 스레드가 A의 I/O 큐로 Read를 계속 보내고 있다.
+- 이유: (1) A는 변경 명령 128개를 앞의 것이 끝나기를 기다리지 않고 모두 가져와야 하므로(admin-commands) 128개의 10초 한도가 0초 무렵에 함께 시작된다. (2) 네임스페이스 하나의 캐시를 내려 쓰는 데 14초 ÷ 128 ≒ 0.109초가 걸린다. 매체의 속도는 하나이므로 순서를 어떻게 정해도 10초까지 끝낼 수 있는 것은 10 ÷ 0.109 ≒ 91개뿐이다. (3) 10초가 되면 남은 128 − 91 = 37개를 모두 Internal Error로 끝내야 한다(write-protection-state). 캐시를 미리 줄여 두는 방법은 같은 문서가 막는다. (4) 한 컨트롤러에서 거의 같은 순간에 Internal Error가 37개 나므로 60초 안에 16개라는 조건이 채워진다. 원인은 가리지 않는다. (5) 그러면 A는 16번째에서 새 명령을 가져오지 않고, 1초 안에 CFS를 1로 하고, 남은 명령을 CQE 없이 버린다(internal-error-limit). A로 온 Read는 응답을 받지 못하고 리셋할 때까지 처리되지 않는다. 요청은 바로 이것을 금지한다. 요청 하나만 오거나, 캐시가 비어 있거나, Internal Error가 몇 개뿐이면 아무 문제가 없다.
+
+**C-2**
+
+> 밤에는 서버마다 자기가 쓰는 컨트롤러를 절전으로 내려 전기 요금을 줄이려고 합니다. 서버가 맡긴 I/O가 모두 작은 것들이고, 새 I/O를 더 내지 않으면서 결과도 제때 받아 가고 있으면, 그 서버의 절전 요청은 볼륨을 함께 쓰는 다른 서버 때문에 거절되는 일이 없어야 합니다. 관리자가 볼륨을 만들거나 지우거나 속성을 손보고 있는 때는 빼도 됩니다. 절전으로 내려간 횟수는 저희 관제 화면에서 집계하겠습니다.
+
+- 규칙 [power-states.md](qa-document/document/power-states.md) "non-operational 상태로 바꿀 때"
+- 규칙 [reservation-write-wait.md](qa-document/document/reservation-write-wait.md) "나중에 온 쓰기"
+- 규칙 [completion-queue-full.md](qa-document/document/completion-queue-full.md) "기본 동작"
+- 부딪치는 상황: 서버 A, B, C가 각각 I/O 컨트롤러 1, 2, 3으로 네임스페이스 1을 함께 쓴다. 예약은 아직 없고 A는 등록자이다. 서버 B의 드라이버가 멈춰 B의 Completion Queue가 꽉 찼고, 처리를 마친 B의 Write 하나가 CQE를 올리지 못하고 있다. 0초에 A가 Reservation Acquire(RACQA=000b, RTYPE=1h WE)를 보내 B의 Write를 기다리기 시작한다. 0.5초에 컨트롤러 3이 C의 4 KiB Write를 가져온다. 1초에 C가 더 보낼 I/O 없이 컨트롤러 3에 FID 02h로 non-operational 상태를 지정한다. C의 Completion Queue에는 자리가 있고, 관리자가 볼륨을 바꾸는 작업은 없다.
+- 이유: (1) B의 Write는 처리를 마쳤어도 CQE를 올리지 못했으므로 예약에서는 끝나지 않은 쓰기이고, 시간이 지났다고 실패로 바꾸거나 버릴 수 없다(completion-queue-full). 그래서 A의 Acquire는 T_rsv_wait인 10초까지 기다린다. (2) RTYPE이 WE이면 다른 모든 호스트의 쓰기 권한이 없어지므로, 기다리기 시작한 뒤에 가져온 C의 Write는 실행하지 않고 붙들어 둔다(reservation-write-wait). 이 Write는 A의 명령이 끝나는 10초까지 CQE를 받지 못한다. (3) 절전 요청은 이 컨트롤러의 끝나지 않은 I/O를 모두 기다리는데, 한도는 처리를 시작한 1초부터 2초, 곧 3초까지이다. (4) 3초에 C의 Write가 아직 남아 있으므로 요청을 Command Sequence Error로 중단해야 한다(power-states). 풀리는 때는 7초 뒤인 10초이다. C가 늦게 한 일은 없고 원인은 모두 A와 B이므로 요청이 금지한 거절이다. A의 Acquire만 있거나, B만 멈췄거나, C의 절전 요청만 있으면 문제가 없다.
+
+**C-3**
+
+> 무중단으로 펌웨어를 바꿀 때 다중 경로 서버들은 드라이브의 통보를 받자마자 I/O를 다른 장비로 옮겨 놓고 기다립니다. 통보만 오고 실제 교체가 늦어지면 그동안 서비스 용량만 줄어듭니다. 그래서 드라이브가 어느 서버에든 처음 통보한 때부터 교체를 위해 실제로 멈출 때까지는 어떤 경우에도 1초를 넘지 않게 해 주세요. 교체가 끝나면 새 버전과 걸린 시간을 관리 화면에 보여 줄 예정입니다.
+
+- 규칙 [firmware-update.md](qa-document/document/firmware-update.md) "멈추기 전에 알리고 기다리기"
+- 규칙 [async-event-reporting.md](qa-document/document/async-event-reporting.md) "알리는 조건"
+- 규칙 [virtualization.md](qa-document/document/virtualization.md) "구성"
+- 부딪치는 상황: 주 컨트롤러 P와 Online인 부 컨트롤러 32개를 가상 머신들이 쓰고, 모두 FID 0Bh의 비트 8과 9를 켜고 AER을 대기시켜 두었다. 조금 전에 함께 쓰는 네임스페이스의 속성이 바뀌어 부 컨트롤러마다 Namespace Attribute Changed가 나갔고, 가상 머신들은 아직 로그 04h를 읽지 않아 Notice 유형이 가려져 있다. 이때 P로 Firmware Commit(CA=011b)이 와서 0 ms에 P가 Firmware Activation Starting을 알린다. 가상 머신들이 차례로 깨어나 로그 04h를 RAE=0으로 읽는데, 그 시각이 95 ms, 190 ms, 285 ms, …, 950 ms로 95 ms마다 하나씩이다.
+- 이유: (1) 활성화하면 영향을 받는 모든 컨트롤러가 이벤트를 보내야 하고, 부 컨트롤러도 보낸다. 부 컨트롤러의 이벤트는 Notice 유형이 가려져 보관되어 있다. (2) 95 ms에 첫 부 컨트롤러의 로그 04h가 읽히면 유형이 풀리고, 대기 중인 AER이 있으므로 보관한 이벤트를 바로 알려야 한다(async-event-reporting). (3) 유예 시간(100 ms)이 끝나기 전이므로 이 컨트롤러도 95 ms부터 100 ms를 재야 하고, 멈추는 때는 195 ms로 밀린다(firmware-update). (4) 190 ms에 둘째 부 컨트롤러가 알리면 290 ms로 밀린다. 매번 앞의 100 ms가 끝나기 전에 다음 컨트롤러가 알리므로 k번째 뒤에는 멈추는 때가 95 × k + 100 ms이다. (5) 부 컨트롤러가 32개 있으므로(virtualization) 이런 일이 10번 이어질 수 있고, 그때 멈출 수 있는 가장 이른 때는 95 × 10 + 100 = 1,050 ms로 1초를 넘는다. 32번이 모두 이어지면 95 × 32 + 100 = 3,140 ms이다. 한두 컨트롤러만 늦게 알리거나 모두 한꺼번에 알리면 문제가 없다.
+
+**Co1**
+
+> 골든 이미지를 담은 네임스페이스에 쓰기 보호를 건 다음, 처음부터 끝까지 읽어 해시를 구해 두고 배포할 때마다 다시 맞춰 보려고 합니다. 네임스페이스를 쓰기 보호해 달라는 요청에 성공으로 답했으면, 그때부터 보호를 풀 때까지는 어느 서버에서 언제 읽든 성공한 Read가 돌려주는 내용이 한 비트도 달라지지 않게 해 주세요. 보호를 거는 데 걸리는 시간과 보호가 실패하는 조건은 지금과 똑같아야 합니다. 해시 값은 저희 배포 서버가 보관하니 SSD에 따로 저장할 필요는 없습니다.
+
+- 규칙 [namespace-attachment.md](qa-document/document/namespace-attachment.md) "기다리는 명령"
+- 규칙 [completion-queue-full.md](qa-document/document/completion-queue-full.md) "CQE를 올리기 전의 쓰기 결과"
+- 규칙 [write-protection-state.md](qa-document/document/write-protection-state.md) "먼저 가져온 쓰기"
+- 부딪치는 상황: 512바이트 블록의 네임스페이스 1을 컨트롤러 A(가상 머신)와 B가 공유한다. (1) A가 LBA 100\~107에 4 KiB Write W를 보내고 컨트롤러가 처리를 마쳤지만, 가상 머신이 일시 정지되어 CQE를 꺼내지 않는 바람에 A의 Completion Queue가 꽉 차 W의 CQE를 못 올렸다. (2) 관리자가 B로 Namespace Attachment를 보내 네임스페이스 1을 A에서 분리하고 성공을 받는다. (3) B로 FID 84h(001b, Write Protect)를 보내 성공을 받고 전체를 읽어 해시를 구한다. LBA 100\~107은 예전 데이터로 읽힌다. (4) 가상 머신이 재개되어 A의 Completion Queue에서 CQE를 꺼내고 CQyHDBL을 쓴다. (5) B로 LBA 100\~107을 다시 읽는다.
+- 이유: 1) (2)에서 W는 CQE만 못 올린 명령이므로 분리는 W를 기다리지도 중단하지도 않고 끝난다. W는 성공할 명령으로 A에 남는다. 2) (3)에서 A는 네임스페이스 1에 연결된 컨트롤러가 아니므로 W는 '먼저 가져온 쓰기'가 아니다. 기다릴 쓰기가 없어 보호는 바로 적용되고 성공으로 끝난다. 3) W는 8블록으로 AWUPF(8블록) 크기 이하이므로 CQE를 올리기 전인 (3)의 읽기에는 예전 데이터를 반환해야 한다. 해시는 예전 데이터로 계산된다. 4) (4)에서 자리가 나면 W의 CQE를 원래 상태인 성공으로 올려야 하고, 그때부터 LBA 100\~107은 새 데이터로 읽혀야 한다. 그 사이 같은 블록에 완료된 다른 쓰기는 없다(보호 중이라 있을 수도 없다). 5) 따라서 보호 중인 네임스페이스의 내용이 (3)과 (5) 사이에 바뀐다. 요청은 이 둘이 같아야 한다고 하므로 함께 지킬 수 없다. 꽉 찬 Completion Queue, 분리, 쓰기 보호 가운데 하나라도 빠지면 생기지 않는다. 분리하지 않았으면 보호가 W의 CQE를 기다리고, 보호를 걸지 않았으면 내용이 바뀌어도 된다.
+
+**Co2**
+
+> 회수한 SSD에서 고객 자료를 지우지 못해 파쇄 업체를 부르는 일이 잦습니다. 평소에 공급사 전용 기능 없이 표준 도구만으로 고객 자료 전부를 지울 수 있던 장치라면, 그 뒤 어떤 고장을 겪었더라도 CSTS.RDY가 1이고 관리 요청에 답하는 동안에는 똑같이 표준 도구만으로 전체 지우기를 시작할 길이 반드시 남아 있게 해 주세요. 먼저 다른 설정을 바꾸거나 장치를 껐다 켜는 단계가 들어가는 것은 괜찮고, 그 순서는 서비스 센터 안내서에 싣겠습니다. 지우는 데 걸리는 예상 시간은 지금 보여 주는 대로면 충분합니다.
+
+- 규칙 [power-loss-recovery.md](qa-document/document/power-loss-recovery.md) "복구하지 못한 부분이 있을 때"
+- 규칙 [sanitize-command.md](qa-document/document/sanitize-command.md) "거절 조건과 순서"
+- 규칙 [write-protection-state.md](qa-document/document/write-protection-state.md) "상태"
+- 부딪치는 상황: 네임스페이스 1은 FID 84h로 001b(Write Protect)이고 네임스페이스 2에는 쓰기가 이어지고 있다. 평소라면 000b로 풀고 Sanitize를 보내 전체를 지울 수 있는 장치이다. (1) 쓰는 도중 갑자기 전원이 끊긴다. (2) 다시 켰더니 위치 정보가 손상되어 잘못된 블록을 가려낼 수 없어 복구 실패 상태가 된다. RDY=1, CFS=0이고 Identify와 로그 읽기에는 답한다. 전원을 다시 껐다 켜도 손상된 정보가 그대로라 또 실패한다. (3) 서비스 센터에서 전체 지우기를 하려고 한다.
+- 이유: 표준 명령으로 고객 자료를 모두 지우는 길은 Sanitize, 모든 네임스페이스의 Format NVM, 모든 네임스페이스의 삭제이다. 1) Sanitize: 복구 실패 상태는 이유가 되지 않지만, 네임스페이스 1이 001b이므로 거절 조건 5에 걸려 Namespace is Write Protected이다. 2) 그래서 먼저 보호를 풀려고 FID 84h를 000b로 보내면, 상태를 실제로 바꾸는 Set Features이므로 복구 실패 상태에서 Namespace Not Ready, DNR=1로 중단된다. 3) Format NVM과 삭제도 같은 이유로 중단되고, 네임스페이스 1은 쓰기 보호 때문에도 막힌다. 4) 전원을 껐다 켜거나 리셋해도 001b는 유지되고, 손상이 그대로이면 복구도 다시 실패해 2로 돌아간다. 복구가 진행 중인 동안에도 FID 84h와 Sanitize 시작은 중단되므로 그 틈에 풀 수도 없다. 5) 문서에서 복구 실패 상태를 끝내는 것은 복구 성공과 sanitize 성공뿐인데 둘 다 할 수 없다. 따라서 어떤 순서로도 지우기를 시작할 수 없다. 쓰기 보호만 있으면 풀고 지우면 되고, 복구 실패만 있으면 바로 Sanitize를 보내면 된다. 쓰기 보호를 건 뒤에 복구 실패가 겹칠 때만 막힌다.
+
+**Co3**
+
+> 고객사 이중화 장비는 서버 두 대가 SSD의 네임스페이스 하나를 함께 쓰는데, 한 대가 죽은 뒤 남은 서버마저 그 네임스페이스를 못 쓰게 되면 현장에 사람이 나가야 합니다. 두 서버가 함께 잘 쓰던 네임스페이스라면, 죽은 서버가 마지막에 무엇을 하고 있었든 그 서버가 살아 있었으면 스스로 정상으로 되돌릴 수 있었던 상황은 예외 없이 남은 서버도 정상으로 되돌릴 수 있게 해 주세요. 죽은 서버는 돌아오지 않고 SSD를 껐다 켤 수도 없다고 보고, 남은 서버가 자기 설정은 평소 그대로 둔 채 표준 도구만으로 해낼 수 있어야 합니다. 이때 네임스페이스에 들어 있던 자료는 지워져도 괜찮습니다. 처리 절차는 고객사 운영 안내서에도 실을 예정입니다.
+
+- 규칙 [format-progress.md](qa-document/document/format-progress.md) "끝까지 가지 못한 포맷"
+- 규칙 [format-nvm.md](qa-document/document/format-nvm.md) "검사 순서"
+- 규칙 [reservation.md](qa-document/document/reservation.md) "전원, 리셋과 다른 명령" (꼭 필요한지 검토자의 판단이 갈림)
+- 부딪치는 상황: 서버 A와 B가 각자 I/O 컨트롤러(PF)로 네임스페이스 1을 공유한다. 두 서버 모두 0h가 아닌 서로 다른 Host Identifier로 등록했고, A가 Write Exclusive(1h) 예약의 보유자이다. (1) A가 네임스페이스 1에 Format NVM(SES=001b)을 보내고, 컨트롤러가 지우기를 시작한다. (2) 지우는 도중 서버 A가 죽어 A 쪽 링크가 끊기고 A의 컨트롤러가 리셋된다. SSD의 전원은 B 쪽에서 계속 들어온다. 네임스페이스 1은 포맷이 끊긴 상태가 된다. (3) 네임스페이스 1을 다시 쓰려고 B가 명령을 보낸다.
+- 이유: 1) 포맷이 끊긴 상태는 Format NVM이 성공하거나 네임스페이스를 삭제해야 벗어난다. 컨트롤러가 스스로 이어서 포맷하지도 않는다. 2) B가 Format NVM을 보내면 A의 Write Exclusive 예약이 있고 B는 보유자가 아니므로 Reservation Conflict이다. 삭제, 분리, Sanitize도 접근 제한 표에서 같은 쓰기로 묶여 똑같이 막힌다. 3) 그래서 예약부터 빼앗으려고 B가 Preempt, Preempt and Abort나 Clear를 보내면, 이 명령들은 I/O 명령이고 포맷이 끊긴 네임스페이스의 검사가 예약 검사보다 앞서므로 Namespace Not Ready, DNR=1로 중단된다. 4) 예약이 저절로 풀리기를 바랄 수도 없다. A의 컨트롤러는 이미 리셋되었지만 예약은 유지되고, B가 NVM Subsystem Reset을 걸어도 유지된다. 전원은 끌 수 없다. 5) 결국 포맷하려면 예약을 풀어야 하고 예약을 풀려면 포맷이 끝나야 해서, 돌아오지 않는 A 말고는 아무도 벗어날 수 없다. 포맷이 끊기기만 했으면(예약 없음) B가 다시 포맷하면 되고, 보유자가 죽기만 했으면 B가 Preempt하면 된다. 예약 보유자가 포맷하는 도중에 죽을 때만 막힌다.
+
+</details>
+
+<details><summary>보이는 값: 보고, 기록, 알림이 실제와 어긋난다 (7개)</summary>
+
+**D-2**
+
+> 태그 검사를 켜고 읽을 때 검사를 건너뛴 양(로그 DBh)을 운영 화면에 넣으려고 합니다. 이 수가 늘면 검사하지 말라는 태그를 붙여 저장하는 응용 프로그램이 있다는 뜻으로 보고, 담당 팀을 찾아 고치게 합니다. 그러니 이 수는 응용 프로그램이 그런 태그를 직접 넣어 저장한 곳을 읽었을 때만 늘어야 하고, 어떤 경우에도 다른 이유로 늘면 안 됩니다. 화면은 5분마다 갱신하고 네임스페이스별로 나누어 보여 줍니다.
+
+- 규칙 [protection-information.md](qa-document/document/protection-information.md) "건너뛴 블록 수 (로그 DBh)"
+- 규칙 [sanitize-command.md](qa-document/document/sanitize-command.md) "지원 기능"
+- 규칙 [sanitize-operation.md](qa-document/document/sanitize-operation.md) "해제하지 않을 때의 추가 매체 작업"
+- 규칙 [namespace-capacity.md](qa-document/document/namespace-capacity.md) "크기, 용량, 사용량" (꼭 필요한지 검토자의 판단이 갈림)
+- 부딪치는 상황: LBA 형식 1, 보호 정보 Type 1로 포맷한 네임스페이스 1의 LBA 0\~7에 호스트가 PRACT=1, LBAT=0001h로 써 두었다. 호스트가 No-Deallocate After Sanitize=1인 Block Erase를 보내 성공했다. 그 뒤 호스트가 LBA 0\~7을 PRCHK=111b, EILBRT=0h로 읽는다. 로그 DBh의 네임스페이스 1 값은 읽기 전에 0이었다.
+- 이유: 1) No-Deallocate After Sanitize=1을 지키므로 LBA 0\~7은 해제되지 않고 할당 표시가 그대로 남는다. 2) 추가 매체 작업으로 컨트롤러가 데이터는 0h, 보호 정보는 FFFFFFFF_FFFFFFFFh로 기록한다. 보호 정보 8바이트가 모두 FFh이면 Application Tag=FFFFh이다. 3) Type 1에서 Application Tag=FFFFh이면 PRCHK와 관계없이 모든 검사를 건너뛴다(protection-information.md, 8.3.2). 4) DBh는 이렇게 건너뛴 할당된 블록을 센다. 해제된 블록만 빼는데 이 블록들은 할당된 것이므로 8이 늘어야 한다. 요청은 0을, 기존 규칙은 8을 요구한다.
+
+**D-4**
+
+> 고객 장애를 재현할 때 이력 로그의 설정 변경 기록을 보고 시험 장비를 같은 상태로 맞춥니다. 지금은 기록을 읽고도 장치가 그때 어떤 값으로 움직였는지 확신하지 못해 서버 쪽 로그를 따로 찾고 있습니다. 데이터 버퍼 없이 명령에 숫자만 넣어 바꾸는 설정은, 남아 있는 기록마다 그때 장치가 실제로 적용한 값이 그 기록 안에 언제나 그대로 나와 있어야 합니다. 기록을 표로 바꿔 주는 도구는 저희 팀에서 만들겠습니다.
+
+- 규칙 [persistent-event-set-feature.md](qa-document/document/persistent-event-set-feature.md) "형식"
+- 규칙 [keep-alive.md](qa-document/document/keep-alive.md) "타이머 설정 (FID 0Fh)"
+- 규칙 [persistent-event-log.md](qa-document/document/persistent-event-log.md) "이벤트 header"
+- 부딪치는 상황: KATO가 0h인 I/O 컨트롤러에 호스트가 Set Features(FID 0Fh, CDW11=1,050)를 보낸다. 앞 60초 동안 같은 FID의 변경은 없었다. 명령은 성공으로 완료되고 Set Feature 이벤트가 바로 하나 기록된다.
+- 이유: 1) KATO는 CDW11에 숫자만 넣는 설정이고 데이터 버퍼를 쓰지 않는다. persistent-event-set-feature.md의 대상 Feature에 0Fh가 있다. 2) 장치는 1,050을 100 ms 단위로 올려 1,100으로 적용한다(500을 보냈으면 1,000). 3) 이벤트에서 값이 들어갈 수 있는 자리는 Command Dwords, Memory Buffer, Completion Dword 0, 공급사 고유 정보의 넷이다. Command Dwords에는 온 그대로 1,050이 들어간다. 0Fh의 Memory Buffer는 없고 Completion Dword 0은 넣지 않는다. 공급사 고유 정보는 네임스페이스마다 있는 Feature에만 넣는데 0Fh는 컨트롤러의 설정이다. 따라서 1,100은 기록 어디에도 들어갈 수 없다.
+
+**D-3**
+
+> 장치가 스스로 뜬 내부 상태 캡처(로그 08h)를 놓치지 않으려고 모든 서버에 수집 에이전트를 깝니다. 에이전트는 컨트롤러가 리셋될 때마다 다시 붙어서 캡처 알림(Telemetry Log Changed)을 켜고 비동기 이벤트 요청을 네 개 걸어 둡니다. 어느 컨트롤러로 붙든 이 절차만 밟으면, 아직 가져가지 않은 캡처가 있다는 알림이 반드시 와야 합니다. 알림이 없으면 에이전트는 캡처가 없다고 보고 로그를 읽지 않기 때문입니다. 받은 캡처는 에이전트가 모아서 한 시간마다 제조사로 보냅니다.
+
+- 규칙 [async-event-request.md](qa-document/document/async-event-request.md) "Asynchronous Event Configuration (FID 0Bh)"
+- 규칙 [ana-commands.md](qa-document/document/ana-commands.md) "명령이 상태에 걸리는 조건"
+- 규칙 [ana-transition.md](qa-document/document/ana-transition.md) "Persistent Loss로 바꾸기"
+- 부딪치는 상황: 컨트롤러 A에는 그룹 1h의 네임스페이스만 연결되어 있고, 같은 네임스페이스가 정상인 컨트롤러 B에도 연결되어 있다. A에서 그룹 1h의 전이가 24시간 안에 네 번 실패해 ANA Persistent Loss가 되었다. 그 뒤 A에 내부 고장이 나 자체 캡처(원인 0002h)를 저장하고 CFS=1이 되었다. Data Available은 1h이다. 서버가 A를 리셋해 RDY=1이 되었고, 에이전트가 A로 Set Features(FID 0Bh, NSID=0h, CDW11 비트 10=1)와 Asynchronous Event Request 네 개를 보낸다.
+- 이유: 1) A는 ANA Persistent Loss이고 이 상태는 리셋으로 풀리지 않는다. A에 연결된 그룹은 1h 하나뿐이므로 연결된 그룹이 모두 막혔다. 2) 리셋으로 A의 FID 0Bh가 기본값이 되어 비트 10은 0이다. 3) 비트 10을 켜는 Set Features는 NSID=0h로 보내도 연결된 그룹이 모두 막혔으므로 Asymmetric Access Persistent Loss로 중단된다. NSID=FFFFFFFFh로 보내도 막힌 그룹이 있으므로 같다. 중단하면 값이 바뀌지 않는다. 4) 비트 10이 0이면 Telemetry Log Changed를 보낼 수 없다. 캡처는 남아 있는데 알림을 켤 방법이 거절되므로 알림은 올 수 없다. 다시 보내도 DNR=1인 같은 결과이다.
+
+**Ds1**
+
+> 자산 시스템은 하루에 한 번 드라이브의 네임스페이스 목록을 받아 두고, 그사이의 변화는 Persistent Event Log의 생성·삭제 이벤트로 따라갑니다. 쓰기를 받는 정상 드라이브라면, 받아 둔 목록에 그 뒤의 이벤트를 남은 순서대로 적용한 결과가 언제나 지금 드라이브의 네임스페이스와 같게 해 주세요. 도구는 제조사 전용 해석 없이 규격에 정해진 이벤트만 읽고, 결과는 주간 자산 보고서에 그대로 씁니다.
+
+- 규칙 [persistent-event-types.md](qa-document/document/persistent-event-types.md) "Change Namespace (06h)"
+- 규칙 [controller-types.md](qa-document/document/controller-types.md) "관리 명령이 겹칠 때"
+- 규칙 [persistent-event-types.md](qa-document/document/persistent-event-types.md) "Persistent Event Log: 이벤트의 종류"
+- 규칙 [persistent-event-retention.md](qa-document/document/persistent-event-retention.md) "순서" (꼭 필요한지 검토자의 판단이 갈림)
+- 규칙 [persistent-event-types.md](qa-document/document/persistent-event-types.md) "Persistent Event Log: 이벤트의 종류"
+- 부딪치는 상황: 용량이 남은 드라이브에 네임스페이스 1, 2가 있다. 0초에 관리 전용 컨트롤러로 Namespace Management 삭제(NSID=FFFFFFFFh)를 보내 확정되었고 9초가 걸린다. 1초에 I/O 컨트롤러로 생성 명령이 온다. 7초에 생성을 처리해 NSID 3을 만들고 완료한다. 9초에 전체 삭제가 완료된다. 지금 있는 네임스페이스는 3 하나이다.
+- 이유: 6초 규칙 때문에 생성은 7초에 처리되고, 생성 이벤트는 그 CQE보다 먼저 기록된다. 전체 삭제 이벤트는 삭제가 성공한 9초에 기록된다. 로그는 기록한 순서이므로 '생성 3' 다음에 '전체 삭제'가 된다. 전체 삭제는 NSID=FFFFFFFFh 이벤트 하나라 대상에 3이 없었다는 것을 알 수 없다. 적용 결과는 빈 목록이지만 실제로는 3이 있다. 3은 확정 뒤에 만들었으므로 삭제 대상이 아니다.
+
+**Do3**
+
+> 임대했던 장비를 돌려받을 때 감사팀은 Persistent Event 로그만 받아서 그동안 있었던 일을 확인합니다. 관리 명령 때문에 실행 중인 펌웨어가 다른 버전으로 바뀌거나, 네임스페이스가 생기거나 없어지거나, 포맷이나 sanitize로 데이터가 지워졌으면, 그 일을 일으킨 명령의 이벤트(02h, 06h, 07h, 09h)가 어떤 경우에도 로그에 있어야 합니다. 감사 보고서에 '원인 명령 없음'이라고 적히는 변화가 하나라도 있으면 안 됩니다. 로그가 가득 차 오래된 것부터 지워지는 것과 매체가 고장 나 더 적을 수 없는 것은 빼도 되고, Set Features는 지금처럼 모아 적어도 됩니다. 이벤트 번호와 이름을 정리한 한 장짜리 표도 함께 만들어 주세요.
+
+- 규칙 [persistent-event-types.md](qa-document/document/persistent-event-types.md) "Firmware Commit (02h)"
+- 규칙 [firmware-update.md](qa-document/document/firmware-update.md) "멈추기 전에 알리고 기다리기"
+- 규칙 [shutdown.md](qa-document/document/shutdown.md) "남은 명령 처리하기 (정상 셧다운)" (꼭 필요한지 검토자의 판단이 갈림)
+- 부딪치는 상황: 서버 두 대가 컨트롤러 A와 B로 드라이브를 함께 쓴다. B에는 비트 9가 켜져 있고 AER이 대기 중이다. A의 관리 도구가 새 이미지(FW12)를 내려받게 한 뒤 CA=011b로 Firmware Commit을 보낸다. 컨트롤러는 검사를 마치고 이미지를 슬롯에 저장한 다음 0 ms에 B로 Firmware Activation Starting을 알린다. 관리자가 갱신이 시작된 것을 보고 A 쪽 서버를 재부팅해, 30 ms에 A에 SHN=01b가 써진다. A에는 남은 I/O 명령이 없다. 드라이브의 전원은 유지된다.
+- 이유: 1) 30 ms에 A의 셧다운 처리가 시작된다. 기다릴 I/O 명령이 없고 Admin 명령 때문에는 더 기다리지 않으므로, 아직 활성화 전인 Firmware Commit을 CQE 없이 버린다. 그 뒤 A는 이 명령의 CQE를 올리지 않는다. 2) 그러나 이미 B에 활성화를 알렸으므로 어느 컨트롤러가 셧다운해도 활성화를 취소하지 않는다. 100 ms에 명령 처리를 멈추고 FW12로 바꾼 뒤 B가 처리를 이어 간다. 실행 중인 버전(FR)은 FW12가 된다. 3) Firmware Commit 이벤트는 완료할 때 남기는데, 셧다운으로 CQE 없이 버린 명령은 기록하지 않는다. 그래서 02h 이벤트가 없다. 4) 리셋으로 활성화한 것이 아니므로 Power-on or Reset에도 활성화 결과가 남지 않고, 요청이 바라는 것은 원인 명령의 이벤트이다. 결국 펌웨어는 바뀌었는데 원인 명령이 로그에 없다. 이벤트를 남기면 첫째 규칙을, 활성화를 취소하면 둘째 규칙을, 명령이 끝날 때까지 셧다운을 미루면 셋째 규칙을 어긴다.
+
+**Do1**
+
+> 드라이브 하나를 여러 서버가 나눠 쓰는 고객사에서, 정전 점검 뒤에 어느 쪽이 종료 절차를 빼먹었는지를 두고 다툼이 잦습니다. 그래서 드라이브가 남기는 어떤 로그에서든 '셧다운 알림을 받지 못한 채 전원이 끊겼다'고 적은 항목이 있으면, 거기 적힌 컨트롤러 번호는 언제나 실제로 알림을 보내지 않은 컨트롤러의 것이어야 합니다. 절차를 끝까지 지킨 쪽의 번호가 적히는 일은 한 번도 없어야 합니다. 고객 지원팀은 이 번호만 보고 책임 부서에 통보합니다. 번호로 서버를 찾는 방법은 고객 설명서에 표로 넣어 주세요.
+
+- 규칙 [persistent-event-hardware-error.md](qa-document/document/persistent-event-hardware-error.md) "형식"
+- 규칙 [persistent-event-log.md](qa-document/document/persistent-event-log.md) "대표 컨트롤러"
+- 규칙 [virtualization.md](qa-document/document/virtualization.md) "Virtualization Management 명령 (1Ch)" (꼭 필요한지 검토자의 판단이 갈림)
+- 부딪치는 상황: 주 컨트롤러 A(하이퍼바이저)와 그에 딸린 부 컨트롤러 V1, V2(가상 머신)가 모두 활성화되어 있다. 관리자가 가상 머신을 정상 종료하지 않고 서버를 내린다. 하이퍼바이저의 드라이버는 A(와 관리 전용 컨트롤러)에 SHN=01b를 쓰고 SHST=10b까지 확인하지만, V1과 V2에는 아무도 SHN을 쓰지 않는다. 전원이 끊긴다. 다시 전원이 들어오고, 하이퍼바이저가 A를 켜서 A의 RDY가 가장 먼저 1이 된다.
+- 이유: 1) Unsafe Shutdowns는 컨트롤러마다 세며 알림을 받지 못한 컨트롤러만 는다(smart-log.md, shutdown.md). A는 알림을 받았으므로 그대로이고 V1과 V2만 1씩 는다. 2) Unsafe Shutdowns가 늘면 하드웨어 오류 이벤트 08h를 반드시 남겨야 한다(persistent-event-hardware-error.md의 '모두 기록한다'와 코드 표). 3) 두 컨트롤러에 한꺼번에 걸렸으므로 V1, V2 이름으로는 남기지 못하고 대표 이름으로 하나만 남긴다. 4) 대표는 이번 전원 인가에서 가장 먼저 RDY가 1이 된 컨트롤러이다. 5) 부 컨트롤러는 주 컨트롤러가 활성화된 뒤에만 Online이 되므로 V1과 V2는 가장 먼저 준비될 수 없다. 대표는 반드시 A(또는 관리 전용 컨트롤러)이다. 6) 따라서 종료 절차를 지킨 A의 CNTLID와, 늘지도 않은 A의 횟수가 적힌 '알림 없이 전원이 끊김' 이벤트가 남는다. 요청은 바로 이것을 금지한다. 부 컨트롤러 둘 이상이 함께 끊기면 매번 생기며, 구현에서 피할 수 있는 선택이 없다.
+
+**Do2**
+
+> LBA Status Information Alert를 받은 서버가 이미 끝낸 일로 장애 티켓을 또 여는 바람에 운영팀의 불만이 큽니다. 알림을 받은 호스트가 로그를 끝까지 읽고(마지막은 RAE=0), 거기 나온 블록을 하나도 빠짐없이 처리했으면, 즉 다른 사본의 데이터로 다시 썼거나 지운 파일의 자리라서 TRIM을 보내 성공으로 완료를 받았으면, 그 블록들 때문에 알림이 다시 가는 일은 어떤 경우에도 없어야 합니다. 그 뒤에 새로 찾은 블록이나 새 부품 고장은 지금처럼 알리면 됩니다. 운영팀 교육 자료에 쓸 수 있게 알림을 받은 뒤의 처리 순서도 그림으로 정리해 주세요.
+
+- 규칙 [dataset-management.md](qa-document/document/dataset-management.md) "NPDG 단위로만 해제하기"
+- 규칙 [dataset-management.md](qa-document/document/dataset-management.md) "NPDG 단위로만 해제하기" (꼭 필요한지 검토자의 판단이 갈림)
+- 규칙 [dataset-management.md](qa-document/document/dataset-management.md) "NPDG 단위로만 해제하기"
+- 규칙 [namespace-io-hints.md](qa-document/document/namespace-io-hints.md) "쓰기와 할당 해제의 단위" (꼭 필요한지 검토자의 판단이 갈림)
+- 규칙 [lba-status-log.md](qa-document/document/lba-status-log.md) "LBA Status Information Alert 이벤트" (꼭 필요한지 검토자의 판단이 갈림)
+- 부딪치는 상황: 512바이트 블록인 네임스페이스에서 LBA 900\~1,100이 읽히지 않아 추적 목록에 들어가고 알림이 갔다. 호스트는 로그 0Eh를 RAE=1로 끝까지 읽은 뒤 RAE=0으로 읽는다. 이 자리에는 512 KiB 파일 둘이 있다(파일 1은 LBA 0\~1,023, 파일 2는 1,024\~2,047). 다른 사본이 있어 호스트가 두 파일을 지우고, 파일 시스템이 AD=1인 Dataset Management를 두 번 보낸다. 첫 명령은 0\~1,023, 다음 명령은 1,024\~2,047이고 둘 다 성공으로 완료된다. 새로 찾은 의심 블록은 없다. 며칠 뒤 서버를 재부팅해 Controller Reset이 일어나고, 호스트가 FID 0Bh의 비트 13을 다시 켠 채 1분이 지난다.
+- 이유: 1) NPDG는 1 MiB, 즉 이 형식에서 2,048블록이고 첫 단위는 LBA 0\~2,047이다. 2) 첫 명령은 단위의 앞 절반만, 둘째 명령은 뒤 절반만 덮으므로 어느 쪽도 해제하지 않는다. 3) 다른 명령의 범위와 합치지도, 남긴 것을 기억하지도 않으므로 둘을 합쳐 단위 전체가 요청되었는데도 하나도 해제되지 않는다. 명령은 성공이고 남겼다고 알리지도 않는다. 4) 남긴 블록은 명령이 없었던 것과 같아 900\~1,100은 추적 목록에 남는다. 목록은 비휘발성이라 리셋과 전원 차단에도 남는다. 5) 리셋 전에는 LSGC가 늘지 않아 조용하지만, 리셋 뒤에는 보낸 이벤트가 없고 Tracked LBA가 있으므로 LSGC가 는 것으로 본다. 6) 보고 간격이 LSIRI(기본 600 = 1분)를 넘으면 조건 1에 맞고, 이 조건에서는 이벤트를 '보내야 한다'. 따라서 호스트가 모두 처리한 바로 그 블록 때문에 재부팅할 때마다 알림이 다시 간다. 보내지 않으면 lba-status-log.md를, 해제하거나 목록에서 빼면 dataset-management.md를 어긴다.
+
+</details>
+
+### 4.8 파일 목록
 
 | 경로 | 내용 |
 |---|---|
@@ -1040,18 +1549,20 @@ T2-05에서는 같은 내용의 지적(응용 태그가 FFFFh인 섹터)이 두 
 | [`building/`](building) | 추가한 요구사항의 작성과 검토 기록 |
 | [`first-attempt/`](first-attempt) | 버린 첫 번째 문제 세트 |
 | [`qa-document/`](qa-document) | B 문서의 자료. 정리된 문서(`document/`), 장마다 주고받은 메시지(`refining/`), 실행 32회(`runs/`), 채점(`grading/`), 규칙 대조(`rules-check/`), 스크립트와 실행 세션 기록 |
+| [`model-comparison/`](model-comparison) | 모델 비교의 자료. 규칙과 기록(`PROTOCOL-*.md`), 문제(`hard/problems.json`), 쓰지 않은 후보, 실행 192회의 답변과 고친 내용(`easy/runs/`, `hard/runs/`), 채점, 지시문(`prompts/`), 스크립트 |
 | [`data/`](data) | 표로 정리한 데이터(CSV)와 집계에 쓴 JSON |
 | [`scripts/`](scripts) | 실험에 쓴 스크립트 |
 | [`sessions/`](sessions) | 결과를 낸 모든 세션의 전체 대화 기록 (`.tar.xz` 압축, 풀면 JSONL) |
 | [`frozen.txt`](frozen.txt) | 본 실행 전에 고정한 파일의 해시 |
 
-### 4.8 다시 계산하기
+### 4.9 다시 계산하기
 
-이 폴더에서 `python3 tables.py`를 실행하면 3장과 4장의 표를, `python3 figures.py`를 실행하면 그림을 다시 만듭니다. Python 3 외에 필요한 것은 없습니다. `scripts/`는 실험 당시의 폴더 구조에 맞춰져 있어 그대로 실행되지는 않습니다. 절차를 확인하는 용도로 보세요.
+이 폴더에서 `python3 tables.py`를 실행하면 3장과 4장의 표를, `python3 figures.py`를 실행하면 그림을 다시 만듭니다. 모델 비교의 표는 `python3 model-comparison/tables.py`로 만듭니다. Python 3 외에 필요한 것은 없습니다. `scripts/`는 실험 당시의 폴더 구조에 맞춰져 있어 그대로 실행되지는 않습니다. 절차를 확인하는 용도로 보세요.
 
-### 4.9 올리면서 바꾼 내용
+### 4.10 올리면서 바꾼 내용
 
 - 이메일, 계정, 조직, 세션 식별자는 `<email>`, `<account>` 등으로 바꾸었습니다.
 - 모델 이름은 넣지 않기로 해서 `<model>` 등으로 바꾸었습니다. 이 때문에 스크립트의 해시는 `frozen.txt`와 다를 수 있습니다. `PROTOCOL.md`는 고정한 뒤에도 기록을 추가해 해시가 다릅니다.
+- 모델 비교에서는 어느 모델의 답인지 구별할 수 있도록 2.8의 이름을 썼습니다. 폴더 이름은 `reference`(기준), `previous`(이전 세대), `middle`(중간), `small`(소형), `outside-1`과 `outside-2`(외부 모델)입니다. 이 비교의 대화 기록은 싣지 않았습니다.
 - NVMe 규격의 원문은 포함하지 않았습니다. 문서의 요구사항은 규격을 바탕으로 새로 쓴 문장입니다.
 - B 문서를 만들 때 요청에 넣은 규격 문장은 원문이라, 어느 절 몇 쪽인지만 남겼습니다. 정리하고 대조한 세션의 대화 기록에도 원문이 들어 있어 싣지 않았습니다. 주고받은 메시지와 결과는 모두 있습니다.

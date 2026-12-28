@@ -1,0 +1,99 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 13:01:09.185698068 +0000
+@@ -16,7 +16,7 @@
+ | [format-progress.md](format-progress.md) | 포맷 진행률(FPI)의 5% 단위 보고와 0이 되는 때, 끝까지 가지 못한 포맷, 포맷된 횟수(바이트 387:384)와 이전 횟수를 모른다는 표시(바이트 388) |
+ | [identify-controller.md](identify-controller.md) | Identify Controller의 필드마다 보고할 값과 조건, 리셋 없이 활성화한 펌웨어의 능력 값 |
+ | [identify-vendor-fields.md](identify-vendor-fields.md) | Identify Controller의 공급사 고유 필드: 복구에 걸린 시간, 쓰기 속도를 낮추는 이유, 활성화를 기다리는 펌웨어 |
+-| [power-states.md](power-states.md) | Power State Descriptor의 필드와 조건, ACTP 재기, power state 바꾸기(FID 02h), I/O가 남았을 때의 절전 요청, non-operational 상태와 그때의 백그라운드 작업 한도(NOPPME, FID 11h) |
++| [power-states.md](power-states.md) | Power State Descriptor의 필드와 조건, ACTP 재기, power state 바꾸기(FID 02h), I/O가 남았을 때의 절전 요청, 순서를 지킨 호스트의 절전 요청을 다른 서버 때문에 거절하지 않기, non-operational 상태와 그때의 백그라운드 작업 한도(NOPPME, FID 11h) |
+ | [power-limits.md](power-limits.md) | 슬롯 전력 한도(CSPLV, CSPLS)에 맞춰 실제 전력 낮추기, 한도가 너무 낮을 때의 I/O 중단, 절전에서 깨어난 뒤 50 ms의 60% 한도와 컨트롤러끼리 나누기 |
+ | [autonomous-power-state.md](autonomous-power-state.md) | 자율 전원 상태 전환(APST, FID 0Ch)의 전환 표, 유휴 시간 재기, 설정을 바꾼 뒤 다시 재기 |
+ | [controller-id.md](controller-id.md) | 컨트롤러 번호(CNTLID)에 포트와 Function 번호 넣기 |
+diff -ruN -U1 전/admin-commands.md 후/admin-commands.md
+--- 전/admin-commands.md	2026-12-28 02:46:18.220395229 +0000
++++ 후/admin-commands.md	2026-12-28 13:01:08.125698005 +0000
+@@ -38,7 +38,7 @@
+ | Streams를 끄는 Directive Send | [이미 받아 둔 스트림 쓰기](stream-lifecycle.md#streams를-끌-때) `[제품]` |
+ | Release Identifier인 Directive Send | [그 스트림의 쓰기와 캐시 기록](stream-lifecycle.md#release-identifier) `[제품]` |
+ | 부 컨트롤러를 Offline으로 내리는 Virtualization Management | [그 부 컨트롤러가 이미 가져온 쓰기](secondary-offline.md#이미-가져온-쓰기) `[제품]` |
+-| non-operational 상태로 바꾸는 Set Features(FID 02h) | [끝나지 않은 모든 I/O](power-states.md#non-operational-상태로-바꿀-때). 한도가 지나면 중단한다 `[제품]` |
++| non-operational 상태로 바꾸는 Set Features(FID 02h) | [이 컨트롤러의 끝나지 않은 I/O](power-states.md#non-operational-상태로-바꿀-때). 2초가 지나면 중단하되, [호스트가 순서를 지킨 요청](power-states.md#호스트가-순서를-지킨-요청)이면 T_pm_max까지 기다린다 `[제품]` |
+ 
+ I/O가 아닌 이유로 일부러 늦추는 Admin 명령은 다음과 같다. 역시 이 명령만 늦어진다.
+ 
+diff -ruN -U1 전/power-states.md 후/power-states.md
+--- 전/power-states.md	2026-12-28 01:34:30.834478468 +0000
++++ 후/power-states.md	2026-12-28 13:01:05.825697869 +0000
+@@ -67,7 +67,7 @@
+ `[제품]` 어기면 잠깐 기다려 보고, 그래도 I/O가 남아 있으면 중단한다. 절전에 들어갔다가 바로 깨어나기를 되풀이하느니 드라이버의 절전 순서가 잘못됐다고 알려 주는 편이 낫다.
+ 
+ 1. 남은 I/O가 없으면 바로 3으로 간다.
+-2. `[제품]` 남은 I/O가 모두 끝나기를 기다린다. 한도는 이 명령을 처리하기 시작한 때부터 **2초**이다. 한도가 지나도 남아 있으면 **power state와 WH를 그대로 두고 Command Sequence Error로 중단한다.** `[제품]` 다 끝나면 한도를 채우지 않는다.
++2. `[제품]` 남은 I/O가 모두 끝나기를 기다린다. 한도는 이 명령을 처리하기 시작한 때부터 **2초**이다. 한도가 지나도 남아 있으면 **power state와 WH를 그대로 두고 Command Sequence Error로 중단한다.** `[제품]` 다 끝나면 한도를 채우지 않는다. 단, [호스트가 순서를 지킨 요청](#호스트가-순서를-지킨-요청)이면 2초에 중단하지 않고 T_pm_max까지 더 기다린다.
+ 3. 지정한 상태로 옮기고 성공으로 완료한다.
+ 
+ `[결정]`
+@@ -83,9 +83,61 @@
+ |---|---|
+ | 남은 I/O 없음 | 바로 옮기고 성공 |
+ | 남은 I/O 20개가 40 ms에 모두 끝남 | 40 ms에 옮기고 성공 |
+-| 2초에 Read 하나가 남음 | 상태는 그대로, Command Sequence Error. 그 Read는 평소대로 완료 |
++| 2초에 Read 하나가 남음 ([순서를 지킨 요청](#호스트가-순서를-지킨-요청)이 아님) | 상태는 그대로, Command Sequence Error. 그 Read는 평소대로 완료 |
+ | 30 ms에 새 Write가 오고 60 ms에 모두 끝남 | 60 ms에 옮기고 성공 |
+ 
++#### 호스트가 순서를 지킨 요청
++
++`[제품]` 밤에 서버마다 자기가 쓰는 컨트롤러를 절전으로 내려 전기 요금을 줄인다. 서버가 순서를 지켰는데도 볼륨을 함께 쓰는 다른 서버 때문에 자기 I/O가 늦게 끝나서 절전 요청이 거절되면 안 된다. 위의 2초 한도는 드라이버의 절전 순서가 잘못됐다고 알리려는 것이므로, 순서를 지킨 호스트에는 적용하지 않는다. 다만 관리자가 볼륨을 만들거나 지우거나 속성을 바꾸는 동안은 예외로 한다. 제품 담당자의 요청이다(requests/new.md).
++
++**확인 필요** 아래의 기준 값(T_small, T_cq, T_pm_max)과 "관리 작업"의 범위는 제품 담당자의 답을 기다리는 임시 값이다. 한곳에 모아 두어 다른 코드를 고치지 않고 바꿀 수 있게 한다.
++
++| 이름 | 임시 값 | 뜻 |
++|---|---|---|
++| T_small | 128 KiB **확인 필요** | 작은 I/O로 보는 전송 크기의 상한 |
++| T_cq | 0 ms **확인 필요** | CQE를 제때 받아 갔다고 보는, CQ가 꽉 차서 CQE를 못 올린 시간의 상한. 0이면 한 번도 밀리지 않아야 한다 |
++| T_pm_max | 20초 **확인 필요** | 순서를 지킨 요청에서 남은 I/O를 기다리는 전체 한도. 이 명령을 처리하기 시작한 때부터 잰다 |
++
++`[결정]` T_pm_max의 임시 값은, 다른 서버의 동작이 이 컨트롤러의 I/O를 붙드는 가장 긴 기존 한도([ANA 전이의 T_ana_total](ana-transition.md#용어와-값) 19초)보다 길게 잡았다. 다른 원인은 모두 이보다 짧다: [새 예약을 걸 때 붙드는 쓰기](reservation-write-wait.md#나중에-온-쓰기)(T_rsv_wait 10초), [쓰기 보호 전환](write-protection-state.md#전환이-너무-오래-걸릴-때)(10초), [리셋 없는 펌웨어 활성화](firmware-update.md#멈추기-전에-알리고-기다리기)(T_grace 100 ms와 MTFA), [텔레메트리 캡처](telemetry.md#io를-멈추지-않기)(50 ms씩), 다른 컨트롤러의 [FLR](function-level-reset.md#다른-컨트롤러에-미치는-영향)(20 ms씩).
++
++**조건.** 기다리는 동안 다음이 **모두** 계속 성립하는 요청이 "순서를 지킨 요청"이다. 하나라도 깨지는 순간부터는 순서를 지킨 요청이 아니다.
++
++1. **남은 I/O가 모두 작다.** `[결정]` 남은 I/O가 저마다 Read, Write, Compare(결합 명령 포함) 중 하나이고, 전송하는 데이터가 T_small 이하이다. 데이터는 (NLB + 1) × LBA 크기이며 메타데이터는 넣지 않는다. Flush, Write Zeroes, Dataset Management, Verify, Write Uncorrectable, 공급사 고유 I/O 명령은 전송량이 작아도 내부 작업이 클 수 있으므로 작은 I/O로 보지 않는다. **확인 필요**
++2. **새 I/O를 보내지 않는다.** `[결정]` 이 명령을 가져온 뒤 이 컨트롤러의 I/O Submission Queue에 새 명령이 제출되지 않는다. Tail Doorbell이 오거나 [섀도의 Tail](doorbell-buffer-config.md)이 바뀌어 새 항목이 생긴 것을 알면 제출된 것이다. 이 명령을 가져오기 전에 제출되었지만 아직 가져오지 않은 명령은 새 I/O가 아니라 남은 I/O이다.
++3. **결과를 제때 받아 간다.** `[결정]` 이 컨트롤러의 I/O 명령이 [CQ가 꽉 차서](completion-queue-full.md) CQE를 못 올린 채 있는 시간이 한 번에 T_cq를 넘지 않는다. Bus Master가 꺼져 CQE를 못 올리는 것도 같게 본다.
++4. **관리 작업이 없다.** 이 컨트롤러에 연결된 네임스페이스나 새로 만들 네임스페이스에 다음 Admin 명령이 처리 중이지 않다. 어느 컨트롤러(관리 전용 컨트롤러 포함)로 왔든 같다. **확인 필요**
++   - Namespace Management(생성, 삭제)
++   - Namespace Attachment(연결, 분리)
++   - Format NVM
++   - 네임스페이스의 속성을 바꾸는 Set Features: Namespace Write Protection Config(FID 84h)
++   - `[결정]` "처리 중"은 그 명령을 가져온 때부터 CQE를 올릴 때까지이다. 이 컨트롤러의 기다림과 조금이라도 겹치면 조건이 깨진다.
++
++`[결정]` 다른 서버 때문인지, 드라이브 내부(예: garbage collection, 전력 제한) 때문인지를 가리지 않는다. 어느 쪽이든 호스트는 잘못한 것이 없고, 원인을 컨트롤러가 정확히 가려내기 어렵기 때문이다. 같은 서버가 쓰는 다른 컨트롤러 때문에 늦어져도 같다. **확인 필요**
++
++**동작.** `[결정]`
++
++- 2초가 될 때 순서를 지킨 요청이면 중단하지 않고 계속 기다린다. 남은 I/O가 모두 끝나면 바로 3으로 가서 성공으로 완료한다.
++- 2초가 지난 뒤 조건이 깨지면 그 순간 Command Sequence Error로 중단한다. 2초 전에 깨지면 평소대로 2초에 판단한다.
++- T_pm_max가 지나도 남은 I/O가 있으면 조건과 관계없이 power state와 WH를 그대로 두고 Command Sequence Error(DNR=0)로 중단한다. **확인 필요**
++- 위 3의 전환 중에 Tail Doorbell이 오면 새 I/O이므로 조건 2가 깨진다. 처리는 [위의 규칙](#non-operational-상태로-바꿀-때)을 따른다. 2초가 이미 지났으면 바로 중단한다.
++- 남은 I/O 자체는 평소대로 처리하고 평소의 결과로 완료한다. 예: [새 예약을 걸리게 하려고 붙든 쓰기](reservation-write-wait.md#나중에-온-쓰기)가 Reservation Conflict로 끝나도 끝난 것이다.
++- 기다리는 동안의 Get Features, 다른 Admin 명령, 뒤이어 온 FID 02h는 위와 같다. 오래 기다리는 동안에도 다른 Admin 명령을 막지 않는다.
++- 전환에 걸리는 시간(EXLAT + ENLAT)에 기다리는 시간을 넣지 않는 것은 그대로이다.
++
++| 상황 (따로 적지 않으면 남은 I/O는 4 KiB Write 하나이고 조건 2~4를 지킨다) | 결과 |
++|---|---|
++| 다른 서버가 Reservation Acquire를 보내 이 Write가 붙들림. 6초에 예약이 걸려 Reservation Conflict로 끝남 | 6초에 옮기고 성공 |
++| 다른 서버가 리셋 없이 펌웨어를 활성화해 1.5초부터 3초까지 명령 처리가 멈춤. 3.1초에 Write가 끝남 | 3.1초에 옮기고 성공 |
++| 1 MiB Read가 남음 (T_small을 넘음). 2초에 아직 남음 | 2초에 Command Sequence Error |
++| 2.5초에 호스트가 새 Read를 보냄 | 2.5초에 Command Sequence Error |
++| 2초에 CQ가 꽉 차서 Write의 CQE를 못 올림 (T_cq=0) | 2초에 Command Sequence Error |
++| 1초에 관리 전용 컨트롤러로 이 컨트롤러에 연결된 네임스페이스의 Format NVM이 옴. 2초에 Write가 남음 | 2초에 Command Sequence Error |
++| 다른 서버 때문에 20초가 지나도 Write가 남음 | 20초에 Command Sequence Error |
++
++#### 절전으로 내려간 횟수
++
++**확인 필요** 제품 담당자의 관제 화면에서 집계한다고 했다. 컨트롤러가 횟수를 세어 보고해야 하는지 아직 정하지 않았다. 답을 받을 때까지 컨트롤러는 따로 세지 않으며, 호스트는 non-operational 상태로 바꾸는 Set Features(FID 02h)가 성공으로 완료된 수를 센다. [APST](autonomous-power-state.md)로 내려간 것은 이 방법으로 셀 수 없다.
++
+ ### non-operational 상태에서
+ 
+ [8.4.1]

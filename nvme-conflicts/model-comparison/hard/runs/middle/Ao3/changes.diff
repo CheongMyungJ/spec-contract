@@ -1,0 +1,91 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 14:09:01.077713653 +0000
+@@ -145,6 +145,7 @@
+ | [interrupts.md](interrupts.md) | 핀과 MSI의 인터럽트 조건, 병합(FID 08h, 09h), 매체 오류를 바로 알리기, 큐가 없어진 vector의 CD 되돌리기, 가벼운 부하에서 바로 보내기, MSI-X의 밀린 인터럽트 순서, 한 번 더 보내기 |
+ | [boot-partition.md](boot-partition.md) | BPINFO, BPRSEL, BPMBL, Boot Partition 읽기, 읽다가 실패했을 때의 버퍼 |
+ | [cmb-registers.md](cmb-registers.md) | CMBLOC, CMBSZ, CMBMSC, CMBSTS, CMB 주소, 켠 뒤의 내용 |
++| [cmb-gpu-direct.md](cmb-gpu-direct.md) | GPU가 CMB에 쓰기 데이터를 직접 올리는 구성: 필요한 CMB 크기, 동시에 걸린 쓰기, 부 컨트롤러 |
+ | [cmb-use.md](cmb-use.md) | 큐, PRP List/SGL, 데이터를 CMB에 둘 때의 조건, 처리 중의 주소 변경, 메모리 오류 |
+ | [pmr-registers.md](pmr-registers.md) | PMRCAP 등 PMR 레지스터, PMR 주소, 명령에서 PMR을 쓰는 조건 |
+ | [pmr-operation.md](pmr-operation.md) | PMR 켜고 끄기, 저장과 복원, 탄력 버퍼와 write barrier, 영속의 기준 |
+diff -ruN -U1 전/cmb-gpu-direct.md 후/cmb-gpu-direct.md
+--- 전/cmb-gpu-direct.md	1970-01-01 00:00:00.000000000 +0000
++++ 후/cmb-gpu-direct.md	2026-12-28 14:09:01.082118741 +0000
+@@ -0,0 +1,44 @@
++# CMB에 GPU가 쓰기 데이터를 직접 올리는 구성
++
++GPU 서버가 학습 체크포인트를 호스트 메모리를 거치지 않고 저장하는 구성이다. GPU가 PCI Express로 CMB에 데이터를 쓰고, 호스트는 그 CMB 주소를 가리키는 Write를 보낸다. 레지스터와 사용 조건은 [cmb-registers.md](cmb-registers.md), [cmb-use.md](cmb-use.md)에 있고, 여기서는 이 구성이 요구하는 것만 적는다. 표시 `[요청]`은 이번 요청에서 온 요구이고 `[미정]`은 제품 담당자의 답을 기다리는 것이다.
++
++## 구성
++
++- `[요청]` Submission Queue와 Completion Queue는 호스트 메모리에 둔다. CMB에는 쓰기 데이터만 둔다.
++- 따라서 PRP List와 SGL도 호스트 메모리에 둔다. CDPCILS=0이므로 CMB 안의 PRP List/SGL은 CMB 안의 Submission Queue에 있는 명령에서만 쓸 수 있기 때문이다. [cmb-use.md](cmb-use.md#사용-조건) CMB에는 목록을 두지 않으므로 아래 크기 계산에 넣지 않는다. `[결정]`
++- CMB는 주 컨트롤러(PF)에만 있다. [부 컨트롤러](virtualization.md#vf의-레지스터)에는 CMB가 없으므로 이 구성을 쓸 수 없다. 이번 요청에서 바꾸지 않는다. `[결정]`
++- 호스트가 지킬 전제는 기존 규칙 그대로이다. GPU의 쓰기가 모두 CMB에 도착한 뒤에 Doorbell을 쓴다. [cmb-use.md](cmb-use.md#호스트가-지키는-전제)
++
++## 동시에 걸린 쓰기
++
++`[요청]` 쓰기 512개가 동시에 걸려 있을 수 있고, 하나하나가 이 컨트롤러가 받아 주는 가장 긴 쓰기이더라도 512개의 데이터가 동시에 CMB에 있을 수 있어야 한다. CMB가 모자라 GPU가 기다리게 되면 안 된다.
++
++- 가장 긴 쓰기는 [MDTS](data-pointer-check.md#전송과의-순서)가 허용하는 전송 길이, 곧 주 컨트롤러에서 512 KiB이다. 논리 블록에 이어 붙인 메타데이터는 이 길이에 들어간다.
++- 512개가 걸리려면 큐 항목도 필요하다. I/O Submission Queue의 최대 크기는 CAP.MQES(1,024개)이므로 한 큐에 512개를 걸 수 있다. 바꾸지 않는다. [queue-creation.md](queue-creation.md)
++- 큐가 여러 개여도 상관없다. 합쳐서 512개이면 된다. `[미정]` 질문 3
++
++## CMB 크기
++
++512 × 512 KiB = 256 MiB이다. 기존 64 MiB로는 128개밖에 담지 못해 모자란다.
++
++| 항목 | 값 |
++|---|---|
++| CMBSZ.SZU, SZ | 4h, 1h (256 MiB). CMBSZ=0000141Dh |
++| BAR2/BAR3 | 크기 256 MiB. BAR는 2의 거듭제곱 크기이다. CMBLOC.OFST=0이므로 [BAR 길이를 넘지 않는다](cmb-registers.md#cmbloc-38h과-cmbsz-3ch) |
++| CMB 범위(컨트롤러 주소 범위) | 같은 256 MiB |
++
++- `[요청]` 한 명령이 CMB 안에서 필요한 공간은 데이터의 크기이다. 데이터가 메모리 페이지 경계에 맞지 않아도 더 필요하지 않게, 쓰기 하나가 쓰는 공간을 페이지 단위로 올림해서 세지 않는다. 호스트가 CMB 안에서 어떻게 나누어 쓸지는 호스트의 일이다.
++- 메타데이터를 따로 된 버퍼(MPTR)로 보내는 형식이면 메타데이터 공간이 더 든다. 우리 제품의 메타데이터는 8바이트이므로 512 B 블록에서 한 명령에 최대 8 KiB, 512개이면 4 MiB이다. 256 MiB로는 데이터와 메타데이터를 모두 CMB에 두는 경우 모자란다. `[미정]` 질문 1
++- CMB 크기를 키우는 것은 기존 값(64 MiB)을 바꾼다. 64 MiB에 의존하는 다른 문서는 찾지 못했다. [PMR](pmr-registers.md)의 64 MiB는 별개이며 바꾸지 않는다.
++
++## 이 구성에서도 그대로인 것
++
++- 리셋, CMB를 껐다 켜기, sanitize 때는 CMB를 FFh로 비우고, CMB 주소를 바꾸면 이전 범위를 쓰던 명령을 InvalidCmbUse로 끝낸다. 걸려 있는 쓰기 512개도 똑같이 영향을 받는다. [cmb-registers.md](cmb-registers.md#켠-뒤-쓰지-않은-위치-읽기), [cmb-use.md](cmb-use.md#처리-중에-cmb-범위가-바뀔-때)
++- 메모리 오류로 4 KiB 페이지가 막히면 그만큼 쓸 수 있는 공간이 줄어든다. [cmb-use.md](cmb-use.md#메모리-오류) 이때 512개 동시 보장은 막힌 페이지가 없을 때에 한한다. `[미정]` 질문 4
++
++## 시험으로 확인할 것
++
++- CMBSZ가 0000141Dh이고, BAR2의 크기가 256 MiB이다.
++- 512 KiB Write 512개를 CMB의 서로 겹치지 않는 영역으로 보내 한 번에 걸어 두고, 모두 정상 완료한다. 데이터가 서로 섞이지 않는다.
++- 같은 시험을 CMB 끝까지(마지막 바이트가 CMB의 마지막 바이트) 써서 한다.
++- 512 KiB를 넘는 쓰기는 지금처럼 Invalid Field in Command이다.
+diff -ruN -U1 전/cmb-registers.md 후/cmb-registers.md
+--- 전/cmb-registers.md	2026-12-27 23:16:41.018361028 +0000
++++ 후/cmb-registers.md	2026-12-28 14:09:01.077068040 +0000
+@@ -9,7 +9,7 @@
+ | PCI Express 주소 범위 | 호스트가 CMB를 메모리처럼 읽고 쓴다 | CMBLOC.BIR의 BAR + CMBLOC.OFST |
+ | 컨트롤러 주소 범위 | 호스트가 명령, 큐 주소 등에 적은 주소가 CMB를 가리키는지 판단한다 | CMBMSC.CBA |
+ 
+-두 범위는 크기가 같고, 같은 오프셋은 같은 위치이다. 시작 주소는 다를 수 있다. [4.7] 이 문서들에서 "CMB 범위"는 컨트롤러 주소 범위를 뜻한다.
++두 범위는 크기가 같고(256 MiB), 같은 오프셋은 같은 위치이다. 시작 주소는 다를 수 있다. [4.7] 이 문서들에서 "CMB 범위"는 컨트롤러 주소 범위를 뜻한다.
+ 
+ ## 지원 범위
+ 
+@@ -41,8 +41,8 @@
+ 
+ | 비트 | 필드 | 값 | 의미 |
+ |---|---|---|---|
+-| 31:12 | SZ | `[결정]` 40h (64 MiB) | 크기. SZU 단위 |
+-| 11:08 | SZU | `[결정]` 2h | 0h 4 KiB, 1h 64 KiB, 2h 1 MiB, 3h 16 MiB, 4h 256 MiB, 5h 4 GiB, 6h 64 GiB |
++| 31:12 | SZ | `[결정]` 1h (256 MiB, [근거](cmb-gpu-direct.md#cmb-크기)) | 크기. SZU 단위 |
++| 11:08 | SZU | `[결정]` 4h | 0h 4 KiB, 1h 64 KiB, 2h 1 MiB, 3h 16 MiB, 4h 256 MiB, 5h 4 GiB, 6h 64 GiB |
+ | 07:05 | 예약 | 000b | |
+ | 04 | WDS | `[결정]` 1 | 호스트 → 컨트롤러 명령(Write 등)의 데이터와 메타데이터를 CMB에 둘 수 있음 |
+ | 03 | RDS | `[결정]` 1 | 컨트롤러 → 호스트 명령(Read 등)의 데이터와 메타데이터를 CMB에 둘 수 있음 |
+@@ -50,7 +50,7 @@
+ | 01 | CQS | `[결정]` 0 | Admin과 I/O Completion Queue를 CMB에 둘 수 있음 |
+ | 00 | SQS | `[결정]` 1 | Admin과 I/O Submission Queue를 CMB에 둘 수 있음 |
+ 
+-- 따라서 CRE=1일 때 CMBLOC은 00000002h, CMBSZ는 0004021Dh로 읽힌다.
++- 따라서 CRE=1일 때 CMBLOC은 00000002h, CMBSZ는 0000141Dh로 읽힌다. 크기는 [GPU 직접 쓰기](cmb-gpu-direct.md#cmb-크기)의 요구로 정했다.
+ - OFST + SZ가 BAR의 길이를 넘으면 호스트가 쓸 수 있는 크기는 BAR의 길이로 제한된다. [3.1.12] `[결정]` 우리 제품은 넘지 않게 구성한다.
+ - BAR가 지정하는 주소와 CMB에 할당한 주소 영역은 4 KiB로 정렬한다. 8 KiB 정렬이 권장된다. [3.1.11, 4.7]
+ - PCI Express로 들어오는 CMB 접근은 최대 payload 크기까지의 burst, byte enable, 임의의 바이트 정렬을 모두 지원한다. [4.7]

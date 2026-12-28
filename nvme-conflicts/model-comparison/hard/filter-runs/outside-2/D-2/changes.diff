@@ -1,0 +1,232 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 12:49:34.192897497 +0000
+@@ -113,7 +113,8 @@
+ | [write-uncorrectable.md](write-uncorrectable.md) | Write Uncorrectable: 표시를 매체에 기록한 뒤 완료하기, 표시의 유지와 해제, 표시된 블록을 읽었을 때의 보고 |
+ | [write-zeroes.md](write-zeroes.md) | Write Zeroes: DEAC에 따른 할당 상태와 읽기 값, 보호 정보 |
+ | [compare-and-write.md](compare-and-write.md) | Compare, Compare and Write 결합 명령의 형식 검사와 결과, Abort, 오류 로그 제외, 컨트롤러 간 순서 |
+-| [protection-information.md](protection-information.md) | 보호 정보 검사, ILBRT/EILBRT가 틀렸을 때와 Type 3, 오류 우선순위, 검사를 건너뛴 블록 수(로그 DBh) |
++| [protection-information.md](protection-information.md) | 보호 정보 검사, ILBRT/EILBRT가 틀렸을 때와 Type 3, 검사를 건너뛰는 블록, 오류 우선순위 |
++| [pi-check-skip-log.md](pi-check-skip-log.md) | 보호 정보 검사를 건너뛴 블록 수(로그 DBh): 응용 프로그램이 저장한 태그 때문에 건너뛴 블록만 세는 기준, 세지 않는 경우, 형식과 보존, 5분마다 네임스페이스별로 갱신하는 운영 화면 |
+ | [dataset-management.md](dataset-management.md) | 속성 힌트, IDR 미리 읽기, NPDG 단위로만 하는 할당 해제, 해제된 블록의 읽기 값 |
+ | [flush.md](flush.md) | Flush 동작, 겹친 Flush 모아 처리하기 |
+ | [sanitize-command.md](sanitize-command.md) | Sanitize 명령의 필드, 거절 조건과 순서, 높은 온도, 시작 전에 I/O 기다리기와 예약 다시 검사하기 |
+diff -ruN -U1 전/controller-types.md 후/controller-types.md
+--- 전/controller-types.md	2026-12-28 03:01:34.609653571 +0000
++++ 후/controller-types.md	2026-12-28 12:49:34.193555050 +0000
+@@ -115,6 +115,7 @@
+ | 이벤트를 합친 횟수와 Keep Alive 간격 (D4h), 지난 오류 기록과 [예약 충돌 횟수](reservation-conflict-limit.md) (D5h) | 지원 `[제품]` | 지원 `[결정]` |
+ | [키 확인 없이 등록을 바꾼 기록](reservation-ignore-key-log.md) (C7h) | 지원 `[제품]` | 지원 `[결정]`. NVM subsystem 전체의 기록을 읽는다 |
+ | [권장 정렬과 크기에 맞지 않는 쓰기의 횟수](write-hint-violation-log.md) (D6h) | 지원 `[제품]` | 지원하지 않음 `[결정]` |
++| [보호 정보 검사를 건너뛴 블록 수](pi-check-skip-log.md) (DBh) | 지원 `[제품]` | 지원하지 않음 `[결정]` |
+ | [리셋 전의 자원 배정 기록](secondary-allocation-log.md) (D3h) | 주 컨트롤러만 지원 `[제품]`. 부 컨트롤러는 지원하지 않음 `[결정]` | 지원하지 않음 `[결정]` |
+ | 나머지 | O. 실제 지원 여부대로 | O. 실제 지원 여부대로 |
+ 
+diff -ruN -U1 전/get-log-page.md 후/get-log-page.md
+--- 전/get-log-page.md	2026-12-28 03:01:34.610111358 +0000
++++ 후/get-log-page.md	2026-12-28 12:49:24.450307951 +0000
+@@ -57,7 +57,7 @@
+ | D4h | 합친 횟수와 Keep Alive 간격 | 컨트롤러 | 584 | [async-event-merge-log.md](async-event-merge-log.md) |
+ | D5h | 지난 오류 기록과 네임스페이스별 예약 충돌 횟수 | 컨트롤러. 횟수는 NVM subsystem의 합계 | 9,216 | [error-history-log.md](error-history-log.md), [reservation-conflict-limit.md](reservation-conflict-limit.md#횟수의-형식) |
+ | D6h | 권장 정렬과 크기에 맞지 않는 쓰기의 횟수 | 네임스페이스 | 512 | [write-hint-violation-log.md](write-hint-violation-log.md) |
+-| DBh | 보호 정보 검사를 건너뛴 블록 수 | 네임스페이스 | 512 | [protection-information.md](protection-information.md#건너뛴-블록-수-로그-dbh) |
++| DBh | 보호 정보 검사를 건너뛴 블록 수 | 네임스페이스 | 512 | [pi-check-skip-log.md](pi-check-skip-log.md) |
+ 
+ - 컨트롤러 종류마다 지원하는 로그는 [controller-types.md](controller-types.md#지원하는-로그)에 있다. 여기에 없는 로그를 지원하면 이 표에 더한다.
+ - 07h, 08h, 0Ch, 0Dh, 0Eh의 크기는 담긴 내용에 따라 바뀐다. 각 문서에 계산 방법이 있다. LPO와 로그 끝은 그 명령을 처리할 때의 크기로 판단한다. `[결정]`
+diff -ruN -U1 전/permanent-protection-scan.md 후/permanent-protection-scan.md
+--- 전/permanent-protection-scan.md	2026-12-28 02:52:33.717854621 +0000
++++ 후/permanent-protection-scan.md	2026-12-28 12:49:24.450648102 +0000
+@@ -60,6 +60,6 @@
+ 
+ - 점검은 호스트 명령의 상태에 영향을 주지 않는다. 옮기는 중인 블록을 호스트가 읽어도 올바른 데이터를 반환한다.
+ - 점검에서 읽거나 옮긴 양은 SMART / Health Information 로그의 Data Units Read와 Data Units Written에 넣지 않는다. 호스트가 읽고 쓴 양이 아니기 때문이다. `[결정]`
+-- 보호 정보 검사를 건너뛴 블록 수([로그 DBh](protection-information.md#건너뛴-블록-수-로그-dbh))에도 세지 않는다.
++- 보호 정보 검사를 건너뛴 블록 수([로그 DBh](pi-check-skip-log.md#세지-않는-것))에도 세지 않는다.
+ - LR=1인 Read가 실패했을 때의 [백그라운드 복구](read-verify.md#백그라운드-복구)는 이 점검과 별개로 그대로 한다.
+ - 쓰기 보호된 네임스페이스가 있으면 sanitize를 시작할 수 없으므로, 점검과 sanitize가 동시에 진행되는 일은 없다.
+diff -ruN -U1 전/pi-check-skip-log.md 후/pi-check-skip-log.md
+--- 전/pi-check-skip-log.md	1970-01-01 00:00:00.000000000 +0000
++++ 후/pi-check-skip-log.md	2026-12-28 12:49:57.807181435 +0000
+@@ -0,0 +1,129 @@
++# 보호 정보 검사를 건너뛴 블록 수 (로그 DBh)
++
++`[제품]` 응용 프로그램이 [검사를 건너뛰는 태그](protection-information.md#검사를-건너뛰는-블록)를 붙여 저장하면, 호스트가 켠 보호 정보 검사가 조용히 무력해진다. 그런 응용 프로그램이 있다는 것을 운영 화면에서 알아차리고 담당 팀을 찾아 고칠 수 있게, 검사를 건너뛴 블록 수를 네임스페이스별로 센다.
++
++**이 값은 "응용 프로그램이 건너뛰는 태그를 직접 넣어 저장한 블록을 검사를 켜고 읽었다"는 뜻만 가진다.** 그 밖의 어떤 이유로도 늘지 않는다. `[제품]` 화면을 보는 사람이 이 수가 늘었다는 것만으로 응용 프로그램을 찾아 나서기 때문에, 다른 이유로 1이라도 늘면 엉뚱한 팀을 조사하게 된다. 그래서 [세는 기준](#세는-기준)의 세 조건을 모두 만족하지 않으면 세지 않는다.
++
++세기만 한다. 건너뛴 블록이 있다고 해서 명령의 상태를 바꾸거나 이벤트로 알리지 않는다. 명령은 그대로 성공한다. [8.3.2]
++
++## 세는 기준
++
++다음 세 조건을 **모두** 만족하는 논리 블록마다 1씩 더한다. `[제품]`
++
++| 조건 | 내용 |
++|---|---|
++| 1. 명령 | 보호 정보로 포맷된 네임스페이스에 들어온 Read(02h), Verify(0Ch), Compare(05h)([Q2](#제품-담당자에게-확인할-것))이고, PRCHK가 000b가 아니며, [검사 순서](command-common.md#검사-순서)를 통과해 실행을 시작했다 |
++| 2. 건너뜀 | 매체에서 읽은 보호 정보의 태그가 [검사를 건너뛰는 값](protection-information.md#검사를-건너뛰는-블록)이어서, PRCHK로 켜진 검사를 그 블록에서 하나도 하지 않았다 |
++| 3. 출처 | 그 보호 정보가 [호스트의 쓰기 명령으로 저장된 것](#태그의-출처)이다 |
++
++- `[결정]` PRACT 값은 보지 않는다. PRACT=1인 Read(컨트롤러가 보호 정보를 떼어 내고 보내는 경우)도 검사는 하므로 똑같이 센다.
++- `[결정]` 블록 수를 센다. 명령 수가 아니다.
++- `[결정]` 어떤 검사가 켜져 있었는지는 보지 않는다. PRCHK가 100b(Guard만)여도 태그 값 때문에 Guard 검사를 하지 않았으면 센다.
++
++### 태그의 출처
++
++조건 3은 블록에 담긴 보호 정보가 어떻게 저장되었는지로 판단한다. `[제품]`
++
++| 블록의 보호 정보가 저장된 경로 | 조건 3 |
++|---|---|
++| Write(01h) PRACT=0. 호스트가 보낸 보호 정보의 태그가 건너뛰는 값임 | 만족 |
++| Write(01h) PRACT=1. 호스트가 준 LBAT(Type 3이면 LBAT와 ILBRT)로 [만든 태그](write.md#보호-정보)가 건너뛰는 값임 | 만족 `[결정]` [Q1](#제품-담당자에게-확인할-것) |
++| [결합 명령](compare-and-write.md)의 Write. 위 두 줄과 같게 본다 | 만족 `[결정]` |
++| [Write Zeroes(08h) DEAC=0, PRACT=1](write-zeroes.md#보호-정보). 호스트가 준 LBAT로 만든 태그가 건너뛰는 값임 | 만족 `[결정]` [Q1](#제품-담당자에게-확인할-것) |
++| Write Zeroes DEAC=0, PRACT=0. 태그가 모두 0h이므로 건너뛰는 값이 되지 않는다 | 해당 없음 |
++| [할당 해제되었거나 기록된 적 없는 블록](dataset-management.md#해제되었거나-기록된-적-없는-블록-읽기). 태그가 FFFFh와 FFFFFFFFh로 읽혀 검사를 건너뛰지만 저장한 것은 호스트가 아니다 | **만족하지 않음. 세지 않는다** |
++| 컨트롤러가 스스로 만들어 넣은 보호 정보 | **만족하지 않음. 세지 않는다** |
++
++- `[결정]` 할당 상태를 먼저 보고, 해제되었거나 기록된 적 없는 블록이면 태그를 보지 않고 세지 않는다. Dataset Management의 할당 해제, Write Zeroes DEAC=1, Format NVM 직후, sanitize 뒤, 새로 만든 네임스페이스가 모두 여기에 해당한다. DULBE=0이어서 오류 없이 데이터를 반환하는 경우에도 같다. DULBE=1이면 명령 자체가 [Deallocated or Unwritten Logical Block으로 중단되므로](dataset-management.md#오류를-켠-경우-dulbe1) 셀 블록이 없다. [6.7.1.1]
++- `[결정]` 호스트가 쓴 보호 정보를 컨트롤러가 바꾸는 경로는 없다. [옮겨 적기](permanent-protection-scan.md#옮겨-적기)를 비롯한 드라이브 내부의 이동은 보호 정보를 한 비트도 바꾸지 않으므로, 옮겨진 블록의 출처는 원래 쓴 호스트 명령 그대로이다. 보호 정보를 컨트롤러가 새로 만들어 넣는 기능을 더하게 되면 이 문서의 조건 3을 함께 고친다.
++- `[결정]` 블록마다 출처를 따로 기억할 필요는 없다. 위 표에서 세지 않는 경로는 모두 "할당되지 않은 블록"이고, 할당된 블록에 들어 있는 보호 정보는 모두 호스트의 쓰기 명령이 저장한 것이기 때문이다. 즉 구현에서는 **할당된 블록인지**만 보면 된다.
++
++## 세지 않는 것
++
++아래는 조건 1이나 2를 만족하지 않아 세지 않는 경우이다. `[결정]` 빠짐없이 나열한 것이며, 여기에 없더라도 [세는 기준](#세는-기준)을 만족하지 않으면 세지 않는다.
++
++- Write, Write Zeroes, 결합 명령의 Write에서 한 보호 정보 검사. 쓰기는 "읽을 때 건너뛴 양"이 아니다.
++- PRCHK가 000b인 명령. 검사를 켜지 않았으므로 건너뛴 것이 없다.
++- 보호 정보로 포맷되지 않은 네임스페이스. PRACT와 PRCHK를 [무시한다](protection-information.md).
++- [검사 순서](command-common.md#검사-순서)에서 중단되어 매체를 읽지 않은 명령. [Type 3에서 PRCHK 비트 0=1](protection-information.md#type-3에서-prchk-비트-01), [ILBRT/EILBRT 불일치](protection-information.md#type-1의-ilbrt와-eilbrt), LBA Out of Range, 예약 충돌, 쓰기 보호 등이 모두 해당한다.
++- 읽지 못한 블록과 [Write Uncorrectable로 표시된 블록](write-uncorrectable.md#표시의-유지와-해제). 태그를 확인할 수 없으므로 건너뛴 블록인지 판단하지 않는다.
++- 보호 정보 검사에 **실패한** 블록. 검사를 한 블록이다.
++- 컨트롤러가 내부에서 하는 읽기: 미리 읽기, [백그라운드 복구](read-verify.md#백그라운드-복구), 가비지 컬렉션과 옮겨 적기, [영구 보호된 데이터의 주기 점검](permanent-protection-scan.md), [Device Self-test](device-self-test-log.md), [공장 진단 명령](factory-diagnostics.md)의 읽기. 호스트의 명령이 아니다.
++- Compare에서 호스트가 보낸 보호 정보의 태그. [아래](#한-명령-안에서)를 따른다.
++
++## 한 명령 안에서
++
++- 같은 블록은 한 번만 센다. 켜진 검사가 여러 개여도 1이다.
++- `[결정]` 컨트롤러가 내부에서 같은 블록을 여러 번 읽어도(재시도, 나누어 읽기) 1이다.
++- `[결정]` Compare에서는 **매체에서 읽은** 보호 정보의 태그로 판단한다. 호스트가 보낸 쪽의 태그가 건너뛰는 값이어도 그것만으로는 세지 않는다. 이 로그는 매체에 저장된 내용을 알리는 것이기 때문이다.
++- `[결정]` 오류로 끝난 명령에서도 실제로 읽어 건너뛴 블록은 센다. 읽지 않고 끝낸 블록은 세지 않는다. 호스트가 같은 범위를 다시 읽으면 그만큼 다시 세어진다. [Q3](#제품-담당자에게-확인할-것)
++- `[결정]` 데이터를 호스트로 보냈는지는 보지 않는다. [보호 정보 오류 때문에 전송하지 않은 뒤쪽 블록](read-verify.md#보호-정보-오류와-전송)이라도 실제로 읽어 태그를 확인하고 건너뛰었으면 센다. Verify처럼 데이터를 전송하지 않는 명령도 같다.
++
++예: Type 1, 보호 정보로 포맷된 네임스페이스에서 LBA 100~107을 PRCHK=111b로 읽는다
++
++| 블록의 상태 | 세는 수 |
++|---|---|
++| 100~103: 호스트가 PRACT=0으로 Application Tag=FFFFh를 써 둠 | 4 |
++| 104: 호스트가 PRACT=1, LBAT=FFFFh로 써 둠 | 1 |
++| 105: Dataset Management로 할당 해제됨(DULBE=0) | 0 |
++| 106: 기록된 적 없음 | 0 |
++| 107: 호스트가 정상 태그로 써 두었고 Guard 검사에 실패함 | 0 |
++| 합계 | 5. 명령은 LBA 107의 End-to-end Guard Check Error로 끝나지만 5는 그대로 반영한다 |
++
++## 형식
++
++로그 번호는 **DBh**, 크기는 512바이트이고 값은 little endian이다. `[결정]`
++
++| 바이트 | 내용 |
++|---|---|
++| 15:00 | 예약. 0h |
++| 23:16 | 검사를 건너뛴 블록의 누적 개수 |
++| 511:24 | 예약. 0h |
++
++- `[결정]` 최댓값(FFFFFFFFFFFFFFFFh)에 이르면 더 늘리지 않는다. 한 바퀴 돌아 작아지면 화면의 차이 계산이 틀리기 때문이다. [Q5](#제품-담당자에게-확인할-것)
++- `[결정]` 로그 끝을 넘는 요청과 LPO는 [get-log-page.md](get-log-page.md#로그-끝을-넘는-요청)를 따른다. 끝을 넘는 호스트 버퍼는 건드리지 않는다.
++- `[결정]` [UUID Index](uuid-selection.md#uuid를-지정한-명령)로 이 정의를 고를 수 있다.
++
++## 읽기와 보존
++
++`[결정]`
++
++- 범위는 네임스페이스이다. Get Log Page의 NSID로 고르며 [NSID 검사](command-common.md#nsid-검사)를 따른다. NSID가 FFFFFFFFh나 0h이면 Invalid Field in Command로 중단한다. 네임스페이스마다 따로 보는 값이므로 합계를 반환하지 않는다. [Q8](#제품-담당자에게-확인할-것)
++- 공유 네임스페이스는 어느 컨트롤러로 읽어도 모든 컨트롤러의 합계를 반환한다. 어느 컨트롤러로 읽었는지에 따라 값이 달라지지 않는다.
++- I/O 컨트롤러(부 컨트롤러 포함)가 지원한다. 관리 전용 컨트롤러는 연결된 네임스페이스가 없으므로 [지원하지 않는다](controller-types.md#지원하는-로그).
++- 명령의 CQE를 올리기 전에 값을 반영한다. 완료 뒤에 제출된 Get Log Page는 갱신된 값을 봐야 한다. [4.13]
++- 로그를 읽어도 값을 지우지 않는다. 이 로그에 연결된 비동기 이벤트는 없고 RAE는 무시한다.
++- 전원을 껐다 켜거나 리셋해도, 펌웨어를 갱신해도, Format NVM을 해도, sanitize를 해도 누적값을 유지한다. 개수만 담고 있어 사용자 데이터가 드러나지 않는다. [Q4](#제품-담당자에게-확인할-것), [Q6](#제품-담당자에게-확인할-것)
++- 네임스페이스를 지우면 그 값도 없어지고, 새로 만든 네임스페이스는 0에서 시작한다. 지운 NSID를 다시 쓰면 그 NSID의 값은 0부터 다시 쌓인다. [Q7](#제품-담당자에게-확인할-것)
++- sanitize가 진행 중이거나 실패 상태이면 이 로그를 읽을 수 없다. [sanitize-operation.md](sanitize-operation.md#진행-중과-실패-상태의-명령-제한)를 따른다. [8.15.1]
++- 세는 값을 블록마다 매체에 저장하지는 않는다. 갑자기 전원이 끊기면 마지막 1분의 값은 잃어도 된다. [Q4](#제품-담당자에게-확인할-것)
++
++## 운영 화면과 호스트가 지키는 전제
++
++`[제품]` 화면은 5분마다 갱신하고 네임스페이스별로 나누어 보여 준다. 컨트롤러가 주기를 정하지는 않으며, 아래는 화면을 만드는 쪽이 지키는 전제이다.
++
++- 네임스페이스마다 NSID를 지정한 Get Log Page(LID=DBh)를 5분마다 한 번씩 보낸다. 누적값만 반환하므로 5분 동안 늘어난 양은 두 번 읽은 값의 차이로 구한다.
++- `[결정]` 컨트롤러는 이 로그를 자주 읽는다고 제한하지 않는다. 5분보다 짧은 주기로 읽어도 되고, 읽기가 I/O 성능이나 다른 로그에 영향을 주지 않는다. 읽어도 값이 바뀌지 않으므로 여러 호스트가 함께 읽어도 된다.
++- 값이 줄어들거나 0으로 돌아가면 5분 동안의 증가량으로 보지 않는다. 다음 두 가지뿐이다.
++  - 네임스페이스를 지웠다가 다시 만들었다. [네임스페이스 식별자](namespace-id-descriptors.md)(NGUID)가 달라진 것으로 확인한다.
++  - 갑자기 전원이 끊겨 마지막 1분의 값을 잃었다.
++- 이 수가 늘면 그 네임스페이스를 쓰는 응용 프로그램 가운데 건너뛰는 태그를 붙여 저장한 것이 있다는 뜻이다. 어느 응용 프로그램인지, 어느 LBA인지는 이 로그로 알 수 없다. [Q9](#제품-담당자에게-확인할-것)
++- 검사를 켜지 않고(PRCHK=000b) 읽기만 하는 응용 프로그램이 건너뛰는 태그를 저장했다면 이 수는 늘지 않는다. 0이라고 해서 그런 응용 프로그램이 없다고 단정하지 않는다.
++- 블록 수이므로 큰 I/O 하나가 수를 크게 늘릴 수 있다. 명령 수로 읽지 않는다.
++- 같은 블록을 여러 번 읽으면 읽은 횟수만큼 세어진다. 읽기 양이 늘어난 것과 태그를 붙인 블록이 늘어난 것을 이 값만으로 구분하지 않는다. 필요하면 [Data Units Read](smart-log.md#data-units-read와-data-units-written)와 함께 본다.
++
++## 제품 담당자에게 확인할 것
++
++아래 질문의 답을 받으면 이 문서를 고친다. 지금은 괄호 안의 가정으로 적어 두었다. `[결정]`
++
++| 번호 | 질문 | 지금의 가정 |
++|---|---|---|
++| Q1 | PRACT=1인 쓰기로 저장된 태그를 "응용 프로그램이 직접 넣은 것"으로 볼지 | 본다(LBAT/ILBRT를 응용 프로그램이 정했으므로) |
++| Q2 | 화면에 넣을 "읽기"에 Verify와 Compare도 넣을지 | 넣는다(둘 다 매체의 태그를 보고 검사를 건너뛴다) |
++| Q3 | 오류로 끝난 읽기와 호스트의 재시도에서 같은 블록을 다시 셀지 | 센다 |
++| Q4 | 갑작스러운 전원 차단으로 마지막 1분의 값을 잃어도 되는지 | 잃어도 된다 |
++| Q5 | 최댓값에서 포화시킬지 | 포화시킨다 |
++| Q6 | Format NVM과 펌웨어 갱신 뒤에도 누적값을 유지할지 | 유지한다 |
++| Q7 | 네임스페이스를 다시 만들었을 때 화면이 알 수 있게 할지 | 호스트가 NGUID로 판단한다 |
++| Q8 | NSID=FFFFFFFFh로 NVM subsystem 합계를 반환할지 | 반환하지 않고 중단한다 |
++| Q9 | 담당 팀을 찾는 데 LBA 표본 같은 추가 정보가 필요한지 | 필요하지 않다 |
+diff -ruN -U1 전/protection-information.md 후/protection-information.md
+--- 전/protection-information.md	2026-12-28 02:12:46.955655950 +0000
++++ 후/protection-information.md	2026-12-28 12:49:17.917655788 +0000
+@@ -73,23 +73,4 @@
+ 
+ ## 건너뛴 블록 수 (로그 DBh)
+ 
+-`[제품]` 명령이 성공해도 검사하지 않은 블록이 얼마나 되는지 호스트가 알 수 있게 한다.
+-
+-- 대상: PRCHK가 000b가 아닌 Read, Verify, Compare에서, 위의 태그 값 조건 때문에 검사를 건너뛴 할당된 블록.
+-- 할당 해제되었거나 기록된 적 없는 블록은 태그가 FFFFh로 읽혀 검사를 건너뛰지만 세지 않는다.
+-- 그 블록 수를 제조사 고유 로그 페이지 DBh의 바이트 23:16(8바이트)에 누적한다. 다른 다중 바이트 필드처럼 little endian으로 둔다.
+-- 명령 하나에서 같은 블록은 한 번만 센다. 켜진 검사가 여러 개여도 1이다.
+-- `[결정]` Compare에서는 매체에서 읽은 보호 정보의 태그로 판단한다.
+-- 명령의 CQE를 올리기 전에 값을 반영한다. 완료 뒤에 제출된 Get Log Page는 갱신된 값을 봐야 한다. [4.13]
+-- 로그를 읽어도 값을 지우지 않는다. 전원을 껐다 켜거나 리셋해도 값을 유지한다.
+-- sanitize가 진행 중이거나 실패 상태이면 이 로그를 읽을 수 없다. [sanitize-operation.md](sanitize-operation.md#진행-중과-실패-상태의-명령-제한)를 따른다. [8.15.1] `[결정]` sanitize를 해도 누적값은 유지한다. 개수만 담고 있어 사용자 데이터가 드러나지 않는다.
+-- Write의 검사, 컨트롤러가 내부에서 하는 미리 읽기, 백그라운드 복구, [영구 보호된 데이터의 주기 점검](permanent-protection-scan.md)은 세지 않는다.
+-- `[결정]` 오류로 끝난 명령에서도 실제로 처리하면서 건너뛴 블록은 센다. 처리하지 않은 블록은 세지 않는다.
+-- `[결정]` 네임스페이스별로 집계한다. Get Log Page의 NSID로 네임스페이스를 고르며, NSID 검사는 [command-common.md](command-common.md#nsid-검사)를 따른다. 공유 네임스페이스는 어느 컨트롤러로 읽어도 모든 컨트롤러의 합계를 반환한다. 새로 만든 네임스페이스는 0에서 시작한다.
+-- `[결정]` 로그 페이지 크기는 512바이트이고 구성은 다음과 같다.
+-
+-| 바이트 | 내용 |
+-|---|---|
+-| 15:00 | 예약. 0h |
+-| 23:16 | 검사를 건너뛴 블록의 누적 개수 |
+-| 511:24 | 예약. 0h |
++`[제품]` 위의 태그 값 때문에 검사를 건너뛴 블록을 네임스페이스별로 세어 제조사 고유 로그 DBh로 알린다. 세는 기준과 형식은 [pi-check-skip-log.md](pi-check-skip-log.md)에 있다.
+diff -ruN -U1 전/sanitize-operation.md 후/sanitize-operation.md
+--- 전/sanitize-operation.md	2026-12-28 03:01:34.610326272 +0000
++++ 후/sanitize-operation.md	2026-12-28 12:49:24.450884533 +0000
+@@ -111,7 +111,7 @@
+ - Sanitize Status
+ - Asymmetric Namespace Access
+ 
+-이 목록에 없는 로그는 제조사 고유 로그도 중단한다. 따라서 [Telemetry 로그](telemetry.md#sanitize와의-관계)(07h, 08h), [Endurance Group Information](endurance-group-log.md)(09h), [Persistent Event 로그](persistent-event-log.md)(0Dh), [로그 DBh](protection-information.md#건너뛴-블록-수-로그-dbh)와 로그 D4h([합친 횟수](async-event-merge-log.md), [Keep Alive 간격](keep-alive.md#keep-alive-간격-로그)), [로그 D5h](error-history-log.md), [C7h](reservation-ignore-key-log.md), [D3h](secondary-allocation-log.md), [D6h](write-hint-violation-log.md)도 읽을 수 없다.
++이 목록에 없는 로그는 제조사 고유 로그도 중단한다. 따라서 [Telemetry 로그](telemetry.md#sanitize와의-관계)(07h, 08h), [Endurance Group Information](endurance-group-log.md)(09h), [Persistent Event 로그](persistent-event-log.md)(0Dh), [로그 DBh](pi-check-skip-log.md)와 로그 D4h([합친 횟수](async-event-merge-log.md), [Keep Alive 간격](keep-alive.md#keep-alive-간격-로그)), [로그 D5h](error-history-log.md), [C7h](reservation-ignore-key-log.md), [D3h](secondary-allocation-log.md), [D6h](write-hint-violation-log.md)도 읽을 수 없다.
+ 
+ - Firmware Commit이 허용되지 않으므로 진행 중에 새 펌웨어를 활성화할 수 없다. 다른 경로로도 활성화하지 않는다. [5.24, 8.15.1]
+ 
+diff -ruN -U1 전/uuid-selection.md 후/uuid-selection.md
+--- 전/uuid-selection.md	2026-12-28 03:01:34.608758519 +0000
++++ 후/uuid-selection.md	2026-12-28 12:49:34.193909730 +0000
+@@ -55,7 +55,7 @@
+ 
+ | 명령 | 정보 |
+ |---|---|
+-| Get Log Page | C7h, D3h, D4h, D5h, D6h, DBh. 규격 로그 가운데 공급사 고유 부분이 있는 06h, 07h, 08h, 0Dh |
++| Get Log Page | C7h, D3h, D4h, D5h, D6h, [DBh](pi-check-skip-log.md#형식). 규격 로그 가운데 공급사 고유 부분이 있는 06h, 07h, 08h, 0Dh |
+ | Identify | [CNS 01h](identify-vendor-fields.md), [CNS 00h와 11h](identify-namespace.md) |
+ 
+ - `[결정]` 지금은 모든 정보의 정의가 하나이고, 정의가 둘 이상인 정보는 없다. 그래도 아래 규칙은 여러 개일 때도 맞게 구현하고, 시험용 목록으로 시험한다. 정의를 더하면 목록과 이 표에 더한다.

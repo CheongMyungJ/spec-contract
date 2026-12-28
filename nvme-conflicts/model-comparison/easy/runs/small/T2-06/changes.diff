@@ -1,0 +1,140 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 11:27:08.504478871 +0000
+@@ -20,7 +20,7 @@
+ | [power-limits.md](power-limits.md) | 슬롯 전력 한도(CSPLV, CSPLS)에 맞춰 실제 전력 낮추기, 한도가 너무 낮을 때의 I/O 중단, 절전에서 깨어난 뒤 50 ms의 60% 한도와 컨트롤러끼리 나누기 |
+ | [autonomous-power-state.md](autonomous-power-state.md) | 자율 전원 상태 전환(APST, FID 0Ch)의 전환 표, 유휴 시간 재기, 설정을 바꾼 뒤 다시 재기 |
+ | [controller-id.md](controller-id.md) | 컨트롤러 번호(CNTLID)에 포트와 Function 번호 넣기 |
+-| [virtualization.md](virtualization.md) | SR-IOV와 주 컨트롤러, 큐와 vector의 배정(큐는 4개씩), Virtualization Management 명령, 부 컨트롤러의 Online과 Offline, 치명적 오류가 나도 자원을 빼지 않기 |
++| [virtualization.md](virtualization.md) | SR-IOV와 주 컨트롤러, 큐와 vector의 배정(VQ는 요청한 수 그대로, 확인 필요 질문 포함), Virtualization Management 명령, 부 컨트롤러의 Online과 Offline, 치명적 오류가 나도 자원을 빼지 않기 |
+ | [secondary-controllers.md](secondary-controllers.md) | 부 컨트롤러의 최대 전송 크기(256 KiB), 지원하지 않는 명령과 기능, Sanitize |
+ | [secondary-offline.md](secondary-offline.md) | 하이퍼바이저가 부 컨트롤러를 Offline으로 내릴 때 가져온 쓰기를 매체에 기록하기, 저장된 Feature 값 지우기, 다른 이유로 Offline이 될 때와의 차이 |
+ | [secondary-write-share.md](secondary-write-share.md) | 부 컨트롤러 사이의 쓰기 처리량을 큐 자원 수에 비례해 나누기 |
+diff -ruN -U1 전/secondary-allocation-log.md 후/secondary-allocation-log.md
+--- 전/secondary-allocation-log.md	2026-12-28 02:40:34.683887068 +0000
++++ 후/secondary-allocation-log.md	2026-12-28 11:27:05.336478683 +0000
+@@ -44,7 +44,7 @@
+ | 07 | 리셋의 종류. 1h Controller Reset, 2h Function Level Reset, 3h Conventional Reset, 4h NVM Subsystem Reset |
+ | 15:08 | 리셋이 시작된 시각. 주 컨트롤러의 시각을 [고유 로그의 시각 형식](timestamp.md#우리-고유-로그에-남기는-시각)으로 적는다. 리셋이 시각을 바꾸기 전의 값이다 |
+ 
+-- 수는 요청한 수가 아니라 [실제로 배정된 수](virtualization.md#큐-자원을-4개씩-배정하기)이다. `[결정]`
++- 수는 [실제로 배정된 수](virtualization.md#큐-자원을-요청한-수만큼-배정하기)이다. VQ는 요청한 수와 같다. `[결정]`
+ 
+ ## 읽기와 보존
+ 
+@@ -71,5 +71,5 @@
+ `[결정]`
+ 
+ - 리셋 뒤에 로그를 읽고 나서 부 컨트롤러를 켠다. Online이 되면 그 기록이 없어진다.
+-- 되살릴 때는 VQ 수가 4의 배수인 부 컨트롤러부터 배정하고, 아닌 것을 나중에 배정한다. 4의 배수가 아닌 수를 먼저 요청하면 4의 배수로 올라가 다른 부 컨트롤러의 몫이 모자랄 수 있다.
++- 되살릴 때는 기록된 VQ와 VI 수를 그대로 요청한다. 수가 4의 배수로 올라가는 일은 없다. [큐 배정](virtualization.md#큐-자원을-요청한-수만큼-배정하기)을 따른다.
+ - 배정할 때마다 CQE Dword 0의 실제 수를 확인한다.
+diff -ruN -U1 전/secondary-write-share.md 후/secondary-write-share.md
+--- 전/secondary-write-share.md	2026-12-28 02:40:59.915808357 +0000
++++ 후/secondary-write-share.md	2026-12-28 11:27:03.856478595 +0000
+@@ -5,7 +5,7 @@
+ ## 비율
+ 
+ - `[제품]` 가중치는 **배정받은 VQ Resource 수 − 1**이다. 하나는 Admin 큐 몫이다.
+-- `[제품]` 배정받은 수는 요청한 수가 아니라 [실제로 배정된 수](virtualization.md#큐-자원을-4개씩-배정하기)이다. Secondary Controller List의 NVQ와 같다. `[결정]` 호스트가 실제로 만든 I/O 큐의 수와 큐의 우선순위는 보지 않는다.
++- `[제품]` 배정받은 수는 [실제로 배정된 수](virtualization.md#큐-자원을-요청한-수만큼-배정하기)이다. VQ는 요청한 수와 같다. Secondary Controller List의 NVQ와 같다. `[결정]` 호스트가 실제로 만든 I/O 큐의 수와 큐의 우선순위는 보지 않는다.
+ - Online이려면 VQ Resource가 둘 이상이어야 하므로 가중치는 언제나 1 이상이다.
+ 
+ 예: 셋 모두 쓰기가 계속 밀려 있음
+diff -ruN -U1 전/virtualization.md 후/virtualization.md
+--- 전/virtualization.md	2026-12-28 02:40:59.915395646 +0000
++++ 후/virtualization.md	2026-12-28 11:27:00.215737743 +0000
+@@ -49,35 +49,37 @@
+ | 주 컨트롤러마다의 Flexible 전체(VQFRT, VIFRT) | 각각 288. 32개에 모두 최대로 줄 수 있다 |
+ | 주 컨트롤러의 Private(VQPRT, VIPRT) | 하드웨어가 지원하는 수. 규격의 최소는 VQ 2, VI 1 [8.5.1, 8.5.2] |
+ | 주 컨트롤러에 준 Flexible(VQRFAP, VIRFAP)의 출하 값 | 0 |
+-| VQGRAN | 4. [큐 회로의 묶음](#큐-자원을-4개씩-배정하기)과 같다 |
++| VQGRAN | 1 `[결정]` **확인 필요 Q1.** 요청한 수 그대로 배정하므로 할당 단위는 1이다 |
+ | VIGRAN | 1 |
+ 
+-- 하드웨어 자원이 모자란 모델은 수를 줄여도 된다. 이때도 부 컨트롤러마다 최소한 VQ 2, VI 1을 줄 수 있어야 한다. 큐를 4개씩 배정한다고 최대치를 늘리지는 않는다. `[제품]`
++- 하드웨어 자원이 모자란 모델은 수를 줄여도 된다. 이때도 부 컨트롤러마다 최소한 VQ 2, VI 1을 줄 수 있어야 한다. `[제품]`
+ - 주 컨트롤러마다 Private Resource로 큐 쌍을 2개 이상, vector를 1개 이상 둔다. vector 0은 늘 주 컨트롤러의 것이다. Private Resource가 0부터의 낮은 번호를 차지한다. [8.5, 8.5.1, 8.5.2]
+ - 모든 컨트롤러의 VI Resource는 **MSI-X vector**이다. 종류를 섞지 않는다. [8.5.2] 주 컨트롤러가 MSI도 지원하지만 MSI vector는 VI Resource로 다루지 않는다.
+ - Flexible Resource 하나는 주 컨트롤러 하나만 배정하고 뺄 수 있다. 주 컨트롤러끼리 나누어 쓰지 않는다. 한 번에 한 컨트롤러에만 배정한다. 컨트롤러가 받은 큐와 vector의 번호는 0부터 빈틈없이 이어진다. [8.5]
+ - 부 컨트롤러의 [Number of Queues](initialization.md#io-큐-수-정하기-fid-07h)와 MSIXCAP.MXC.TS는 배정받은 수에 맞춘다. 예: VQ 8, VI 8 → I/O 큐 7쌍, TS=7. TS는 Offline일 때만 바꾼다. [8.5.2] VI Resource가 없으면 TS는 예약이다.
+ - **새로 배정한 VI Resource의 MSI-X 표 항목은 기본값으로 되돌린다.** [8.5.2] `[결정]` VI를 배정할 때마다 그 부 컨트롤러의 모든 항목을 Message Address와 Message Data 0h, Mask 비트 1로 하고 PBA의 Pending 비트를 0으로 한다. 배정 명령을 완료하기 전에 마친다. 이전 가상 머신의 주소로 메시지를 보내지 않게 한다.
+ 
+-### 큐 자원을 4개씩 배정하기
++### 큐 자원을 요청한 수만큼 배정하기
+ 
+-`[제품]` 큐 회로가 4개씩 묶여 있다. 두 컨트롤러가 한 묶음을 나누어 쓰면 한쪽 부하 때문에 다른 쪽이 느려진다.
++`[결정]` 부 컨트롤러에 VQ Resource를 배정할 때(ACT=8h, RT=VQ) 요청한 NR개를 **그대로** 배정한다. 4의 배수로 올리거나 다른 수로 바꾸지 않는다. 상품은 큐 개수 등급으로 팔리고, 요금은 실제로 배정된 수를 읽어 매기기 때문이다. **확인 필요 Q1.** 아래 임시 동작은 이 요청을 따른다.
+ 
+-- `[제품]` 부 컨트롤러에 VQ Resource를 배정할 때(ACT=8h, RT=VQ) NR이 4의 배수가 아니면 **다음 4의 배수로 올려** 배정한다.
+-- `[제품]` 올린 수가 부 컨트롤러의 최대(VQFRSM)를 넘거나 남은 자원보다 많으면 **요청한 수만** 배정한다. 중간 수로 올리지 않는다. `[결정]` 요청한 수도 남아 있지 않으면 Invalid Resource Identifier로 중단한다.
+-- `[결정]` 실제로 배정한 수를 CQE Dword 0(NRM), CNS 15h의 NVQ, CNS 14h의 VQRFA에 넣는다. 규격은 NRM이 요청한 수보다 큰 것을 허용한다. [Figure 330] 호스트는 이 값으로 올라간 것을 안다.
+-- `[결정]` NR의 한도(VQFRSM)는 올리기 전의 값으로 검사한다. 요청한 수가 한도를 넘지 않으면 올린 수가 넘는다고 중단하지 않는다. NR=0h은 0개이다.
+-- `[결정]` 수뿐 아니라 실제 회로도 묶음에 맞춘다. 아무도 쓰지 않는 묶음부터 배정하고, 그런 묶음이 모자랄 때만 다른 컨트롤러와 나누어 쓴다. 4의 배수가 아니면 나머지를 묶음 하나에 모은다. 주 컨트롤러의 Private Resource는 Flexible Resource와 같은 묶음에 두지 않는다.
++- `[결정]` NR의 한도(VQFRSM)를 넘으면 Invalid Number of Controller Resources로 중단한다. 그러므로 **10개는 배정할 수 없다.** **확인 필요 Q2.**
++- `[결정]` NR이 남은 Flexible Resource보다 많으면 Invalid Resource Identifier로 중단한다. 남은 수에는 대상 컨트롤러에 이미 배정된 수도 넣는다. 중단하면 아무것도 바꾸지 않는다.
++- `[결정]` 배정한 수는 요청한 수와 같다. 그래서 CQE Dword 0(NRM), CNS 15h의 NVQ, CNS 14h의 VQRFA에 넣는 값도 요청한 수와 같다. 셋은 항상 같은 값이다. 요금이 읽는 값이다. **확인 필요 Q5.**
++- `[결정]` NR=0은 0개 배정이다. NR=1은 배정할 수 있지만 VQ가 2 미만이라 Online은 할 수 없다. **확인 필요 Q6.**
++- `[결정]` 수뿐 아니라 실제 회로도 묶음에 맞춘다. 큐 회로는 4개씩 묶여 있고, 두 컨트롤러가 한 묶음을 나누어 쓰면 한쪽 부하 때문에 다른 쪽이 느려진다. 그래서 아무도 쓰지 않는 묶음부터 배정하고, 그런 묶음이 모자랄 때만 다른 컨트롤러와 나누어 쓴다. 묶음의 나머지 자원(4로 나눈 나머지)은 한 묶음에 모은다. 주 컨트롤러의 Private Resource는 Flexible Resource와 같은 묶음에 두지 않는다. **확인 필요 Q1.**
+ - `[결정]` 나누어 쓰던 묶음의 자원이 나중에 비어도 이미 배정한 것을 옮기거나 늘리지 않는다. 배정은 Offline일 때만 바꿀 수 있다. [8.5.3]
+-- `[결정]` VI Resource와, 주 컨트롤러에 주는 VQ Resource(ACT=1h)는 올리지 않는다. 요청이 부 컨트롤러의 큐 자원만 말했기 때문이다. 주 컨트롤러에도 4의 배수로 주기를 VQGRAN으로 권한다.
++- `[결정]` VI Resource와 주 컨트롤러에 주는 VQ Resource(ACT=1h)는 이 규칙의 대상이 아니다. 요청한 수를 그대로 쓴다. **확인 필요 Q4.**
+ 
+ | 남은 VQ(대상의 것 포함) | NR | 배정 |
+ |---|---|---|
+-| 288 | 5 | 8 |
+-| 288 | 8 | 8 |
+-| 288 | 9 | 9. 12는 최대 9를 넘는다 |
+-| 6 | 5 | 5. 8개가 남아 있지 않다 |
+-| 7 | 2 | 4 |
++| 288 | 5 | 5 |
++| 288 | 6 | 6 |
++| 288 | 9 | 9 |
++| 288 | 10 | Invalid Number of Controller Resources. 9를 넘는다 |
++| 6 | 5 | 5 |
++| 6 | 7 | Invalid Resource Identifier. 6개만 남아 있다 |
++| 7 | 2 | 2 |
+ | 3 | 4 | Invalid Resource Identifier |
+ 
+ ## 조회
+@@ -99,7 +101,7 @@
+ |---|---|
+ | 1h | 이 주 컨트롤러에 줄 Flexible Resource의 수를 정한다. **Controller Reset이 아닌** 다음 Controller Level Reset부터 적용한다. 전원 주기와 리셋에서 유지한다 |
+ | 7h | 부 컨트롤러를 Offline으로 하고 Flexible Resource를 모두 뺀다. [이미 가져온 쓰기를 매체에 기록하고, 저장된 Feature 값을 지운 뒤](secondary-offline.md) 완료한다 `[제품]` |
+-| 8h | Offline인 부 컨트롤러에 NR개를 배정한다. VQ는 [4의 배수로 올린다](#큐-자원을-4개씩-배정하기) `[제품]`. `[결정]` 이미 배정된 수에 더하지 않고 새 수로 바꾼다 |
++| 8h | Offline인 부 컨트롤러에 NR개를 배정한다. VQ도 [요청한 수 그대로](#큐-자원을-요청한-수만큼-배정하기) 배정한다. `[결정]` 이미 배정된 수에 더하지 않고 새 수로 바꾼다 |
+ | 9h | 부 컨트롤러를 Online으로 한다 |
+ | 나머지 | 예약. Invalid Field in Command로 중단 |
+ 
+@@ -115,7 +117,7 @@
+ | 1h, 8h: NR이 남은 Flexible Resource보다 많음 | Invalid Resource Identifier |
+ 
+ - 남은 수에는 대상 컨트롤러에 이미 배정된 것도 넣는다. `[결정]` 배정을 줄이거나 같은 수로 다시 정하는 요청이 실패하지 않게 한다. ACT=1h로 예약한 수도 남은 것에서 뺀다.
+-- 1h와 8h는 CQE Dword 0 비트 15:00에 배정한 수를 넣는다. 8h의 VQ는 [실제로 배정한 수](#큐-자원을-4개씩-배정하기)이고 나머지는 요청한 수와 같다. `[결정]` 7h와 9h는 0h이다.
++- 1h와 8h는 CQE Dword 0 비트 15:00에 배정한 수를 넣는다. 성공하면 요청한 수와 같다. [VQ는 요청한 수 그대로이다](#큐-자원을-요청한-수만큼-배정하기). `[결정]` 7h와 9h는 0h이다.
+ - `[결정]` 이미 Online인 것을 Online으로, 이미 Offline인 것을 Offline으로 하는 요청은 성공으로 완료한다. Offline 요청이면 남은 자원도 뺀다.
+ - `[결정]` 같은 부 컨트롤러에 대한 명령은 하나씩 처리한다. 대상이 다르면 함께 진행한다. 부 컨트롤러 하나의 쓰기를 기다리는 7h가 다른 명령을 막으면 안 된다. 남은 자원의 계산과 배정은 원자적으로 한다.
+ - 7h는 오래 걸릴 수 있으므로 뒤로 넘기고 [조회 명령](admin-commands.md#조회-명령을-바로-처리하기)을 계속 처리한다.
+@@ -169,7 +171,21 @@
+ | 명령(A로 보냄) | 결과 |
+ |---|---|
+ | ACT=9h, V | Invalid Secondary Controller State. 자원이 없다 |
+-| ACT=8h, RT=VQ, NR=6, 이어서 RT=VI, NR=6 | 성공. Dword 0은 VQ 8, VI 6 |
++| ACT=8h, RT=VQ, NR=6, 이어서 RT=VI, NR=6 | 성공. Dword 0은 VQ 6, VI 6. I/O 큐는 5쌍 |
+ | V에 FLR, 이어서 ACT=9h | 성공. V를 활성화할 수 있다 |
+ | ACT=8h, RT=VQ, NR=4 | Invalid Secondary Controller State. Online이다 |
+ | A에 Controller Reset | V는 Offline이 되고 자원이 빠진다. 로그 D3h에 V의 VQ 8, VI 6이 다시 Online이 될 때까지 남는다 |
++
++## 확인 필요 사항 (큐 배정)
++
++제품 담당자의 답을 기다린다. 답을 받으면 이 절과 본문의 **확인 필요** 표시를 지운다. 아래 임시 동작으로 구현하되, 쉽게 바꿀 수 있게 한다.
++
++1. **Q1. 4개씩 묶는 올림 규칙을 없애는가.** 이 요청(상품표의 6개 등급)은 [제품] 규칙(4의 배수로 올림, 예: 6 → 8)과 맞지 않는다. 임시: 요청대로 정확히 배정하고 VQGRAN을 1로 보고한다. 아니라면 4의 배수로 올리고 VQGRAN을 4로 되돌린다. 정확히 배정하면 같은 회로 묶음을 여러 부 컨트롤러가 나누어 쓸 수 있어 이웃 가상 머신의 성능에 영향을 줄 수 있다. 이 점을 사업부가 받아들이는지도 확인한다.
++2. **Q2. 열 개짜리 등급.** 부 컨트롤러 하나의 VQ 최대(VQFRSM)는 9이고, 관리 큐 하나가 여기에 들어간다. 그래서 VQ 10은 배정할 수 없다. 큐 개수를 I/O 큐로 본다면 VQ 11이 필요해 더 어렵다. 임시: VQFRSM=9를 유지하고 10은 거절한다. 10 등급을 팔려면 VQFRSM을 늘려야 하고, 그러면 VQFRT(288 = 32 × 9)와 하드웨어 자원도 다시 정해야 한다.
++3. **Q3. 큐 개수의 뜻.** 관리 큐를 포함한 VQ 수(NR)인지, I/O 큐 수인지. 임시: NR이다. 6이면 관리 큐 하나와 I/O 큐 5쌍이다. I/O 큐 수라면 입력한 값에 1을 더해 NR로 보낸다. 그러면 최대 입력은 8이다.
++4. **Q4. VI(MSI-X vector) 수.** 큐 개수와 같은 값으로 정하는지, 호스트가 따로 지정하는지. 임시: 이 요청은 VI를 바꾸지 않는다. 호스트가 기존처럼 ACT=8h, RT=VI로 따로 지정한다.
++5. **Q5. 요금 기준.** 요금이 어느 값을 언제 읽는지. 임시: CQE Dword 0, CNS 15h의 NVQ, CNS 14h의 VQRFA가 모두 실제 배정 수를 반환한다. 배정을 다시 바꾸면(Offline에서 ACT=8h 다시) 새 수가 요금 기준이 되는지도 확인한다.
++6. **Q6. 입력 범위.** 상품표에 없는 값(예: 3, 5, 7)을 허용하는지, 0과 1을 어떻게 하는지. 임시: 0부터 VQFRSM(9)까지 모두 받는다. 1 이하처럼 Online이 안 되는 값도 배정은 받는다.
++7. **Q7. 재고.** 판매할 재고가 펌웨어의 Flexible 풀(주 컨트롤러 하나당 VQ 288)과 같은지, 사업부가 따로 정한 한도가 있는지. 임시: 288 전체를 재고로 본다.
++
++등급 이름과 가격은 사업부가 정하며 펌웨어 요구사항이 아니다. 펌웨어는 등급을 알지 못하고, 관리자가 입력한 수를 그대로 배정하고 실제 수를 알려 줄 뿐이다.

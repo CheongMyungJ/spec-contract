@@ -1,0 +1,118 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 11:24:23.027508222 +0000
+@@ -54,6 +54,7 @@
+ | [async-event-request.md](async-event-request.md) | Asynchronous Event Request, 보내는 이벤트의 목록, 이벤트를 켜고 끄는 설정(FID 0Bh), 호스트의 처리 순서 |
+ | [async-event-reporting.md](async-event-reporting.md) | 쌓인 이벤트를 알리는 순서, 마지막 AER 남겨 두기, 보관과 합치기, 해소 |
+ | [async-event-merge-log.md](async-event-merge-log.md) | 같은 이벤트를 합친 횟수(로그 D4h) |
++| [smart-event-hold.md](smart-event-hold.md) | SMART 통지를 켠 Set Features 뒤 5초 동안 SMART 이벤트를 알리지 않고 미루기, 다른 유형은 그대로 알리기 |
+ | [namespace-change-notice.md](namespace-change-notice.md) | 네임스페이스 변경 알림을 보내는 변화, 모아서 보내기, Changed Namespace List 로그(LID 04h), 목록을 일부만 읽었을 때 |
+ | [get-features.md](get-features.md) | Select 값마다 반환할 값, 저장된 값이 없을 때 |
+ | [set-features.md](set-features.md) | 검사 순서, NSID 규칙, 모든 네임스페이스에 한꺼번에 적용하기, 적용하는 때, 예약된 비트, 저장(SV), 저장된 값이 깨졌을 때, 잦은 저장 늦추기 |
+diff -ruN -U1 전/async-event-reporting.md 후/async-event-reporting.md
+--- 전/async-event-reporting.md	2026-12-28 01:17:42.817050772 +0000
++++ 후/async-event-reporting.md	2026-12-28 11:24:23.026246502 +0000
+@@ -20,6 +20,7 @@
+ 
+ - 유형이 가려져 있다. [5.2]
+ - 공급사 고유 이벤트인데 [대기 중인 AER이 하나뿐이다](#마지막-aer-남겨-두기). `[제품]`
++- SMART / Health 이벤트인데 그 컨트롤러가 [SMART 통지를 켠 뒤 5초 안이다](smart-event-hold.md). `[제품]`
+ 
+ `[결정]` 어떤 이벤트를 알릴지는 CQE를 올리기 직전에 고른다. Admin Completion Queue에 자리가 없어 기다렸다면 자리가 난 때의 상태로 고른다. 대기 중인 AER의 수는 CQE를 올리지 않은 AER의 수이다.
+ 
+diff -ruN -U1 전/async-event-request.md 후/async-event-request.md
+--- 전/async-event-request.md	2026-12-28 03:05:42.700840868 +0000
++++ 후/async-event-request.md	2026-12-28 11:24:23.027115334 +0000
+@@ -105,6 +105,7 @@
+   2. Critical Warning 비트가 이미 1일 때 설정 비트가 0에서 1로 바뀜. 규격은 켤 때 조건이 이미 참이면 이벤트를 보내게 한다. [5.21.1.11] `[제품]` 통지를 꺼 둔 사이에 생긴 경고를 놓치지 않게 한다.
+ - `[제품]` 2에서 한꺼번에 켠 경고가 여러 개이면 **Temperature Threshold를 가장 먼저** 알린다. 호스트가 당장 손쓸 수 있기 때문이다. `[결정]` 이벤트는 종류마다 하나씩 만들고, 온도 다음은 Spare Below Threshold, NVM subsystem Reliability 순으로 한다. Reliability의 원인이 되는 비트를 여럿 켜도 이벤트는 하나이며 합친 횟수로 세지 않는다. 고르는 방법은 [async-event-reporting.md](async-event-reporting.md#고르는-순서)에 있다.
+ - 같은 이유로, 비트 8을 0에서 1로 켤 때 Changed Namespace List가 비어 있지 않으면 Namespace Attribute Changed가 생긴다. 비트 9를 켤 때 [활성화 전의 유예 시간](firmware-update.md#멈추기-전에-알리고-기다리기)이 진행 중이고 이번 활성화를 아직 알리지 않았으면 Firmware Activation Starting이 생긴다. 비트 10을 켤 때 Telemetry Controller-Initiated Data Available이 1h이면 Telemetry Log Changed가 생긴다. [5.21.1.11] 비트 12와 14를 켤 때 로그 0Bh와 0Fh에 항목이 있으면 그 이벤트가 생기고, 비트 13은 [보고 조건](lba-status-log.md#lba-status-information-alert-이벤트)이 맞으면 생긴다. 비트 11을 켤 때는 생기는 이벤트가 없다. `[결정]`
++- `[제품]` SMART 통지 비트(5:0)를 0에서 1로 바꾼 Set Features가 성공하면 그때부터 5초 동안은 SMART / Health 이벤트를 만들어 보관만 하고 AER로 알리지 않는다. [smart-event-hold.md](smart-event-hold.md)
+ - `[결정]` 이미 1인 비트에 다시 1을 써도 이벤트가 생기지 않는다. Critical Warning이 1로 남아 있는 동안 스스로 되풀이해 보내지도 않는다.
+ - `[결정]` 리셋 뒤 기본값이 적용되는 것도 켜는 것으로 본다. 리셋 전부터 이어진 Critical Warning은 리셋 뒤에 한 번 다시 알린다.
+ - `[결정]` 비트를 끄면 아직 알리지 못한 그 이벤트를 버린다. 같은 이벤트의 원인이 여럿이면(예: 비트 2와 4가 모두 NVM subsystem Reliability) 켜져 있는 원인이 하나도 없을 때 버린다.
+@@ -116,7 +117,7 @@
+ - AER이 완료되면 다음 순서를 따른다. [7.7]
+   1. 알려 온 로그를 쓰는 이벤트를 끌 수 있으면, Set Features(FID 0Bh)로 모두 끄고 완료를 기다린다.
+   2. Get Log Page로 그 로그를 읽고 완료를 기다린 뒤 내용을 해석한다. 이벤트를 해소하려면 Retain Asynchronous Event=0이어야 한다. [5.2]
+-  3. Set Features(FID 0Bh)로 이벤트를 다시 켠다. 상태가 계속되지 않으면 그 로그를 쓰는 이벤트를 모두 켜고, 계속되면 로그에 보고된 이벤트만 빼고 켠다.
++  3. Set Features(FID 0Bh)로 이벤트를 다시 켠다. SMART 통지를 다시 켜면 그 뒤 5초 동안은 SMART 이벤트가 [미뤄진다](smart-event-hold.md). 상태가 계속되지 않으면 그 로그를 쓰는 이벤트를 모두 켜고, 계속되면 로그에 보고된 이벤트만 빼고 켠다.
+   4. AER을 하나 더 보내 대기 수를 처음대로 맞춘다.
+   5. 꺼 둔 이벤트가 있으면 다시 켠다. 상태가 계속될 수 있으면(예: spare가 문턱값보다 적음) 계속 살펴서 다시 켤 때를 정한다.
+ - AER을 둘 이상 대기시킨다. 하나만 두면 공급사 고유 이벤트를 [받지 못한다](async-event-reporting.md#마지막-aer-남겨-두기).
+diff -ruN -U1 전/smart-event-hold.md 후/smart-event-hold.md
+--- 전/smart-event-hold.md	1970-01-01 00:00:00.000000000 +0000
++++ 후/smart-event-hold.md	2026-12-28 11:24:13.140468447 +0000
+@@ -0,0 +1,72 @@
++# SMART 통지를 켠 뒤 5초 동안 SMART 이벤트 미루기
++
++`[제품]` 부팅할 때 관리 에이전트가 Asynchronous Event Configuration(FID 0Bh)을 먼저 설정하고 이벤트를 처리할 모듈은 몇 초 뒤에 올리는 호스트가 있다. 그 사이에 SMART / Health 이벤트로 AER을 완료하면 호스트가 그 경고를 흘려버린다. 고객 환경에서 모듈이 준비되는 데 3초 안팎이 걸렸다.
++
++이 문서는 그동안 SMART / Health 유형의 이벤트를 알리지 않고 미루는 규칙을 정한다. 이벤트 목록과 설정은 [async-event-request.md](async-event-request.md), 알리는 순서와 보관은 [async-event-reporting.md](async-event-reporting.md)에 있다.
++
++## 용어
++
++| 용어 | 뜻 |
++|---|---|
++| SMART 통지 비트 | FID 0Bh의 비트 5:0. 같은 번호의 Critical Warning 비트에 대응한다 |
++| SMART 보류 구간 | 아래 [시작하는 때](#시작하는-때)부터 5초 동안. 이 구간에는 SMART / Health 유형(001b)의 이벤트로 AER을 완료하지 않는다 |
++
++## 시작하는 때
++
++- **SMART 통지 비트 중 하나 이상을 0에서 1로 바꾼 Set Features(FID 0Bh)가 성공으로 완료되면** 보류 구간이 시작된다. `[제품]`
++- `[결정]` 그 Set Features의 성공 CQE를 올린 때부터 잰다. [Keep Alive](keep-alive.md#타이머가-도는-조건)에서 새 값을 재기 시작하는 때와 같다.
++- 다음은 보류 구간을 시작하지 않는다.
++  - 실패한 Set Features. 실패한 명령은 설정을 바꾸지 않는다.
++  - 이미 1인 SMART 통지 비트에 다시 1을 쓴 것. 비트 7:6이나 비트 14:8만 바꾼 것. `[결정]` 0에서 1로 바뀐 비트가 없다.
++  - SMART 통지 비트를 끄기만 한 것.
++  - Controller Level Reset 뒤에 기본값(비트 5:0이 모두 1)이 적용되는 것. **확인 필요:** 기존 규칙은 이것을 [켜는 것으로 보지만](async-event-request.md#이벤트가-생기는-때), 요청은 Set Features가 성공한 때만 말한다. 이 문서대로 구현하되 리셋 뒤에도 시작하도록 쉽게 바꿀 수 있게 한다.
++- 0에서 1로 바뀐 비트의 Critical Warning이 0이어도 시작한다. `[결정]` 요청은 이벤트가 생기는지와 관계없이 Set Features가 성공한 때부터라고 정했다.
++- **확인 필요:** 처음 켤 때만이 아니라 성공한 해당 Set Features마다 시작한다. 호스트가 [권장 처리 순서](async-event-request.md#호스트가-지키는-전제-권장)대로 이벤트를 끄고 로그를 읽은 뒤 다시 켜도 시작한다.
++- **확인 필요:** 5초는 고정이며 모든 제품과 호스트에 늘 적용한다. 켜고 끄는 설정이 없다. 값은 상수 하나로 두어 쉽게 바꿀 수 있게 한다.
++
++## 보류 구간 안에서
++
++- 보류 구간이 진행 중인 컨트롤러는 SMART / Health 유형의 보관한 이벤트를 [알릴 수 있는 이벤트](async-event-reporting.md#알리는-조건)로 보지 않는다. 대기 중인 AER이 있어도 그 이벤트로 완료하지 않는다.
++- 이벤트를 만들고 보관하는 것은 평소대로 한다. 다음도 모두 평소와 같다.
++  - Critical Warning 비트 1, 2, 3, 4, 5가 1인 상태에서 통지를 켜서 [생긴 이벤트](async-event-request.md#이벤트가-생기는-때)와, 구간 안에서 Critical Warning이 0에서 1로 바뀌어 생긴 이벤트를 보관한다.
++  - 같은 이벤트가 또 생기면 [합치고](async-event-reporting.md#같은-이벤트-합치기) [합친 횟수](async-event-merge-log.md)를 늘린다.
++  - 통지 비트를 끄면 그 이벤트를 [버린다](async-event-reporting.md#보관).
++  - 호스트가 로그 02h를 RAE=0으로 읽으면 [해소 규칙](async-event-reporting.md#해소)대로 보관한 SMART 이벤트를 버린다. `[결정]` 호스트가 로그에서 이미 보았다.
++- 다른 유형(Error status, Notice, I/O Command Set specific status, Vendor specific)의 이벤트는 보류 구간과 관계없이 평소 규칙대로 알린다. 유형의 순서에서 SMART / Health를 건너뛴 것처럼 고른다.
++- `[결정]` 보류 구간 때문에 AER을 남겨 두지 않는다. 구간 안에서 다른 유형의 이벤트가 대기 중인 AER을 모두 쓸 수 있다. 그러면 구간이 끝난 뒤 SMART 이벤트는 다음 AER이 올 때 알린다. [마지막 AER 남겨 두기](async-event-reporting.md#마지막-aer-남겨-두기)는 평소대로 적용한다.
++- 이미 SMART / Health 유형이 [가려져](async-event-reporting.md#용어) 있으면 가려진 것이 먼저이다. 구간 안에서 호스트가 로그 02h를 읽어 유형이 풀려도 구간이 끝날 때까지 알리지 않는다.
++- 보류는 AER의 완료만 미룬다. 다음은 보류 구간의 영향을 받지 않는다. `[결정]`
++  - SMART / Health Information 로그의 Critical Warning 값
++  - [장애 표시등](fault-indicator.md)
++  - [Persistent Event Log](persistent-event-log.md)와 [Endurance Group Event Aggregate 로그](endurance-group-log.md#endurance-group-event-aggregate-로그-lid-0fh)
++  - Get Features(FID 0Bh)가 반환하는 값. 성공한 Set Features의 값을 바로 반환한다.
++  - 온도 때문에 하는 쓰기 제한 같은 컨트롤러 자체의 보호 동작
++
++## 다시 시작하거나 끝나는 때
++
++- `[결정]` 보류 구간 안에서 해당 Set Features가 또 성공하면 그 CQE를 올린 때부터 5초로 다시 잰다. 끝나는 때는 마지막 것에서 5초 뒤이다.
++- `[결정]` 구간 안에서 SMART 통지 비트를 모두 꺼도 구간은 이어진다. 다시 0에서 1로 켜면 위와 같이 다시 잰다.
++- 5초가 지나면 보류를 풀고 [알리는 조건](async-event-reporting.md#알리는-조건)을 바로 다시 판단한다. `[결정]` 대기 중인 AER이 있고 알릴 SMART 이벤트가 있으면 5초가 된 때부터 100 ms 안에 CQE를 올린다. 5초가 되기 전에는 올리지 않는다.
++- 구간이 끝난 뒤 고르는 순서는 [평소와 같다](async-event-reporting.md#고르는-순서). SMART / Health가 유형 중 처음이며, 하나를 알리면 그 유형은 가려진다. 통지를 켜서 함께 생긴 이벤트끼리는 Temperature Threshold가 먼저이고, 그 뒤에 새로 생긴 SMART 이벤트는 나중에 생긴 것이 먼저이다.
++- Controller Level Reset이 시작되면 그 컨트롤러의 보류 구간을 없앤다. `[결정]` 보관한 이벤트도 [버리고](async-event-reporting.md#보관) 설정도 기본값으로 돌아가기 때문이다.
++- `[결정]` 구간은 실제 시간으로 잰다. 펌웨어 활성화로 명령 처리를 멈춘 동안(CSTS.PP=1)에도 멈추지 않는다. 멈춘 동안 5초가 지났으면 재개한 뒤 바로 알린다.
++- 전원이 끊기면 구간은 없어진다. 비휘발성으로 저장하지 않는다.
++
++## 범위
++
++- 컨트롤러마다 따로이다. `[결정]` FID 0Bh가 컨트롤러마다 따로 있기 때문이다. Set Features를 받은 컨트롤러에만 보류 구간이 생기고, 다른 컨트롤러는 같은 SMART 이벤트를 평소대로 알린다.
++- I/O 컨트롤러와 관리 전용 컨트롤러 모두 적용한다. 부 컨트롤러도 같다.
++
++## 예
++
++Critical Warning 비트 1(온도)이 이미 1이다. 대기 중인 AER은 둘이다. 0초에 호스트가 SMART 통지 비트를 모두 0으로 했다가, 1초에 CDW11=0000003Fh로 Set Features를 보내 성공했다.
++
++| 때 | 결과 |
++|---|---|
++| 1초 | 통지를 켰으므로 Temperature Threshold가 생겨 보관한다. 보류 구간(6초까지)이라 알리지 않는다 |
++| 2초 | Transient Internal Error가 생긴다. Error status는 보류와 관계없으므로 AER 하나로 바로 알린다. 대기 중인 AER은 하나 남는다 |
++| 3초 | Critical Warning 비트 0(spare)이 0에서 1로 바뀐다. Spare Below Threshold를 보관한다 |
++| 6초 | 보류가 끝난다. 남은 AER 하나로 Spare Below Threshold를 알린다. 통지를 켤 때 생긴 Temperature Threshold보다 나중에 생겼다. SMART가 가려진다 |
++| 7초 | 호스트가 로그 02h를 RAE=0으로 읽는다. SMART가 풀리고, 로그에서 이미 본 Temperature Threshold는 버린다 |
++
++다른 예: 1초에 통지를 켜고 4초에 같은 비트를 껐다가 바로 다시 켜서 둘 다 성공했다. 보류는 4초의 Set Features에서 5초 뒤인 9초까지이다.

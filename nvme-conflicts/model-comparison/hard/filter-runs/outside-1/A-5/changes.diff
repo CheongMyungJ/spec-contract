@@ -1,0 +1,138 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 12:43:01.135538283 +0000
+@@ -23,6 +23,7 @@
+ | [virtualization.md](virtualization.md) | SR-IOV와 주 컨트롤러, 큐와 vector의 배정(큐는 4개씩), Virtualization Management 명령, 부 컨트롤러의 Online과 Offline, 치명적 오류가 나도 자원을 빼지 않기 |
+ | [secondary-controllers.md](secondary-controllers.md) | 부 컨트롤러의 최대 전송 크기(256 KiB), 지원하지 않는 명령과 기능, Sanitize |
+ | [secondary-offline.md](secondary-offline.md) | 하이퍼바이저가 부 컨트롤러를 Offline으로 내릴 때 가져온 쓰기를 매체에 기록하기, 저장된 Feature 값 지우기, 다른 이유로 Offline이 될 때와의 차이 |
++| [reclaim-time.md](reclaim-time.md) | 가상 머신을 거둬들일 때의 분리와 Offline을 합쳐 10초 안에 마치기 |
+ | [secondary-write-share.md](secondary-write-share.md) | 부 컨트롤러 사이의 쓰기 처리량을 큐 자원 수에 비례해 나누기 |
+ | [secondary-allocation-log.md](secondary-allocation-log.md) | 주 컨트롤러가 리셋되기 전에 부 컨트롤러마다 배정되어 있던 자원의 기록(로그 D3h) |
+ | [identifiers.md](identifiers.md) | NVM Subsystem NQN, NGUID의 구성과 만든 횟수, 식별자를 다시 쓰지 않기 |
+diff -ruN -U1 전/admin-commands.md 후/admin-commands.md
+--- 전/admin-commands.md	2026-12-28 02:46:18.220395229 +0000
++++ 후/admin-commands.md	2026-12-28 12:43:01.135180826 +0000
+@@ -72,7 +72,7 @@
+ 이를 위한 조건 `[결정]`
+ 
+ - 오래 걸리는 명령은 CQE를 올리지 않은 채 뒤로 넘기고, Admin Submission Queue에서 다음 명령을 계속 가져온다.
+-- 오래 걸리는 명령이 여러 개 쌓여도 조회 명령을 가져와 처리할 자원을 항상 남긴다. 쌓인 명령은 차례를 기다린다.
++- 오래 걸리는 명령이 여러 개 쌓여도 조회 명령을 가져와 처리할 자원을 항상 남긴다. 쌓인 명령은 차례를 기다린다. [가상 머신을 거둬들이는 두 명령](reclaim-time.md#다른-작업에-밀리지-않기)은 예외이다.
+ - Admin 명령끼리 제출한 순서대로 완료할 의무는 없다. 끝나지 않은 명령의 결과를 앞서 보여 주지 않는다.
+ 
+ 진행 중에 조회한 값 `[결정]`
+diff -ruN -U1 전/ana-transition.md 후/ana-transition.md
+--- 전/ana-transition.md	2026-12-28 03:05:42.702916046 +0000
++++ 후/ana-transition.md	2026-12-28 12:43:01.134928642 +0000
+@@ -212,6 +212,6 @@
+ |---|---|
+ | 그룹의 네임스페이스를 포맷하거나 지우는 중, sanitize 중, 펌웨어 활성화로 명령 처리를 멈춘 중 | 전이를 시작하지 않고 끝난 뒤에 한다 |
+ | 전이하는 동안 어느 컨트롤러로든 Sanitize, 펌웨어 활성화가 옴 | 전이가 끝난 뒤 시작한다 |
+-| 전이하는 동안 다른 컨트롤러로 그 그룹 네임스페이스의 포맷, 삭제, 연결, 분리가 옴 | 전이가 끝난 뒤 시작한다. 연결은 그때 상태로 [검사한다](namespace-attachment.md#검사와-상태) |
++| 전이하는 동안 다른 컨트롤러로 그 그룹 네임스페이스의 포맷, 삭제, 연결, 분리가 옴 | 전이가 끝난 뒤 시작한다. 연결은 그때 상태로 [검사한다](namespace-attachment.md#검사와-상태). 부 컨트롤러에서의 분리는 [3초까지만 기다린다](reclaim-time.md#분리의-시작-전-대기) `[결정]` **확인 필요** |
+ | 전이하는 컨트롤러로 그런 명령이 옴 | 기다리는 단계이면 붙들고, ANA Change이면 [ana-commands.md](ana-commands.md)를 따른다 |
+ | 전이 때문에 중단한 쓰기가 [쓰기 보호로 바꾸는 명령](write-protection-state.md#먼저-가져온-쓰기)의 대상 | 실패한 쓰기로 친다 |
+diff -ruN -U1 전/controller-types.md 후/controller-types.md
+--- 전/controller-types.md	2026-12-28 03:01:34.609653571 +0000
++++ 후/controller-types.md	2026-12-28 12:43:01.134406092 +0000
+@@ -38,6 +38,7 @@
+ - `[제품]` 명령 하나 단위로 막는다. 관리 전용 컨트롤러의 명령과 명령 사이에는 막지 않는다. `[결정]` I/O 컨트롤러가 명령을 가져온 때 관리 전용 컨트롤러가 이미 가져와 끝내지 않은 명령만 기다린다. 그 뒤에 온 명령 때문에 더 기다리지 않는다.
+ - `[제품]` 기다리는 한도는 **T_mgmt**(6초)이다. I/O 컨트롤러가 명령을 받은 때부터 잰다. `[결정]` "받은 때"는 큐에서 가져온 때이다.
+ - `[제품]` 6초가 지나면 거절하지 않는다. 관리 전용 컨트롤러의 명령이 끝나지 않았어도 더 미루지 않고 처리한다. [아래](#6초가-지나-함께-처리할-때)를 따른다.
++- 예외: 부 컨트롤러에서 분리하는 명령은 [3초까지만 기다린다](reclaim-time.md#분리의-시작-전-대기). `[결정]` **확인 필요**
+ - `[결정]` 기다리던 명령은 가져온 순서대로 시작하고, 그때 상태로 처음부터 검사한다.
+ - `[결정]` 기다리는 명령은 다른 Admin 명령을 막지 않는다. [조회 명령](admin-commands.md#조회-명령을-바로-처리하기)은 그동안에도 20 ms 안에 답한다.
+ - `[결정]` 기다리는 명령에 Abort가 오면 Command Abort Requested로 중단한다. 그 컨트롤러가 리셋되거나 셧다운하면 명령이 없어진다. 관리 전용 컨트롤러가 리셋되어 앞의 명령이 없어지면 바로 시작한다. 단, 앞의 명령이 [확정한 삭제](namespace-management.md#확정과-완료)이면 그 삭제가 끝나거나 6초가 지난 뒤 시작한다.
+diff -ruN -U1 전/namespace-attachment.md 후/namespace-attachment.md
+--- 전/namespace-attachment.md	2026-12-28 02:46:18.218763191 +0000
++++ 후/namespace-attachment.md	2026-12-28 12:43:01.133765681 +0000
+@@ -12,6 +12,8 @@
+ - 연결과 분리는 I/O 컨트롤러의 [ANA 로그](ana.md#로그의-change-count)도 바꾼다. 로그에서 빠졌다가 다시 나타난 그룹의 Change Count는 [이어서 센다](ana.md#로그에서-빠졌다가-다시-나타난-그룹). `[제품]`
+ - 쓰기 보호된 네임스페이스에도 [허용한다](write-protection-commands.md#허용하는-명령). [8.19.1.1]
+ 
++- 부 컨트롤러에서 분리하는 명령은 [6초 안에 완료하고](reclaim-time.md) 시작 전 대기를 3초로 줄인다. 위의 6초 기다림과 ANA 전이 대기에 적용한다. `[제품]` `[결정]`
++
+ ## 검사와 상태
+ 
+ | 조건 | 상태 |
+diff -ruN -U1 전/reclaim-time.md 후/reclaim-time.md
+--- 전/reclaim-time.md	1970-01-01 00:00:00.000000000 +0000
++++ 후/reclaim-time.md	2026-12-28 12:43:05.843678568 +0000
+@@ -0,0 +1,54 @@
++# 가상 머신을 거둬들일 때의 시간 한도
++
++하이퍼바이저가 가상 머신을 거둬들일 때 보내는 두 명령의 시간 한도이다. 두 명령의 동작은 [namespace-attachment.md](namespace-attachment.md)와 [secondary-offline.md](secondary-offline.md)를 따르고, 이 문서와 다르면 대상 명령에는 이 문서가 앞선다.
++
++1. 그 가상 머신만 쓰던 전용 볼륨을 부 컨트롤러에서 분리한다(Namespace Attachment, SEL=1h). 주 컨트롤러 같은 다른 컨트롤러로 보낸다. [부 컨트롤러는 이 명령을 지원하지 않는다](secondary-controllers.md#지원하지-않는-명령).
++2. 1이 완료되면 부 컨트롤러를 Offline으로 내린다(Virtualization Management, ACT=7h).
++
++공용 볼륨의 연결은 바꾸지 않는다. `[제품]` Offline은 [연결을 유지한다](virtualization.md#online과-offline).
++
++## 한도
++
++- `[제품]` 두 명령에 드라이브가 쓰는 시간은 어떤 경우에도 **합쳐서 10초**를 넘지 않는다. 명령마다 보낸 때부터 완료될 때까지를 재고, 두 명령 사이에 하이퍼바이저가 쓴 시간은 뺀다. 지금 이 한도를 지키지 못하는 경우는 [아래](#아직-지키지-못하는-경우)에 있다.
++- `[결정]` 드라이브는 두 명령 사이를 기억하지 않는다. 명령마다 몫을 고정한다. 앞 명령이 일찍 끝나도 뒤 명령의 몫은 늘지 않는다.
++- `[결정]` 드라이브에게 "보낸 때"는 Admin Submission Queue의 Tail Doorbell을 받은 때, "완료"는 CQE를 올린 때이다. 가져오기까지의 시간도 몫에 넣는다.
++- `[결정]` 여러 부 컨트롤러를 동시에 거둬들여도 쌍마다 지킨다.
++- `[결정]` 실패로 완료하는 경우(Reservation Conflict, Sanitize In Progress 등)에도 명령마다의 몫 안에 CQE를 올린다.
++
++| 명령 | 몫 `[결정]` | 나눔 |
++|---|---|---|
++| 분리 | 6초 | 시작 전 대기 3초 + [I/O 마치기](namespace-attachment.md#분리할-때-io-마치기) 2초 + 중단, 저장, 적용, CQE 1초 |
++| ACT=7h | 4초 | [가져온 쓰기 마치기](secondary-offline.md#너무-오래-걸릴-때) T_offline 3초 + 버리기, Offline, [저장된 값 지우기](secondary-offline.md#저장된-feature-값-지우기), CQE 1초 |
++
++**확인 필요**: 6초와 4초의 나눔, 시작 전 대기 3초.
++
++## 대상 명령
++
++- `[결정]` 분리는 Controller List의 식별자가 **모두 부 컨트롤러**인 것이다. 볼륨의 NMIC는 보지 않는다. **확인 필요**: "전용 볼륨"을 가리는 기준.
++- `[결정]` 7h는 모두 대상이다.
++
++## 분리의 시작 전 대기
++
++`[결정]` 대상 분리가 [I/O 마치기](namespace-attachment.md#분리할-때-io-마치기)를 시작하기 전의 대기는 **모두 합쳐 3초**까지이다. Tail Doorbell을 받은 때부터 잰다.
++
++| 기다리는 것 | 3초가 지나면 |
++|---|---|
++| [관리 전용 컨트롤러의 명령](controller-types.md#관리-명령이-겹칠-때)(원래 6초) | 더 기다리지 않고 처리한다. [함께 처리할 때의 규칙](controller-types.md#6초가-지나-함께-처리할-때)을 따른다. **확인 필요**: 6초 `[제품]`을 이 분리에서 줄여도 되는지 |
++| [다른 컨트롤러의 ANA 전이](ana-transition.md#다른-작업과-겹칠-때)(원래 T_ana_total 19초까지) | 더 기다리지 않고 처리한다. 연결 상태와 ANA 로그의 갱신은 전이의 갱신과 원자적으로 나눈다. **확인 필요** |
++
++- 명령을 받은 컨트롤러에서 그 그룹이 ANA Change나 Persistent Loss이면 원래대로 [바로 중단한다](ana-commands.md#admin-명령).
++
++## 다른 작업에 밀리지 않기
++
++`[결정]` 대상 분리와 7h는 [쌓인 오래 걸리는 Admin 명령](admin-commands.md#조회-명령을-바로-처리하기)의 차례를 기다리지 않는다. 이 둘을 위한 처리 자원을 따로 남긴다. 매체 기록(가져온 쓰기, 연결 상태, Feature 값 지우기)도 백그라운드 작업이나 [쓰기 몫](secondary-write-share.md) 때문에 몫을 넘기지 않게 한다.
++
++## 아직 지키지 못하는 경우
++
++**확인 필요**: 아래를 한도에서 빼도 되는지, 아니면 동작을 바꿔야 하는지. 답을 받기 전에는 오른쪽처럼 구현한다.
++
++| 경우 | 걸리는 시간 | 임시 동작 |
++|---|---|---|
++| 펌웨어 활성화로 [명령 처리를 멈춤](firmware-update.md#바로-활성화하기-ca011b) | MTFA. 다른 컨트롤러를 멈추는 시간은 14초까지 | 바꾸지 않는다 |
++| 같은 네임스페이스의 Format NVM이나 [앞선 연결, 분리](namespace-management.md#명령)를 기다림 | 앞 명령이 끝날 때까지 | 바꾸지 않는다. 3초 한도를 적용하지 않는다 |
++| Admin Completion Queue에 자리 없음, [Bus Master 꺼짐](bus-master-disable.md), 호스트 메모리 접근 실패 | 호스트에 달림 | 원래 규칙. 그 시간은 재지 않는다 |
++| 명령이 완료되지 않음: 전원 차단, 명령을 받은 컨트롤러의 리셋이나 셧다운, CFS | - | 원래 규칙. 재지 않는다 |
+diff -ruN -U1 전/secondary-offline.md 후/secondary-offline.md
+--- 전/secondary-offline.md	2026-12-28 02:40:59.915632008 +0000
++++ 후/secondary-offline.md	2026-12-28 12:43:01.134141477 +0000
+@@ -4,6 +4,8 @@
+ 
+ `[제품]` 가상 머신을 다른 호스트로 옮길 때 하이퍼바이저는 이 명령의 완료를 "이전 호스트의 쓰기가 더는 없다"는 신호로 쓴다. **성공으로 완료한 뒤에는 이 부 컨트롤러로 들어왔던 어떤 명령도 매체, 캐시, 호스트 메모리를 바꾸면 안 된다.**
+ 
++`[제품]` 가상 머신을 거둬들일 때의 [시간 한도](reclaim-time.md) 때문에 이 명령은 4초 안에 완료한다. `[결정]`
++
+ ## 순서
+ 
+ 대상이 Online일 때이다.
+diff -ruN -U1 전/virtualization.md 후/virtualization.md
+--- 전/virtualization.md	2026-12-28 02:40:59.915395646 +0000
++++ 후/virtualization.md	2026-12-28 12:43:01.135845806 +0000
+@@ -7,6 +7,7 @@
+ | 이 문서 | 구성, 자원 배정, 명령, Online과 Offline, 치명적 오류 |
+ | [secondary-controllers.md](secondary-controllers.md) | 부 컨트롤러가 보고하고 지원하는 것 |
+ | [secondary-offline.md](secondary-offline.md) | ACT=7h로 내릴 때 남은 쓰기 마치기와 저장된 Feature 값 지우기 |
++| [reclaim-time.md](reclaim-time.md) | 가상 머신을 거둬들일 때의 분리와 Offline의 시간 한도 |
+ | [secondary-write-share.md](secondary-write-share.md) | 부 컨트롤러 사이의 쓰기 처리량 나누기 |
+ | [secondary-allocation-log.md](secondary-allocation-log.md) | 주 컨트롤러가 리셋되기 전의 배정 기록(로그 D3h) |
+ 

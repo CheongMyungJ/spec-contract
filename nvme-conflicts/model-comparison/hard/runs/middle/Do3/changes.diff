@@ -1,0 +1,148 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 14:11:38.330775969 +0000
+@@ -93,6 +93,8 @@
+ | [persistent-event-hardware-error.md](persistent-event-hardware-error.md) | 하드웨어 오류 이벤트의 코드와 형식, 잦은 오류 생략 |
+ | [persistent-event-set-feature.md](persistent-event-set-feature.md) | Set Feature 이벤트의 대상과 형식, 잦은 변경 모으기 |
+ | [persistent-event-vendor.md](persistent-event-vendor.md) | 공급사 고유 이벤트: 생략한 오류(0310h), 온도 초과 정리(0311h), 놓친 예약 알림(0312h), 스스로 닫은 스트림(0313h), RPMB 쓰기 카운터 만료 임박(0314h), 장치 구성 변경(0315h) |
++| [persistent-event-audit.md](persistent-event-audit.md) | 감사용 원인 이벤트 보장: 펌웨어 교체, 네임스페이스 생성과 삭제, 포맷, sanitize마다 02h, 06h, 07h, 09h를 반드시 남기는 규칙, 빼도 되는 두 경우, CQE 없이 끝난 Firmware Commit |
++| [persistent-event-table.md](persistent-event-table.md) | 이벤트 번호와 이름 한 장짜리 목록 |
+ | [timestamp.md](timestamp.md) | Timestamp 기능(FID 0Eh)의 형식, 리셋이 짧을 때와 길 때의 유지, 공급사 고유 로그에 남기는 시각 |
+ | [lba-status-log.md](lba-status-log.md) | LBA 상태 정보: 의심 블록 추적과 추적 목록이 찼을 때, 보고 간격(FID 15h), 알림 이벤트와 두 배로 올리는 문턱값, 로그(LID 0Eh) |
+ | [get-lba-status.md](get-lba-status.md) | Get LBA Status 명령: 필드와 검사 순서, ATYPE마다의 동작, 스캔이 겹칠 때, 반환 데이터 |
+diff -ruN -U1 전/persistent-event-audit.md 후/persistent-event-audit.md
+--- 전/persistent-event-audit.md	1970-01-01 00:00:00.000000000 +0000
++++ 후/persistent-event-audit.md	2026-12-28 14:11:38.310601800 +0000
+@@ -0,0 +1,40 @@
++# Persistent Event Log: 감사를 위한 원인 이벤트 보장
++
++장비를 돌려받을 때 감사팀은 [Persistent Event Log](persistent-event-log.md)만 받아서 그동안 있었던 일을 확인한다. 감사 보고서에 "원인 명령 없음"으로 적히는 변화가 하나라도 있으면 안 된다. `[제품]` (요청 2026-12-28) 이 문서는 그 변화와 원인 이벤트의 짝, 그리고 이벤트를 빼도 되는 경우를 정한다. 이벤트의 형식은 [persistent-event-types.md](persistent-event-types.md)에 있다. 한 장짜리 목록은 [persistent-event-table.md](persistent-event-table.md)이다.
++
++## 변화와 원인 이벤트
++
++| 변화 | 원인 명령 | 반드시 남는 이벤트 |
++|---|---|---|
++| 실행 중인 펌웨어가 다른 버전으로 바뀜(리셋으로 활성화하는 것 포함) | Firmware Commit | [02h Firmware Commit](persistent-event-types.md#firmware-commit-02h) |
++| 네임스페이스가 생기거나 없어짐 | Namespace Management의 생성, 삭제 | [06h Change Namespace](persistent-event-types.md#change-namespace-06h) |
++| 포맷으로 데이터가 지워짐 | Format NVM | [07h Format NVM Start](persistent-event-types.md#format-nvm-start-07h) |
++| sanitize로 데이터가 지워짐 | Sanitize | [09h Sanitize Start](persistent-event-types.md#sanitize-start-09h) |
++
++## 규칙
++
++- `[제품]` 위의 변화가 일어났으면 **어떤 경우에도** 그 원인 명령의 이벤트가 로그에 있어야 한다. 명령의 CQE가 호스트에 가지 못했어도 같다. 명령을 받은 컨트롤러의 리셋이나 셧다운, Abort, 전원 차단, 다른 컨트롤러의 리셋이 해당한다.
++- `[제품]` 변화가 일어나지 않았으면 이벤트를 남기지 않는다. 거절한 명령, 시작하지 못하고 끝난 명령, 변화 없이 중단된 명령이다. 이벤트만 있고 변화가 없는 것은 "원인 명령 없음"이 아니므로 허용한다.
++- `[제품]` **이벤트를 빼도 되는 경우는 둘뿐이다.**
++  1. 로그가 가득 차 [오래된 것부터 지워진](persistent-event-retention.md#공간이-모자랄-때) 이벤트
++  2. 매체가 고장 나 [더 기록할 수 없어](persistent-event-retention.md#저장) 버린 이벤트
++- `[제품]` 위의 네 이벤트에는 다른 생략과 모으기를 적용하지 않는다. 일어날 때마다 하나씩 기록한다. [하드웨어 오류](persistent-event-hardware-error.md#잦은-오류-생략)의 생략, [온도 초과](persistent-event-types.md#thermal-excursion-0dh)의 한도, [Set Feature 모으기](persistent-event-set-feature.md#잦은-변경-모으기)가 이 네 이벤트에 영향을 주지 않는다. Set Feature는 지금처럼 모아서 기록해도 된다. `[제품]`
++- `[결정]` 이벤트는 변화가 호스트에 보이거나 되돌릴 수 없게 되기 전에 안전하게 저장한다. 이벤트를 저장하지 못한 채 변화만 남지 않게 한다. 규칙은 명령마다 다음과 같다.
++
++| 이벤트 | 저장하는 때 |
++|---|---|
++| 02h | 새 펌웨어로 명령 처리를 다시 시작하기 전, 또는 리셋으로 활성화한 이미지가 실행을 시작하기 전. 활성화를 예약하는 저장(CA=001b, 010b)은 예약을 비휘발성으로 확정한 때 |
++| 06h | 생성이나 삭제를 비휘발성으로 확정한 때. 같은 원자적 갱신에 넣는다. [확정한 삭제](namespace-management.md#확정과-완료)를 전원이 끊긴 뒤 이어서 마치면 마친 때 |
++| 07h | [매체를 바꾸기 전](format-nvm.md#처리-순서). 이미 그렇게 한다 |
++| 09h | 매체를 바꾸기 전. 스냅샷과 함께 안전하게 저장한 뒤에 시작한다 |
++
++- `[결정]` 전원이 끊겨 저장하지 못한 이벤트가 있으면 [다시 켰을 때 밀린 것을 기록하는 순서](persistent-event-retention.md#전원-차단과-리셋을-넘긴-이벤트)에 따라 RDY를 올리기 전에 기록한다.
++- `[결정]` 이 이벤트의 기록은 [reporting context](persistent-event-log.md#reporting-context)에 영향받지 않는다. context가 있어도 기록하고, 지금 context에만 보이지 않는다.
++
++## CQE 없이 끝난 Firmware Commit
++
++`[제품]` Firmware Commit을 받은 컨트롤러가 CQE를 올리기 전에 리셋되거나 셧다운해도, 이미 **저장, 활성화 예약, 활성화 가운데 하나라도 확정**했으면 02h를 남긴다. 예: [바로 활성화](firmware-update.md#멈추기-전에-알리고-기다리기)를 알린 뒤에는 명령을 받은 컨트롤러가 리셋되어도 활성화를 계속하므로 새 펌웨어가 실행된다. 아무것도 확정하지 못하고 버려진 명령은 남기지 않는다.
++
++- `[결정]` 위치와 시점: 명령을 받은 컨트롤러의 Controller Identifier로, 활성화를 마친 때(예약만 했으면 예약을 확정한 때) 기록한다. 리셋 중이면 Power-on or Reset보다 먼저 기록한다.
++- `[결정]` Old Firmware Revision, New Firmware Revision, Firmware Commit Action, Firmware Slot은 평소와 같다.
++- 확정 대기: CQE가 없을 때의 Status Code Type과 Status Returned 값.
+diff -ruN -U1 전/persistent-event-log.md 후/persistent-event-log.md
+--- 전/persistent-event-log.md	2026-12-28 02:01:25.721858078 +0000
++++ 후/persistent-event-log.md	2026-12-28 14:11:38.330404045 +0000
+@@ -10,6 +10,8 @@
+ | [persistent-event-hardware-error.md](persistent-event-hardware-error.md) | 하드웨어 오류 이벤트와 잦은 오류의 생략 |
+ | [persistent-event-set-feature.md](persistent-event-set-feature.md) | Set Feature 이벤트와 잦은 변경 모으기 |
+ | [persistent-event-vendor.md](persistent-event-vendor.md) | 공급사 고유 이벤트 0310h~0315h |
++| [persistent-event-audit.md](persistent-event-audit.md) | 감사를 위해 02h, 06h, 07h, 09h를 빠짐없이 남기는 규칙 |
++| [persistent-event-table.md](persistent-event-table.md) | 이벤트 번호와 이름 한 장짜리 목록 |
+ 
+ ## 지원
+ 
+diff -ruN -U1 전/persistent-event-retention.md 후/persistent-event-retention.md
+--- 전/persistent-event-retention.md	2026-12-28 02:01:25.722368734 +0000
++++ 후/persistent-event-retention.md	2026-12-28 14:11:38.330080134 +0000
+@@ -10,7 +10,7 @@
+   - `[결정]` 보호 회로가 고장 난 동안에는 이벤트를 바로 매체에 기록한다. 아직 기록하지 않은 상태는 1분마다 저장한다.
+ - `[결정]` 이벤트 하나는 온전히 남거나 전혀 남지 않는다. 반쯤 기록된 이벤트를 보고하지 않는다.
+ - 지원하는 이벤트는 **일어날 때마다 모두 기록한다.** [5.14.1.13] 줄여서 남기는 것은 [하드웨어 오류](persistent-event-hardware-error.md#잦은-오류-생략), [Set Feature](persistent-event-set-feature.md#잦은-변경-모으기), [온도 초과](persistent-event-types.md#thermal-excursion-0dh), [스스로 닫은 스트림](persistent-event-vendor.md#스스로-닫은-스트림-0313h)(100개마다), [RPMB 쓰기 카운터](persistent-event-vendor.md#rpmb-쓰기-카운터-만료-임박-0314h)(일정하게 늘 때마다)뿐이다.
+-- `[결정]` 이벤트를 기록하느라 I/O를 멈추지 않는다. 매체가 읽기 전용이 되어 기록할 수 없으면 새 이벤트를 버리고 있던 것은 계속 읽게 한다. 단, RPMB 쓰기로 생기는 0314h와 0315h는 [따로 잡아 둔 자리](rpmb.md#매체가-읽기-전용일-때)에 기록하고 버리지 않는다.
++- `[결정]` 이벤트를 기록하느라 I/O를 멈추지 않는다. 매체가 읽기 전용이 되어 기록할 수 없으면 새 이벤트를 버리고 있던 것은 계속 읽게 한다. 감사용 [원인 이벤트](persistent-event-audit.md)도 이 경우에만 빠질 수 있다. `[제품]` 단, RPMB 쓰기로 생기는 0314h와 0315h는 [따로 잡아 둔 자리](rpmb.md#매체가-읽기-전용일-때)에 기록하고 버리지 않는다.
+ 
+ ## 순서
+ 
+@@ -51,6 +51,7 @@
+ 2. [온도 초과 정리 0311h](persistent-event-vendor.md#온도-초과-정리-0311h). 전원이 끊긴 때만
+ 3. [놓친 예약 알림 0312h](persistent-event-vendor.md#놓친-예약-알림-0312h)
+ 4. [확정한 네임스페이스 삭제](namespace-management.md#삭제하다가-전원이-끊겼을-때)를 마쳤으면 Change Namespace
++   - `[제품]` [CQE 없이 끝난 Firmware Commit](persistent-event-audit.md#cqe-없이-끝난-firmware-commit)의 02h도 이 자리에 기록한다.
+ 5. 끊긴 포맷의 [Format NVM Completion](persistent-event-types.md#끊긴-포맷) `[제품]`
+ 6. **Power-on or Reset**
+ 7. 전원 차단 때문에 드러난 하드웨어 오류(예: Unsafe Shutdown)
+diff -ruN -U1 전/persistent-event-table.md 후/persistent-event-table.md
+--- 전/persistent-event-table.md	1970-01-01 00:00:00.000000000 +0000
++++ 후/persistent-event-table.md	2026-12-28 14:11:38.312383181 +0000
+@@ -0,0 +1,35 @@
++# Persistent Event Log: 이벤트 번호와 이름
++
++로그에 남는 이벤트의 한 장짜리 목록이다. Event Type은 이벤트 header의 바이트 00이다. ★는 [감사를 위해 원인 명령마다 반드시 남기는](persistent-event-audit.md) 이벤트이다. 조건과 형식은 [persistent-event-types.md](persistent-event-types.md)에 있다.
++
++| Event Type | 이름 | 한글 | 기록하는 때 | 생략과 모으기 |
++|---|---|---|---|---|
++| 01h | SMART / Health Log Snapshot | 건강 상태 스냅샷 | 24시간마다, 포맷과 sanitize 직전 | 공간이 모자라면 가장 먼저 지움 |
++| 02h ★ | Firmware Commit | 펌웨어 커밋 | Firmware Commit 완료, 또는 CQE 없이 효과가 난 때 | 없음 |
++| 03h | Timestamp Change | 시각 변경 | Timestamp 설정 성공 | 없음 |
++| 04h | Power-on or Reset | 전원 인가 또는 리셋 | 전원 인가, 리셋이 끝날 때 | 없음 |
++| 05h | NVM Subsystem Hardware Error | 하드웨어 오류 | 오류를 찾을 때 | 같은 코드 1시간 16번 초과 시 생략 |
++| 06h ★ | Change Namespace | 네임스페이스 생성과 삭제 | 생성이나 삭제 성공 | 없음 |
++| 07h ★ | Format NVM Start | 포맷 시작 | 매체를 바꾸기 전 | 없음 |
++| 08h | Format NVM Completion | 포맷 완료 | 포맷이 끝날 때 | 없음 |
++| 09h ★ | Sanitize Start | sanitize 시작 | 매체를 바꾸기 전 | 없음 |
++| 0Ah | Sanitize Completion | sanitize 완료 | sanitize가 끝날 때 | 공간이 모자라도 지우지 않음 |
++| 0Bh | Set Feature | Feature 설정 | 설정이 실제로 바뀔 때 | 같은 FID는 60초 동안 모아 마지막 하나 |
++| 0Ch | Telemetry Log Create | 텔레메트리 캡처 | 컨트롤러가 스스로 캡처할 때 | 없음 |
++| 0Dh | Thermal Excursion | 온도 초과 | 종합 온도가 WCTEMP나 CCTEMP 이상이 될 때 | 같은 문턱값 1시간 16번 초과 시 생략 |
++| 0Eh~DDh | (예약) | | 쓰지 않음 | |
++| DEh | Vendor Specific Event | 공급사 고유 | 아래 코드 | 코드마다 다름 |
++| DFh | TCG Defined | | 지원하지 않음 | |
++
++Supported Events Bitmap의 비트 번호는 Event Type과 같다. 01h~0Dh는 비트 1~13, DEh는 비트 222이다.
++
++## Vendor Specific Event (DEh)
++
++| Vendor Specific Event Code | Event Name | 한글 |
++|---|---|---|
++| 0310h | `HW_ERROR_SUPPRESSED` | 생략한 하드웨어 오류 |
++| 0311h | `THERMAL_EXCURSION_SUMMARY` | 온도 초과 정리 |
++| 0312h | `RESERVATION_NOTIFICATION_LOST` | 놓친 예약 알림 |
++| 0313h | `STREAM_FORCED_CLOSE` | 스스로 닫은 스트림 |
++| 0314h | `RPMB_COUNTER_NEAR_EXPIRY` | RPMB 쓰기 카운터 만료 임박 |
++| 0315h | `DEVICE_CONFIG_CHANGED` | 장치 구성 변경 |
+diff -ruN -U1 전/persistent-event-types.md 후/persistent-event-types.md
+--- 전/persistent-event-types.md	2026-12-28 02:48:30.891588306 +0000
++++ 후/persistent-event-types.md	2026-12-28 14:11:38.329748142 +0000
+@@ -34,7 +34,7 @@
+ 
+ ## Firmware Commit (02h)
+ 
+-[Figure 219] 성공과 실패 모두 기록한다. `[결정]` 셧다운이나 리셋으로 CQE 없이 버린 명령은 기록하지 않는다.
++[Figure 219] 성공과 실패 모두 기록한다. `[결정]` 셧다운이나 리셋으로 CQE 없이 버린 명령은 기록하지 않는다. 단, 저장, 활성화 예약, 활성화 가운데 하나라도 이미 확정했으면 기록한다. `[제품]` [CQE 없이 끝난 Firmware Commit](persistent-event-audit.md#cqe-없이-끝난-firmware-commit)을 따른다.
+ 
+ | 바이트 | 필드 | 값 |
+ |---|---|---|
+@@ -179,7 +179,7 @@
+ 
+ ## Sanitize Start (09h)
+ 
+-[Figure 229] [거절 검사와 I/O 기다리기](sanitize-command.md#시작-순서)를 마치고 sanitize를 실제로 시작할 때 기록한다. 바로 앞에 [스냅샷](#smart--health-log-snapshot-01h)을 찍는다. `[제품]` 거절했거나 시작하지 않고 없어진 명령은 기록하지 않는다. `[결정]` 전원이 끊긴 뒤 이어서 할 때 다시 기록하지 않는다.
++[Figure 229] [거절 검사와 I/O 기다리기](sanitize-command.md#시작-순서)를 마치고 sanitize를 실제로 시작할 때 기록한다. 바로 앞에 [스냅샷](#smart--health-log-snapshot-01h)을 찍는다. `[제품]` 거절했거나 시작하지 않고 없어진 명령은 기록하지 않는다. `[결정]` 전원이 끊긴 뒤 이어서 할 때 다시 기록하지 않는다. `[제품]` 스냅샷과 이 이벤트를 안전하게 저장한 **뒤에** 매체를 바꾸기 시작한다. 저장하기 전에 전원이 끊기면 매체는 아직 그대로이므로 sanitize는 시작하지 않은 것이다. [감사 규칙](persistent-event-audit.md)
+ 
+ | 바이트 | 필드 | 값 |
+ |---|---|---|

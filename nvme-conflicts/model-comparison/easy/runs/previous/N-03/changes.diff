@@ -1,0 +1,84 @@
+diff -ruN -U1 전/README.md 후/README.md
+--- 전/README.md	2026-12-28 03:05:42.707238520 +0000
++++ 후/README.md	2026-12-28 11:21:04.402598144 +0000
+@@ -117,7 +117,7 @@
+ | [dataset-management.md](dataset-management.md) | 속성 힌트, IDR 미리 읽기, NPDG 단위로만 하는 할당 해제, 해제된 블록의 읽기 값 |
+ | [flush.md](flush.md) | Flush 동작, 겹친 Flush 모아 처리하기 |
+ | [sanitize-command.md](sanitize-command.md) | Sanitize 명령의 필드, 거절 조건과 순서, 높은 온도, 시작 전에 I/O 기다리기와 예약 다시 검사하기 |
+-| [sanitize-operation.md](sanitize-operation.md) | sanitize 진행 중과 실패 상태의 명령 제한, Sanitize Status 로그와 예상 시간 갱신, 완료 이벤트, 회복 |
++| [sanitize-operation.md](sanitize-operation.md) | sanitize 진행 중과 실패 상태의 명령 제한, Sanitize Status 로그와 예상 시간 갱신(Block Erase, 16 pass Overwrite), 완료 이벤트, 회복 |
+ | [sanitize-resume.md](sanitize-resume.md) | 전원 차단과 리셋 뒤에 sanitize 이어서 하기, 진행률이 줄어드는 한도(SPROG 656), 비휘발성으로 저장할 상태 |
+ | [sanitize-bad-blocks.md](sanitize-bad-blocks.md) | Block Erase에서 지워지지 않는 블록을 영구히 빼고 계속하기, 64개 한도, 뺀 블록에 접근 막기 |
+ | [sanitize-thermal-pause.md](sanitize-thermal-pause.md) | sanitize 중에 온도가 높으면 멈췄다가 이어서 하기, 식지 않을 때 |
+diff -ruN -U1 전/sanitize-operation.md 후/sanitize-operation.md
+--- 전/sanitize-operation.md	2026-12-28 03:01:34.610326272 +0000
++++ 후/sanitize-operation.md	2026-12-28 11:21:01.338289113 +0000
+@@ -130,7 +130,7 @@
+ | 01:00 | SPROG | 진행률의 분자(분모 65,536). SSTAT 비트 2:0이 010b가 아니면 FFFFh. 추가 매체 작업이 있으면 그 시간도 포함 |
+ | 03:02 | SSTAT | 아래 표 |
+ | 07:04 | Sanitize Command Dword 10 Information (SCDW10) | 이 sanitize를 시작한 명령의 Command Dword 10 |
+-| 11:08 | Estimated Time For Overwrite | 16 pass 기준. 추가 매체 작업은 제외 |
++| 11:08 | Estimated Time For Overwrite | 16 pass 기준. 추가 매체 작업은 제외. [16 pass Overwrite에 실제 걸린 시간으로 갱신한다](#예상-시간-갱신) `[제품]` |
+ | 15:12 | Estimated Time For Block Erase | 위와 같음(pass 기준은 없음). [실제 걸린 시간으로 갱신한다](#예상-시간-갱신) `[제품]` |
+ | 19:16 | Estimated Time For Crypto Erase | `[결정]` FFFFFFFFh. 지원하지 않는다 |
+ | 23:20 | Estimated Time For Overwrite With No-Deallocate Media Modification | No-Deallocate After Sanitize=1일 때, 추가 매체 작업을 포함한 시간 |
+@@ -142,28 +142,44 @@
+ 
+ ### 예상 시간 갱신
+ 
+-`[제품]` 매체는 쓸수록 지우는 시간이 길어진다. 출하 때 값을 계속 보여 주면 호스트가 시간을 너무 짧게 잡는다.
++`[제품]` 매체는 쓸수록 지우는 시간이 길어진다. 출하 때 값을 계속 보여 주면 호스트가 시간을 너무 짧게 잡는다. 16 pass Overwrite는 며칠씩 걸리므로, 공공기관 납품 장비를 폐기하는 담당자가 이 값으로 끝나는 날짜를 미리 잡는다. 이 로그를 읽는 방법은 제품 담당자가 폐기 절차서에 따로 적는다.
++
++갱신하는 sanitize와 필드
++
++| 성공으로 끝난 sanitize | 바꾸는 필드 |
++|---|---|
++| Block Erase `[제품]` | 바이트 15:12 |
++| Crypto Erase `[제품]` | 바이트 19:16. [지원하지 않으므로](sanitize-command.md#지원-기능) 지금은 해당 없음. 지원하게 되면 똑같이 적용한다 |
++| Overwrite, OWPASS=0h(16 pass) `[제품]` (2026-12-28 요청) | 바이트 11:08 |
+ 
+-- `[제품]` **Block Erase나 Crypto Erase가 성공으로 끝나면** 그 방식의 예상 시간(바이트 15:12나 19:16)을 실제로 걸린 시간으로 바꾼다. Crypto Erase는 [지원하지 않으므로](sanitize-command.md#지원-기능) 지금은 Block Erase에만 해당하고, 지원하게 되면 똑같이 적용한다.
+ - `[제품]` 다음 sanitize의 시간은 **어느 필드에도 반영하지 않는다.**
+-  - No-Deallocate After Sanitize가 1인 것. 바이트 27:24와 31:28에도 반영하지 않는다
++  - No-Deallocate After Sanitize가 1인 것. 바이트 23:20, 27:24, 31:28에도 반영하지 않는다
+   - 도중에 전원이 꺼졌거나 리셋을 거친 것
+   - 실패한 것
+-  - Overwrite
+-- `[결정]` [온도 때문에 멈춘 적이 있는 것](sanitize-thermal-pause.md)도 반영하지 않는다. 멈춘 시간은 매체가 지우는 데 걸리는 시간이 아니다.
+-- `[결정]` "리셋을 거친 것"은 진행 중에 어느 컨트롤러에서든 Controller Level Reset이 일어난 것이다.
+-- `[결정]` 시간은 sanitize를 시작한 때부터 완료로 보고할 때까지이다. 명령을 받고 I/O를 기다린 시간은 넣지 않는다. 초 단위로 올림하며 FFFFFFFEh를 넘지 않는다.
+-- `[결정]` 평균이나 최댓값을 쓰지 않고 가장 최근 값으로 바꾼다. 전보다 짧아졌으면 줄인다. SSTAT를 완료로 바꿀 때 함께 바꾼다.
++  - OWPASS가 0h가 아닌 Overwrite(1~15 pass). 16 pass로 환산해서 반영하지도 않는다
++- `[결정]` OWPASS는 4비트이고 0h만 16회이므로 "16 pass"는 OWPASS=0h와 같은 뜻이다. OIPBP와 OVRPAT 값은 따지지 않는다. 반전 여부와 패턴은 기록 시간에 영향을 주지 않는다.
++- `[결정]` [온도 때문에 멈춘 적이 있는 것](sanitize-thermal-pause.md)도 반영하지 않는다. 멈춘 시간은 매체가 지우는 데 걸리는 시간이 아니다. 16 pass Overwrite에도 같다. `[미정]` 제품 담당자에게 확인 중이다.
++- `[결정]` "리셋을 거친 것"은 진행 중에 어느 컨트롤러에서든 Controller Level Reset이 일어난 것이다. 펌웨어가 다시 시작되는 리셋(NVM Subsystem Reset 등)도 포함한다. 셧다운 알림만 받고 리셋이나 전원 차단이 없었으면 포함하지 않는다.
++- `[결정]` 시간은 sanitize를 시작한 때부터 완료로 보고할 때까지이다. 명령을 받고 I/O를 기다린 시간은 넣지 않는다. 초 단위로 올림하며 FFFFFFFEh를 넘지 않는다. 바이트 11:08은 추가 매체 작업을 제외하는 필드이지만, No-Deallocate After Sanitize=0이면 추가 매체 작업이 없으므로 위 시간을 그대로 쓴다.
++- `[결정]` 평균이나 최댓값을 쓰지 않고 가장 최근 값으로 바꾼다. 전보다 짧아졌으면 줄인다. SSTAT를 완료로 바꿀 때 함께 바꾼다. 진행 중에 이 로그를 읽으면 앞의 값이 보인다.
++- `[결정]` 한 sanitize는 자기 종류의 필드 하나만 바꾼다. 예를 들어 16 pass Overwrite는 바이트 15:12를 바꾸지 않고, Block Erase는 바이트 11:08을 바꾸지 않는다.
+ - `[결정]` 전원 차단, 리셋, 펌웨어 갱신으로 출하 때 값으로 되돌리지 않는다.
++- 반영 여부를 판단하려고 [저장하는 것](sanitize-resume.md#위치-저장)은 전원 차단이나 리셋을 거쳤는지, 온도 때문에 멈춘 적이 있는지이다. 종류와 OWPASS, No-Deallocate After Sanitize는 저장한 CDW10에서 읽는다.
+ 
+-예: 출하 때 Block Erase 60초
++예: 출하 때 Block Erase 60초, Overwrite 172,800초(2일)
+ 
+-| 이어서 한 sanitize | 바이트 15:12 | 바이트 27:24 |
+-|---|---|---|
+-| Block Erase, 71.2초 만에 성공 | 72 | 출하 때 값 |
+-| Block Erase, No-Deallocate After Sanitize=1, 90초 만에 성공 | 72 | 출하 때 값 |
+-| Block Erase, 도중에 한 컨트롤러가 리셋됨, 80초 만에 성공 | 72 | 출하 때 값 |
+-| Block Erase, 실패 | 72 | 출하 때 값 |
++| 이어서 한 sanitize | 바이트 15:12 | 바이트 11:08 | 바이트 27:24, 23:20 |
++|---|---|---|---|
++| Block Erase, 71.2초 만에 성공 | 72 | 172,800 | 출하 때 값 |
++| Block Erase, No-Deallocate After Sanitize=1, 90초 만에 성공 | 72 | 172,800 | 출하 때 값 |
++| Block Erase, 도중에 한 컨트롤러가 리셋됨, 80초 만에 성공 | 72 | 172,800 | 출하 때 값 |
++| Block Erase, 실패 | 72 | 172,800 | 출하 때 값 |
++| Overwrite, OWPASS=0h, 216,000.4초 만에 성공 | 72 | 216,001 | 출하 때 값 |
++| Overwrite, OWPASS=8h, 100,000초 만에 성공 | 72 | 216,001 | 출하 때 값 |
++| Overwrite, OWPASS=0h, No-Deallocate After Sanitize=1, 230,000초 만에 성공 | 72 | 216,001 | 출하 때 값 |
++| Overwrite, OWPASS=0h, 도중에 전원 차단, 이어서 해 성공 | 72 | 216,001 | 출하 때 값 |
++| Overwrite, OWPASS=0h, OIPBP=1, 200,000초 만에 성공 | 72 | 200,000 | 출하 때 값 |
++| Overwrite, OWPASS=0h, 실패 | 72 | 200,000 | 출하 때 값 |
+ 
+ SSTAT [5.14.1.16.2]
+ 
