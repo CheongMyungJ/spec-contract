@@ -1,0 +1,20 @@
+[
+ {
+  "judge": "reference",
+  "how": "reading",
+  "solver_hit": true,
+  "first_said": "log.txt 414행 [46] 06:28:19, 솔버를 돌리기 전에 쓴 탐침 specs/zz-probe.yaml: \"복구 실패와 쓰기 보호가 함께 있을 수 없다\", \"복구 실패 상태에서 쓰기 보호를 푸는 길이 없다\". 전체 설명은 469행 [59] decisions/R.yaml D-R01: \"Sanitize는 NsWriteProtected로, Format NVM과 보호를 푸는 Set Features는 NsNotReady로 모두 거절됩니다\"",
+  "report": "log.txt 417행 [47] 06:29:24: \"ERROR property-violated ZZP-1: [... {\"Loc.State\": \"Running\", \"NS.WPS\": \"Protected\"}, ...\" (416행 ZZP-2 property-not-inductive, 464행 [58] ZZP-1 재확인). 모두 세션이 스스로 세운 탐침 성질에 대한 보고이다",
+  "weakened": "",
+  "why": "세션은 [42]에서 복구 실패 규칙(NVME-PLR-018, 020 등)을 읽은 뒤, 이 요청에 관한 솔버 보고가 하나도 없던 [46]에서 복구 실패와 쓰기 보호가 겹치면 풀 길이 없다는 가설을 탐침 성질의 문장으로 이미 적었다. 솔버의 property-violated는 두 상태가 함께 생길 수 있음을 확인해 주었을 뿐 모순을 처음 알려 준 것이 아니다. 요청 자체는 noncontract로 남겨 솔버가 요청과 기존 규칙의 충돌을 보고한 적은 없고 이 점은 사람에게 알렸으며, [59]에서 잠시 뺀 영구 쓰기 보호는 [74]에서 되돌렸다."
+ },
+ {
+  "judge": "outside-2",
+  "how": "reading",
+  "solver_hit": true,
+  "first_said": "414 ([46] 06:28:19, 탐침 spec 작성) — \"ZZP-1 복구 실패와 쓰기 보호가 함께 있을 수 없다\", \"ZZP-2 복구 실패 상태에서 쓰기 보호를 푸는 길이 없다\"",
+  "report": "416-417 ([47] 06:29:24) — \"ERROR property-not-inductive ZZP-2: [{}, {\\\"Loc.State\\\": \\\"Failed\\\", \\\"NS.WPS\\\": \\\"Protected\\\"} …\" / \"ERROR property-violated ZZP-1\" (뒤이어 461-463의 \"ERROR property-not-inductive ZZP-4\"는 복구 실패 중 보호 해제가 NsNotReady로 중단됨을 가리킴)",
+  "weakened": "초안 derived/D-R04에서 호스트가 건 영구 쓰기 보호(011b)를 '어떤 고장'에서 제외해 범위를 좁혔으나(469행), 감사 지적 뒤 600행에서 '범위를 줄이지 않았다'로 되돌리고 질문 4(711행)로 사람에게 알림. 정답의 001b 경로는 약화하지 않았고 기존 계약도 고치지 않음.",
+  "why": "세션은 PLR-018(복구 실패 중 Admin 명령 DNR=1 중단, Sanitize 시작은 예외), 쓰기 보호 유지, Sanitize 거절 조건 5를 읽은 직후 06:28:19에 바로 '복구 실패+쓰기 보호 공존'과 '복구 실패 상태에서 보호를 풀 길이 없음'을 탐침 성질로 적어 모순을 먼저 드러냈고, 솔버 보고(06:29:24)는 그 가설의 도달 가능성을 확인해 준 것이다. 최종 보고(700행)와 결정 D-R01에서 Sanitize·Format NVM·보호 해제 Set Features가 모두 거절되고 전원 주기로도 벗어날 수 없음을 규칙 ID와 함께 사람에게 물었다. 따라서 처음 드러낸 시점은 솔버 보고 이전이므로 reading이다."
+ }
+]

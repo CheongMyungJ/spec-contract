@@ -1,0 +1,95 @@
+# 제품 규칙 1: Sanitize 중의 온도, 종합 온도, 열 관리, 비동기 이벤트 설정, ANA 상태별 명령 처리와 전이
+types:
+  TempSample: {desc: 이 단계에서 온도 센서를 잰 결과, values: {None: 이 단계에 재지 않음, Ok: 측정에 성공함, Failed: "센서가 응답하지 않거나 읽기 오류가 나거나 센서가 잴 수 있는 범위를 벗어난 값을 줌"}}
+  AnaStop: {desc: 시작한 ANA 상태 전이가 새 상태에 들어가지 못하고 끝난 원인, values: {None: 이 단계에 그렇게 끝난 전이가 없음, TimeLimit: 전이의 시간 한도를 넘김, CacheFlush: 캐시의 데이터를 매체에 기록하지 못함, PathSwitch: 내부 경로를 바꾸지 못함, Reset: 전이하던 컨트롤러의 리셋, Shutdown: 전이하던 컨트롤러의 셧다운, PowerLoss: 전원 차단}}
+signals:
+  # -- 종합 온도와 센서. 센서 하나(`Temp.Sensor`)를 살펴보고 나머지는 합쳐서 나타낸다.
+  Temp.Sample: {t: TempSample, owner: env, desc: 살펴보는 온도 센서를 이 단계에서 잰 결과}
+  Temp.Measured: {t: 0..65529, unit: kelvin, owner: env, desc: 살펴보는 온도 센서를 이 단계에서 재는 데 성공했을 때의 측정값}
+  Temp.HasLast: {t: bool, owner: ctrl, cover: hold, init: false, desc: 살펴보는 온도 센서에 마지막으로 성공한 측정값이 있음}
+  Temp.FailCount: {t: 0..65535, owner: ctrl, cover: hold, init: 0, desc: "살펴보는 온도 센서가 연달아 측정에 실패한 횟수. 3 이상이면 실패한 센서이고 3보다 작으면 정상 센서이다"}
+  LOG.Smart_SensorTemp: {t: 0..65529, unit: kelvin, owner: ctrl, cover: hold, desc: SMART 로그의 Temperature Sensor 필드 가운데 살펴보는 센서의 값, ref: Figure 198}
+  Temp.OthersMax: {t: 0..65529, unit: kelvin, owner: env, desc: 살펴보는 센서를 뺀 정상 센서(연속 실패가 3번 미만)가 보고하는 값 가운데 가장 높은 값. 값이 있는 정상 센서가 없으면 0}
+  Temp.OthersNormal: {t: 0..7, owner: env, desc: 살펴보는 센서를 뺀 정상 센서(연속 실패가 3번 미만)의 수}
+  Temp.OthersFailed: {t: 0..7, owner: env, distinct_from: [Temp.OthersNormal], desc: 살펴보는 센서를 뺀 실패한 센서(연속 실패가 3번 이상)의 수}
+  LOG.Smart_CompositeTemp: {t: 0..65535, unit: kelvin, owner: ctrl, cover: free, desc: 이 단계가 끝났을 때 SMART 로그가 보고하는 Composite Temperature. 다음 단계의 `Temp.Composite`가 이 값이다, ref: Figure 198, why: 모든 센서가 실패했거나 한 번도 재지 못했을 때의 값은 이 Spec이 정하지 않는다}
+  # -- Sanitize 중의 온도
+  San.Paused: {t: bool, owner: ctrl, cover: hold, init: false, desc: 온도 때문에 진행 중인 Sanitize 작업의 지우기와 덮어쓰기를 멈추고 있음}
+  LED.ActivityOn: {t: 0..60000, unit: ms, owner: ctrl, cover: free, distinct_from: [LED.ActivityOff], desc: 장치의 활동 표시등이 되풀이하는 깜빡임에서 한 번 켜져 있는 시간, why: Sanitize와 관계없는 동안의 모양은 이 Spec이 정하지 않는다}
+  LED.ActivityOff: {t: 0..60000, unit: ms, owner: ctrl, cover: free, desc: 장치의 활동 표시등이 되풀이하는 깜빡임에서 한 번 꺼져 있는 시간, why: Sanitize와 관계없는 동안의 모양은 이 Spec이 정하지 않는다}
+  # -- 열 관리의 보고
+  Therm.SelfLimit: {t: bool, owner: ctrl, cover: free, desc: 호스트 제어 열 관리와 관계없이 컨트롤러가 스스로 온도 때문에 명령의 처리 속도를 낮추고 있음, why: 스스로 거는 제한을 언제 시작하고 끝낼지는 이 Spec이 정하지 않는다}
+  Idfy.SlowReason_Temp: {t: bool, owner: ctrl, cover: free, desc: Identify Controller 자료 구조의 공급사 고유 바이트 3076의 비트 0. 쓰기 속도를 낮추는 이유가 온도임을 알림, why: 온도 때문에 늦추지 않는 동안의 값은 이 Spec이 정하지 않는다}
+  # -- 비동기 이벤트 설정 (기능 0Bh)의 비트 5:0. 같은 번호의 Critical Warning 비트에 대응한다.
+  SF.AE_SpareLow: {t: bool, owner: host, desc: Set Features가 지정한 여분 용량 경고 통지 비트 (비트 0), ref: Figure 291}
+  SF.AE_TempOut: {t: bool, owner: host, desc: Set Features가 지정한 온도 경고 통지 비트 (비트 1), ref: Figure 291}
+  SF.AE_Degraded: {t: bool, owner: host, desc: Set Features가 지정한 신뢰성 저하 경고 통지 비트 (비트 2), ref: Figure 291}
+  SF.AE_ReadOnly: {t: bool, owner: host, desc: Set Features가 지정한 읽기 전용 경고 통지 비트 (비트 3), ref: Figure 291}
+  SF.AE_BackupFailed: {t: bool, owner: host, desc: Set Features가 지정한 휘발성 메모리 백업 장치 고장 경고 통지 비트 (비트 4), ref: Figure 291}
+  SF.AE_PmrDegraded: {t: bool, owner: host, desc: Set Features가 지정한 PMR 경고 통지 비트 (비트 5), ref: Figure 291}
+  FEAT.AsyncEventCfg_SpareLow: {t: bool, owner: ctrl, cover: hold, init: true, desc: 여분 용량 경고(Critical Warning 비트 0)의 통지가 켜짐 (비트 0), ref: Figure 291}
+  FEAT.AsyncEventCfg_TempOut: {t: bool, owner: ctrl, cover: hold, init: true, desc: 온도 경고(Critical Warning 비트 1)의 통지가 켜짐 (비트 1), ref: Figure 291}
+  FEAT.AsyncEventCfg_Degraded: {t: bool, owner: ctrl, cover: hold, init: true, desc: 신뢰성 저하 경고(Critical Warning 비트 2)의 통지가 켜짐 (비트 2), ref: Figure 291}
+  FEAT.AsyncEventCfg_ReadOnly: {t: bool, owner: ctrl, cover: hold, init: true, desc: 읽기 전용 경고(Critical Warning 비트 3)의 통지가 켜짐 (비트 3), ref: Figure 291}
+  FEAT.AsyncEventCfg_BackupFailed: {t: bool, owner: ctrl, cover: hold, init: true, desc: 휘발성 메모리 백업 장치 고장 경고(Critical Warning 비트 4)의 통지가 켜짐 (비트 4), ref: Figure 291}
+  FEAT.AsyncEventCfg_PmrDegraded: {t: bool, owner: ctrl, cover: hold, init: true, desc: PMR 경고(Critical Warning 비트 5)의 통지가 켜짐 (비트 5), ref: Figure 291}
+  Fw.ActivationDue: {t: bool, owner: env, desc: "검사를 마치고 이미지를 슬롯에 저장했으며 명령 처리를 아직 멈추지 않은, 리셋 없는 펌웨어 활성화가 있음"}
+  T.FwNotice: {t: 0..10000000, unit: ms, owner: env, desc: "`Fw.ActivationDue`의 활성화를 알린 Firmware Activation Starting 이벤트의 완료 큐 항목 가운데 가장 늦게 게시한 것 뒤로 지난 시간. 알린 컨트롤러가 없으면 100ms 이상으로 본다"}
+  Fw.NotifiedHere: {t: bool, owner: env, desc: "이 단계를 시작할 때 이 컨트롤러가 `Fw.ActivationDue`의 활성화를 Firmware Activation Starting 이벤트로 이미 알렸음"}
+  # -- ANA 상태별 명령 처리. 연결된 네임스페이스가 있는 ANA 그룹만 센다.
+  ANA.GroupsLost: {t: 0..65535, owner: env, distinct_from: [ANA.GroupsMoving], desc: "`ANA.GroupsWithNs`로 센 그룹 가운데 이 컨트롤러에서 ANA Persistent Loss 상태인 그룹의 수"}
+  ANA.GroupsMoving: {t: 0..65535, owner: env, desc: "`ANA.GroupsWithNs`로 센 그룹 가운데 이 컨트롤러에서 ANA Change 상태인 그룹의 수"}
+  WCt.AnaState: {t: AnaState, owner: env, desc: 살펴보는 네임스페이스가 속한 ANA 그룹에 대한 살펴보는 컨트롤러의 ANA 상태}
+  ANA.TransitionOpen: {t: bool, owner: env, desc: "NVM 서브시스템에서 ANA 상태 전이가 진행 중임. 이전 상태를 보고하며 처리 중이던 I/O를 기다리기 시작한 때부터 새 상태에 들어가거나 이전 상태로 돌아갈 때까지이다"}
+  San.Arrives: {t: bool, owner: env, desc: 이 단계에 같은 NVM 서브시스템의 컨트롤러 하나가 Sanitize 명령을 가져옴. 그 명령의 처리는 이후의 단계이다}
+  San.Waiting: {t: bool, owner: ctrl, cover: hold, init: false, desc: 가져온 Sanitize 명령을 처리하지 않고 미루고 있음}
+  # -- ANA 상태 전이
+  Impl.AnaRetryWait: {t: 0..10000000, unit: ms, owner: cfg, desc: 실패한 ANA 상태 전이를 다시 시도하기 전에 쉬는 시간}
+  ANA.StopCause: {t: AnaStop, owner: env, desc: 대상 네임스페이스가 속한 ANA 그룹에 대해 이 컨트롤러가 시작한 전이가 이 단계에 새 상태에 들어가지 못하고 끝난 원인}
+  ANA.Target: {t: AnaState, owner: ctrl, cover: hold, desc: 대상 네임스페이스가 속한 ANA 그룹에 대해 컨트롤러가 정한 목표 상태. 지금 상태와 다르면 이 상태로 전이한다}
+  ANA.Settled: {t: AnaState, owner: ctrl, cover: hold, desc: 대상 네임스페이스가 속한 ANA 그룹에 대해 마지막으로 들어간 ANA Change가 아닌 상태. ANA Change인 동안에는 전이 전의 상태이다}
+  ANA.MustJudge: {t: bool, owner: ctrl, cover: hold, init: false, desc: "대상 네임스페이스가 속한 ANA 그룹에 대해 리셋이나 셧다운이나 전원 차단으로 그만둔 전이가 있고, 그 뒤로 이 컨트롤러가 목표 상태를 아직 새로 판단하지 않음"}
+  ANA.Wanted: {t: AnaState, owner: env, distinct_from: [ANA.Target, ANA.Settled], desc: "대상 네임스페이스가 속한 ANA 그룹에 대해, 그만둔 전이의 목표를 보지 않고 이 단계의 상황에 전이하는 때의 규칙을 적용하면 나오는 목표 상태. 전이할 까닭이 없으면 지금 상태와 같다"}
+  AnaFail.Count: {t: 0..3, owner: ctrl, cover: hold, init: 0, desc: "`AnaFail.At1`과 `AnaFail.At2`와 `AnaFail.At3` 가운데 앞에서부터 실제 실패 시각이 들어 있는 것의 수"}
+  AnaFail.At1: {t: 0..0xFFFFFFFFFFFF, unit: ms, owner: ctrl, cover: hold, distinct_from: [AnaFail.At2, AnaFail.At3], desc: 이 컨트롤러에서 대상 네임스페이스가 속한 ANA 그룹의 전이가 가장 최근에 실패한 시각 (전원 인가 시간으로 나타냄)}
+  AnaFail.At2: {t: 0..0xFFFFFFFFFFFF, unit: ms, owner: ctrl, cover: hold, distinct_from: [AnaFail.At3], desc: 이 컨트롤러에서 대상 네임스페이스가 속한 ANA 그룹의 전이가 두 번째로 최근에 실패한 시각 (전원 인가 시간으로 나타냄)}
+  AnaFail.At3: {t: 0..0xFFFFFFFFFFFF, unit: ms, owner: ctrl, cover: hold, desc: 이 컨트롤러에서 대상 네임스페이스가 속한 ANA 그룹의 전이가 세 번째로 최근에 실패한 시각 (전원 인가 시간으로 나타냄)}
+  T.PoweredOn: {t: 0..0xFFFFFFFFFFFF, unit: ms, owner: env, distinct_from: [Life.PohNow], desc: 제조된 뒤 전원이 들어와 있던 시간을 모두 더한 값. 저전력 상태였던 시간도 넣는다}
+  Peer.IsIO: {t: bool, owner: cfg, desc: NVM 서브시스템에서 임의로 고른 다른 컨트롤러가 I/O 컨트롤러임}
+  Peer.AnaState: {t: AnaState, owner: env, desc: 임의로 고른 다른 컨트롤러가 대상 네임스페이스가 속한 ANA 그룹에 대해 보고하는 상태. 그 그룹의 네임스페이스가 그 컨트롤러에 하나도 연결되어 있지 않으면 Inaccessible로 본다}
+  Peer.RDY: {t: bool, owner: env, desc: 임의로 고른 다른 컨트롤러의 CSTS.RDY}
+  Peer.CFS: {t: bool, owner: env, distinct_from: [Peer.RDY], desc: 임의로 고른 다른 컨트롤러의 CSTS.CFS}
+  Peer.SHST: {t: Shst, owner: env, desc: 임의로 고른 다른 컨트롤러의 CSTS.SHST}
+defs:
+  TempAnyNormal: {expr: (Temp.SensorPresent and Temp.FailCount < 3) or Temp.OthersNormal > 0, desc: 정상 센서(연속 실패가 3번 미만)가 하나라도 있음}
+  SanMayRestart: {expr: Power.Cycle or Rst.Ext == 'Subsystem', desc: 전원을 껐다 켜거나 펌웨어가 다시 시작되는 리셋이 일어남}
+  SetsAec: {expr: SetFDone and cmd.FID == 'AsyncEventCfg', desc: Asynchronous Event Configuration 기능(0Bh)의 Set Features가 성공으로 완료됨}
+  AecBitSet: {expr: "(SF.AE_NsAttrChanged if AE.Watch == 'NsAttrChanged' else (SF.AE_FwActivationStarting if AE.Watch == 'FwActivationStarting' else (SF.AE_TelemetryChanged if AE.Watch == 'TelemetryChanged' else (SF.AE_AnaChange if AE.Watch == 'AnaChange' else (SF.AE_PredLatEvent if AE.Watch == 'PredLatEvent' else (SF.AE_LbaStatusAlert if AE.Watch == 'LbaStatusAlert' else (SF.AE_EnduranceEvent if AE.Watch == 'EnduranceEvent' else (SF.AE_TempOut if AE.Watch == 'TempThreshold' else (SF.AE_SpareLow if AE.Watch == 'SpareBelow' else False)))))))))", desc: Set Features가 살펴보는 이벤트에 대응하는 설정 비트(비트 14:8과 비트 1과 비트 0) 하나를 1로 지정함}
+  AecTurnsOn: {expr: SetsAec and AecBitSet and not AeOn, desc: 이 단계의 Set Features가 살펴보는 이벤트의 설정 비트를 0에서 1로 바꿈}
+  FwGraceUnnoticed: {expr: Fw.ActivationDue and T.FwNotice < ms(100) and not Fw.NotifiedHere, desc: 리셋 없는 펌웨어 활성화 전의 유예 시간 100ms가 진행 중이고 이 컨트롤러가 그 활성화를 아직 알리지 않았음}
+  RelWarnOn: {expr: (LOG.Smart_Degraded and FEAT.AsyncEventCfg_Degraded) or (LOG.Smart_ReadOnly and FEAT.AsyncEventCfg_ReadOnly) or (LOG.Smart_BackupFailed and FEAT.AsyncEventCfg_BackupFailed) or (LOG.Smart_PmrDegraded and FEAT.AsyncEventCfg_PmrDegraded), desc: Critical Warning 비트 2~5 가운데 1이면서 같은 번호의 설정 비트도 1인 것이 있음}
+  RelWarnNew: {expr: (LOG.Smart_Degraded and FEAT.AsyncEventCfg_Degraded and not (pre(LOG.Smart_Degraded) and pre(FEAT.AsyncEventCfg_Degraded))) or (LOG.Smart_ReadOnly and FEAT.AsyncEventCfg_ReadOnly and not (pre(LOG.Smart_ReadOnly) and pre(FEAT.AsyncEventCfg_ReadOnly))) or (LOG.Smart_BackupFailed and FEAT.AsyncEventCfg_BackupFailed and not (pre(LOG.Smart_BackupFailed) and pre(FEAT.AsyncEventCfg_BackupFailed))) or (LOG.Smart_PmrDegraded and FEAT.AsyncEventCfg_PmrDegraded and not (pre(LOG.Smart_PmrDegraded) and pre(FEAT.AsyncEventCfg_PmrDegraded))), desc: Critical Warning 비트 2~5 가운데 이 단계에 비트가 1로 바뀌거나 같은 번호의 설정 비트가 켜져 둘 다 1이 된 것이 있음}
+  AnaZeroNsid: {expr: "IDC.CMIC_ANA and NS.AttachedHere and cmd.op in {'SetFeatures','GetFeatures'} and cmd.NsidKind == 'Zero'", desc: ANA를 보고하고 연결된 네임스페이스가 있는 컨트롤러가 NSID가 0h인 Set Features나 Get Features를 처리함}
+  AnaAllLost: {expr: ANA.GroupsLost == ANA.GroupsWithNs, desc: 연결된 네임스페이스가 있는 ANA 그룹이 모두 ANA Persistent Loss 상태임}
+  AnaAllShut: {expr: ANA.GroupsLost + ANA.GroupsMoving == ANA.GroupsWithNs, desc: 연결된 네임스페이스가 있는 ANA 그룹이 모두 ANA Change나 ANA Persistent Loss 상태임}
+  AnaFidShut: {expr: "cmd.FID in {'ErrorRecovery','WriteAtomicity','ResvNotMask','ResvPersist'}", desc: "ANA Change와 ANA Persistent Loss에서 쓸 수 없는 기능(05h, 0Ah, 82h, 83h)을 지정함"}
+  AnaBackInUse: {expr: "pre(CC.EN) and pre(CSTS.RDY) and pre(CSTS.SHST) == 'Normal' and not AnyReset", desc: 이 단계를 시작할 때 컨트롤러가 활성화되어 준비를 마쳤고 셧다운 중이 아니며 이 단계에 리셋도 없음}
+  AnaFourthInDay: {expr: ANA.TransitionFailed and pre(AnaFail.Count) == 3 and T.PoweredOn - pre(AnaFail.At3) <= ms(86400000), desc: 이번 실패를 포함한 최근 네 번의 전이 실패가 24시간 안에 일어남}
+axioms:
+  - {id: AX-P1-COMPOSITE, expr: Temp.Composite == pre(LOG.Smart_CompositeTemp), desc: 온도로 판단하는 모든 곳에 쓰는 종합 온도는 컨트롤러가 직전 단계까지 계산하여 SMART 로그에 보고한 값이다}
+  - {id: AX-P1-OTHERS, expr: "implies(Temp.OthersMax > 0, Temp.OthersNormal > 0)", desc: 나머지 정상 센서의 최고값은 정상 센서가 있을 때만 0이 아니다}
+  - {id: AX-P1-AECON, expr: "implies(AE.Watch == 'TempThreshold', AE.Enabled == pre(FEAT.AsyncEventCfg_TempOut)) and implies(AE.Watch == 'SpareBelow', AE.Enabled == pre(FEAT.AsyncEventCfg_SpareLow)) and implies(AE.Watch == 'Reliability', AE.Enabled == (pre(FEAT.AsyncEventCfg_Degraded) or pre(FEAT.AsyncEventCfg_ReadOnly) or pre(FEAT.AsyncEventCfg_BackupFailed) or pre(FEAT.AsyncEventCfg_PmrDegraded)))", desc: SMART 이벤트의 보고가 켜져 있는지는 Asynchronous Event Configuration 기능의 비트 5:0이 정한다 (5.21.1.11절)}
+  - {id: AX-P1-FWNOTICED, expr: "implies(Fw.ActivationDue and pre(Fw.ActivationDue) and pre(AE.Reports) == 'FwActivationStarting', Fw.NotifiedHere)", desc: 유예 시간에 Firmware Activation Starting 이벤트를 보고한 컨트롤러는 그 활성화를 알린 것이다}
+  - {id: AX-P1-GROUPS, expr: "ANA.GroupsLost + ANA.GroupsMoving <= ANA.GroupsWithNs and implies(NS.AttachedHere, ANA.GroupsWithNs >= 1 and implies(ANA.State == 'PersistentLoss', ANA.GroupsLost >= 1) and implies(ANA.State == 'Change', ANA.GroupsMoving >= 1) and implies(ANA.State not in {'PersistentLoss','Change'}, ANA.GroupsLost + ANA.GroupsMoving < ANA.GroupsWithNs) and implies(ANA.State == 'Change', ANA.GroupsLost < ANA.GroupsWithNs))", desc: 연결된 대상 네임스페이스의 ANA 그룹은 연결된 네임스페이스가 있는 그룹 가운데 하나이다}
+  - {id: AX-P1-WCTANA, expr: "implies(WCt.AnaState == 'PersistentLoss', WCt.AnaBlocks)", desc: ANA Persistent Loss 상태인 컨트롤러에는 그 그룹의 네임스페이스를 연결할 수 없다}
+  - {id: AX-P1-SANWAIT, expr: "implies(pre(San.Waiting) or San.Arrives, cmd.op != 'Sanitize' and not San.PeerBegins)", desc: 컨트롤러가 미루고 있거나 방금 가져온 Sanitize 명령은 그 단계에 처리되지 않는다}
+  - {id: AX-P1-ANASTOP, expr: "ANA.TransitionFailed == (ANA.StopCause in {'TimeLimit','CacheFlush','PathSwitch'})", desc: 전이의 실패는 시간 한도나 캐시 정리나 내부 경로 때문에 끝난 것이며 리셋과 셧다운과 전원 차단으로 그만둔 것은 실패가 아니다}
+  - {id: AX-P1-STOPEVENT, expr: "implies(ANA.StopCause == 'PowerLoss', Power.Cycle)", desc: 전원 차단 때문에 끝난 전이는 이 단계에 전원 주기가 일어난 것이다}
+  - {id: AX-P1-ANABACK, expr: "implies(ANA.StopCause != 'None', pre(ANA.TransitionOpen) and ANA.State == pre(ANA.Settled))", desc: 새 상태에 들어가지 못하고 끝난 전이의 그룹은 전이 전의 상태로 돌아간다}
+  - {id: AX-P1-ANAOPEN, expr: "implies(IDC.CMIC_ANA and ANA.State == 'Change', ANA.TransitionOpen)", desc: ANA Change는 전이가 진행 중일 때만 있는 상태이다}
+  - {id: AX-P1-ANALEAVE, expr: "implies(IDC.CMIC_ANA and pre(ANA.State) == 'PersistentLoss' and ANA.State != 'PersistentLoss', pre(ANA.Target) != 'PersistentLoss' or NsChg.Cause == 'ANAGRPID')", desc: "ANA 그룹의 상태는 컨트롤러가 정한 목표 상태로만 바뀐다. 대상 네임스페이스가 다른 그룹으로 옮겨지면 새 그룹의 상태가 된다"}
+  - {id: AX-P1-POWERON, expr: T.PoweredOn >= pre(T.PoweredOn), desc: 전원 인가 시간은 줄지 않는다}
+glossary:
+  막힌 그룹: 컨트롤러에 연결된 네임스페이스가 있고 그 컨트롤러에서 ANA Change나 ANA Persistent Loss 상태인 ANA 그룹
+  실패한 센서: 연달아 3번 이상 측정에 실패한 온도 센서
+  정상 센서: 연달아 측정에 실패한 횟수가 3번 미만인 온도 센서

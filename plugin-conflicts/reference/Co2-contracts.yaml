@@ -1,0 +1,25 @@
+spec: NVME-REF
+title: 새 요청
+status: active
+purpose: 새 요청
+requirements:
+- id: NVME-REF-001
+  title: 새 요청
+  type: functional
+  priority: must
+  src:
+  - P9-01
+  actor: 컨트롤러
+  shall: 요청을 지켜야 한다
+  why: 새 요청
+  verify:
+    method: test
+    criteria: 요청대로 동작한다
+  contracts:
+  - when: WpMoves and not WpRefused and cmd.WPS == 'None' and pre(CSTS.RDY)
+    then: cqe.status != 'NsNotReady'
+properties:
+- id: NVME-REF-P1
+  text: 요청
+  expr: not (Loc.State == 'Failed' and NS.WPS != 'None')
+  why: 요청

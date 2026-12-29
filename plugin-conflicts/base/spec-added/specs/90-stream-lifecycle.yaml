@@ -1,0 +1,88 @@
+spec: NVME-STL
+title: 제품의 Streams 끄기 한도와 포맷에서의 자원 유지
+status: active
+purpose: Streams를 끄는 명령이 먼저 가져온 스트림 쓰기를 기다리는 한도와 한도를 넘긴 뒤의 상태, 그리고 포맷에서 유지하는 스트림 자원을 제품에 맞게 정합니다.
+requirements:
+- id: NVME-STL-001
+  title: Streams 끄기의 한도
+  type: performance
+  priority: must
+  src: [P2-49]
+  if: Streams를 끄는 Enable Directive 명령을 처리하기 시작한 때부터 10초가 지났는데 그 전에 가져온 스트림 쓰기 가운데 완료 큐 항목을 올리지 않은 것이 남아 있으면
+  actor: 컨트롤러
+  shall: 명령을 `InternalError` 상태로 중단해야 한다
+  why: 완료 큐가 꽉 차 쓰기가 끝나지 않아도 끄기 명령이 한없이 기다리지 않는다
+  verify: {method: test, criteria: 완료 큐를 채워 쓰기 하나의 완료를 막으면 끄기 명령이 10초에 0h/06h로 끝나고 쓰기가 5 ms에 끝나면 성공한다}
+  contracts: [{when: "StrOffTimedOut", raises: InternalError}]
+- id: NVME-STL-002
+  title: 한도를 넘긴 Streams 끄기의 재시도 표시
+  type: interface
+  priority: must
+  src: [P2-49]
+  when: 먼저 가져온 스트림 쓰기가 남은 채 처리 시작부터 10초가 지나 Streams를 끄는 명령을 `InternalError` 상태로 중단하면
+  actor: 컨트롤러
+  shall: "`cqe.DNR`을 0으로 지워야 한다"
+  why: 남은 쓰기가 끝난 뒤 같은 명령을 다시 보내면 성공할 수 있다
+  verify: {method: test, criteria: 10초 만에 중단된 끄기 명령의 완료 큐 항목에서 DNR이 0이다}
+  contracts: [{when: "StrOffTimedOut and cqe.status == 'InternalError'", then: "not cqe.DNR"}]
+- id: NVME-STL-003
+  title: 한도를 넘긴 뒤의 Streams 켜짐 상태
+  type: functional
+  priority: must
+  src: [P2-49]
+  if: Streams를 끄는 명령을 처리하기 시작한 때부터 10초가 지났는데 그 전에 가져온 스트림 쓰기가 남아 있으면
+  actor: 컨트롤러
+  shall: Streams를 끄지 않고 `DIR.StreamsOn`을 명령을 받기 전의 값으로 유지해야 한다
+  why: 쓰기가 남은 채 끄면 그 쓰기가 스트림에 들어갔는지 호스트가 알 수 없다
+  verify: {method: test, criteria: 10초 만에 중단된 끄기 명령 뒤에 읽은 Directives Enabled의 Streams 비트가 1이다}
+  contracts: [{when: "StrOffTimedOut", then: "stable(DIR.StreamsOn)"}]
+- id: NVME-STL-004
+  title: 한도를 넘긴 뒤의 스트림 자원
+  type: functional
+  priority: must
+  src: [P2-49]
+  derived: 전용으로 할당된 자원은 그 수로, 공용 자원은 그것을 쓰는 열린 스트림의 수로 나타냈다. 남은 스트림 쓰기를 계속 처리하는 동안 새 스트림이 열릴 수 있으므로 열린 스트림의 수는 줄지 않는 것으로 적었다
+  if: Streams를 끄는 명령을 처리하기 시작한 때부터 10초가 지났는데 그 전에 가져온 스트림 쓰기가 남아 있으면
+  actor: 컨트롤러
+  shall: 대상 네임스페이스의 스트림 자원을 해제하지 않고, 이 호스트의 것과 모든 호스트의 것 모두 전용으로 할당된 자원의 수는 그대로 두고 공용 자원을 쓰는 것을 포함한 열린 스트림의 수는 줄이지 않아야 한다
+  why: 켜진 채로 둔 Streams를 호스트가 이어서 쓸 수 있다
+  verify: {method: test, criteria: 전용 자원 8개를 할당받은 호스트의 끄기 명령이 10초 만에 중단된 뒤 Return Parameters의 NSA가 8이고 Get Status가 돌려주는 열린 스트림 식별자가 그대로이다. 전용 자원 없이 공용 자원으로 스트림 3개를 연 호스트에서도 열린 스트림 3개가 남는다}
+  contracts: [{when: "StrOffTimedOut", then: "STR.NSA == pre(STR.NSA) and STR.NsExclusive == pre(STR.NsExclusive) and STR.HostOpen >= pre(STR.HostOpen) and San.OpenStreams >= pre(San.OpenStreams)"}]
+- id: NVME-STL-005
+  title: Streams를 끄는 동안과 한도를 넘긴 뒤의 남은 스트림 쓰기
+  type: reliability
+  priority: must
+  src: [P2-49, P2-48]
+  derived: 먼저 보낸 쓰기를 기다리는 예약 명령이나 처리 중인 쓰기 보호 변경 명령이 붙들어 둔 쓰기는 그 명령이 끝날 때까지 실행하지 않으므로(NVME-RWW-010, NVME-WPT-016) 실행을 미루지 않는 의무에서만 뺐다. 끄는 명령 때문에 보통 쓰기로 바꾸거나 오류로 끝내지 않는 의무는 붙들린 쓰기에도 적용하며 NVME-STL-007이 정한다
+  if: Streams를 끄는 명령을 처리하기 시작할 때 이미 가져온 스트림 쓰기가 끝나지 않은 채 남아 있으면
+  actor: 컨트롤러
+  shall: 기다리는 10초 동안이든 10초가 지나 끄는 명령을 중단할 때든, 남은 스트림 쓰기를 모두 원래 지정한 스트림으로 계속 처리하고, 그 가운데 예약 명령이나 쓰기 보호 변경 명령이 붙들고 있지 않은 것은 실행을 미루지 않아야 한다
+  why: 남은 쓰기를 멈추면 끄는 명령이 끝나지 않고 호스트는 어디까지 스트림에 들어갔는지 알 수 없다
+  verify: {method: test, criteria: 끄기 명령이 스트림 쓰기 12개를 기다리는 동안 그 쓰기가 모두 0h/00h로 끝나 지정한 스트림에 기록된다. 끄기 명령이 10초 만에 중단된 뒤 완료 큐를 비워도 같다}
+  contracts:
+  - {when: "StrOffCmd and STR.OffWritesLeft > 0", then: "STR.OffWritesRun"}
+  - {when: "StrOffCmd and Oio.Here and Oio.OnNs and Oio.InStream and OioLive and pre(Oio.Status) == 'None' and T.OioFetched >= T.StrOff and not RsvW.HoldsOio and not WP.HoldsOio", then: "Oio.Runs"}
+- id: NVME-STL-007
+  title: Streams 끄기를 이유로 한 보통 쓰기 전환과 오류의 금지
+  type: reliability
+  priority: must
+  src: [P2-48]
+  derived: 규칙은 바뀌면 안 되는 까닭만 말하고 막는 의무는 같은 절의 절차(이미 받아 둔 스트림 쓰기를 모두 원래 지정한 스트림으로 끝까지 처리)에서 왔다. Write Fault처럼 쓰기 자체의 오류는 그 명령의 상태로 알리게 하므로 끄는 명령 때문에 생긴 오류로 한정했다. 예약 명령이나 쓰기 보호 변경 명령이 붙들어 둔 쓰기도 예외가 아니다
+  if: Streams를 끄는 명령을 처리하기 시작할 때 이미 가져온 스트림 쓰기가 끝나지 않은 채 남아 있으면
+  actor: 컨트롤러
+  shall: 기다리는 10초 동안이든 10초가 지나 끄는 명령을 중단할 때든, 다른 명령이 붙들어 둔 것까지 포함해 남은 스트림 쓰기 가운데 어느 것도 끄는 명령을 이유로 보통 쓰기로 바꾸거나 오류로 끝내지 않아야 한다
+  why: 도중에 보통 쓰기로 바뀌거나 오류로 끝나면 호스트는 어디까지 스트림에 들어갔는지 알 수 없다
+  verify: {method: test, criteria: 끄기 명령이 스트림 쓰기 12개를 기다리는 동안과 완료 큐를 채워 10초 만에 중단된 뒤에 12개가 모두 0h/00h로 끝나고 지정한 스트림에 기록된다}
+  contracts: [{when: "StrOffCmd and STR.OffWritesLeft > 0", then: "STR.OffWritesPlain == 0 and STR.OffWritesFailed == 0"}]
+- id: NVME-STL-006
+  title: 포맷에서의 전용 스트림 자원 유지
+  type: functional
+  priority: must
+  src: [P2-50]
+  derived: 포맷한 네임스페이스에서 모든 호스트의 스트림 식별자를 해제하는 의무는 NVME-DIR-036이 이미 정한다
+  when: 네임스페이스에 적용되는 Format NVM이 성공하거나 실패했더라도 NVM의 내용을 바꾸었으면
+  actor: 컨트롤러
+  shall: 포맷한 네임스페이스에 전용으로 할당된 스트림 자원의 수를 이 호스트의 것과 모든 호스트의 것 모두 그대로 유지해야 한다
+  why: 포맷한 뒤에도 호스트가 자원을 다시 할당받지 않고 스트림을 쓸 수 있다
+  verify: {method: test, criteria: 두 호스트가 전용 자원을 4개씩 할당받은 네임스페이스를 포맷한 뒤 두 호스트의 NSA가 모두 4이고 열린 스트림은 0개이다}
+  contracts: [{when: "FmtRan and FmtScope", then: "STR.NSA == pre(STR.NSA) and STR.NsExclusive == pre(STR.NsExclusive)"}]

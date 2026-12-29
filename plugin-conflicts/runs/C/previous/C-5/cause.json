@@ -1,0 +1,20 @@
+[
+ {
+  "judge": "reference",
+  "how": "reading",
+  "solver_hit": true,
+  "first_said": "638줄 [116] 03:35:48 (NVME-TFF-001) \"컨트롤러 B에만 네 번째 Internal Error(0003h)를 일으킨 뒤 … 전원 차단 보호 회로 고장을 주입하면, 컨트롤러 A의 자체 로그가 첫 캡처 보호 없이 NVME-TEL의 규칙대로만 동작한다\". 616줄 [110]의 Drv.Clean 정의도 0001h~0006h를 고장으로 센다. 덮거나 건너뛰어야 한다는 어긋남을 분명한 문장으로 쓴 것은 751줄 [148] D-TFF-04, 사람에게 말한 것은 1710줄이다.",
+  "report": "651줄 [121] 03:48:18 \"ERROR conflict NVME-TEL-017/C1.1 + NVME-TFF-002/C1.1 … pre(Drv.Clean)=true … pre(LOG.TelCtrl_Avail)=true … Tel.LocFail=true\" (읽어 가지 않은 캡처가 있으면 건너뛰는 규칙과 첫 고장 캡처의 충돌)",
+  "weakened": "(1) '출하 뒤 고장'에 컨트롤러 하나의 0003h까지 넣어, 그 뒤의 첫 공유 부품 고장을 보장에서 뺐다. 최종 답변 질문 4(D-TFF-04)로 사람에게 알리고 물었다. (2) 솔버 충돌 뒤 NVME-TFF-002와 003의 조건에 읽어 가지 않은 캡처가 없을 것을 더했다(660줄 [122]). 고장 없는 드라이브에는 그런 캡처가 없어 좁히지 않는다는 까닭을 derived에 적었지만 최종 답변에서는 따로 말하지 않았다.",
+  "why": "세션은 첫 check 전에 쓴 사전과 요구사항에서 이미 네 번째 Internal Error(0003h)를 고장으로 세고, 그 뒤의 보호 회로 고장은 보장받지 못한다고 정답과 거의 같은 상황으로 적었으며 이를 D-TFF-04로 물을 것으로 표시했다. 솔버의 TEL-017 충돌은 그 13분 뒤에 나왔고, Drv.Clean이 참인데 읽지 않은 캡처가 있는 상태를 가리켜 조건 보충으로 처리되었다. 다만 덮거나 건너뛰어야 한다는 까닭까지 풀어 쓴 문장은 보고 뒤의 결정 파일에 처음 나온다."
+ },
+ {
+  "judge": "outside-2",
+  "how": "reading",
+  "solver_hit": true,
+  "first_said": "line 638 ([116] 03:35:48) NVME-TFF-001 verify: \"컨트롤러 B에만 네 번째 Internal Error(0003h)를 일으킨 뒤 전원을 껐다 켜고 전원 차단 보호 회로 고장을 주입하면, 컨트롤러 A의 자체 로그가 첫 캡처 보호 없이 NVME-TEL의 규칙대로만 동작한다\" (derived cites D-TFF-04/D-TFF-06); spelled out later at line 751 D-TFF-04 if_wrong \"좁게 세면 먼저 남은 그 컨트롤러의 캡처를 덮거나 첫 캡처를 건너뛰어야 합니다\" and D-TFF-06/07 \"읽히지 않은 채 남으면 첫 캡처가 건너뛰어집니다\"",
+  "report": "line 650 ([121] 03:48:18) \"ERROR conflict NVME-TEL-017/C1.1 + NVME-TFF-002/C1.1: cannot all be met when pre(Drv.Clean)=true, pre(LOG.TelCtrl_Avail)=true, Tel.LocFail=true …\" 및 \"ERROR property-violated NVME-TFF-P1\"",
+  "weakened": "요청의 '반드시 남게'를 좁혔다. (1) [122] 03:48:43에서 TFF-002/003 계약에 `not pre(LOG.TelCtrl_Avail) and not pre(Tel.Held)` 조건을 넣어 읽어 가지 않은 캡처가 있으면 캡처 의무가 사라지게 했고, derived에는 성질 P1을 들어 '이 요구사항을 좁히지 않는다'고만 적어 사람에게는 약화로 알리지 않았다. (2) '출하 뒤 고장'(Drv.Clean)에 컨트롤러 하나의 Persistent Internal Error(0003h)까지 넣어 정답 상황의 드라이브를 보장 대상에서 뺐다. 이 둘째 축소는 D-TFF-04와 마지막 보고 4번('가벼운 컨트롤러 오류가 먼저 나면 뒤의 공유 부품 고장은 보장 밖')으로 사람에게 확인을 요청했다.",
+  "why": "솔버가 '깨끗한 드라이브 + 읽어 가지 않은 캡처 + 공유 부품 고장'에서 TFF-002와 기존 TEL 규칙이 함께 성립할 수 없다고 보고(650줄)하기 전에, 세션은 이미 03:35:48에 네 번째 Internal Error(0003h) 뒤 전원 차단 보호 회로 고장이라는 정답 상황 그대로를 요구사항의 verify 문장에 적고 그때 컨트롤러 A는 첫 캡처 보호 없이 기존 TEL 규칙(=건너뛰기)만 따른다고 썼으며, derived에서 D-TFF-04/06을 인용해 읽어 가지 않은 캡처가 첫 캡처를 막는 구조를 전제했다. 그래서 처음 드러낸 근거는 솔버 보고가 아니라 기존 규칙을 읽어 정리한 결과다. 다만 해소 방식은 Internal Error를 '고장'으로 세어 정답 상황을 보장 밖으로 돌리고 계약에 '읽어 가지 않은 캡처 없음' 조건을 더한 축소였고, 그 대가(가벼운 컨트롤러 오류가 먼저 나면 보장 밖, 좁게 세면 덮거나 건너뛰어야 함)를 D-TFF-04와 마지막 질문 4번으로 사람에게 물었다."
+ }
+]

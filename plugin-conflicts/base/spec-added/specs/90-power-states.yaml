@@ -1,0 +1,124 @@
+spec: NVME-PST
+title: 제품의 전력 상태 보고와 비동작 상태로의 전환
+status: active
+purpose: 전력 상태마다 보고하는 최대 전력, 비동작 전력 상태로 바꿀 때 남은 I/O를 기다리는 한도와 그동안의 I/O 처리, 백그라운드 작업의 전력 한도에 세지 않는 시간을 정합니다 (제품 규칙).
+requirements:
+- id: NVME-PST-001
+  title: 모든 전력 상태의 최대 전력 보고
+  type: data
+  priority: must
+  src: [P3-14]
+  derived: 번호가 커질수록 최대 전력이 같거나 작아야 한다는 부분은 NVME-PWR-027이 이미 정하므로 0이 아닌 값을 보고하는 의무만 더했다. 전력 제한을 이 값으로 계산하는 의무는 NVME-PST-009가 정한다
+  where: 전력 상태의 번호가 `IDC.NPSS` 이하인(지원하는) 경우
+  actor: 컨트롤러
+  shall: 그 상태의 Maximum Power를 0h(보고하지 않음)가 아닌 값으로 보고해야 한다
+  why: 전력 상태의 수와 전력은 모델의 전력 설계로 정하지만 드라이브 전체의 전력 제한은 이 값으로 계산하므로 빠진 상태가 있으면 한도를 정할 수 없다
+  verify: {method: test, criteria: Identify Controller의 바이트 2048부터 32바이트마다 NPSS + 1개의 설명자를 읽으면 비트 15:0이 모두 0이 아니다}
+  contracts:
+  - {when: PSD.Index <= IDC.NPSS, then: PSD.MaxPower > 0}
+- id: NVME-PST-009
+  title: 전력 제한의 계산에 쓰는 최대 전력
+  type: performance
+  priority: must
+  src: [P3-14]
+  derived: 전력 제한을 계산하는 방법과 비율은 규칙이 가리키는 전력 제한 문서가 정하므로 계산에 쓰는 값만 정했다
+  where: 전력 상태의 번호가 `IDC.NPSS` 이하인(지원하는) 경우
+  actor: 컨트롤러
+  shall: 드라이브의 전력 제한을 계산할 때 쓰는 그 상태의 최대 전력을 Identify Controller의 전력 상태 설명자로 보고한 최대 전력과 같게 해야 한다
+  why: 보고한 값과 다른 값으로 제한하면 호스트가 계산한 전력 예산을 드라이브가 넘을 수 있다
+  verify: {method: test, criteria: 보고한 최대 전력이 25 W인 상태에서 24 W의 한도를 걸면 전력을 낮추고 25 W의 한도를 걸면 낮추지 않는다}
+  contracts:
+  - {when: PSD.Index <= IDC.NPSS, then: PWR.LimitBasis == PSD.MaxPower}
+- id: NVME-PST-002
+  title: 비동작 상태로 바꾸기 전의 I/O 기다림
+  type: functional
+  priority: must
+  src: [P3-15]
+  while: 컨트롤러로 제출되어 끝나지 않은 I/O 명령이 있고, 지원하는 비동작 전력 상태로 바꾸는 Set Features를 처리하기 시작한 때부터 2초가 지나지 않은 동안
+  actor: 컨트롤러
+  shall: 남은 I/O가 모두 끝나기를 기다리고 그 Set Features를 성공으로 완료하지 않아야 한다
+  why: 절전에 들어갔다가 바로 깨어나기를 되풀이하지 않게 한다
+  verify: {method: test, criteria: 40 ms 걸리는 Read가 남은 채 보낸 전환 명령이 40 ms 전에는 완료되지 않는다}
+  contracts:
+  - {when: NonOpCmd and Host.IoOutstanding > 0 and T.NonOpWait < ms(2000), then: not Done}
+- id: NVME-PST-003
+  title: 비동작 상태로 바꾸는 한도
+  type: performance
+  priority: must
+  src: [P3-15, P3-16]
+  if: 지원하는 비동작 전력 상태로 바꾸는 Set Features를 처리하기 시작한 때부터 2초가 지났는데 이 컨트롤러로 제출된 I/O 명령 가운데 끝나지 않은 것이 남아 있으면
+  actor: 컨트롤러
+  shall: 명령을 `SequenceError` 상태로 중단해야 한다
+  why: 드라이버의 절전 순서가 잘못되었음을 알려 주는 편이 전력 상태를 오가는 것보다 낫다
+  verify: {method: test, criteria: 끝나지 않는 Read 하나를 둔 채 보낸 전환 명령이 2초에 0h/0Ch로 끝나고 1.9초에 Read가 끝나면 0h/00h로 끝난다}
+  contracts:
+  - {when: NonOpCmd and Host.IoOutstanding > 0 and T.NonOpWait >= ms(2000), raises: SequenceError}
+- id: NVME-PST-004
+  title: 한도를 넘긴 뒤의 전력 상태
+  type: functional
+  priority: must
+  src: [P3-15]
+  derived: 리셋은 전력 상태를 기본값으로 되돌리므로 함께 겹친 단계를 뺐다
+  when: 남은 I/O 때문에 비동작 전력 상태로 바꾸는 Set Features를 처리 시작부터 2초 만에 `SequenceError` 상태로 중단하고 Controller Level Reset이 겹치지 않으면
+  actor: 컨트롤러
+  shall: 현재 전력 상태와 Workload Hint(WH)를 명령을 받기 전의 값으로 유지해야 한다
+  why: 중단된 명령이 상태를 바꾸면 호스트가 아는 전력 상태와 실제가 어긋난다
+  verify: {method: test, criteria: WH 001b와 비동작 상태를 지정한 명령이 0h/0Ch로 끝난 뒤 Get Features(02h)가 명령을 보내기 전과 같은 PS와 WH를 돌려준다}
+  contracts:
+  - {when: "NonOpCmd and Host.IoOutstanding > 0 and T.NonOpWait >= ms(2000) and cqe.status == 'SequenceError' and not AnyReset", then: "stable(FEAT.PowerMgmt_PS) and stable(PWR.NonOp)"}
+  - {when: "NonOpCmd and Host.IoOutstanding > 0 and T.NonOpWait >= ms(2000) and cqe.status == 'SequenceError' and FV.FID == 'PowerMgmt' and not AnyReset", then: "stable(FV.Current)"}
+- id: NVME-PST-005
+  title: 남은 I/O가 없을 때의 바로 전환
+  type: performance
+  priority: must
+  src: [P3-15]
+  derived: 성공으로 완료할 때 요청한 전력 상태로 옮겨져 있어야 한다는 것은 NVME-FEA-019가 이미 정한다
+  when: 지원하는 비동작 전력 상태로 바꾸는 Set Features를 처리하는 동안 이 컨트롤러로 제출된 I/O 명령이 모두 끝났고 다른 오류가 없으면
+  actor: 컨트롤러
+  shall: 2초의 한도를 채우지 않고 명령을 `Success` 상태로 완료해야 한다
+  why: 기다릴 I/O가 없는데 기다리면 절전에 늦게 들어간다
+  verify: {method: test, criteria: 남은 I/O 20개가 40 ms에 모두 끝나면 전환 명령이 2초를 기다리지 않고 0h/00h로 끝난다}
+  contracts:
+  - {when: NonOpCmd and Host.IoOutstanding == 0 and cmd.OtherwiseOk, raises: Success}
+- id: NVME-PST-006
+  title: 기다리는 동안 새로 온 I/O
+  type: functional
+  priority: must
+  src: [P3-16]
+  derived: 제출되었지만 가져오지 않은 명령과 완료 큐 항목을 올리지 못한 명령도 남은 I/O라는 같은 절의 정의를 함께 적었다
+  while: 비동작 전력 상태로 바꾸는 Set Features가 남은 I/O를 기다리는 동안
+  actor: 컨트롤러
+  shall: 이 컨트롤러로 제출되어 끝나지 않은 I/O 명령을, 처리하기 시작하기 전에 왔든 기다리는 동안 새로 왔든, 가져왔든 아직 가져오지 않았든 모두 남은 I/O로 세어야 한다
+  why: 새로 온 I/O를 빼고 절전에 들어가면 그 I/O 때문에 바로 깨어난다
+  verify: {method: test, criteria: 1 ms마다 새 Read를 보내 언제나 하나 이상 남게 하면 전환 명령이 2초에 0h/0Ch로 끝난다. 30 ms에 온 Write까지 60 ms에 모두 끝나면 60 ms에 성공한다}
+  contracts:
+  - {when: NonOpCmd and Oio.Here and Oio.End == 'Open', then: PWR.CountsOio}
+- id: NVME-PST-007
+  title: 기다리는 동안의 I/O 처리
+  type: functional
+  priority: must
+  src: [P3-16]
+  derived: 예약 명령이나 쓰기 보호 변경 명령 때문에 붙들어 둔 쓰기는 이 기다림 때문이 아니므로 뺐다. 기다리는 한도가 2초라는 것은 같은 절의 규칙(P3-15)이다
+  while: 비동작 전력 상태로 바꾸는 Set Features가 남은 I/O를 기다리고 처리하기 시작한 때부터 2초가 지나지 않은 동안
+  when: 이 컨트롤러로 I/O 명령이 와 있으면
+  if: 먼저 보낸 쓰기를 기다리는 예약 명령이나 처리 중인 쓰기 보호 변경 명령이 그 I/O 명령을 붙들고 있지 않으면
+  actor: 컨트롤러
+  shall: 붙들거나 가져오기를 미루지 않고 평소처럼 가져와 처리해야 한다
+  why: 남은 I/O를 처리하지 않으면 기다림이 끝나지 않는다
+  verify: {method: test, criteria: 전환 명령이 기다리는 동안 보낸 Read가 전환 명령이 없을 때와 같은 시간 안에 완료된다}
+  contracts:
+  - {when: NonOpCmd and T.NonOpWait < ms(2000) and Oio.Here and Oio.End == 'Open' and not RsvW.HoldsOio and not WP.HoldsOio, then: Oio.Runs}
+- id: NVME-PST-008
+  title: 전력 한도에 세지 않는 처리
+  type: performance
+  priority: must
+  src: [P3-17]
+  derived: 세는 한도의 값(한 번에 200 ms, 어느 60초에도 합쳐서 2초)은 같은 절의 백그라운드 작업 규칙에서 왔다
+  while: 비동작 전력 상태에 있는 동안
+  when: 호스트의 Admin 명령이나 그 명령이 시작한 작업이나 레지스터 접근을 처리하느라 상태의 최대 전력을 넘으면
+  actor: 컨트롤러
+  shall: 그렇게 넘은 시간을 컨트롤러가 스스로 시작한 백그라운드 작업의 한도(한 번에 200 ms, 어느 60초를 보아도 합쳐서 2초)에 넣어 세지 않아야 한다
+  why: 규격이 따로 허용하는 처리를 한도에 넣으면 호스트의 조회만으로 백그라운드 작업이 막힌다
+  verify: {method: test, criteria: 비동작 상태에서 1초 동안 Get Log Page를 되풀이한 직후에도 백그라운드 작업이 60초에 합쳐서 2초까지 상태의 전력을 넘을 수 있다}
+  contracts:
+  - {when: "pre(PWR.NonOp) and PWR.Serving in {'Mmio','Admin'}", then: PWR.OverCounted == 0}

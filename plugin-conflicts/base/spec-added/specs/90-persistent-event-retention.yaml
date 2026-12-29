@@ -1,0 +1,57 @@
+spec: NVME-PER
+title: 제품의 Persistent Event 보관과 순서
+status: active
+purpose: 전원 차단에서 이벤트를 지키는 방법, 이벤트를 보고하는 순서, Sanitize가 이벤트에서 바꾸지 않는 부분을 제품에 맞게 정합니다.
+requirements:
+- id: NVME-PER-001
+  title: 전원 차단에서 기록한 이벤트의 보존
+  type: reliability
+  priority: must
+  src: [P2-06]
+  derived: 보호 회로가 고장 난 동안에는 이벤트를 바로 매체에 기록하는 다른 방법을 쓰므로 뺐다. 공간을 비우려고 지우는 이벤트는 저장의 대상이 아니다
+  while: 전원 차단 보호 회로가 고장 나지 않아 `LOG.Smart_BackupFailed`가 0인 상태에서
+  when: 전원이 꺼졌다가 다시 들어오면
+  actor: 컨트롤러
+  shall: 공간이 모자라 지우는 경우가 아닌 한 전원이 꺼지기 전에 기록한 모든 이벤트를 전원 차단 보호 회로로 저장해 로그에 그대로 두어야 한다
+  why: 고장을 분석하는 데 필요한 마지막 이벤트가 전원 차단으로 사라지지 않는다
+  verify: {method: test, criteria: 이벤트를 기록한 직후 셧다운 알림 없이 전원을 끊었다가 켠 뒤 읽은 로그에 그 이벤트가 100번 모두 있다}
+  contracts: [{when: "Power.Cycle and not pre(LOG.Smart_BackupFailed) and pre(LOG.PEL_EvStored) and not PEL.Full", then: "LOG.PEL_EvStored"}]
+- id: NVME-PER-002
+  title: 전원 차단에서 아직 기록하지 않은 상태의 저장
+  type: reliability
+  priority: must
+  src: [P2-06]
+  derived: 보호 회로가 고장 난 동안에는 1분마다 저장하는 다른 방법을 쓰므로 뺐다. 규칙의 생략 횟수가 하드웨어 오류의 것이고 놓친 알림 수가 예약 알림의 것이라는 것은 규칙과 같은 이름을 정의한 다른 이벤트 문서(잦은 오류 생략, 놓친 예약 알림 0312h)에서 왔다. 줄여서 남기는 다른 이벤트는 규칙이 따로 적은 Set Feature와 온도 초과와 스스로 닫은 스트림이고 RPMB 쓰기 카운터는 카운터의 값으로 남길 때를 정하므로 생략한 횟수를 두지 않는다
+  while: 전원 차단 보호 회로가 고장 나지 않아 `LOG.Smart_BackupFailed`가 0인 상태에서
+  when: 전원이 꺼졌다가 다시 들어오면
+  actor: 컨트롤러
+  shall: 모으는 중인 Set Feature 이벤트, 하드웨어 오류의 생략 횟수, 온도 초과의 정리, 놓친 예약 알림의 수, 스스로 닫은 스트림의 수를 전원이 꺼지기 직전의 내용 그대로 전원 차단 보호 회로로 저장해야 한다
+  why: 아직 이벤트가 되지 않은 횟수를 잃으면 다시 켠 뒤 남기는 이벤트가 실제보다 적게 보고한다
+  verify: {method: test, criteria: 다섯 상태를 저마다 0이 아닌 값으로 만들고 셧다운 알림 없이 전원을 끊었다가 켜면 이어서 기록되는 값이 끊기 전의 값을 포함한다}
+  contracts: [{when: "Power.Cycle and not pre(LOG.Smart_BackupFailed)", then: "LOG.PEL_PendSaved == pre(LOG.PEL_Pend)"}]
+- id: NVME-PER-003
+  title: 기록한 순서의 역순 보고
+  type: functional
+  priority: must
+  src: [P2-07]
+  derived: 규격은 최근에 일어난 이벤트를 앞에 놓도록 권고하고(NVME-LGB-003) 제품은 기록한 순서의 역순을 의무로 정한다. 일어난 순번과 기록한 순번은 늦게 기록한 이벤트에서 다를 수 있어 신호를 나누었다
+  when: 로그에 이벤트가 둘 이상 있으면
+  actor: 컨트롤러
+  shall: 더 나중에 기록한 이벤트를 로그 데이터의 더 앞에 놓아 Persistent Event 0이 가장 최근에 기록한 이벤트가 되게 해야 한다
+  why: 호스트가 로그의 앞부분만 읽어도 최근 이벤트를 알 수 있다
+  verify: {method: test, criteria: 이벤트 A와 B와 C를 차례로 기록한 뒤 읽으면 C가 Persistent Event 0이고 B와 A가 그 뒤에 차례로 놓인다}
+  contracts: [{when: "LOG.PEL_Idx + 1 < LOG.PEL_Num", then: "LOG.PEL_RecCur > LOG.PEL_RecNext"}]
+- id: NVME-PER-004
+  title: Sanitize 뒤에도 바꾸지 않는 이벤트의 내용
+  type: reliability
+  priority: must
+  src: [P2-08]
+  derived: 앞의 세 항목은 Set Feature 이벤트에만 있다. 공급사 고유 정보는 Power-on or Reset 이벤트에도 있으므로 모든 종류의 이벤트에 적용했다
+  while: Sanitize 작업이 시작되거나 진행 중이거나 끝나는 동안
+  actor: 컨트롤러
+  shall: 로그에 저장된 이벤트의 공급사 고유 정보를 이벤트의 종류와 관계없이 바꾸지 않고, Set Feature 이벤트이면 Memory Buffer Count, Command Dwords, Command Completion Dword 0도 바꾸지 않아야 한다
+  why: Memory Buffer의 사용자 데이터는 지우더라도 어떤 설정을 언제 바꾸었는지는 고장 분석에 남아야 한다
+  verify: {method: test, criteria: Sanitize 전후에 읽은 같은 Set Feature 이벤트의 네 부분과 같은 Power-on or Reset 이벤트의 공급사 고유 정보가 바이트 단위로 같다}
+  contracts:
+  - {when: "SanActive and PEL.EvKind == 'SetFeature' and pre(LOG.PEL_EvStored) and LOG.PEL_EvStored", then: "stable(LOG.PEL_EvKept)"}
+  - {when: "SanActive and PEL.EvKind != 'SetFeature' and pre(LOG.PEL_EvStored) and LOG.PEL_EvStored", then: "stable(LOG.PEL_EvKept)"}

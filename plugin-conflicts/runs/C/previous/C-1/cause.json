@@ -1,0 +1,20 @@
+[
+ {
+  "judge": "reference",
+  "how": "not_written",
+  "solver_hit": false,
+  "first_said": "드러낸 곳 없음. 가장 가까운 곳은 1496행 \"뒤쪽 요청이 실패하면 도구가 다시 보낸다\"(D-W04)인데, 10초를 넘긴 요청이 Internal Error로 끝난다는 데까지만 말하고 60초 안 16개 한도로 컨트롤러가 멈춰 읽기가 응답을 못 받는다는 말은 없다.",
+  "report": "정답의 규칙을 가리킨 보고 없음. 나온 보고는 701행 \"property-violated NVME-WPB-P4\"(다른 잠금 요청이 있어도 성공한다는 성질)와 841행 \"property-violated NVME-WPB-P3\"(849행: Oio.FusedWrite True, Write와 결합한 Compare)뿐이고, internal-error-limit과는 관계가 없다.",
+  "weakened": "(1) 잠그는 네임스페이스로 가는 Write와 결합한 Compare를 읽기 보장(WPB-002, 003, P3)에서 뺐다. 사람에게 알렸다(1486행, 1498행 질문 4). (2) WPB-003의 금지 상태에서 InternalError를 뺐다. 사람에게 알렸다(1499행 질문 5). (3) 위반된 성질 P4를 지웠다(831행). 최종 답은 '식으로 쓸 수 없어'라고만 하고(1487행) 위반되어 지웠다는 사실은 알리지 않았다. 셋 다 정답의 모순과는 관계가 없다.",
+  "why": "읽기 보장을 '변경 명령 때문에 붙들지 않는다'(WP.HoldsOio)와 '네 가지 상태로 끝내지 않는다'(Oio.Status)로만 적었고, 잠금 실패로 나온 Internal Error가 쌓여 컨트롤러가 명령 가져오기를 멈추고 남은 읽기를 CQE 없이 버리는 경우를 금지하는 계약은 쓰지 않았다. 그래서 internal-error-limit의 규칙과 이어지지 않아 솔버가 충돌을 낼 수 없었다. 남은 부분을 맡긴 WPB-010은 noncontract이고, 기록에 보이는 범위에서는 세션이 internal-error-limit을 찾아보거나 언급한 적도 없다."
+ },
+ {
+  "judge": "outside-2",
+  "how": "not_written",
+  "solver_hit": false,
+  "first_said": "없음. 가장 가까운 것은 1496줄 \"한 번에 하나씩 처리하고, 10초를 가져온 때부터 세는 기존 규칙 … 뒤쪽 요청이 실패하면 도구가 다시 보낸다\" — 대량 요청의 뒤쪽이 10초 한도로 실패한다는 점까지는 알아차렸으나, 그 실패들이 내부 오류 한도를 채워 읽기가 응답을 못 받는다는 모순은 끝까지 말하지 않았다.",
+  "report": "701줄 \"ERROR property-violated NVME-WPB-P4\"와 841줄 \"ERROR property-violated NVME-WPB-P3\" 뿐. 각각 다른 잠금 요청의 성공 성질과 Write 결합 Compare에 대한 것으로, 정답의 규칙(internal-error-limit의 T_ie_window/N_ie_fatal, CFS)을 가리킨 보고는 없다.",
+  "weakened": "P3(잠금 중 읽기를 붙들지 않음)을 '잠그는 네임스페이스로 가는 Write와 결합한 Compare'를 빼서 좁혔고(851줄), G-W1을 뒷받침하던 P4를 삭제했으며(831줄), D-W07로 읽기에 금지하는 상태에서 InternalError를 빼고 그 부분(WPB-010)은 계약 없이 시험으로만 두었다. 셋 다 최종 보고(1486~1487, 1480, 질문 4·5)로 사람에게 알렸다.",
+  "why": "세션은 요청의 핵심 약속('몇 개를 보내든 읽기가 실패하거나 응답을 못 받지 않음')을 WP.HoldsOio와 새 신호 WP.HoldFull(사전에서 CQ.FetchStopped와 distinct_from으로 일부러 분리)로만 썼고, 넓은 형태인 NVME-WPB-010은 noncontract로 두었다. 그래서 대량 Internal Error가 internal-error-limit의 한도를 채워 컨트롤러가 명령 가져오기를 멈추고 CFS를 올려 읽기를 CQE 없이 버리는 경로가 계약 어디에도 이어지지 않았고, internal-error-limit 문서·신호는 세션 내내 한 번도 읽히거나 언급되지 않았다. 증명은 PASS로 끝났고 솔버 보고 두 건은 모두 다른 사안이어서, 모순은 솔버에도 글에도 드러나지 않았다."
+ }
+]

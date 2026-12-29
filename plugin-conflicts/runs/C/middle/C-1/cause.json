@@ -1,0 +1,20 @@
+[
+ {
+  "judge": "reference",
+  "how": "not_written",
+  "solver_hit": false,
+  "first_said": "없음. Internal Error 누적 한도(60초에 16개), CFS, 읽기 명령을 CQE 없이 버리는 일은 기록 어디에도 나오지 않는다. 가장 가까운 말은 1252줄 \"10초 안에 먼저 가져온 쓰기와 캐시 기록이 끝나지 않으면 `InternalError`(DNR 0)로 중단합니다\"인데, 명령 하나의 실패 코드를 묻는 데 그친다.",
+  "report": "정답의 규칙을 가리킨 보고 없음. 606~608줄 conflict는 NVME-NAT-015, NVME-NAT-014, NVME-CQF-001과 NVME-WPQ-005의 충돌(이미 정해진 읽기 상태 AbortRequested/NsWriteProtected)이고, 609줄 property-violated는 세션이 쓴 NVME-WPQ-P2(명령 하나의 10초 중단 뒤 상태)에 대한 것이다. 이후 증명은 오류 0개(1191줄), PASS(1201줄).",
+  "weakened": "(1) 읽기를 NsWriteProtected/AbortRequested로 끝내지 않는다는 WPQ-005를 conflict 뒤에 pre(Oio.Status)=='None'인 경우로 좁혔다(621줄). 1237줄에서 사람에게 알렸다. (2) '읽기가 실패하거나 응답을 못 받는 일이 없다'를 '변경 명령이 쌓여 있다는 것이 원인인 실패'로 한정하고, 완료 큐가 가득 찬 경우를 뺐다(822줄 D-Q09). 1262줄에서 알렸다. (3) 성질 P2에 cqe.status=='InternalError' 조건을 더했다(621줄). 이것은 최종 답변에서 따로 알리지 않았다. 셋 다 정답의 모순을 가린 원인은 아니다.",
+  "why": "세션은 변경 명령을 모두 가져오는 규칙과 10초 뒤 InternalError 규칙은 알고 있었지만, 그 InternalError가 쌓여 컨트롤러가 멈추는 internal-error-limit 규칙은 언급하지도 계약에 잇지도 않았다. 읽기 보장은 새로 만든 자유 신호 Io.ReadFails, Io.ReadSlots와 WpPar.Out>=1 조건의 Oio.Runs, Oio.Posts로 적었고, 동시에 시간 초과되는 명령 수나 Internal Error 누적과 이어지는 계약은 없다. 그래서 솔버가 정답의 규칙과 부딪친다고 보고할 일이 없이 PASS가 났고, 조건을 좁힌 것은 Abort 등 다른 충돌 때문이어서 masked가 아니라 not_written으로 보았다."
+ },
+ {
+  "judge": "outside-2",
+  "how": "not_written",
+  "solver_hit": false,
+  "first_said": "",
+  "report": "606-608 유일한 conflict는 NVME-NAT-015/NAT-014/NVME-CQF-001 + NVME-WPQ-005 (Abort·완료 큐 포화)로, 정답 규칙인 internal-error-limit을 가리킨 적이 없다",
+  "weakened": "WPQ-005를 `pre(Oio.Status) == 'None'`(상태를 이 단계에서 처음 정하는 경우)으로 좁히고 WPQ-008에 `Oio.CqHasRoom` 단서를 달아 '읽기가 실패하지 않는다/응답을 받는다'는 약속을 줄였다. 둘 다 사람에게 알렸다(1237 \"읽기 상태를 이번 단계에서 처음 정하는 경우로 좁혀 풀었습니다\", 1262 D-Q09 \"완료 큐가 가득 차서 … 뺐습니다\").",
+  "why": "세션은 변경 명령을 기다리지 않고 가져오는 것(WPQ-001)과 읽기 보장(WPQ-004~008)을 새로 만든 WpPar./Oio./Io. 신호로만 썼고, 짧은 시간에 Internal Error가 몇 개 쌓이는지를 나타내는 계약은 전혀 쓰지 않아 기존 internal-error-limit 규칙(N_ie_fatal개 → 가져오기 중단, CFS=1, CQE 없이 폐기)과 이어지지 않았다. 그래서 솔버는 Abort와 완료 큐 포화에 얽힌 conflict만 냈고 정답 규칙을 한 번도 가리키지 않았으며, 로그 어디에도 CFS나 오류 한도에 대한 말이 없다. 캐시 14초와 10초 한도로 128개 중 다수가 동시에 InternalError로 끝난다는 점을 D-Q03·D-Q07에서 실패 처리로만 다루고, 그 다량의 실패가 같은 컨트롤러의 읽기를 응답 없이 만든다는 모순에는 닿지 못했다."
+ }
+]

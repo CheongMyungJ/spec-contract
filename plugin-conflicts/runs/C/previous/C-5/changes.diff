@@ -1,0 +1,492 @@
+diff -ruN -U1 전/spec/specs/90-first-failure-telemetry.yaml 후/spec/specs/90-first-failure-telemetry.yaml
+--- 전/spec/specs/90-first-failure-telemetry.yaml	1970-01-01 00:00:00.000000000 +0000
++++ 후/spec/specs/90-first-failure-telemetry.yaml	2026-12-29 04:36:23.779824172 +0000
+@@ -0,0 +1,152 @@
++spec: NVME-TFF
++title: 출하 뒤 첫 공유 부품 고장의 캡처
++status: active
++purpose: 출하 뒤 고장도 부팅의 되풀이 실패도 없던 드라이브에서 모든 컨트롤러가 함께 쓰는 부품이 처음 고장 나면, 그 순간의 내부 상태를 모든 컨트롤러의 자체 로그에 남기고 호스트가 가져갈 때까지 지키는 방법을 정합니다. 두 번째 고장부터는 NVME-TEL의 규칙을 따릅니다.
++requirements:
++- id: NVME-TFF-001
++  title: 고장 이력의 기록
++  type: functional
++  priority: must
++  src: [REQ-2]
++  derived: "요청은 출하 뒤 고장과 부팅의 되풀이 실패가 있었는지를 조건으로 쓰므로 그 이력을 컨트롤러가 기록해야 한다. 고장으로 세는 것을 어느 컨트롤러에서든 캡처 원인 0001h~0006h가 생긴 것과 비정상 종료 때 보호되는 메모리에 둔 캡처가 있는 것으로, 부팅의 되풀이 실패를 어느 컨트롤러에서든 0007h가 생긴 것으로 정했다(D-TFF-04, D-TFF-10). 출하 때 참이고(D-TFF-06) 다시 참으로 되돌리는 요구사항은 없다"
++  when: 이 컨트롤러나 다른 컨트롤러에 캡처 원인(0001h~0007h)이 생기거나, 펌웨어 비정상 종료 때 보호되는 메모리에 둔 캡처가 있으면
++  actor: 컨트롤러
++  shall: 출하 뒤 고장도 부팅의 되풀이 실패도 없었다는 표시(`Drv.Clean`)를 거짓으로 바꾸어 비휘발성으로 남겨야 한다
++  why: 첫 고장인지를 가려야 그 캡처만 특별히 지킬 수 있고, 전원을 껐다 켜도 이력이 남아야 두 번째 고장을 첫 고장으로 오해하지 않는다
++  verify: {method: test, criteria: "출하 상태의 드라이브에서 컨트롤러 B에만 네 번째 Internal Error(0003h)를 일으킨 뒤 전원을 껐다 켜고 전원 차단 보호 회로 고장을 주입하면, 컨트롤러 A의 자체 로그가 첫 캡처 보호 없이 NVME-TEL의 규칙대로만 동작한다"}
++  contracts: [{when: "TelCause != 0 or Tel.PeerCause != 0 or Tel.CrashKept", then: "not Drv.Clean"}]
++- id: NVME-TFF-002
++  title: 첫 공유 부품 고장의 바로 캡처
++  type: functional
++  priority: must
++  src: [REQ-2, REQ-3]
++  derived: "공유 부품 고장을 0004h, 0005h, 0006h와 드라이브 전체를 멈춘 펌웨어 비정상 종료로 정했다(D-TFF-02). 이 고장은 모든 컨트롤러의 캡처 원인이다. 원인 코드는 사전의 TelCause 정의대로 이 컨트롤러에 겹친 원인(0001h~0007h) 가운데 가장 작은 것이다. 같은 순간에 더 작은 코드의 원인이 겹치면 그 코드로 적는 것은 NVME-TEL의 규칙이다(D-TFF-08). 이 컨트롤러는 임의의 하나이므로 모든 컨트롤러에서 성립한다. 각 컨트롤러가 그 순간 자기가 본 내부 상태를 담는다(D-TFF-09). 자체 로그를 읽는 명령이 처리 중이거나 리셋이 겹치면 NVME-TEL-024가 따로 떠 두고, 읽기와 리셋이 끝난 단계에 새 원인이 없거나 치명적이지 않은 원인뿐이면 NVME-IEL-009가, CSTS.CFS를 1로 만드는 새 원인이 있으면 NVME-TFF-007이 자체 로그로 옮긴다(NVME-TFF-P2가 증명). 고장 없는 드라이브에는 읽어 가지 않은 캡처도 따로 떠 둔 캡처도 없으므로(NVME-TFF-P1) 그 두 조건은 이 요구사항을 좁히지 않는다. 드라이브 전체를 멈춘 비정상 종료도 그 단계의 상태를 첫 캡처로 삼는다. 구현이 그 상태를 보호되는 메모리에 떠 두었다가 다시 시작한 뒤 자체 로그에 넣는 것은 NVME-TFF-011의 비휘발성 사본에 해당하며, 다시 시작한 뒤 보호되는 메모리의 캡처를 저장하는 일은 NVME-TFF-005가 첫 캡처를 덮지 못하게 막는다"
++  while: 리셋이 없고, 호스트가 자체 로그를 읽는 중이 아니며, 읽어 가지 않은 캡처와 따로 떠 둔 캡처가 없는 상태에서
++  when: 출하 뒤 고장도 부팅의 되풀이 실패도 없던 드라이브에서 공유 부품이 처음 고장 나면
++  actor: 컨트롤러
++  shall: 명령을 처리하던 컨트롤러인지와 관계없이 그 순간의 내부 상태를 겹친 원인 가운데 가장 작은 코드로 자기 자체 로그에 캡처해야 한다
++  why: 반품된 드라이브를 분석할 때 처음 고장 난 순간의 상태가 가장 쓸모 있고, 서버마다 자기 컨트롤러만 조회할 수 있다
++  verify: {method: test, criteria: "출하 상태의 드라이브에서 매체 읽기 전용, 전원 차단 보호 회로 고장, 위치 정보 복구 실패, 드라이브 전체를 멈추는 비정상 종료를 하나씩 주입하면 모든 컨트롤러의 세대 번호가 저마다 1 늘고 원인 코드가 주입한 원인의 코드이며 Data Available이 1h이다"}
++  contracts: [{when: "TelFirstShared and not TelReadNow and not AnyReset and not pre(LOG.TelCtrl_Avail) and not pre(Tel.Held)", then: "LOG.TelCtrl_Captures and LOG.TelCtrl_ReasonCode == TelCause and LOG.TelCtrl_Data == Ctrl.StateId"}]
++- id: NVME-TFF-003
++  title: 첫 캡처의 보호 시작
++  type: functional
++  priority: must
++  src: [REQ-2]
++  derived: "요청의 '반드시 남게'를 호스트가 가져갈 때까지 나중의 고장이 첫 캡처를 지우지 못하게 하는 것으로 읽었다(D-TFF-01). 바로 저장했든 따로 떠 두었든 같은 단계에 보호를 시작한다. 보호 표시는 전원이 꺼져도 남는다(D-TFF-13). 고장 없는 드라이브에는 읽어 가지 않은 캡처가 없으므로(NVME-TFF-P1) 그 조건은 이 요구사항을 좁히지 않는다"
++  while: 읽어 가지 않은 캡처가 없는 상태에서
++  when: 출하 뒤 고장도 부팅의 되풀이 실패도 없던 드라이브에서 공유 부품이 처음 고장 나면
++  actor: 컨트롤러
++  shall: 이 컨트롤러의 첫 캡처를 지키는 상태(`Tel.FirstKeep`)로 바꾸어 비휘발성으로 남겨야 한다
++  why: 첫 캡처인지 기억해야 나중의 치명적 고장이 와도 그 캡처를 덮지 않을 수 있다
++  verify: {method: test, criteria: "첫 공유 부품 고장을 주입한 뒤 전원을 껐다 켜고 CSTS.CFS를 1로 만드는 고장을 주입해도 자체 로그의 원인 코드와 데이터가 첫 캡처의 것이다"}
++  contracts: [{when: "TelFirstShared and not pre(LOG.TelCtrl_Avail)", then: "Tel.FirstKeep"}]
++- id: NVME-TFF-004
++  title: 첫 캡처를 가져간 뒤의 보호 해제
++  type: functional
++  priority: must
++  src: [REQ-2, REQ-4]
++  derived: "호스트가 RAE가 0인 읽기로 첫 캡처를 가져가면 그 뒤로는 지금 방식(NVME-TEL)을 따른다고 정했다(D-TFF-03). 첫 캡처를 따로 떠 둔 동안에는 자체 로그를 읽어도 첫 캡처를 가져간 것이 아니므로 Data Available이 1h일 때만 푼다. 로그의 일부만 읽어도 Data Available을 지우는 NVME-TEL-014와 같게 일부만 읽어도 푼다"
++  when: Data Available이 1h인 자체 로그를 RAE가 0인 읽기로 성공해 읽으면
++  actor: 컨트롤러
++  shall: 첫 캡처를 지키는 상태(`Tel.FirstKeep`)를 풀어야 한다
++  why: 호스트가 이미 가져간 캡처 때문에 두 번째 고장부터의 캡처를 계속 막지 않는다
++  verify: {method: test, criteria: "첫 캡처를 RAE 0으로 읽은 뒤 CSTS.CFS를 1로 만드는 고장을 주입하면 세대 번호가 1 늘고 원인 코드가 0002h이며, RAE 1로만 읽었으면 바뀌지 않는다"}
++  contracts: [{when: "TelReadClears and pre(LOG.TelCtrl_Avail)", then: "not Tel.FirstKeep"}]
++- id: NVME-TFF-005
++  title: 자체 로그에 있는 첫 캡처를 덮지 않음
++  type: reliability
++  priority: must
++  src: [REQ-2]
++  derived: "NVME-TEL-009와 NVME-TEL-012는 CSTS.CFS를 1로 만드는 원인이면 읽어 가지 않은 캡처를 덮게 하지만, 첫 캡처는 그런 원인으로도 덮지 않게 정했다(D-TFF-01). 이 경우 새 캡처는 NVME-TEL-020, NVME-TEL-021의 건너뛰기로 처리한다(D-TFF-11)"
++  while: 자체 로그에 호스트가 아직 가져가지 않은 첫 캡처가 있는 상태에서
++  when: RAE가 0인 자체 로그 읽기가 성공하지 않은 단계이면
++  actor: 컨트롤러
++  shall: CSTS.CFS를 1로 만드는 원인을 포함해 어떤 원인이 생겨도 새로 캡처하지 않고 자체 로그의 데이터를 그대로 두어야 한다
++  why: 두 번째 고장이 치명적이어도 반품 분석에 가장 쓸모 있는 첫 순간의 자료가 남는다
++  verify: {method: test, criteria: "첫 캡처를 읽지 않은 채 CSTS.CFS를 1로 만드는 고장과 드라이브 전체를 멈추는 비정상 종료와 컨트롤러 리셋을 차례로 일으켜도 데이터와 원인 코드와 세대 번호가 첫 캡처의 것이고 건너뛴 횟수가 2이다"}
++  contracts: [{when: "pre(Tel.FirstKeep) and pre(LOG.TelCtrl_Avail) and not TelReadClears", then: "not LOG.TelCtrl_Captures and not Tel.Swaps and stable(LOG.TelCtrl_Data)"}]
++- id: NVME-TFF-006
++  title: 따로 떠 둔 첫 캡처를 바꾸지 않음
++  type: reliability
++  priority: must
++  src: [REQ-2]
++  derived: "NVME-TEL-025와 NVME-IEL-008은 읽는 명령이 처리 중이거나 리셋이 겹칠 때 CSTS.CFS를 1로 만드는 원인이 오면 따로 떠 둔 캡처를 새 상태로 바꾸게 하지만, 첫 캡처는 바꾸지 않게 정했다(D-TFF-01). 따로 떠 둔 첫 캡처는 전원이 꺼져도 남는다(D-TFF-13). 전원 주기는 NVM Subsystem Reset이므로(AX-PWR) 리셋에 들어간다. 그동안 버린 새 원인은 기존 NVME-TEL-025처럼 건너뛴 횟수에 넣지 않는다(D-TFF-16)"
++  while: 첫 캡처를 따로 떠 두고 아직 자체 로그로 옮기지 않은 상태에서
++  when: 자체 로그를 읽는 명령이 처리 중이거나 전원 주기를 포함한 리셋이 일어나는 단계이면
++  actor: 컨트롤러
++  shall: 어떤 원인이 생겨도, 전원이 꺼졌다 켜져도 따로 떠 둔 첫 캡처의 데이터와 원인 코드를 그대로 두고 자체 로그에 새로 캡처하지 않아야 한다
++  why: 읽기나 리셋을 기다리는 사이에 난 두 번째 고장이 첫 순간의 자료를 지우지 않는다
++  verify: {method: test, criteria: "자체 로그를 읽는 명령이 처리 중일 때 첫 공유 부품 고장을 주입하고 이어서 CSTS.CFS를 1로 만드는 고장과 60초 안의 16번째 Internal Error를 주입하면, 읽기가 끝난 뒤의 원인 코드와 데이터가 첫 공유 부품 고장의 것이다"}
++  contracts: [{when: "pre(Tel.FirstKeep) and pre(Tel.Held) and (Tel.ReadBusy or AnyReset)", then: "Tel.Held and stable(Tel.HeldData) and stable(Tel.HeldCause) and not LOG.TelCtrl_Captures"}]
++- id: NVME-TFF-007
++  title: 치명적 원인이 와도 따로 떠 둔 첫 캡처를 옮김
++  type: functional
++  priority: must
++  src: [REQ-2]
++  derived: "NVME-TEL-025는 읽는 명령도 리셋도 없을 때 CSTS.CFS를 1로 만드는 원인이 오면 따로 떠 둔 캡처를 버리고 새로 캡처하게 하지만, 첫 캡처는 버리지 않고 NVME-IEL-009와 같은 방법으로 자체 로그에 옮기게 정했다(D-TFF-01). 그 단계의 새 원인은 캡처하지 않고 건너뛴 횟수에도 넣지 않는다(D-TFF-12). 세대 번호를 늘리는 것은 규격의 의무이다"
++  while: 첫 캡처를 따로 떠 두었고 Data Available이 0h인 상태에서
++  when: 자체 로그를 읽는 명령이 끝나거나 버려져 처리 중인 것이 없고, 리셋이 일어나는 단계가 아니며, 이 컨트롤러의 CSTS.CFS를 1로 만드는 새 원인이 생기면
++  actor: 컨트롤러
++  shall: 새로 캡처하지 않고 자체 로그의 데이터와 원인 코드를 따로 떠 둔 첫 캡처의 것으로 바꾸고 세대 번호를 FFh이면 0h로, 아니면 1 큰 값으로 바꾸어야 한다
++  why: 치명적 고장이 겹쳐도 첫 순간의 자료가 호스트가 읽을 수 있는 자체 로그에 나타난다
++  verify: {method: test, criteria: "리셋 중에 첫 공유 부품 고장을 주입해 따로 떠 두게 하고 리셋이 끝난 단계에 CSTS.CFS를 1로 만드는 고장을 주입하면, 자체 로그의 원인 코드가 첫 공유 부품 고장의 코드이고 세대 번호가 1 늘어 있다"}
++  contracts: [{when: "pre(Tel.FirstKeep) and pre(Tel.Held) and not pre(LOG.TelCtrl_Avail) and not Tel.ReadBusy and not AnyReset and TelFatal", then: "Tel.Swaps and not LOG.TelCtrl_Captures and LOG.TelCtrl_Data == pre(Tel.HeldData) and LOG.TelCtrl_ReasonCode == pre(Tel.HeldCause) and not Tel.Held and LOG.TelCtrl_Gen == (pre(LOG.TelCtrl_Gen) + 1) % 256"}]
++- id: NVME-TFF-008
++  title: 고장 없는 드라이브에서 원인 없는 캡처 금지
++  type: functional
++  priority: must
++  src: [REQ-2]
++  derived: "NVME-TEL은 원인이 없는 단계의 캡처를 공급사 재량으로 남겨 둔다. 그런 캡처가 읽히지 않고 남으면 첫 공유 부품 고장 때 NVME-TEL-017이 첫 캡처를 건너뛰게 하므로 막았다(D-TFF-07). 보호되는 메모리에 둔 비정상 종료 캡처는 고장의 캡처이므로 막지 않는다. 공유 부품 고장(0004h, 0005h, 0006h, 드라이브 전체를 멈춘 비정상 종료)은 그것을 감지한 컨트롤러만이 아니라 모든 컨트롤러의 캡처 원인이므로(NVME-TEL-011, NVME-TEL-012) 이 금지에 걸리지 않는다"
++  while: 출하 뒤 고장도 부팅의 되풀이 실패도 없던 동안
++  when: 이 컨트롤러에 캡처 원인(0001h~0007h)이 없고 비정상 종료 때 보호되는 메모리에 둔 캡처도 없으면
++  actor: 컨트롤러
++  shall: 자체 로그에 캡처하지 않아야 한다
++  why: 고장과 관계없는 캡처가 자리를 차지해 첫 고장의 캡처가 건너뛰어지지 않는다
++  verify: {method: test, criteria: "출하 상태의 드라이브를 72시간 동안 부하와 리셋과 전원 주기로 돌린 뒤 모든 컨트롤러의 자체 로그의 Data Available이 0h이고 세대 번호가 0이다"}
++  contracts: [{when: "pre(Drv.Clean) and TelCause == 0 and not Tel.CrashKept", then: "not LOG.TelCtrl_Captures"}]
++- id: NVME-TFF-009
++  title: 출하 때의 자체 로그
++  type: constraint
++  priority: must
++  src: [REQ-2]
++  derived: "공장 공정에서 뜬 캡처가 읽어 가지 않은 채 남으면 첫 공유 부품 고장의 캡처가 건너뛰어지므로 출하 때의 상태를 정했다(D-TFF-06). 고장 이력 표시를 다시 참으로 두는 것은 공장의 출하 공정뿐이고 Sanitize나 Format NVM으로는 되돌리지 않는다(D-TFF-19). 이 값은 사전의 출하 때 값(`LOG.TelCtrl_Avail`과 `Drv.Clean`과 `Tel.FirstKeep`의 init)으로 증명에 들어간다"
++  when: 드라이브를 출하하거나 공장에서 수리한 뒤 다시 출하하면
++  actor: NVM 서브시스템
++  shall: 모든 컨트롤러의 자체 로그의 Data Available을 0h로, 첫 캡처를 지키는 상태를 풀린 것으로, 출하 뒤 고장도 부팅의 되풀이 실패도 없었다는 표시를 참으로 두어야 한다
++  why: 출하 때 남은 공장 캡처나 이력 때문에 현장의 첫 고장이 기록되지 않는 일을 막는다
++  verify: {method: inspection, criteria: "출하 공정의 마지막 단계 기록에서 모든 컨트롤러의 자체 로그 바이트 382가 0h이고 고장 이력 표시가 초기화되었음을 확인한다"}
++  noncontract: 출하 공정은 단계 모델에 없으므로 사전의 초깃값으로만 표현된다
++- id: NVME-TFF-010
++  title: 이 기능이 없던 펌웨어에서 갱신한 드라이브의 고장 이력
++  type: functional
++  priority: must
++  src: [REQ-2]
++  derived: "이미 현장에 있는 드라이브는 고장 이력 표시 없이 이 펌웨어로 갱신된다. 남아 있는 기록만으로 판단하게 정했다(D-TFF-05). 적재 횟수 4 이하는 부팅의 되풀이 실패(0007h)를 4 이하에서 5 이상으로 올라간 때로 정한 NVME-TEL-009의 경계와 같다. 세대 번호와 원인별 횟수는 공장 공정의 캡처로도 늘었을 수 있어 보지 않고, 고장 원인으로 기록된 Telemetry Log Create 이벤트만 본다"
++  when: 출하 뒤 고장 이력 표시가 없는 펌웨어에서 이 펌웨어로 갱신해 처음 실행하면
++  actor: 컨트롤러
++  shall: 모든 컨트롤러의 자체 로그가 Data Available이 0h이고 Persistent Event Log에 원인 0001h~0007h의 Telemetry Log Create 이벤트가 없으며 모든 컨트롤러의 부팅 전 소프트웨어 적재 횟수가 4 이하일 때만 고장 이력 표시를 참으로, 그 밖에는 거짓으로 두어야 한다
++  why: 과거의 고장을 모르는 채 다음 고장을 첫 고장으로 보호하거나, 고장이 없던 드라이브를 보장에서 빠뜨리지 않는다
++  verify: {method: test, criteria: "이전 펌웨어에서 원인 0003h로 캡처를 한 번 만든 드라이브와 고장 원인의 캡처가 없는 드라이브를 갱신하면 앞의 것은 첫 공유 부품 고장의 보호가 일어나지 않고 뒤의 것은 일어난다"}
++  noncontract: 펌웨어 갱신 전의 기록은 단계 모델에 없다
++- id: NVME-TFF-011
++  title: 첫 캡처의 저장 순서
++  type: reliability
++  priority: must
++  src: [REQ-2, REQ-3]
++  derived: "단계 모델은 한 단계의 쓰기를 한꺼번에 일어난 것으로 보지만, 실제로는 컨트롤러마다 캡처를 쓰는 사이에 전원이 끊길 수 있다. 공유 부품 고장은 전원 차단 보호 회로 고장처럼 전원 차단과 함께 오기 쉬우므로, 컨트롤러마다 그 순간 자기가 본 상태(D-TFF-09)를 비휘발성 사본으로 먼저 저장하고 거기서 자기 자체 로그를 채우게 정했다(D-TFF-15). 드라이브 전체를 멈춘 비정상 종료에서는 전원 차단 보호 회로가 지키는 메모리에 둔 캡처가 이 사본이다. 고장 이력과 보호 표시를 자체 로그에 넣기 전에 기록하므로, 다음 전원 투입 때 사본을 넣는 일은 고장 없는 드라이브의 캡처 금지(NVME-TFF-008)에 걸리지 않고 넣은 첫 캡처는 처음부터 보호된다. 고장 이력과 보호 표시를 기록하기 전에 전원이 끊긴 경우는 사본을 저장하던 중이든 저장한 뒤든 첫 캡처가 남지 않을 수 있으며 정하지 않았다(D-TFF-15에서 확인)"
++  when: 출하 뒤 고장도 부팅의 되풀이 실패도 없던 드라이브에서 공유 부품이 처음 고장 나면
++  actor: NVM 서브시스템
++  shall: 모든 컨트롤러가 그 순간 저마다 본 내부 상태를 컨트롤러별 비휘발성 사본으로 저장하고, 그다음 고장 이력 표시(거짓)와 모든 컨트롤러의 첫 캡처 보호 표시(참)를 한 번의 비휘발성 기록으로 남기고, 그다음 각 컨트롤러의 자체 로그에 자기 사본을 넣으며, 그 기록을 남긴 뒤 자체 로그에 넣기 전에 전원이 끊긴 컨트롤러에는 다음 전원 투입 때 자기 사본을 넣어야 한다
++  why: 캡처 도중 전원이 끊겨도 일부 컨트롤러에만 첫 캡처가 남거나 고장 이력만 남고 캡처가 없는 일이 생기지 않는다
++  verify: {method: test, criteria: "첫 공유 부품 고장을 주입하고 컨트롤러별 캡처를 쓰는 도중 여러 시점에서 전원을 끊은 뒤 다시 켜면, 매번 모든 컨트롤러의 자체 로그에 그 컨트롤러가 고장 순간에 본 상태의 첫 캡처가 있다"}
++  noncontract: 한 단계 안의 쓰기 순서와 전원 차단 시점은 단계 모델에 없다
++properties:
++- id: NVME-TFF-P1
++  text: 출하 뒤 고장이 없던 드라이브에는 읽어 가지 않은 캡처도 따로 떠 둔 캡처도 없고, 공유 부품이 처음 고장 나면 그 순간의 이 컨트롤러 내부 상태가 자체 로그에 저장되거나 옮기려고 따로 떠지며 첫 캡처로 지켜진다
++  expr: "implies(Drv.Clean, not LOG.TelCtrl_Avail and not Tel.Held) and implies(pre(Drv.Clean) and TelSharedFail, Tel.FirstKeep and ((LOG.TelCtrl_Captures and LOG.TelCtrl_Data == Ctrl.StateId) or (Tel.Held and Tel.HeldData == Ctrl.StateId)))"
++  why: 목적 G-1, G-2. 어느 컨트롤러를 골라도 첫 순간의 상태가 그 컨트롤러에 남는다
++- id: NVME-TFF-P2
++  text: 첫 캡처는 호스트가 RAE가 0인 읽기로 가져가기 전까지 자체 로그나 따로 떠 둔 곳 가운데 정확히 한 곳에 있고, 자체 로그에 있으면 데이터가 바뀌지 않으며, 따로 떠 둔 곳에 있으면 그대로 있거나 바뀌지 않은 채 자체 로그로 옮겨진다
++  expr: "implies(Tel.FirstKeep, Tel.Held != LOG.TelCtrl_Avail) and implies(pre(Tel.FirstKeep) and pre(LOG.TelCtrl_Avail) and not TelReadClears, Tel.FirstKeep and LOG.TelCtrl_Avail and stable(LOG.TelCtrl_Data)) and implies(pre(Tel.FirstKeep) and pre(Tel.Held), Tel.FirstKeep and ((Tel.Held and stable(Tel.HeldData)) or (not Tel.Held and LOG.TelCtrl_Avail and LOG.TelCtrl_Data == pre(Tel.HeldData))))"
++  why: 목적 G-1, G-2. 나중의 고장이나 리셋이나 전원 주기가 첫 순간의 자료를 지우지 않는다
+diff -ruN -U1 전/spec/specs/90-internal-error-limit.yaml 후/spec/specs/90-internal-error-limit.yaml
+--- 전/spec/specs/90-internal-error-limit.yaml	2026-12-29 01:45:07.995646516 +0000
++++ 후/spec/specs/90-internal-error-limit.yaml	2026-12-29 03:49:01.790036112 +0000
+@@ -98,14 +98,14 @@
+   priority: must
+   src: [P2-47]
+   derived: 원인 코드 0002h는 같은 문서의 절차 절에서 왔다. 펌웨어 비정상 종료가 겹치면 코드가 더 작은 0001h로 뜨게 하므로(NVME-TEL-024) 뺐고, 16번째 Internal Error는 명령을 완료하는 단계에 생기므로 리셋과 겹치지 않는다
+-  while: Data Available(`LOG.TelCtrl_Avail`)이 0h이고 자체 로그를 읽는 명령이 처리 중이며 리셋과 펌웨어 비정상 종료가 겹치지 않는 상태에서
++  while: Data Available(`LOG.TelCtrl_Avail`)이 0h이고 자체 로그를 읽는 명령이 처리 중이며 리셋과 펌웨어 비정상 종료가 겹치지 않고 따로 떠 둔 첫 공유 부품 고장의 캡처(NVME-TFF-006)가 없는 상태에서
+   when: 최근 60초의 Internal Error가 16개가 되어 내부 상태를 캡처하면
+   actor: 컨트롤러
+   shall: 건너뛰지 않고 새 캡처를 원인 코드 0002h로 따로 떠 두고, 바꾸기 전까지 Data Available을 0h로 두며 그 명령이 처리 중인 동안에는 자체 로그의 데이터를 바꾸지 않아야 한다
+   why: 호스트가 이미 읽어 간 캡처 때문에 치명적 고장의 상태를 잃지 않으면서 읽는 도중의 데이터도 섞이지 않는다
+   verify: {method: test, criteria: RAE 0으로 읽어 Data Available이 0h인 자체 로그를 다시 읽는 명령이 처리 중일 때 16번째 오류를 일으키면 그 명령은 이전 데이터를 돌려주고 건너뛴 횟수가 늘지 않는다}
+   contracts:
+-  - {when: "IeTurnsFatal and TelCause == 2 and not pre(LOG.TelCtrl_Avail) and Tel.ReadBusy and not AnyReset", then: "Tel.Held and Tel.HeldData == Ctrl.StateId and not LOG.TelCtrl_Captures and stable(LOG.TelCtrl_Data) and stable(Tel.SkipCount) and Tel.HeldCause == 2"}
++  - {when: "IeTurnsFatal and TelCause == 2 and not pre(LOG.TelCtrl_Avail) and not pre(Tel.FirstKeep) and Tel.ReadBusy and not AnyReset", then: "Tel.Held and Tel.HeldData == Ctrl.StateId and not LOG.TelCtrl_Captures and stable(LOG.TelCtrl_Data) and stable(Tel.SkipCount) and Tel.HeldCause == 2"}
+   - {when: "pre(Tel.Held) and Tel.ReadBusy", then: "not Tel.Swaps and stable(LOG.TelCtrl_Data)"}
+   - {when: "Tel.Held", then: "not LOG.TelCtrl_Avail"}
+ - id: NVME-IEL-009
+diff -ruN -U1 전/spec/specs/90-telemetry.yaml 후/spec/specs/90-telemetry.yaml
+--- 전/spec/specs/90-telemetry.yaml	2026-12-29 01:45:27.164307116 +0000
++++ 후/spec/specs/90-telemetry.yaml	2026-12-29 04:28:23.506604686 +0000
+@@ -110,7 +110,7 @@
+   priority: must
+   src: [P2-23]
+   derived: 부팅 실패의 되풀이(0007h)를 PBSLC가 4 이하에서 5 이상으로 올라갈 때로 정한 것은 같은 절의 원인 표에서 왔다. 여러 원인이 겹치면 코드가 가장 작은 하나로만 캡처한다는 것은 같은 문서의 스스로 캡처하는 원인 절의 규칙이다. 읽어 가지 않은 캡처를 덮어쓸 수 있는 것은 CSTS.CFS를 1로 만드는 원인뿐이라는 같은 문서의 규칙을 조건에 적었다. 호스트가 읽는 중일 때는 NVME-TEL-024가 정한다. 따로 떠 둔 캡처가 있을 때는 NVME-TEL-025가, 리셋과 겹칠 때는 NVME-TEL-024가 정한다. 규격(NVME-LGA-014)이 리셋에서 자체 로그의 데이터를 유지하게 하므로 리셋이 일어나는 단계에는 로그에 저장하지 않는다. 치명적 원인이 읽어 가지 않은 캡처가 있는 채 리셋과 같은 단계에 겹치면 덮어쓰라는 규칙과 리셋에서 유지하라는 규격이 부딪쳐 이 경우는 정하지 않았다. 읽어 가지 않은 캡처를 읽는 중에 치명적 원인이 생기는 경우도 규칙이 정하지 않아 남겨 두었다
+-  while: 리셋이 없고 읽기가 끝나기를 기다리며 따로 떠 둔 캡처가 없으며 호스트가 자체 로그를 읽는 중이 아니고, 읽어 가지 않은 캡처가 없거나 원인이 이 컨트롤러의 CSTS.CFS를 1로 만드는 상태에서
++  while: 리셋이 없고 읽기가 끝나기를 기다리며 따로 떠 둔 캡처가 없으며 호스트가 자체 로그를 읽는 중이 아니고, 읽어 가지 않은 캡처가 없거나 원인이 이 컨트롤러의 CSTS.CFS를 1로 만들고 읽어 가지 않은 캡처가 첫 공유 부품 고장의 캡처(NVME-TFF-005)가 아닌 상태에서
+   when: 이 컨트롤러에 펌웨어 비정상 종료(0001h)나 CSTS.CFS를 1로 만드는 그 밖의 내부 고장(0002h)이나 Persistent Internal Error(0003h)가 생기거나, 이 컨트롤러가 받은 부팅 전 소프트웨어 적재 횟수(PBSLC)가 4 이하에서 5 이상으로 올라가는 부팅 실패의 되풀이(0007h)가 생기면
+   actor: 컨트롤러
+   shall: 겹친 원인 가운데 가장 작은 코드 하나로 이 컨트롤러의 자체 로그에 캡처해야 한다
+@@ -122,7 +122,7 @@
+   type: functional
+   priority: must
+   src: [P2-23]
+-  derived: 부팅 실패의 되풀이(0007h)를 PBSLC가 4 이하에서 5 이상으로 올라갈 때로 정한 것은 같은 절의 원인 표에서 왔다. 원인이 이 컨트롤러에 없을 때 이 컨트롤러가 캡처하지 않는 것은 고장이 난 컨트롤러와 PBSLC를 받은 컨트롤러가 캡처한다는 규칙의 반대쪽이다. 미뤄 둔 캡처의 저장은 뺐다
++  derived: 부팅 실패의 되풀이(0007h)를 PBSLC가 4 이하에서 5 이상으로 올라갈 때로 정한 것은 같은 절의 원인 표에서 왔다. 드라이브 전체를 멈춘 비정상 종료는 모든 컨트롤러의 원인(TelCause 0001h)이므로 '다른 컨트롤러에만'에 들지 않고 NVME-TEL-012가 정한다. 원인이 이 컨트롤러에 없을 때 이 컨트롤러가 캡처하지 않는 것은 고장이 난 컨트롤러와 PBSLC를 받은 컨트롤러가 캡처한다는 규칙의 반대쪽이다. 미뤄 둔 캡처의 저장은 뺐다
+   when: 펌웨어 비정상 종료나 CSTS.CFS를 1로 만드는 내부 고장이나 Persistent Internal Error나 PBSLC의 5 이상 증가가 다른 컨트롤러에만 생기고, 이 컨트롤러에는 캡처할 원인과 떠 두고 저장을 미룬 캡처가 없으면
+   actor: 컨트롤러
+   shall: 이 컨트롤러의 자체 로그에 캡처하지 않아야 한다
+@@ -136,7 +136,7 @@
+   src: [P2-23, P3-41]
+   derived: 여러 원인이 겹치면 코드가 가장 작은 하나로만 캡처한다는 것은 같은 문서의 스스로 캡처하는 원인 절의 규칙이다. 이 컨트롤러는 임의의 하나이므로 모든 컨트롤러에서 성립한다. 호스트가 읽는 중일 때는 NVME-TEL-024가 정한다. 따로 떠 둔 캡처가 있을 때는 NVME-TEL-025가, 리셋과 겹칠 때는 NVME-TEL-024가 정한다. 규격(NVME-LGA-014)이 리셋에서 자체 로그의 데이터를 유지하게 하므로 리셋이 일어나는 단계에는 로그에 저장하지 않는다
+   while: 리셋이 없고 읽어 가지 않은 캡처나 읽기가 끝나기를 기다리며 따로 떠 둔 캡처가 없으며 호스트가 자체 로그를 읽는 중이 아닌 상태에서
+-  when: 매체가 읽기 전용이 되거나(0004h) 전원 차단 보호 회로가 고장 나거나(0005h) 전원 차단 뒤의 위치 정보 복구에 실패하고(0006h) 코드가 0001h~0003h인 원인이 겹치지 않으면
++  when: 매체가 읽기 전용이 되거나(0004h) 전원 차단 보호 회로가 고장 나거나(0005h) 전원 차단 뒤의 위치 정보 복구에 실패하고(0006h) 이 컨트롤러에 코드가 0001h~0003h인 원인이 겹치지 않으면
+   actor: 컨트롤러
+   shall: 명령을 처리하던 컨트롤러인지와 관계없이 겹친 원인 가운데 가장 작은 코드 하나로 자기 자체 로그에 캡처해야 한다
+   why: 세 상태는 드라이브 전체의 것이므로 어느 컨트롤러에 붙은 호스트든 데이터를 가져갈 수 있어야 한다
+@@ -148,7 +148,7 @@
+   priority: must
+   src: [P2-23]
+   derived: 이 컨트롤러는 임의의 하나이므로 모든 컨트롤러에서 성립한다. 호스트가 읽는 중일 때는 NVME-TEL-024가 정한다. 따로 떠 둔 캡처가 있을 때는 NVME-TEL-025가, 리셋과 겹칠 때는 NVME-TEL-024가 정한다. 규격(NVME-LGA-014)이 리셋에서 자체 로그의 데이터를 유지하게 하므로 리셋이 일어나는 단계에는 로그에 저장하지 않는다. 치명적 원인이 읽어 가지 않은 캡처가 있는 채 리셋과 같은 단계에 겹치면 덮어쓰라는 규칙과 리셋에서 유지하라는 규격이 부딪쳐 이 경우는 정하지 않았다
+-  while: 리셋이 없고 읽기가 끝나기를 기다리며 따로 떠 둔 캡처가 없으며 호스트가 자체 로그를 읽는 중이 아니고, 읽어 가지 않은 캡처가 없거나 그 종료가 이 컨트롤러의 CSTS.CFS를 1로 만드는 상태에서
++  while: 리셋이 없고 읽기가 끝나기를 기다리며 따로 떠 둔 캡처가 없으며 호스트가 자체 로그를 읽는 중이 아니고, 읽어 가지 않은 캡처가 없거나 그 종료가 이 컨트롤러의 CSTS.CFS를 1로 만들고 읽어 가지 않은 캡처가 첫 공유 부품 고장의 캡처(NVME-TFF-005)가 아닌 상태에서
+   if: 펌웨어 비정상 종료가 드라이브 전체를 멈추면
+   actor: 컨트롤러
+   shall: 비정상 종료가 시작된 컨트롤러인지와 관계없이 자기 자체 로그에 원인 코드 0001h로 캡처해야 한다
+@@ -250,7 +250,7 @@
+   priority: must
+   src: [P2-30]
+   derived: Last Block의 계약에 둔 영역 1의 양이 바뀌지 않는다는 조건은 캡처하지 않은 단계의 당연한 사실을 외부 신호에 적은 것이다. 비동기 이벤트인 Telemetry Log Changed가 생기지 않는 부분은 NVME-AEC-004가 정한다
+-  when: 읽어 가지 않은 캡처가 있어(CSTS.CFS를 1로 만드는 원인이면 호스트가 자체 로그를 읽는 중이기도 하여) 새 캡처를 건너뛰면
++  when: 읽어 가지 않은 캡처가 있어(CSTS.CFS를 1로 만드는 원인이면 호스트가 자체 로그를 읽는 중이거나 그 캡처가 첫 공유 부품 고장의 캡처이기도 하여) 새 캡처를 건너뛰면
+   actor: 컨트롤러
+   shall: 자체 로그의 데이터, 세 Last Block, 세대 번호, 원인별 캡처 횟수를 바꾸지 않고 Telemetry Log Create 이벤트도 기록하지 않아야 한다
+   why: 하지 않은 캡처가 횟수나 이력에 보이면 남아 있는 캡처와 맞지 않는다
+@@ -265,7 +265,7 @@
+   priority: must
+   src: [P2-30]
+   derived: 최댓값에서 멈추는 것은 같은 문서의 건너뛴 횟수 절에서 왔다
+-  when: 읽어 가지 않은 캡처가 있어(CSTS.CFS를 1로 만드는 원인이면 호스트가 자체 로그를 읽는 중이기도 하여) 새 캡처를 건너뛰면
++  when: 읽어 가지 않은 캡처가 있어(CSTS.CFS를 1로 만드는 원인이면 호스트가 자체 로그를 읽는 중이거나 그 캡처가 첫 공유 부품 고장의 캡처이기도 하여) 새 캡처를 건너뛰면
+   actor: 컨트롤러
+   shall: 건너뛴 횟수(`Tel.SkipCount`)를 1 늘리되 FFFFFFFFh이면 그대로 두어야 한다
+   why: 다음 캡처를 읽는 호스트가 그 사이에 놓친 고장이 몇 번인지 알 수 있다
+@@ -301,7 +301,7 @@
+   title: 호스트가 읽는 중이거나 리셋과 겹칠 때의 캡처
+   type: functional
+   priority: must
+-  src: [P2-21, P2-22, P2-23]
++  src: [P2-21, P2-22, P2-23, P2-47]
+   derived: 여러 원인이 겹치면 코드가 가장 작은 하나로만 캡처한다는 것은 같은 문서의 스스로 캡처하는 원인 절의 규칙이다. 캡처하는 때와 데이터를 바꾸는 때를 나누는 것은 같은 문서의 저장과 교체 절에서 왔다. 규격(NVME-LGA-014)이 리셋에서 자체 로그의 데이터를 유지하게 하므로 전원이 다시 들어올 때의 복구 실패처럼 리셋과 겹친 원인의 캡처도 따로 떠 두었다가 다음 단계에 바꾸게 했다. 따로 둔 캡처로 바꾸는 때는 NVME-IEL-009가, 그 전에 원인이 또 생긴 경우는 NVME-TEL-025가 정한다
+   while: 읽어 가지 않은 캡처와 따로 떠 둔 캡처가 없으며, 자체 로그를 읽는 명령이 처리 중이거나 Controller Level Reset이 일어나는 단계인 상태에서
+   when: 이 컨트롤러가 스스로 캡처할 원인(0001h~0007h)이 생기면
+@@ -315,14 +315,14 @@
+   type: functional
+   priority: must
+   src: [P2-21, P2-22, P2-23, P2-36, P2-47]
+-  derived: "규칙은 이 경우를 따로 말하지 않는다. 캡처를 시작할 때와 저장할 때 모두 읽어 가지 않은 캡처가 있는지 확인하고, 치명적이지 않은 원인은 건너뛰고 CSTS.CFS를 1로 만드는 원인은 덮어쓴다는 같은 문서의 규칙을 적용했다. 먼저 떠 둔 캡처가 저장되면 읽어 가지 않은 캡처가 되므로 뒤의 캡처가 치명적이지 않으면 버려지고 치명적이면 그것을 덮는다. 버린 캡처를 건너뛴 횟수에 넣을지는 규칙에 없어 넣지 않았다. 읽는 명령도 리셋도 없는 단계에 치명적이지 않은 원인이 생기면 NVME-IEL-009가 먼저 떠 둔 캡처를 자체 로그로 옮기고 새로 캡처하지 않게 하므로 여기서는 뺐다. 여러 원인이 겹치면 코드가 가장 작은 하나로만 캡처한다는 것은 같은 문서의 스스로 캡처하는 원인 절의 규칙이다"
++  derived: "규칙은 이 경우를 따로 말하지 않는다. 캡처를 시작할 때와 저장할 때 모두 읽어 가지 않은 캡처가 있는지 확인하고, 치명적이지 않은 원인은 건너뛰고 CSTS.CFS를 1로 만드는 원인은 덮어쓴다는 같은 문서의 규칙을 적용했다. 먼저 떠 둔 캡처가 저장되면 읽어 가지 않은 캡처가 되므로 뒤의 캡처가 치명적이지 않으면 버려지고 치명적이면 그것을 덮는다. 버린 캡처를 건너뛴 횟수에 넣을지는 규칙에 없어 넣지 않았다. 읽는 명령도 리셋도 없는 단계에 치명적이지 않은 원인이 생기면 NVME-IEL-009가 먼저 떠 둔 캡처를 자체 로그로 옮기고 새로 캡처하지 않게 하므로 여기서는 뺐다. 여러 원인이 겹치면 코드가 가장 작은 하나로만 캡처한다는 것은 같은 문서의 스스로 캡처하는 원인 절의 규칙이다. 따로 떠 둔 캡처가 첫 공유 부품 고장의 캡처이면 NVME-TFF-006과 NVME-TFF-007이 정한다"
+   while: 자체 로그에 아직 옮기지 않은 따로 떠 둔 캡처가 있고 Data Available이 0h인 상태에서
+   when: 이 컨트롤러가 스스로 캡처할 원인(0001h~0007h)이 또 생기면
+   actor: 컨트롤러
+-  shall: 자체 로그를 읽는 명령이 처리 중이거나 리셋이 일어나는 단계이면, CSTS.CFS를 1로 만들지 않는 원인에서는 먼저 떠 둔 캡처를 그대로 두고 새로 뜨지 않고 CSTS.CFS를 1로 만드는 원인에서는 떠 둔 캡처를 그때의 내부 상태와 가장 작은 원인 코드로 새로 뜬 것으로 바꾸며, 읽는 명령도 리셋도 없을 때 CSTS.CFS를 1로 만드는 원인이 생기면 떠 둔 캡처를 버리고 가장 작은 원인 코드로 자체 로그에 바로 캡처해야 한다
++  shall: 자체 로그를 읽는 명령이 처리 중이거나 리셋이 일어나는 단계이면, CSTS.CFS를 1로 만들지 않는 원인에서는 먼저 떠 둔 캡처를 그대로 두고 새로 뜨지 않고 CSTS.CFS를 1로 만드는 원인에서는 떠 둔 캡처가 첫 공유 부품 고장의 캡처가 아닐 때 그때의 내부 상태와 가장 작은 원인 코드로 새로 뜬 것으로 바꾸며, 읽는 명령도 리셋도 없을 때 CSTS.CFS를 1로 만드는 원인이 생기면 첫 공유 부품 고장의 캡처가 아닌 떠 둔 캡처를 버리고 가장 작은 원인 코드로 자체 로그에 바로 캡처해야 한다
+   why: 맨 처음 난 오류의 상태를 지키면서 치명적 고장의 상태는 잃지 않는다
+   verify: {method: test, criteria: 자체 로그를 읽는 명령이 처리 중일 때 원인 0003h와 0005h를 차례로 일으키면 읽기가 끝난 뒤의 원인 코드가 0003h이고 원인 0003h와 0002h를 차례로 일으키면 0002h이다}
+   contracts:
+   - {when: "pre(Tel.Held) and not pre(LOG.TelCtrl_Avail) and TelCause != 0 and not TelFatal and (Tel.ReadBusy or AnyReset)", then: "Tel.Held and stable(Tel.HeldData) and stable(Tel.HeldCause) and not LOG.TelCtrl_Captures"}
+-  - {when: "pre(Tel.Held) and not pre(LOG.TelCtrl_Avail) and TelFatal and (Tel.ReadBusy or AnyReset)", then: "Tel.Held and Tel.HeldData == Ctrl.StateId and Tel.HeldCause == TelCause and not LOG.TelCtrl_Captures"}
+-  - {when: "pre(Tel.Held) and not pre(LOG.TelCtrl_Avail) and TelFatal and not Tel.ReadBusy and not AnyReset", then: "LOG.TelCtrl_Captures and LOG.TelCtrl_ReasonCode == TelCause and not Tel.Held and not Tel.Swaps"}
++  - {when: "pre(Tel.Held) and not pre(Tel.FirstKeep) and not pre(LOG.TelCtrl_Avail) and TelFatal and (Tel.ReadBusy or AnyReset)", then: "Tel.Held and Tel.HeldData == Ctrl.StateId and Tel.HeldCause == TelCause and not LOG.TelCtrl_Captures"}
++  - {when: "pre(Tel.Held) and not pre(Tel.FirstKeep) and not pre(LOG.TelCtrl_Avail) and TelFatal and not Tel.ReadBusy and not AnyReset", then: "LOG.TelCtrl_Captures and LOG.TelCtrl_ReasonCode == TelCause and not Tel.Held and not Tel.Swaps"}
+diff -ruN -U1 전/spec/dictionary/22a-logs-telemetry-ana.yaml 후/spec/dictionary/22a-logs-telemetry-ana.yaml
+--- 전/spec/dictionary/22a-logs-telemetry-ana.yaml	2026-12-29 01:38:34.999789509 +0000
++++ 후/spec/dictionary/22a-logs-telemetry-ana.yaml	2026-12-29 03:48:43.241698436 +0000
+@@ -19,7 +19,7 @@
+   LOG.TelCtrl_Area3Last: {t: 0..65535, owner: ctrl, cover: free, desc: Telemetry Controller-Initiated Data Area 3 Last Block 필드, ref: Figure 207, why: 캡처하는 데이터의 크기는 구현이 정한다}
+   LOG.TelCtrl_Data: {t: 0..0xFFFFFFFF, owner: ctrl, cover: free, desc: Telemetry Controller-Initiated Data의 세 Data Area가 담고 있는 컨트롤러 내부 상태를 대표하는 값, ref: Figure 207, why: 컨트롤러가 스스로 캡처하는 시점은 공급사가 정한다}
+   LOG.TelCtrl_Captures: {t: bool, owner: ctrl, cover: free, desc: 이 단계에서 컨트롤러가 스스로 내부 상태를 Telemetry Controller-Initiated Data에 캡처함, ref: 5.14.1.8, why: 캡처하는 시점은 공급사가 정한다}
+-  LOG.TelCtrl_Avail: {t: bool, owner: ctrl, cover: free, desc: Telemetry Controller-Initiated Data Available 필드가 1h임, ref: Figure 207, why: 새 데이터를 캡처하는 시점은 공급사가 정한다}
++  LOG.TelCtrl_Avail: {t: bool, owner: ctrl, cover: free, init: false, desc: Telemetry Controller-Initiated Data Available 필드가 1h임, ref: Figure 207, why: 새 데이터를 캡처하는 시점은 공급사가 정한다}
+   LOG.TelCtrl_Gen: {t: 0..255, owner: ctrl, cover: hold, init: 0, desc: Telemetry Controller-Initiated Data Generation Number 필드, ref: Figure 207}
+   # -- 09h Endurance Group Information
+   EG.RoCause: {t: RoCause, owner: env, desc: 살펴보는 Endurance Group의 모든 네임스페이스가 읽기 전용이 된 원인}
+diff -ruN -U1 전/spec/dictionary/90-product-2.yaml 후/spec/dictionary/90-product-2.yaml
+--- 전/spec/dictionary/90-product-2.yaml	2026-12-29 01:38:34.999916818 +0000
++++ 후/spec/dictionary/90-product-2.yaml	2026-12-29 03:48:43.242353854 +0000
+@@ -131,8 +131,8 @@
+   TelCause: {expr: "1 if Tel.CrashHere or Tel.CrashAll else (2 if Tel.FaultCfs or IeTurnsFatal else (3 if IeTurnsPersistent else (4 if EG.Event == 'ReadOnly' else (5 if rise(LOG.Smart_BackupFailed) else (6 if Tel.LocFail else (7 if BootFails else 0))))))", desc: 이 단계에 이 컨트롤러가 스스로 캡처할 일이 된 원인의 코드. 1은 펌웨어 비정상 종료이고 2는 그 밖의 내부 고장으로 CSTS.CFS를 1로 함이고 3은 Persistent Internal Error이고 4는 매체가 읽기 전용이 됨이고 5는 전원 차단 보호 회로 고장이고 6은 위치 정보 복구 실패이고 7은 부팅의 되풀이 실패임. 여러 원인이 겹치면 가장 작은 코드이고 없으면 0}
+   TelFatal: {expr: "TelCause == 2 or (TelCause == 1 and Tel.CrashCfs)", desc: 이 단계의 캡처 원인이 이 컨트롤러의 CSTS.CFS를 1로 만드는 치명적 원인임}
+   TelReadNow: {expr: "Tel.ReadBusy or Host.ReadsTelCtrl", desc: Telemetry Controller-Initiated 로그를 읽는 명령이 처리 중이거나 호스트가 그 로그를 읽기 시작해 아직 다 읽지 않음}
+-  TelStoreOk: {expr: "not TelReadNow and not AnyReset and not pre(Tel.Held) and (not pre(LOG.TelCtrl_Avail) or TelFatal)", desc: 새 캡처를 이 단계에 저장할 수 있음. 리셋이 없고 호스트가 Telemetry Controller-Initiated 로그를 읽는 중이 아니며 읽어 가지 않은 캡처가 없거나 원인이 치명적임}
+-  TelSkips: {expr: "TelCause != 0 and pre(LOG.TelCtrl_Avail) and (not TelFatal or TelReadNow)", desc: 읽어 가지 않은 캡처 때문에 이 단계의 캡처를 건너뜀. 치명적 원인이면 호스트가 읽는 중일 때만 건너뜀}
++  TelStoreOk: {expr: "not TelReadNow and not AnyReset and not pre(Tel.Held) and (not pre(LOG.TelCtrl_Avail) or (TelFatal and not pre(Tel.FirstKeep)))", desc: 새 캡처를 이 단계에 저장할 수 있음. 리셋이 없고 호스트가 Telemetry Controller-Initiated 로그를 읽는 중이 아니며 읽어 가지 않은 캡처가 없거나 원인이 치명적이고 읽어 가지 않은 캡처가 첫 공유 부품 고장의 캡처가 아님}
++  TelSkips: {expr: "TelCause != 0 and pre(LOG.TelCtrl_Avail) and (not TelFatal or TelReadNow or pre(Tel.FirstKeep))", desc: 읽어 가지 않은 캡처 때문에 이 단계의 캡처를 건너뜀. 치명적 원인이면 호스트가 읽는 중이거나 읽어 가지 않은 캡처가 첫 공유 부품 고장의 캡처일 때만 건너뜀}
+   TelStores: {expr: "LOG.TelCtrl_Captures or Tel.Swaps", desc: 이 단계에서 Telemetry Controller-Initiated 로그에 새 캡처를 저장함}
+   TelReadClears: {expr: "cmd.op == 'GetLogPage' and cmd.LID == 'TelemetryCtrl' and not cmd.RAE and Done", desc: RAE가 0인 Telemetry Controller-Initiated 로그 읽기가 성공으로 완료됨}
+   StrOffCmd: {expr: "IDC.OACS_Directives and Impl.Streams and DirEnableOp and cmd.EnDtype == 'Streams' and not cmd.ENDIR and cmd.NsidKind in {'Active','Broadcast'}", desc: Streams 지시어를 끄는 Enable Directive 명령}
+diff -ruN -U1 전/spec/dictionary/90-product-4.yaml 후/spec/dictionary/90-product-4.yaml
+--- 전/spec/dictionary/90-product-4.yaml	1970-01-01 00:00:00.000000000 +0000
++++ 후/spec/dictionary/90-product-4.yaml	2026-12-29 04:33:54.648727126 +0000
+@@ -0,0 +1,11 @@
++# 제품 규칙 4: 출하 뒤 처음 난 공유 부품 고장의 캡처를 모든 컨트롤러의 자체 로그에 남기기
++signals:
++  Drv.Clean: {t: bool, owner: ctrl, cover: hold, init: true, desc: "출하 뒤 어느 컨트롤러에도 고장(캡처 원인 0001h~0006h, 또는 비정상 종료 때 보호되는 메모리에 둔 캡처)이 없었고 부팅의 되풀이 실패(0007h)도 없었음. 출하 때 참이고 비휘발성으로 두며 한 번 거짓이 되면 다시 참이 되지 않음"}
++  Tel.FirstKeep: {t: bool, owner: ctrl, cover: hold, init: false, desc: "이 컨트롤러의 자체 로그나 따로 떠 둔 캡처에 첫 공유 부품 고장 때의 캡처가 있고, 호스트가 그 캡처를 RAE가 0인 자체 로그 읽기로 아직 가져가지 않았음. 비휘발성으로 둠"}
++defs:
++  TelSharedFail: {expr: "EG.Event == 'ReadOnly' or rise(LOG.Smart_BackupFailed) or Tel.LocFail or Tel.CrashAll", desc: "이 단계에 모든 컨트롤러가 함께 쓰는 부품이 고장 남. 매체가 읽기 전용이 됨(0004h), 전원 차단 보호 회로 고장(0005h), 전원 차단 뒤의 위치 정보 복구 실패(0006h), 드라이브 전체를 멈춘 펌웨어 비정상 종료(0001h) 가운데 하나"}
++  TelFirstShared: {expr: "pre(Drv.Clean) and TelSharedFail", desc: 출하 뒤 고장도 부팅의 되풀이 실패도 없던 드라이브에서 이 단계에 공유 부품이 처음 고장 남}
++glossary:
++  공유 부품 고장: "모든 컨트롤러가 함께 쓰는 부품의 고장. 매체가 읽기 전용이 됨(0004h), 전원 차단 보호 회로 고장(0005h), 전원 차단 뒤의 위치 정보 복구 실패(0006h), 드라이브 전체를 멈춘 펌웨어 비정상 종료(0001h). 감지한 컨트롤러와 관계없이 모든 컨트롤러의 캡처 원인이다"
++  첫 캡처: 출하 뒤 고장도 부팅의 되풀이 실패도 없던 드라이브에서 공유 부품이 처음 고장 난 순간에 뜬 캡처
++  출하: 공장 공정을 마치고 드라이브를 내보내는 때. 이 Spec의 모든 초깃값(init)은 출하 때의 값이다
+diff -ruN -U1 전/spec/decisions/TFF.yaml 후/spec/decisions/TFF.yaml
+--- 전/spec/decisions/TFF.yaml	1970-01-01 00:00:00.000000000 +0000
++++ 후/spec/decisions/TFF.yaml	2026-12-29 04:36:23.823824175 +0000
+@@ -0,0 +1,186 @@
++decisions:
++- id: D-TFF-01
++  status: 확인 필요
++  level: 1
++  topic: 첫 캡처를 두 번째 치명적 고장이 덮는 것
++  question: 지금 방식(NVME-TEL-009, 012, 025, NVME-IEL-008)은 CSTS.CFS를 1로 만드는 고장이 나면 호스트가 읽지 않은 캡처도 덮어씁니다. 요청대로 두 번째 고장부터 지금 방식을 그대로 두면, 첫 공유 부품 고장의 캡처를 호스트가 읽기 전에 치명적 고장이 한 번 더 나면 그 컨트롤러의 로그에서 첫 캡처가 사라집니다. 첫 캡처는 호스트가 가져갈 때까지 치명적 고장으로도 덮지 않게 할까요?
++  choice: '첫 캡처를 덮지 않게 했습니다. 그동안 온 치명적 원인은 건너뛰고(건너뛴 횟수만 늘림) 따로 떠 둔 첫 캡처는 바꾸지 않고 자체 로그로 옮깁니다. 이를 위해 기존 Spec을 고쳤습니다: TelStoreOk와 TelSkips 정의, NVME-TEL-009와 NVME-TEL-012의 조건 문장, NVME-TEL-020과 NVME-TEL-021의 조건 문장, NVME-TEL-025의 계약 2와 3, NVME-IEL-008의 계약 1'
++  affects:
++  - NVME-TFF-003
++  - NVME-TFF-005
++  - NVME-TFF-006
++  - NVME-TFF-007
++  - NVME-TEL-009
++  - NVME-TEL-012
++  - NVME-TEL-020
++  - NVME-TEL-021
++  - NVME-TEL-025
++  - NVME-IEL-008
++  note: '추천: 첫 캡처를 지킨다 / 다른 선택지: 지금 방식 그대로 둔다(두 번째 치명적 고장의 상태가 남고 첫 캡처는 사라질 수 있음) / 틀리면 생기는 일: 지키지 않으면 반품 분석 때 첫 순간의 자료가 그 컨트롤러에 없을 수 있습니다. 지키면 첫 캡처를 읽기 전에 난 치명적 고장의 상태는 그 컨트롤러에 남지 않습니다(건너뛴 횟수로만 보임)'
++- id: D-TFF-02
++  status: 확인 필요
++  level: 1
++  topic: 모든 컨트롤러가 함께 쓰는 부품의 고장으로 보는 것
++  question: 제품이 지금 알아채는 고장 가운데 매체가 읽기 전용이 됨(0004h), 전원 차단 보호 회로 고장(0005h), 위치 정보 복구 실패(0006h), 드라이브 전체를 멈춘 펌웨어 비정상 종료(0001h)를 공유 부품 고장으로 보았습니다. 맞나요? DRAM, 낸드 채널, 전원 IC처럼 지금 따로 알아채지 않는 부품도 넣어야 하나요? 또 마모로 여분 블록이 바닥나 읽기 전용이 된 것(지금은 매체 고장과 구별하지 않음)과 Endurance Group 여러 개 가운데 하나만 읽기 전용이 된 것도 공유 부품 고장으로 세게 됩니다. 괜찮나요?
++  choice: 위 네 가지로 정했습니다. 기존 Spec(NVME-TEL-011, 012)이 이미 모든 컨트롤러에 캡처하는 드라이브 전체의 상태와 같습니다. 새 감지 장치나 새 원인 코드는 만들지 않았습니다
++  affects:
++  - NVME-TFF-002
++  - NVME-TFF-003
++  note: '추천: 위 네 가지 / 다른 선택지: 0004h와 0005h만(하드웨어 부품만); 다른 공유 부품의 고장을 감지하는 기능과 새 원인 코드를 더함 / 틀리면 생기는 일: 빠진 부품이 처음 고장 나면 모든 컨트롤러에 남는다는 보장이 없습니다. 부품이 아닌 것을 넣으면 그것이 첫 고장이 되어 뒤에 난 진짜 부품 고장은 첫 고장 보호를 받지 못합니다 / 마모로 인한 읽기 전용이 첫 고장이 되면 뒤에 난 진짜 부품 고장은 첫 고장 보호를 받지 못합니다'
++- id: D-TFF-03
++  status: 확인 필요
++  level: 1
++  topic: 첫 캡처를 지키는 기간
++  question: 첫 캡처를 호스트가 RAE를 0으로 하여 읽으면 지키는 것을 끝내고, 그 뒤의 캡처가 그 자리를 덮게 했습니다. 현장 서버의 모니터링 도구가 읽어 가면 반품 전에 첫 캡처가 덮일 수 있습니다. 반품될 때까지 어떤 경우에도 남겨야 하나요? 또 지금 방식(NVME-TEL-014)처럼 로그의 일부만 RAE 0으로 읽어도 가져간 것으로 봅니다.
++  choice: RAE가 0인 읽기가 성공하면 지키는 것을 끝냅니다(가져간 쪽이 자료를 가졌다고 봄)
++  affects:
++  - NVME-TFF-004
++  note: '추천: RAE 0 읽기까지 지킨다 / 다른 선택지: 영구히 남긴다(로그 자리 하나를 첫 캡처에 계속 쓰므로 두 번째 고장부터의 캡처를 위한 별도 영역과 형식 변경이 필요함) / 틀리면 생기는 일: 현장 호스트가 RAE 0으로 읽는 환경에서는 반품 분석 때 첫 캡처가 없을 수 있습니다'
++- id: D-TFF-04
++  status: 확인 필요
++  level: 1
++  topic: 출하 뒤 '고장'으로 세는 것
++  question: 어느 컨트롤러에서든 캡처 원인 0001h~0006h(컨트롤러 하나의 Persistent Internal Error 포함)가 생겼거나 비정상 종료 캡처가 보호 메모리에 남아 있으면 '출하 뒤 고장이 있었던' 드라이브로 보았습니다. 맞나요?
++  choice: 위와 같이 넓게 셉니다. 컨트롤러 하나에만 난 고장도 고장입니다
++  affects:
++  - NVME-TFF-001
++  note: '추천: 위와 같이 넓게 센다 / 다른 선택지: 공유 부품 고장만 센다(그 경우 먼저 난 컨트롤러 고장의 읽지 않은 캡처를 첫 캡처가 덮을지 다시 정해야 함) / 틀리면 생기는 일: 넓게 세면 컨트롤러 하나의 가벼운 오류 뒤에 난 공유 부품 고장은 보장을 받지 못합니다. 좁게 세면 먼저 남은 그 컨트롤러의 캡처를 덮거나 첫 캡처를 건너뛰어야 합니다'
++- id: D-TFF-05
++  status: 확인 필요
++  level: 2
++  topic: 이 기능이 없던 펌웨어에서 갱신한 현장 드라이브
++  question: 갱신 전의 고장 이력을 알 수 없는 현장 드라이브를 어떻게 판정할까요?
++  choice: 모든 컨트롤러의 자체 로그가 Data Available 0h이고 Persistent Event Log에 고장 원인(0001h~0007h)의 Telemetry Log Create 이벤트가 없으며 모든 컨트롤러의 PBSLC가 4 이하일 때만 고장 없는 드라이브로 봅니다. 공장 캡처로 늘었을 수 있는 세대 번호와 원인별 횟수는 보지 않습니다. PBSLC는 호스트가 되돌릴 수 있고, 이벤트 로그가 가득 차 지워졌으면 이력을 놓칠 수 있습니다
++  affects:
++  - NVME-TFF-010
++- id: D-TFF-06
++  status: 확인 필요
++  level: 2
++  topic: 출하 때 자체 로그의 Data Available
++  question: 공장 공정에서 뜬 캡처가 읽히지 않은 채 남으면 첫 캡처가 건너뛰어집니다. 출하 때 모든 컨트롤러의 Data Available을 0h로 두어도 되나요?
++  choice: 출하 때 0h로 둡니다. 기존 사전의 `LOG.TelCtrl_Avail`에 출하 때 값(init false)을 더했습니다(기존 Spec 개정)
++  affects:
++  - NVME-TFF-009
++  - NVME-TFF-001
++- id: D-TFF-07
++  status: 확인 필요
++  level: 2
++  topic: 고장 없는 드라이브에서 원인 없는 캡처
++  question: 지금은 원인 없이 공급사 재량으로 자체 로그에 캡처할 수 있습니다. 첫 고장 전에는 이런 캡처를 막아도 되나요?
++  choice: 막았습니다. 그런 캡처가 읽히지 않고 남으면 첫 캡처가 건너뛰어지기 때문입니다
++  affects:
++  - NVME-TFF-008
++- id: D-TFF-08
++  status: 확인 필요
++  level: 3
++  topic: 첫 공유 부품 고장과 같은 순간에 그 컨트롤러의 다른 고장이 겹칠 때의 원인 코드
++  question: 같은 순간에 그 컨트롤러에 코드가 더 작은 원인(예 0002h)이 겹치면 그 코드로 적는 지금 방식을 따라도 되나요?
++  choice: 지금 방식대로 가장 작은 코드로 적습니다. 내부 상태는 같은 순간의 것입니다
++  affects:
++  - NVME-TFF-002
++  why: 같은 순간에 두 원인이 겹치는 드문 경우이고 내부 상태는 같은 순간의 것이라 분석 자료의 쓸모는 같다
++- id: D-TFF-09
++  status: 확인 필요
++  level: 3
++  topic: 각 컨트롤러 로그에 담는 내부 상태
++  question: 각 컨트롤러의 로그에 그 순간 그 컨트롤러가 본 내부 상태(공유 부품 상태 포함)를 담고, 컨트롤러끼리 바이트가 같을 필요는 없게 해도 되나요?
++  choice: 그 컨트롤러가 본 그 순간의 내부 상태를 담습니다. 기존 캡처와 같은 방식입니다
++  affects:
++  - NVME-TFF-002
++  why: 기존 캡처와 같은 방식이며 각 로그에는 공유 부품 상태가 함께 들어 있어 어느 컨트롤러에서 읽어도 분석할 수 있다
++- id: D-TFF-10
++  status: 확인 필요
++  level: 2
++  topic: 부팅의 되풀이 실패
++  question: 어느 컨트롤러에서든 부팅 전 소프트웨어 적재 횟수가 4 이하에서 5 이상으로 올라간 것(원인 0007h)을 '부팅이 되풀이해 실패한 적'으로 보아도 되나요?
++  choice: 어느 컨트롤러에서든 0007h가 한 번이라도 생기면 그렇게 봅니다
++  affects:
++  - NVME-TFF-001
++- id: D-TFF-11
++  status: 확인 필요
++  level: 2
++  topic: 첫 캡처를 지키느라 건너뛴 치명적 원인의 횟수
++  question: 첫 캡처를 지키느라 건너뛴 치명적 원인도 지금의 건너뛰기처럼 건너뛴 횟수에 넣고 Telemetry Log Create 이벤트는 남기지 않아도 되나요?
++  choice: 지금의 건너뛰기와 같게 처리합니다(TelSkips 정의에 넣음)
++  affects:
++  - NVME-TFF-005
++  - NVME-TEL-020
++  - NVME-TEL-021
++- id: D-TFF-13
++  status: 확인 필요
++  level: 2
++  topic: 첫 캡처의 보호 표시와 따로 떠 둔 첫 캡처의 비휘발성
++  question: 보호 표시와 아직 자체 로그로 옮기지 않은 첫 캡처를 전원이 꺼져도 남게 비휘발성으로 두어도 되나요? 전원 차단 보호 회로가 고장 난 때(0005h)에도 남기려면 캡처를 바로 비휘발성 메모리에 써야 합니다
++  choice: 둘 다 비휘발성으로 둡니다
++  affects:
++  - NVME-TFF-003
++  - NVME-TFF-006
++- id: D-TFF-12
++  status: 확인 필요
++  level: 3
++  why: 첫 캡처를 옮기는 바로 그 단계에 치명적 원인이 겹치는 드문 경우이고 기존 NVME-TEL-025의 처리와 같다
++  topic: 따로 떠 둔 첫 캡처를 옮기는 단계에 온 치명적 원인
++  question: 그 원인을 건너뛴 횟수에 넣을까요?
++  choice: 캡처하지 않고 건너뛴 횟수에도 넣지 않습니다
++  affects:
++  - NVME-TFF-007
++- id: D-TFF-14
++  status: 확인 필요
++  level: 3
++  why: 호스트가 조회하는 컨트롤러는 모두 포함되고 차이는 꺼져 있거나 오프라인인 보조 컨트롤러뿐이다
++  topic: '''모든 컨트롤러''의 범위'
++  question: CC.EN이 0인 컨트롤러와 오프라인 보조 컨트롤러도 포함할까요?
++  choice: 모두 포함합니다. 계약은 임의의 한 컨트롤러에 대해 성립합니다
++  affects:
++  - NVME-TFF-002
++- id: D-TFF-15
++  status: 확인 필요
++  level: 1
++  topic: 첫 캡처를 쓰는 도중의 전원 차단
++  question: 컨트롤러마다 캡처를 쓰는 도중에 전원이 끊기면(전원 차단 보호 회로 고장 때 특히 그렇습니다) 일부 컨트롤러에만 첫 캡처가 남을 수 있습니다. 컨트롤러마다 그 순간의 상태를 비휘발성 사본으로 먼저 저장하고, 다음 전원 투입 때 아직 자체 로그에 넣지 못한 컨트롤러를 자기 사본으로 채울까요?
++  choice: 그렇게 정했습니다(NVME-TFF-011). 순서는 컨트롤러별 사본 저장, 고장 이력과 보호 표시를 한 번에 기록, 자체 로그에 넣기입니다. 표시를 기록하기 전에 전원이 끊기면(사본 저장 중이든 뒤든) 첫 캡처가 남지 않을 수 있으며 이 경우는 정하지 않았습니다
++  affects:
++  - NVME-TFF-011
++  note: '추천: 사본을 먼저 저장하고 다음 전원 투입 때 채움 / 다른 선택지: 컨트롤러별로 따로 쓰고 일부만 남아도 받아들임; 셧다운 완료(SHST)를 캡처가 끝날 때까지 미룸 / 틀리면 생기는 일: 전원 차단과 함께 온 첫 고장에서 몇몇 컨트롤러의 로그에 첫 캡처가 없습니다. 사본에 쓸 비휘발성 공간과 쓰는 시간이 더 듭니다'
++- id: D-TFF-16
++  status: 확인 필요
++  level: 3
++  why: 첫 캡처를 따로 떠 둔 짧은 사이에 다른 원인이 겹치는 드문 경우이고 기존 NVME-TEL-025, NVME-IEL-009와 같은 처리이다
++  topic: 따로 떠 둔 첫 캡처가 있는 동안 버린 원인의 건너뛴 횟수
++  question: 그 원인들을 건너뛴 횟수에 넣을까요?
++  choice: 넣지 않습니다
++  affects:
++  - NVME-TFF-006
++- id: D-TFF-17
++  status: 확인 필요
++  level: 2
++  topic: 고장 뒤에 새로 생기거나 다시 배정된 컨트롤러
++  question: 고장 뒤에 온라인이 된 보조 컨트롤러나 다른 VM에 다시 배정된 컨트롤러에도 첫 캡처가 있어야 하나요?
++  choice: 고장 순간에 있던 컨트롤러(꺼져 있거나 오프라인인 것 포함)만 대상으로 했습니다. 그 컨트롤러의 자체 로그는 다시 배정되어도 유지합니다
++  affects:
++  - NVME-TFF-002
++- id: D-TFF-18
++  status: 확인 필요
++  level: 2
++  topic: 이 기능이 없는 펌웨어로 내렸다가 다시 올린 경우
++  question: 구 펌웨어로 내린 동안 첫 캡처가 덮였을 수 있습니다. 다시 올릴 때 남아 있던 고장 이력 표시와 보호 표시를 믿을까요?
++  choice: 남은 표시를 믿습니다. 내린 동안 덮인 것은 막지 못합니다
++  affects:
++  - NVME-TFF-010
++- id: D-TFF-19
++  status: 확인 필요
++  level: 2
++  topic: 고장 이력 표시를 되돌리는 때
++  question: 수리 뒤 다시 출하하는 드라이브는 공장 공정에서 고장 이력 표시를 다시 참으로 두고, Sanitize나 Format NVM으로는 되돌리지 않아도 되나요?
++  choice: 공장의 출하 공정에서만 되돌립니다
++  affects:
++  - NVME-TFF-009
++- id: D-TFF-20
++  status: 확인 필요
++  level: 3
++  why: 자체 로그를 읽는 명령이 쉼 없이 이어지는 경우뿐이고 명령 사이에 옮기는 기존 NVME-IEL-009와 같다
++  topic: 따로 떠 둔 첫 캡처를 옮기는 시간 한도
++  question: 읽는 명령이 계속 이어져 옮기지 못하는 동안의 한도를 둘까요?
++  choice: 한도를 두지 않고 처리 중인 읽기 명령이 없는 단계에 옮깁니다
++  affects:
++  - NVME-TFF-007

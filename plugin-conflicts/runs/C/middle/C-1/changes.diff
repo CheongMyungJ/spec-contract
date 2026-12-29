@@ -1,0 +1,224 @@
+diff -ruN -U1 전/spec/specs/90-parallel-write-protect.yaml 후/spec/specs/90-parallel-write-protect.yaml
+--- 전/spec/specs/90-parallel-write-protect.yaml	1970-01-01 00:00:00.000000000 +0000
++++ 후/spec/specs/90-parallel-write-protect.yaml	2026-12-29 08:17:16.641048216 +0000
+@@ -0,0 +1,130 @@
++spec: NVME-WPQ
++title: 네임스페이스별 쓰기 보호 변경 명령의 일괄 잠금
++status: active
++purpose: 운영 도구가 네임스페이스마다 쓰기 보호 변경 명령을 하나씩 만들어 앞 명령의 완료를 기다리지 않고 이어서 보내는 방식을 지원하는 규칙입니다. 변경 명령끼리 서로 기다리거나 영향을 주지 않는 것, 그리고 같은 컨트롤러의 읽기가 이 작업 때문에 실패하거나 멈추지 않는 것을 정합니다 (제품 규칙). 변경 명령 하나의 검사 순서와 10초 한도와 실패 뒤 처리는 NVME-WPT가 정합니다.
++requirements:
++- id: NVME-WPQ-001
++  title: 이어서 보낸 변경 명령의 접수
++  type: functional
++  priority: must
++  src: [REQ-1, REQ-2]
++  derived: 변경 명령이 오래 걸리는 Admin 명령이라는 것과 다음 명령을 계속 가져온다는 것은 NVME-ADC-004와 NVME-ADC-005가 이미 정한다. 이 요구사항은 쓰기 보호 변경 명령이 쌓여 있어도 같은 의무가 서 있음을 변경 명령의 수와 관계없이 분명히 한다. 컨트롤러가 활성인 동안만 적용하는 조건은 NVME-ADC-005와 같다
++  while: "`CC.EN`과 `CSTS.RDY`가 1이고 가져왔으나 완료 큐 항목을 올리지 않은 쓰기 보호 변경 명령이 하나 이상 있는 동안"
++  when: Admin 제출 큐에 가져올 차례가 된 다음 명령이 있으면
++  actor: 컨트롤러
++  shall: 쌓인 변경 명령의 수와 관계없이 앞선 변경 명령의 완료를 기다리지 않고 다음 명령을 가져와야 한다
++  why: 네임스페이스마다 보낸 변경 명령 가운데 앞의 것이 끝나야 다음 것을 가져온다면 일괄 잠금이 한 번에 끝나지 않고 뒤의 명령은 가져오기 전에 시간 한도에 걸린다
++  verify: {method: test, criteria: 서로 다른 네임스페이스를 지정한 변경 명령을 Admin 제출 큐에 이어서 가득 채워 보내면 앞 명령이 완료되기 전에 모두 가져온다}
++  contracts:
++  - {when: "CC.EN and pre(CSTS.RDY) and WpPar.Out >= 1 and Adm.NextDue", then: Adm.FetchesNext}
++- id: NVME-WPQ-002
++  title: 다른 네임스페이스의 변경 명령을 기다리지 않음
++  type: functional
++  priority: must
++  src: [REQ-2]
++  derived: 앞 요청의 응답을 기다리지 않고 이어서 보낸 명령이 앞 명령 때문에 처리를 미뤄지면 이어서 보내는 방식을 지원한다고 할 수 없어 명령끼리 서로 기다리지 않는 것을 의무로 적었다
++  when: 쓰기 보호 변경 명령이 대상 네임스페이스에 적용되면
++  actor: 컨트롤러
++  shall: 다른 네임스페이스를 지정한 변경 명령이 끝나기를 기다리며 그 명령의 처리를 미루지 않아야 한다
++  why: 변경 명령을 하나씩 차례로 처리하면 뒤의 명령은 앞 명령을 기다린 시간만큼 10초의 한도를 먼저 쓴다
++  verify: {method: test, criteria: 쓰기를 기다리는 변경 명령 하나가 처리 중일 때 다른 네임스페이스의 변경 명령이 바로 처리되어 쓰기가 없으면 앞 명령의 완료를 기다리지 않고 완료된다}
++  contracts:
++  - {when: SetsWps and SetReachesNs, then: not WpPar.Waits}
++- id: NVME-WPQ-003
++  title: 실패는 그 명령에만
++  type: reliability
++  priority: must
++  src: [REQ-3]
++  derived: 실패한 명령 자신의 상태와 상태 코드는 NVME-WPT가 정한다. 이 요구사항은 그 밖의 네임스페이스에 번지지 않는 것만 정한다. NSID가 FFFFFFFFh인 명령은 연결된 모든 네임스페이스를 지정한 것이므로 지정하지 않은 네임스페이스가 없고, 이 요구사항이 그 명령에 따로 정하는 것은 없다(결정 D-Q08)
++  when: 쓰기 보호 변경 명령이 성공이 아닌 상태로 완료되거나 아직 완료 상태가 정해지지 않았으면
++  actor: 컨트롤러
++  shall: 그 명령이 지정하지 않은 다른 네임스페이스의 변경 명령과 쓰기 보호 상태에 영향을 주지 않아야 한다
++  why: 잠그지 못한 네임스페이스 때문에 이미 잠근 것이나 잠그는 중인 것이 함께 실패하면 도구가 어느 것을 다시 보낼지 알 수 없다
++  verify: {method: test, criteria: 쓰기가 끝나지 않아 10초에 InternalError로 끝난 변경 명령이 있어도 같은 시간에 보낸 다른 네임스페이스의 변경 명령은 각자의 조건대로 성공하거나 실패하고 이미 잠근 네임스페이스는 그대로 잠겨 있다}
++  contracts:
++  - {when: "SetsWps and cqe.status != 'Success'", then: not WpPar.Spills}
++- id: NVME-WPQ-004
++  title: 읽기를 붙들지 않음
++  type: reliability
++  priority: must
++  src: [REQ-4]
++  derived: 읽기 명령은 Read와 Compare와 Verify로 정했다(결정 D-Q02). NVME-WPT-016은 매체를 바꾸는 명령을 붙들도록 정할 뿐 읽기를 붙들지 말라고는 정하지 않는다. 붙들어 두는지를 정하는 `WP.HoldsOio`는 구현이 정하는 값이어서 읽기를 붙들어도 지금은 금지되지 않는다. 이 요구사항이 읽기를 붙들지 않도록 정한다
++  while: 가져왔으나 완료 큐 항목을 올리지 않은 쓰기 보호 변경 명령이 하나 이상 있는 동안
++  when: 이 컨트롤러의 I/O 제출 큐로 제출한 읽기 명령의 완료 큐 항목을 아직 올리지 않았고 완료 상태도 아직 정해지지 않았으면
++  actor: 컨트롤러
++  shall: 변경 명령이 몇 개 쌓여 있든 그 읽기 명령을 가져온 뒤 붙들어 두거나 가져오기를 미루지 않고 실행해야 한다
++  why: 일괄 잠금 때문에 읽기가 멈추면 마감 작업 중에도 계속 읽는 호스트의 읽기가 시간 초과로 실패한다
++  verify: {method: test, criteria: 네임스페이스 전체에 변경 명령을 이어서 보내 쓰기를 기다리게 한 상태에서 같은 컨트롤러로 보낸 Read가 변경 명령의 완료와 관계없이 처리되어 완료된다}
++  contracts:
++  - {when: "WpPar.Out >= 1 and Oio.Kind == 'Read' and Oio.Here and Oio.End == 'Open' and pre(Oio.Status) == 'None'", then: Oio.Runs}
++- id: NVME-WPQ-005
++  title: 읽기를 보호나 중단 상태로 끝내지 않음
++  type: reliability
++  priority: must
++  src: [REQ-4]
++  derived: 읽기 명령은 Read와 Compare와 Verify로 정했다(결정 D-Q02). 쓰기 보호나 중단 요청을 이유로 한 상태만 정했다. 읽기 자체의 오류는 그 명령의 규칙이 정한다
++  while: 가져왔으나 완료 큐 항목을 올리지 않은 쓰기 보호 변경 명령이 하나 이상 있는 동안
++  when: 이 컨트롤러의 I/O 제출 큐로 제출한 읽기 명령의 완료 상태를 이 단계에서 처음 정하면
++  actor: 컨트롤러
++  shall: 그 상태를 `NsWriteProtected`나 `AbortRequested`로 정하지 않아야 한다
++  why: 읽기는 보호된 네임스페이스에도 허용되는 명령이므로 변경 명령이 쌓여 있다는 이유로 실패시키면 호스트가 정상 읽기를 오류로 처리한다
++  verify: {method: test, criteria: 변경 명령이 성공하거나 실패해 보호 상태가 바뀌는 중에도 같은 컨트롤러로 보낸 Read가 0h/20h나 0h/07h로 끝나지 않는다}
++  contracts:
++  - {when: "WpPar.Out >= 1 and Oio.Kind == 'Read' and Oio.Here and pre(Oio.Status) == 'None'", then: "Oio.Status not in {'NsWriteProtected','AbortRequested'}"}
++- id: NVME-WPQ-006
++  title: 읽기를 위해 남기는 자원
++  type: reliability
++  priority: must
++  src: [REQ-4]
++  derived: 남겨 두는 자원의 크기는 하나 이상이라고만 정했다. 조회 명령용 자원을 남기는 NVME-ADC-006을 따랐다
++  while: 가져왔으나 완료 큐 항목을 올리지 않은 쓰기 보호 변경 명령이 하나 이상 쌓여 있는 동안
++  actor: 컨트롤러
++  shall: 쌓인 변경 명령의 수와 관계없이 읽기 명령을 가져와 처리할 자원을 하나 이상 남겨 두어야 한다
++  why: 변경 명령이 자원을 다 쓰면 읽기가 변경 명령이 끝날 때까지 기다린다
++  verify: {method: test, criteria: Admin 제출 큐의 크기만큼 변경 명령을 쌓은 뒤 보낸 Read가 완료된다}
++  contracts:
++  - {when: "WpPar.Out >= 1", then: "Io.ReadSlots >= 1"}
++- id: NVME-WPQ-007
++  title: 변경 명령이 쌓여 있다는 이유로 읽기를 실패시키지 않음
++  type: reliability
++  priority: must
++  src: [REQ-4]
++  derived: 읽기 명령은 Read와 Compare와 Verify로 정했다(결정 D-Q02). 읽기 자체의 오류(매체 오류나 잘못된 필드)는 변경 명령과 관계없이 그 명령의 규칙이 정한다. NVME-WPQ-005는 쓰기 보호나 중단 요청이라는 두 상태만 막으므로, 자원 부족이나 지연 같은 다른 형태의 실패까지 막는 것을 이 요구사항이 맡는다
++  while: 가져왔으나 완료 큐 항목을 올리지 않은 쓰기 보호 변경 명령이 하나 이상 있는 동안
++  when: 이 컨트롤러의 I/O 제출 큐로 제출한 읽기 명령이 있으면
++  actor: 컨트롤러
++  shall: 그 변경 명령이 있다는 것을 이유로 읽기 명령을 어떤 상태로도 실패시키지 않아야 한다
++  why: 일괄 잠금이 끝나기를 기다릴 수 없는 호스트는 읽기가 실패하면 마감 작업 전체를 중단한다
++  verify: {method: test, criteria: 네임스페이스 전체에 변경 명령을 이어서 보내는 동안 같은 컨트롤러로 보낸 Read와 Compare와 Verify가 모두 매체 오류가 없는 한 0h/00h로 완료된다}
++  contracts:
++  - {when: "WpPar.Out >= 1 and Oio.Kind == 'Read' and Oio.Here", then: not Io.ReadFails}
++- id: NVME-WPQ-008
++  title: 읽기의 완료 큐 항목 게시
++  type: reliability
++  priority: must
++  src: [REQ-4]
++  derived: 처리를 마친 읽기의 완료 큐 항목을 완료 큐에 자리가 있을 때 올리는 시점은 구현이 정한다(NVME-CQF). 이 요구사항은 쓰기 보호 변경 명령이 쌓여 있는 동안에는 자리가 있는 단계에서 곧바로 올리도록 정했다. 완료 큐가 가득 차 올릴 수 없는 읽기는 자리가 날 때까지 기다리며 이것은 변경 명령 때문이 아니다
++  while: 가져왔으나 완료 큐 항목을 올리지 않은 쓰기 보호 변경 명령이 하나 이상 있는 동안
++  when: 이 컨트롤러의 I/O 제출 큐로 제출한 읽기 명령의 완료 상태가 정해졌지만 완료 큐 항목을 아직 올리지 않았고 그 명령의 완료 큐에 빈 자리가 있으면
++  actor: 컨트롤러
++  shall: 그 읽기 명령의 완료 큐 항목을 올려야 한다
++  why: 완료 큐 항목이 올라오지 않으면 호스트는 읽기가 끝났는지 알 수 없어 시간 초과로 처리한다
++  verify: {method: test, criteria: 네임스페이스 전체에 변경 명령을 이어서 보내는 동안 같은 컨트롤러로 보낸 Read의 완료 큐 항목이 읽기가 끝난 직후 올라온다}
++  contracts:
++  - {when: "WpPar.Out >= 1 and Oio.Kind == 'Read' and Oio.Here and Oio.End == 'Open' and pre(Oio.Status) != 'None' and Oio.CqHasRoom", then: Oio.Posts}
++- id: NVME-WPQ-009
++  title: 실패한 변경 명령의 재전송 접수
++  type: functional
++  priority: must
++  src: [REQ-3]
++  derived: 재전송한 명령을 새 변경 명령으로 보고 지금 상태로만 판단한다는 것은 NVME-WPT-005와 같다. 이 요구사항은 앞서 실패한 기록이 재전송을 거절하는 이유가 되지 않는다는 것을 분명히 한다. 실패한 이유는 가리지 않는다. 검사 조건에 걸려 거절된 명령을 같은 내용으로 다시 보내면 같은 검사에 다시 걸리므로 이 요구사항이 성공을 정하지 않는다. 재전송이 성공하는 조건이 좁은 것은 남은 쓰기나 캐시 기록이 있거나 Sanitize와 위치 정보 복구와 다른 오류가 겹칠 때의 결과를 NVME-WPT와 다른 요구사항이 정하기 때문이다(결정 D-Q03)
++  when: 앞서 실패로 끝난 변경 명령과 같은 네임스페이스를 지정해 다시 보낸 변경 명령이 검사 조건에 걸리지 않고, 기다릴 쓰기와 캐시 기록이 남지 않았고, 시작을 기다리는 Sanitize 명령이 없고, 전원 차단 뒤의 위치 정보 복구를 마쳤고, 다른 오류 사유도 없으면
++  actor: 컨트롤러
++  shall: 앞서 실패한 일을 이유로 거부하거나 미루지 않고 `Success` 상태로 완료해야 한다
++  why: 도구는 실패한 요청만 다시 보내므로 재전송이 거절되면 그 네임스페이스는 영영 잠글 수 없다
++  verify: {method: test, criteria: 10초에 InternalError로 끝난 네임스페이스의 쓰기와 캐시 기록이 끝난 뒤 같은 명령을 다시 보내면 0h/00h로 끝나고 Get Features(84h)가 001b를 돌려준다}
++  contracts:
++  - {when: SetsWps and SetReachesNs and WpPar.Resent and not WpRefused and not WpWorkLeft and not pre(San.IoWait) and pre(Loc.State) == 'Done' and cmd.OtherwiseOk, raises: Success}
++properties:
++- {id: NVME-WPQ-P1, text: "쓰기 보호 변경 명령이 몇 개 쌓여 있든 이 컨트롤러로 들어온 읽기는 읽기 처리 자원을 쓸 수 있고, 보호나 중단 요청 때문에 실패하지 않으며, 끝나지 않았으면 붙들리지 않고 실행되며, 끝났고 완료 큐에 자리가 있으면 완료 큐 항목이 올라온다", expr: "implies(WpPar.Out >= 1 and Oio.Kind == 'Read' and Oio.Here, Io.ReadSlots >= 1 and not Io.ReadFails and (pre(Oio.Status) != 'None' or (Oio.Status != 'NsWriteProtected' and Oio.Status != 'AbortRequested')) and (Oio.End != 'Open' or pre(Oio.Status) != 'None' or Oio.Runs) and (Oio.End != 'Open' or pre(Oio.Status) == 'None' or not Oio.CqHasRoom or Oio.Posts))", why: 일괄 잠금 때문에 읽기가 실패하거나 응답을 못 받으면 안 된다}
++- {id: NVME-WPQ-P2, text: "쓰기 보호 변경 명령이 10초 안에 잠그지 못해 중단되면 그 네임스페이스는 잠기지 않은 채 남고 완료 큐 항목의 DNR이 0이어서 다시 보낼 수 있으며, 다른 네임스페이스의 변경 명령에는 영향이 없다", expr: "implies(SetsWps and WpTimedOut and cqe.status == 'InternalError', NS.WPS == 'None' and not cqe.DNR and not WpPar.Spills and not WpPar.Waits)", why: 도구가 실패한 요청만 나중에 다시 보내 모든 네임스페이스를 잠글 수 있어야 한다}
+diff -ruN -U1 전/spec/dictionary/90-product-4.yaml 후/spec/dictionary/90-product-4.yaml
+--- 전/spec/dictionary/90-product-4.yaml	1970-01-01 00:00:00.000000000 +0000
++++ 후/spec/dictionary/90-product-4.yaml	2026-12-29 08:17:16.641504286 +0000
+@@ -0,0 +1,10 @@
++# 제품 규칙 4: 네임스페이스마다 쓰기 보호 변경 명령 하나씩을 앞 명령의 완료를 기다리지 않고 이어서 보내는 일괄 잠금
++signals:
++  WpPar.Out: {t: 0..65535, owner: env, desc: 이 컨트롤러가 Admin 제출 큐에서 가져왔으나 완료 큐 항목을 올리지 않은 쓰기 보호 변경 명령의 수. 서로 다른 네임스페이스를 지정한 명령을 모두 합한 값이다}
++  WpPar.Waits: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 단계의 쓰기 보호 변경 명령을 다른 네임스페이스를 지정한 쓰기 보호 변경 명령이 끝나기를 기다리며 처리하기 시작하지 않고 미룸, why: 다른 네임스페이스의 명령과 관계없는 이유로 미루는 것은 이 신호로 정하지 않는다}
++  WpPar.Spills: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 이 단계의 쓰기 보호 변경 명령이 성공하지 못한 것을 이유로 그 명령이 지정하지 않은 다른 네임스페이스의 변경 명령을 중단하거나 그 네임스페이스의 쓰기 보호 상태를 바꿈, why: 지정한 네임스페이스 자신의 상태는 다른 요구사항이 정한다}
++  Io.ReadSlots: {t: 0..65535, owner: ctrl, cover: free, desc: 읽기 명령(Read와 Compare와 Verify)을 I/O 제출 큐에서 가져와 처리하는 데 쓸 수 있게 남겨 둔 명령 처리 자원의 수, why: 남겨 두는 자원의 상한은 구현이 정한다}
++  Io.ReadFails: {t: bool, owner: ctrl, cover: free, desc: 컨트롤러가 쓰기 보호 변경 명령이 쌓여 있다는 것을 이유로(처리 자원이 모자라거나 처리가 밀리는 것을 포함해) 이 단계의 읽기 명령을 실패시킴, why: 읽기 자체의 오류는 이 신호로 정하지 않는다}
++  WpPar.Resent: {t: bool, owner: env, desc: 이 단계의 쓰기 보호 변경 명령이 앞서 실패로 끝난 같은 네임스페이스의 변경 명령을 다시 보낸 것임}
++axioms:
++  - {id: AX-P4-OUT, expr: "WpPar.Out <= Adm.LongOut", desc: 쓰기 보호 변경 명령은 오래 걸리는 Admin 명령이므로 가져왔으나 완료 큐 항목을 올리지 않은 변경 명령의 수는 그런 명령 전체의 수를 넘지 않는다}
+diff -ruN -U1 전/spec/decisions/Q.yaml 후/spec/decisions/Q.yaml
+--- 전/spec/decisions/Q.yaml	1970-01-01 00:00:00.000000000 +0000
++++ 후/spec/decisions/Q.yaml	2026-12-29 08:17:16.641864791 +0000
+@@ -0,0 +1,72 @@
++decisions:
++- id: D-Q01
++  status: 확인 필요
++  level: 1
++  topic: 이어서 보낼 수 있는 변경 명령의 수
++  question: 한꺼번에 몇 개까지 이어서 보내도 되는지 상한을 정할까요? 요청문은 "수십 개, 많게는 전부"라고만 했습니다.
++  choice: 상한을 두지 않았습니다. Admin 제출 큐에 들어가는 만큼 모두 가져와 처리하며, 쌓인 수 때문에 가져오기를 멈추거나 거부하지 않습니다.
++  affects: [NVME-WPQ-001, NVME-WPQ-006]
++- id: D-Q02
++  status: 확인 필요
++  level: 2
++  topic: 읽기 요청의 범위
++  question: 지켜야 할 "읽기 요청"에 Compare와 Verify도 들어가나요?
++  choice: Read와 Compare와 Verify를 읽기로 보았습니다. 매체를 바꾸지 않는 명령이므로 같이 묶었습니다. Flush와 Dataset Management 등 그 밖의 명령은 이번에 정하지 않았습니다.
++  affects: [NVME-WPQ-004, NVME-WPQ-005, NVME-WPQ-006, NVME-WPQ-007, NVME-WPQ-008]
++- id: D-Q03
++  status: 확인 필요
++  level: 1
++  topic: 잠그지 못했을 때 돌려줄 실패
++  question: 잠그지 못한 요청에 어떤 실패를 돌려줄까요? 도구는 실패한 요청을 나중에 다시 보냅니다. 10초 한도로 중단한 요청 말고 다시 보내야 할 실패가 또 있나요?
++  choice: 새 상태 코드를 만들지 않고 기존 규칙대로 가져온 때부터 10초 안에 먼저 가져온 쓰기와 캐시 기록이 끝나지 않으면 Internal Error(DNR 0)로 중단합니다. 변경 명령이 많다는 이유만으로 거부하지 않습니다.
++  affects: [NVME-WPQ-002, NVME-WPQ-003, NVME-WPQ-009]
++- id: D-Q04
++  status: 확인 필요
++  level: 1
++  topic: 읽기가 응답받는 시간
++  question: 일괄 잠금 중에 읽기가 응답받는 시간에 한도(평소의 몇 배 이내 등)를 정할까요?
++  choice: 시간 한도는 정하지 않았습니다. 변경 명령 때문에 읽기를 붙들지 않고 읽기 처리 자원을 남기는 것만 정했습니다. 변경 명령이 쓰는 매체 대역폭 때문에 읽기가 느려지는 것은 막지 못합니다.
++  affects: [NVME-WPQ-004, NVME-WPQ-006]
++- id: D-Q05
++  status: 확인 필요
++  level: 2
++  topic: 읽기를 지키는 컨트롤러의 범위
++  question: 같은 네임스페이스에 연결된 다른 컨트롤러로 들어오는 읽기도 같은 보장이 필요한가요?
++  choice: 요청문대로 변경 명령을 받은 같은 컨트롤러로 들어오는 읽기만 새로 정했습니다. 다른 컨트롤러의 읽기는 기존 규칙대로 변경 명령이 붙들지 않지만 이번에 새로 보장하지 않았습니다.
++  affects: [NVME-WPQ-004, NVME-WPQ-005, NVME-WPQ-007, NVME-WPQ-008]
++- id: D-Q06
++  status: 확인 필요
++  level: 2
++  topic: 잠그는 중인 네임스페이스의 읽기
++  question: 지금 잠그는 중이거나 이미 잠긴 네임스페이스로 가는 읽기도 지켜야 하나요?
++  choice: 네임스페이스와 관계없이 이 컨트롤러로 들어오는 모든 읽기를 지키도록 정했습니다. 잠기는 중인 네임스페이스의 읽기도 실패하지 않습니다.
++  affects: [NVME-WPQ-004, NVME-WPQ-005, NVME-WPQ-007, NVME-WPQ-008]
++- id: D-Q07
++  status: 확인 필요
++  level: 2
++  topic: 일괄 잠금 중의 쓰기와 Flush
++  question: 잠그는 중인 네임스페이스로 가는 쓰기는 기존 규칙대로 변경 명령의 결과가 정해질 때까지(최대 10초) 붙들립니다. 변경 명령이 수십 개이면 여러 네임스페이스의 쓰기가 한꺼번에 붙들립니다. 그대로 두어도 되나요?
++  choice: 기존 규칙(NVME-WPT-016)을 바꾸지 않았습니다. 이 요청이 지키라고 한 것은 읽기뿐입니다.
++  affects: [NVME-WPQ-004]
++- id: D-Q08
++  status: 확인 필요
++  level: 2
++  topic: NSID FFFFFFFFh로 보낸 변경 명령
++  question: 도구는 네임스페이스마다 명령을 보내므로 전체 NSID로 보낸 하나의 명령은 이번 범위가 아닙니다. 그 명령의 실패가 다른 네임스페이스에 영향을 주는 것은 허용되나요?
++  choice: "\"그 요청에만 실패\" 보장은 NSID와 관계없이 적용했지만 전체 NSID 명령은 연결된 모든 네임스페이스를 지정한 것으로 보아 다른 네임스페이스가 없는 것으로 쳤습니다. 전체 NSID 명령이 일부 네임스페이스만 바꾸고 실패하는 경우는 정하지 않았습니다."
++  affects: [NVME-WPQ-003]
++- id: D-Q09
++  status: 확인 필요
++  level: 2
++  topic: 읽기의 응답과 실패의 범위
++  question: "\"읽기가 실패하거나 응답을 못 받는 일이 없다\"를 어디까지로 볼까요? 매체 오류 같은 읽기 자체의 실패는 변경 명령과 관계없으므로 막을 수 없습니다."
++  choice: 변경 명령이 쌓여 있다는 것이 원인인 실패를 모두 막고(보호와 중단 요청 상태는 따로 확인하는 시험 항목으로 구분), 읽기가 끝나고 완료 큐에 자리가 있으면 완료 큐 항목을 곧바로 올리도록 정했습니다. 완료 큐가 가득 찬 것은 변경 명령 때문이 아니므로 뺐습니다.
++  affects: [NVME-WPQ-005, NVME-WPQ-007, NVME-WPQ-008]
++- id: D-Q10
++  status: 확인 필요
++  level: 3
++  why: 새 변경 명령과 똑같이 지금 상태로만 판단하는 것이 기존 규칙이라 쓰는 사람이 차이를 알아채지 못한다
++  topic: 다시 보낸 변경 명령의 판단
++  question: 도구가 실패한 요청을 다시 보내면 앞서 실패한 기록과 관계없이 지금 상태로만 판단해 처리하나요?
++  choice: 앞서 중단한 기록을 이유로 거부하거나 미루지 않고 새 명령과 똑같이 처리합니다.
++  affects: [NVME-WPQ-009]

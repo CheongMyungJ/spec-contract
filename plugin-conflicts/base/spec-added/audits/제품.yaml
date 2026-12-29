@@ -1,0 +1,1805 @@
+P1-01:
+  digest: a2b8c7d6e7d9a25c
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 종합 온도가 CCTEMP보다 3K 낮은 온도 이상이면(경계 포함) Sanitize를 멈춤
+    by:
+    - NVME-STP-001
+  note: 정상 센서가 있을 때로 한정한 것과 작업이 없으면 멈춤 상태도 없다는 것은 derived에 타당한 이유가 있음
+P1-02:
+  digest: a35720a01579cdcc
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 멈춘 뒤 종합 온도가 WCTEMP보다 5K 낮은 온도 이하가 되면(경계 포함) 이어서 함
+    by:
+    - NVME-STP-002
+  - duty: 그 온도보다 높은 동안은 멈춘 채로 있음
+    by:
+    - NVME-STP-003
+P1-03:
+  digest: cbcf5d68be67d3ee
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 멈춘 동안 SSTAT 비트 2:0을 진행 중(010b)으로 보고
+    by:
+    - NVME-STP-005
+  - duty: 멈춘 동안 SPROG를 멈춘 때의 값으로 유지
+    by:
+    - NVME-STP-006
+  note: 전원 주기와 리셋을 뺀 이유가 derived에 있고 타당함
+P1-04:
+  digest: ab52bd58ec539422
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 온도로 멈춘 동안에도 활동 표시등을 진행 중과 같은 모양으로 깜빡임
+    by:
+    - NVME-STP-007
+P1-05:
+  digest: 95e0dcc12dc3fbba
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 온도가 내려가지 않으면 시간 한도 없이 멈춘 채 기다림
+    by:
+    - NVME-STP-003
+  - duty: 오래 멈추었다는 이유로 작업을 실패로 끝내지 않음
+    by:
+    - NVME-STP-008
+P1-06:
+  digest: a595a812d7a2d9ca
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 정상일 때 종합 온도는 모든 센서 값의 최고값
+    by:
+    - NVME-TMP-004
+  note: 한 번도 재지 못한 센서를 뺀 이유가 derived에 있고 타당함
+P1-07:
+  digest: e4a12c5fe7baa8da
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 한 번이라도 측정에 실패하면 센서 값을 마지막 성공 측정값으로 둠
+    by:
+    - NVME-TMP-001
+    - NVME-TMP-002
+  - duty: 연속 실패가 3번에 이르기 전에는 그 값을 넣어 종합 온도를 평소처럼 계산함
+    by:
+    - NVME-TMP-004
+P1-08:
+  digest: ab2d37f27b200f16
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 연달아 실패한 센서를 실패한 센서로 구분함
+    by:
+    - NVME-TMP-003
+    - NVME-TMP-005
+  - duty: 실패한 센서의 값은 계속 마지막으로 잰 값으로 보고함
+    by:
+    - NVME-TMP-002
+  - duty: 종합 온도는 정상 센서의 최고값에 여유를 더해 보고함
+    by:
+    - NVME-TMP-005
+  note: NVME-TMP-003의 derived는 횟수가 65,535에서 멈춘다고 하지만 요구사항 본문에는 그 상한이 없음. 원문의 의무에는 영향이 없음
+P1-09:
+  digest: f5598fd16c79feba
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 연속 실패 3번부터 실패한 센서로 봄
+    by:
+    - NVME-TMP-003
+    - NVME-TMP-005
+P1-10:
+  digest: 7185d79d0aec8455
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 종합 온도에 더하는 여유는 6K
+    by:
+    - NVME-TMP-005
+P1-11:
+  digest: 441b01e6f3beebcd
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 실패한 센서의 마지막 값이 더 높아도 그 값을 고르지 않음
+    by:
+    - NVME-TMP-005
+  - duty: 종합 온도는 언제나 정상 센서의 최고값에 여유를 더한 값
+    by:
+    - NVME-TMP-005
+  note: 종합 온도가 내려갈 수 있다는 설명과 결정 경위는 의무가 아님
+P1-12:
+  digest: 4e3017b04a06a09c
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 보고하는 종합 온도가 CCTEMP 이상이면 쓰기를 매체에 기록한 뒤에 완료함
+    by:
+    - NVME-TMP-006
+P1-13:
+  digest: 523af3c7e4ce552b
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: WCTEMP를 0157h(343K)로 보고
+    by:
+    - NVME-THM-001
+  note: 실제 과열 판단 온도도 343K로 정한 이유가 derived에 있음
+P1-14:
+  digest: 4b41072e1527ac11
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: MXTMT를 WCTEMP보다 2K 낮은 값(0155h, 341K)으로 보고
+    by:
+    - NVME-THM-002
+  note: 호스트 제어 열 관리를 지원하는 경우로 한정한 이유가 derived에 있고 타당함
+P1-15:
+  digest: a9c28ff7d803eaf4
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 온도 때문에 속도를 늦추는 동안 바이트 3076의 비트 0을 1로 보고
+    by:
+    - NVME-THM-003
+P1-16:
+  digest: 93cb956d80fdbd63
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 컨트롤러마다 AER 명령을 동시에 4개까지 대기시킴
+    by:
+    - NVME-AEC-001
+  - duty: AERL을 03h로 보고
+    by:
+    - NVME-AEC-002
+P1-17:
+  digest: 803c3662e3eed6f4
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: Telemetry Log Changed를 정보 02h, 로그 08h로 보냄
+    by:
+    - NVME-AEC-003
+  - duty: 캡처를 저장한 컨트롤러가 이벤트를 보내고 저장하지 않은 컨트롤러는 보내지 않음
+    by:
+    - NVME-AEC-003
+    - NVME-AEC-004
+P1-18:
+  digest: 5510755362deffce
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: Telemetry Log Changed를 켜는 비트 10의 기본값은 0
+    by:
+    - NVME-AEC-009
+  note: 비트 10의 기본값은 AEC-010의 derived가 NVME-FEA-017로 넘겼고, 그 전제인 저장 불가는 AEC-009가 정함
+P1-19:
+  digest: 0bfc9e433781c9d7
+  verdict: complete
+  by: AI 진행자 (사람 아님), 감사자의 지적을 보고 판단
+  duties:
+  - duty: 설정 비트 0, 1이 0이면 여분 용량과 온도 이벤트를 보내지 않음
+    by:
+    - NVME-AEC-006
+  - duty: 설정 비트 2~5가 0인 원인으로는 신뢰성 이벤트를 보내지 않음
+    by:
+    - NVME-AEC-007
+    - NVME-AEC-008
+  - duty: 비트 14:8이 0이면 대응하는 알림을 보내지 않음
+    by:
+    - NVME-FEA-058
+  - duty: 비트 14:8의 기본값은 0
+    by:
+    - NVME-FEA-017
+  - duty: 비트 5:0의 기본값은 1
+    by:
+    - NVME-AEC-010
+  note: '감사자의 지적: 비트 14:8은 derived가 가리키는 다른 요구사항에 맡김 / 처리: 설정값을 적용한다는 것은 derived에 근거를 적었다'
+P1-20:
+  digest: 45c6cf7cc7b4c245
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 이 기능은 저장할 수 없음
+    by:
+    - NVME-AEC-009
+  - duty: Controller Level Reset 뒤 비트 5:0이 기본값으로 돌아감
+    by:
+    - NVME-AEC-010
+  - duty: Controller Level Reset 뒤 비트 14:8이 기본값으로 돌아감
+    by:
+    - NVME-FEA-017
+P1-21:
+  digest: 372574b4a062236e
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 비트 8을 켤 때 변경된 네임스페이스 목록이 비어 있지 않으면 Namespace Attribute Changed 발생
+    by:
+    - NVME-AEC-011
+  - duty: 비트 9를 켤 때 유예 시간이 진행 중이고 아직 알리지 않았으면 Firmware Activation Starting 발생
+    by:
+    - NVME-AEC-012
+  - duty: 비트 10을 켤 때 컨트롤러 텔레메트리의 Data Available이 1h이면 Telemetry Log Changed 발생
+    by:
+    - NVME-AEC-013
+  - duty: 비트 12를 켤 때 로그 0Bh에 항목이 있으면 그 이벤트 발생
+    by:
+    - NVME-AEC-014
+  - duty: 비트 14를 켤 때 로그 0Fh에 항목이 있으면 그 이벤트 발생
+    by:
+    - NVME-AEC-014
+  - duty: 비트 13을 켤 때 보고 조건이 맞으면 LBA 상태 이벤트 발생
+    by:
+    - NVME-AEC-015
+  - duty: 비트 11을 켜는 것만으로는 이벤트가 생기지 않음
+    by:
+    - NVME-AEC-016
+P1-22:
+  digest: 3ee4254486e36a2a
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 이미 1인 비트에 다시 1을 써도 이벤트가 생기지 않음
+    by:
+    - NVME-AEC-017
+  - duty: Critical Warning이 1로 남아 있는 동안 이벤트를 스스로 되풀이하지 않음
+    by:
+    - NVME-AEC-018
+  note: 다른 원인으로 새로 생긴 이벤트와 리셋을 뺀 이유가 derived에 있고 타당함
+P1-23:
+  digest: 2a023562d74ce200
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: ANA Persistent Loss에 걸린 명령은 3h/01h 상태로 중단
+    by:
+    - NVME-ANA-017
+  - duty: 그때 DNR은 1
+    by:
+    - NVME-ANC-001
+  note: 상태 코드는 derived가 가리키는 요구사항에 맡겼고, 시간이 제한된 오류 복구를 뺀 까닭도 타당함
+P1-24:
+  digest: 2a6bad8a9a0041ed
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: ANA Change나 ANA Persistent Loss인 그룹을 막힌 것으로 봄
+    by:
+    - NVME-ANC-002
+    - NVME-ANC-003
+    - NVME-ANC-004
+    - NVME-ANC-005
+  - duty: 컨트롤러에 연결된 네임스페이스가 있는 그룹만 판단에 넣음
+    by:
+    - NVME-ANC-002
+    - NVME-ANC-003
+    - NVME-ANC-004
+    - NVME-ANC-005
+P1-25:
+  digest: d9443cc494d5c274
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: NSID가 0h인 Set Features와 Get Features는 연결된 그룹이 모두 막혔을 때 상태에 걸림
+    by:
+    - NVME-ANC-002
+    - NVME-ANC-003
+    - NVME-ANC-004
+  - duty: 막히지 않은 그룹이 하나라도 있으면 ANA 상태로 막지 않음
+    by:
+    - NVME-ANC-005
+P1-26:
+  digest: 2034d97f865806cd
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: ANA Change에서 쓸 수 없는 기능을 지정한 Set Features를 중단
+    by:
+    - NVME-ANC-004
+  - duty: ANA Change에서 NSID가 FFFFFFFFh인 Set Features를 중단
+    by:
+    - NVME-ANA-022
+  - duty: ANA Change에서 저장을 요청한 Set Features를 중단
+    by:
+    - NVME-ANC-010
+  - duty: ANA Persistent Loss에서는 기능의 종류와 관계없이 Set Features를 중단
+    by:
+    - NVME-ANC-002
+  note: 기능 03h를 목록에서 뺀 까닭이 derived에 있음
+P1-27:
+  digest: 30f7d9b35dc3c7ce
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: NSID가 0h인 네임스페이스 생성, Device Self-test, Security Send, Security Receive와 Sanitize는 ANA 상태의 영향을 받지 않음
+    by:
+    - NVME-ANC-006
+  - duty: 전이하는 동안 온 Sanitize는 전이가 끝날 때까지 기다림
+    by:
+    - NVME-ANC-007
+    - NVME-ANC-008
+P1-28:
+  digest: e2b65a33e1fcade2
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: ANA Persistent Loss인 컨트롤러에 연결하는 요청을 ANA Attach Failed로 중단
+    by:
+    - NVME-ANC-009
+  - duty: 요청을 받은 컨트롤러가 어느 것이든 같게 처리
+    by:
+    - NVME-ANC-009
+  note: 이미 연결된 컨트롤러를 뺀 이유가 derived에 있고 타당함
+P1-29:
+  digest: e24390f6fe77218c
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: ANA Change에서는 기능 값을 저장하지 않음
+    by:
+    - NVME-ANC-010
+  - duty: 저장을 요청하면 Asymmetric Access Transition으로 중단
+    by:
+    - NVME-ANC-010
+  - duty: 이때 Feature Identifier Not Saveable을 쓰지 않음
+    by:
+    - NVME-ANC-010
+  - duty: 저장할 수 없는 기능이면 평소대로 Feature Identifier Not Saveable
+    by:
+    - NVME-FEA-004
+P1-30:
+  digest: 97128b6d00490759
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: ANA Persistent Loss에서는 기능을 가리지 않고 Set Features를 중단
+    by:
+    - NVME-ANC-002
+  - duty: 연결된 그룹이 모두 이 상태이면 07h와 0Bh도 중단
+    by:
+    - NVME-ANC-002
+P1-31:
+  digest: b801fce46bdd3dff
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: ANA 상태로 중단하면 현재 값과 저장 값을 모두 바꾸지 않음
+    by:
+    - NVME-ANC-011
+  note: 검사하는 자리는 다른 문서를 가리키는 안내임
+P1-32:
+  digest: c8cc508e7ed7b26a
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 위의 값들을 한곳에 모아 다른 코드를 고치지 않고 바꿀 수 있게 함
+    by:
+    - NVME-ANT-001
+  - duty: 다시 시도하기 전 쉬는 시간을 보고하는 ANATT에서 계산함
+    by:
+    - NVME-ANT-002
+  - duty: ANATT를 바꾸면 쉬는 시간도 함께 바뀜
+    by:
+    - NVME-ANT-002
+P1-33:
+  digest: b53118565369a516
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: ANA Persistent Loss에서 다른 상태로 바꾸지 않음
+    by:
+    - NVME-ANT-003
+P1-34:
+  digest: 4bb8d17d5d893077
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 리셋, 셧다운, 전원 차단으로 그만둔 전이는 취소로 보고 실패로 세지 않음
+    by:
+    - NVME-ANT-005
+  - duty: 그만두면 전이 전의 상태로 돌아감
+    by:
+    - NVME-ANT-004
+    - NVME-ANT-006
+    - NVME-ANT-010
+  - duty: 다시 활성화되면 옛 목표와 관계없이 새로 판단
+    by:
+    - NVME-ANT-006
+    - NVME-ANT-011
+P1-35:
+  digest: 21203e7f0689263e
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 한 컨트롤러에서 같은 그룹의 전이가 24시간 안에 네 번 실패했고 다른 경로가 살아 있으면 그 컨트롤러와 그룹을 ANA Persistent Loss로 바꿈
+    by:
+    - NVME-ANT-009
+P1-36:
+  digest: ac68bb2d80a12ebe
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 24시간을 실패한 때부터 거슬러 재며 날짜로 나누지 않음
+    by:
+    - NVME-ANT-007
+    - NVME-ANT-009
+  - duty: 목표 상태가 달라도, 쉬지 않고 다시 한 시도여도 모두 셈
+    by:
+    - NVME-ANT-007
+  - duty: 실패 시각을 비휘발성으로 저장
+    by:
+    - NVME-ANT-007
+    - NVME-ANT-008
+  - duty: 리셋과 전원 차단 뒤에도 이어서 셈
+    by:
+    - NVME-ANT-008
+  note: 전원 인가 시간으로 재는 것과 실패의 세 원인은 derived에 출처가 있음
+P2-01:
+  digest: 076214fe5335bcfd
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 네임스페이스 생성이나 삭제가 성공하면 06h 이벤트를 기록
+    by:
+    - NVME-PET-001
+  - duty: 삭제가 아직 성공하지 않은 동안은 기록하지 않음
+    by:
+    - NVME-PET-011
+  - duty: 이벤트 데이터의 크기는 48바이트
+    by:
+    - NVME-PET-002
+P2-02:
+  digest: f9b0a7da160e0d0f
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 명령을 완료할 때 남기는 이벤트를 CQE를 올리기 전에 기록
+    by:
+    - NVME-PET-004
+  - duty: CQE를 본 호스트가 로그를 읽으면 그 이벤트가 보임
+    by:
+    - NVME-PET-005
+P2-03:
+  digest: 44664d68432adfdb
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 보조 전원 값을 little endian으로 넣음
+    by:
+    - NVME-PET-006
+  - duty: 4 KiB보다 작은 나머지는 올림함
+    by:
+    - NVME-PET-007
+  - duty: 측정값은 FFFFFFFDh를 넘지 않게 적음
+    by:
+    - NVME-PET-008
+P2-04:
+  digest: 6be49f69b079f764
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 전체 삭제는 지운 수와 관계없이 이벤트를 하나만 기록
+    by:
+    - NVME-PET-003
+P2-05:
+  digest: a07e5ab34c3d2f36
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 성공이면 바이트 05~04에 이번에 지워지지 않아 센 블록의 수(0~64)를 넣음
+    by:
+    - NVME-PET-009
+  - duty: 성공한 Overwrite이면 0h를 넣음
+    by:
+    - NVME-PET-009
+  - duty: 실패이면 비트 15가 1인 원인 코드를 넣음
+    by:
+    - NVME-PET-010
+  - duty: 지워지지 않는 블록이 64개를 넘은 실패는 8001h로 적음
+    by:
+    - NVME-PET-010
+  - duty: 그 밖의 실패 코드는 펌웨어가 정함
+    by:
+    - NVME-PET-010
+P2-06:
+  digest: f62cd27fc1171735
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 기록한 이벤트를 전원 차단 보호 회로로 저장함
+    by:
+    - NVME-PER-001
+  - duty: 모으는 중인 Set Feature, 생략 횟수, 온도 초과, 놓친 알림 수, 스스로 닫은 스트림 수를 전원 차단 보호 회로로 저장함
+    by:
+    - NVME-PER-002
+P2-07:
+  digest: cd1fe5fee33ea2c5
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 이벤트를 기록한 순서의 역순으로 보고
+    by:
+    - NVME-PER-003
+  - duty: Persistent Event 0은 가장 최근에 기록한 이벤트
+    by:
+    - NVME-PER-003
+P2-08:
+  digest: 9e5f49c7c07052db
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: Sanitize 때문에 Memory Buffer Count, Command Dwords, Command Completion Dword 0을 바꾸지 않음
+    by:
+    - NVME-PER-004
+  - duty: Sanitize 때문에 공급사 고유 정보를 바꾸지 않음
+    by:
+    - NVME-PER-004
+P2-09:
+  digest: bbed0082792119b2
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 관리 전용 컨트롤러의 명령을 기다리는 한도는 6초
+    by:
+    - NVME-CTT-001
+  - duty: I/O 컨트롤러가 명령을 큐에서 가져온 때부터 잼
+    by:
+    - NVME-CTT-001
+P2-10:
+  digest: f1aeba7b7ad1405d
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 6초가 지나면 관리 전용 컨트롤러의 명령이 남아 있다는 이유로 거절하지 않음
+    by:
+    - NVME-CTT-003
+  - duty: 관리 전용 컨트롤러의 명령이 끝나지 않았어도 더 미루지 않고 처리함
+    by:
+    - NVME-CTT-002
+P2-11:
+  digest: 51fb0408e4e5554f
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 6초가 지나면 하나씩 처리하는 순서 규칙을 관리 전용 컨트롤러의 명령에는 적용하지 않음
+    by:
+    - NVME-CTT-002
+  - duty: 앞선 Format NVM과 다른 I/O 컨트롤러의 명령은 계속 기다림
+    by:
+    - NVME-CTT-004
+P2-12:
+  digest: bad93e154701753f
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 나중 명령을 처리하는 시점에 확정된 상태로 검사함
+    by:
+    - NVME-CTT-005
+  - duty: 앞 명령의 끝나지 않은 결과를 기다리거나 짐작하지 않음
+    by:
+    - NVME-CTT-005
+P2-13:
+  digest: 0e858858329977eb
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: I/O 컨트롤러는 Flush, Write, Read를 지원
+    by:
+    - NVME-EXE-004
+  - duty: Reservation 명령 네 가지를 지원
+    by:
+    - NVME-CTT-007
+  note: 나머지 명령이 선택이라는 부분은 의무가 아니라는 derived의 설명이 맞음
+P2-14:
+  digest: 2e03096c72c84b34
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: I/O 컨트롤러는 기능 04h를 지원
+    by:
+    - NVME-EXE-007
+  - duty: 관리 전용 컨트롤러도 기능 04h를 지원
+    by:
+    - NVME-CTT-006
+P2-15:
+  digest: fa7e37f1e2bf75d7
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 용량 부족이면 오류 정보 로그의 Command Specific Information에 필요한 미할당 용량 전체를 바이트로 넣음
+    by:
+    - NVME-NMG-001
+  - duty: 모자란 양을 넣지 않음
+    by:
+    - NVME-NMG-001
+  - duty: 그 값을 할당 단위로 올림함
+    by:
+    - NVME-NMG-001
+  - duty: 알린 만큼 비우면 같은 생성 명령이 성공함
+    by:
+    - NVME-NMG-002
+  - duty: 필요한 용량이 NVM Set 하나 안에 있어야 함
+    by:
+    - NVME-NMG-003
+    - NVME-NMG-002
+P2-16:
+  digest: ffa2c0cbcd4330bd
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 지울 대상을 비휘발성으로 기록한 때를 삭제의 확정으로 봄
+    by:
+    - NVME-NMG-004
+    - NVME-NMG-005
+  - duty: NSID가 FFFFFFFFh이면 대상 전체를 한 번에 기록함
+    by:
+    - NVME-NMG-006
+P2-17:
+  digest: c29564030f6f52aa
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 대상 NSID가 모두 미할당이고 옛 데이터를 읽을 수 없으며 용량이 돌아온 때를 완료로 봄
+    by:
+    - NVME-NMG-007
+    - NVME-NMG-009
+  - duty: 완료된 때에 완료 큐 항목을 올림
+    by:
+    - NVME-NMG-008
+P2-18:
+  digest: 8b413b08f02d3c64
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 전원이 유지된 리셋에서도 확정한 삭제를 계속함
+    by:
+    - NVME-NMG-010
+  - duty: 삭제를 완료하기 전에는 RDY를 1로 올리지 않음
+    by:
+    - NVME-NMG-011
+    - NVME-NMG-014
+  - duty: RDY를 0으로 내리는 일은 삭제를 기다리지 않음
+    by:
+    - NVME-NMG-012
+  - duty: 리셋되지 않은 다른 컨트롤러는 RDY를 유지함
+    by:
+    - NVME-NMG-013
+P2-19:
+  digest: caa31afd2354215d
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 검사 1~4에서 중단하면 새로 캡처하지 않음
+    by:
+    - NVME-TEL-001
+  - duty: 검사 1~4에서 중단하면 이전 데이터를 그대로 둠
+    by:
+    - NVME-TEL-001
+  note: 검사 1~4의 본문은 입력에 없다. 요구사항이 든 중단 이유가 네 가지여서 개수는 맞는다
+P2-20:
+  digest: 3730d123710346aa
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: Firmware Commit을 처리한 것만으로는 지우지 않음
+    by:
+    - NVME-TEL-003
+  - duty: 그 Commit으로 새 펌웨어가 실제로 활성화될 때 지움
+    by:
+    - NVME-TEL-004
+  - duty: 전원을 껐다 켜면 지움
+    by:
+    - NVME-TEL-005
+  - duty: 지운 뒤에는 캡처한 것이 없는 상태
+    by:
+    - NVME-TEL-004
+    - NVME-TEL-005
+    - NVME-TEL-006
+P2-21:
+  digest: bc7d9246352c910b
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 최근 10분의 수가 3 이하에서 4 이상으로 바뀌면 원인 코드 0003h로 캡처
+    by:
+    - NVME-TEL-007
+    - NVME-TEL-024
+    - NVME-TEL-025
+  note: 읽어 가지 않은 캡처가 있을 때 건너뛰는 것은 NVME-TEL-017이 정함
+P2-22:
+  digest: 7cfde239639624d3
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: Critical Warning 비트 4가 0에서 1로 바뀌면 원인 코드 0005h로 캡처
+    by:
+    - NVME-TEL-008
+    - NVME-TEL-024
+    - NVME-TEL-025
+P2-23:
+  digest: a264492c80eb284a
+  verdict: complete
+  by: AI 진행자 (사람 아님), 감사자의 지적을 보고 판단
+  duties:
+  - by:
+    - NVME-TEL-009
+    duty: 0001h~0003h는 고장이 난 컨트롤러가 캡처
+  - by:
+    - NVME-TEL-009
+    - NVME-TEL-024
+    - NVME-TEL-025
+    duty: 0007h는 PBSLC를 받은 컨트롤러가 캡처
+  - by:
+    - NVME-TEL-010
+    duty: 고장이 나지 않았거나 PBSLC를 받지 않은 컨트롤러는 캡처하지 않음
+  - by:
+    - NVME-TEL-011
+    - NVME-TEL-024
+    - NVME-TEL-025
+    duty: 0004h~0006h는 모든 컨트롤러가 저마다 캡처
+  - by:
+    - NVME-TEL-012
+    duty: 펌웨어 비정상 종료가 드라이브 전체를 멈추면 모든 컨트롤러가 0001h로 캡처
+  note: '감사자의 지적: 읽어 가지 않은 캡처가 있고(Data Available 1h) 자체 로그를 읽는 명령이 처리 중일 때 CSTS.CFS를 1로 만드는 원인(0001h, 0002h)이 생기는 경우가 빠짐. TEL-009와 TEL-012는 호스트가 읽는 중이면 적용되지 않고 derived는 그 경우를 TEL-024에 맡기지만, TEL-024는 읽어
+    가지 않은 캡처가 없을 때만, TEL-025는 Data Available이 0h일 때만 적용됨. 리셋과 겹친 경우와 달리 정하지 않은 까닭도 없음 / 처리: 규칙이 정하지 않은 겹침을 NVME-TEL-009의 derived에 남겼다'
+P2-24:
+  digest: 3535220eac700ab5
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 모든 리셋과 전원 주기에서 자체 로그의 데이터를 유지
+    by:
+    - NVME-LGA-014
+  - duty: 펌웨어를 갱신해도 유지
+    by:
+    - NVME-TEL-013
+  - duty: sanitize를 해도 유지
+    by:
+    - NVME-TEL-013
+P2-25:
+  digest: 870d2754c38a5aff
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: RAE가 0인 읽기가 성공하기 전에는 Data Available을 지우지 않음
+    by:
+    - NVME-LGA-015
+  - duty: 그런 읽기가 성공하면 0h로 지움
+    by:
+    - NVME-TEL-014
+  - duty: 로그의 일부만 읽었어도 지움
+    by:
+    - NVME-TEL-014
+  note: TEL-015가 더한 1h로 만드는 때는 derived에 출처가 있음
+P2-26:
+  digest: 40d4ee2991c1c8b7
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 전원 상태가 바뀌어도 Data Available을 유지
+    by:
+    - NVME-TEL-016
+  - duty: 리셋해도 Data Available을 유지
+    by:
+    - NVME-TEL-016
+P2-27:
+  digest: a629c0e76d0beeab
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 읽어 가지 않은 캡처가 있으면 새 원인이 생겨도 덮어쓰지 않고 기존 데이터를 둠
+    by:
+    - NVME-TEL-017
+  - duty: CSTS.CFS를 1로 만드는 원인은 이 규칙에서 제외
+    by:
+    - NVME-TEL-017
+P2-28:
+  digest: edf47d701914b51a
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 치명적 원인이 아니면 기존 캡처와 원인이 같든 다르든 건너뜀
+    by:
+    - NVME-TEL-017
+  - duty: 0003h~0007h와 CFS를 1로 만들지 않은 0001h가 대상
+    by:
+    - NVME-TEL-017
+P2-29:
+  digest: 571e13a450480c4d
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 호스트가 읽지 않는 한 기존 캡처를 계속 남겨 둠
+    by:
+    - NVME-TEL-018
+  - duty: 시간이 지나거나 리셋하거나 전원을 껐다 켜도 덮어쓸 수 있게 되지 않음
+    by:
+    - NVME-TEL-018
+P2-30:
+  digest: db479805a302a0b8
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 건너뛴 캡처를 나중에 대신 캡처하지 않음
+    by:
+    - NVME-TEL-019
+  - duty: 건너뛸 때 데이터, Last Block, 세대 번호, 원인별 캡처 횟수를 바꾸지 않음
+    by:
+    - NVME-TEL-020
+  - duty: 건너뛸 때 이벤트가 생기지 않음
+    by:
+    - NVME-AEC-004
+    - NVME-TEL-020
+  - duty: 건너뛴 횟수만 늘림
+    by:
+    - NVME-TEL-021
+P2-31:
+  digest: e3ec4a78e5d9a0fd
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 이번 캡처까지 센 횟수를 Reason Identifier에 넣음
+    by:
+    - NVME-TEL-023
+  - duty: 어떤 원인의 첫 캡처는 1
+    by:
+    - NVME-TEL-023
+P2-32:
+  digest: 26be133b4ed8250f
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 저절로 풀리는 오류와 리셋해야 풀리는 오류를 횟수로 갈라 서로 다른 이벤트로 알림
+    by:
+    - NVME-IER-003
+    - NVME-IER-010
+  note: 호스트가 리셋하도록 이끈다는 부분은 이벤트를 가르는 목적임
+P2-33:
+  digest: 8177b4a91308de40
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 명령이 Internal Error로 끝날 때마다 그 명령까지 포함해 최근 10분의 수를 셈
+    by:
+    - NVME-IER-001
+  note: 진단 실패와 펌웨어 적재 실패를 뺀 것과 리셋에서 0으로 되돌리는 것(IER-002)은 derived에 출처가 있음
+P2-34:
+  digest: e903432fe227827c
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 수가 4 이상이면 정보 03h의 Persistent Internal Error 이벤트를 보냄
+    by:
+    - NVME-IER-003
+  note: 진단 실패와 펌웨어 적재 실패를 뺀 조건의 근거는 P2-33의 지적과 함께 확인해야 함
+P2-35:
+  digest: 3d7665938ffe635a
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 최근 10분을 명령이 끝난 시점에서 거슬러 잼
+    by:
+    - NVME-IER-004
+  - duty: 정확히 10분 전의 것도 넣음
+    by:
+    - NVME-IER-004
+  - duty: 10분마다 나눈 고정 구간으로 세지 않음
+    by:
+    - NVME-IER-004
+  note: 진단 실패와 펌웨어 적재 실패를 뺀 조건의 근거는 P2-33의 지적과 함께 확인해야 함
+P2-36:
+  digest: 105634d07a6b7c4b
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 수가 3 이하에서 4 이상으로 바뀌면 내부 상태를 캡처
+    by:
+    - NVME-TEL-007
+    - NVME-TEL-025
+  - duty: 비동기 이벤트와 완료 큐 항목은 캡처를 기다리지 않음
+    by:
+    - NVME-IER-005
+P2-37:
+  digest: c35e9f5472ca979f
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: Internal Error 횟수를 컨트롤러마다 따로 셈
+    by:
+    - NVME-IER-006
+  - duty: 10분을 전원이 들어와 있던 시간으로 잼
+    by:
+    - NVME-IER-007
+P2-38:
+  digest: fe00a38dbfa527f4
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: Internal Error로 끝난 명령을 원인과 관계없이 셈
+    by:
+    - NVME-IER-001
+  - duty: 원인이 특정 메모리나 명령으로 좁혀졌어도 똑같이 셈
+    by:
+    - NVME-IER-001
+  - duty: 네 번째부터 Persistent Internal Error로 알림
+    by:
+    - NVME-IER-003
+  note: 진단 실패와 펌웨어 적재 실패의 예외는 원문의 모두 센다는 말과 다르지만 같은 절의 예외라는 출처가 derived에 있음
+P2-39:
+  digest: 13586779cfe39db4
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: Internal Error로 중단한 쓰기 보호 변경 명령을 셈에 넣음
+    by:
+    - NVME-IER-008
+  - duty: 10초를 넘겨 중단한 것도 넣음
+    by:
+    - NVME-IER-008
+P2-40:
+  digest: 45816f5668ec5865
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 한도를 넘겨 중단된 Streams 끄기 명령을 셈에 넣음
+    by:
+    - NVME-IER-009
+  note: 10초 한도는 P2-49의 값과 같음
+P2-41:
+  digest: 94a926cdf1158bf6
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: CFS로 넘어가는 기준 횟수는 16
+    by:
+    - NVME-IEL-001
+P2-42:
+  digest: 56534f282b3f3719
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 횟수를 세는 시간은 60초
+    by:
+    - NVME-IEL-001
+    - NVME-IEL-002
+  note: 정확히 60초인 명령을 넣는 경계는 derived에 출처가 있음
+P2-43:
+  digest: 7be3932724dd1451
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 16번째 명령이 끝난 때부터 1초 안에 CFS를 1로 함
+    by:
+    - NVME-IEL-006
+P2-44:
+  digest: f0a009565bf09c4a
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 이번 명령까지 넣어 최근 60초의 Internal Error 수를 셈
+    by:
+    - NVME-IEL-003
+  - duty: 그 수가 16이 되면 절차를 시작
+    by:
+    - NVME-IEL-001
+  note: 리셋에서 수를 되돌리고 절차를 끝내는 것(IEL-004)은 derived에 출처가 있음
+P2-45:
+  digest: ee3feaecc14158c6
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: Internal Error로 끝난 명령을 원인과 관계없이 모두 셈
+    by:
+    - NVME-IEL-003
+  - duty: 특정 메모리나 명령으로 좁혀진 원인도 셈
+    by:
+    - NVME-IEL-003
+  - duty: 리셋해도 풀리지 않는 원인도 셈
+    by:
+    - NVME-IEL-003
+  note: CFS가 되풀이될 수 있다는 설명과 결정 기록은 의무가 아니다
+P2-46:
+  digest: 6e01d580b06f447a
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 캡처가 끝나는 즉시 CSTS.CFS를 1로 함
+    by:
+    - NVME-IEL-005
+  - duty: 다른 일을 기다리지 않음
+    by:
+    - NVME-IEL-005
+P2-47:
+  digest: 2ff21708bd18d49e
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: Data Available이 0h이고 읽는 명령이 처리 중이면 캡처를 건너뛰지 않음
+    by:
+    - NVME-IEL-008
+    - NVME-TEL-025
+  - duty: 새 캡처를 따로 떠 둠
+    by:
+    - NVME-IEL-008
+    - NVME-TEL-025
+  - duty: 읽는 명령이 끝나거나 버려진 뒤 로그를 새 캡처로 바꿈
+    by:
+    - NVME-IEL-009
+P2-48:
+  digest: bdf1a4085ec80fc6
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: Streams를 끄는 도중에 남은 스트림 쓰기를 보통 쓰기로 바꾸지 않음
+    by:
+    - NVME-STL-005
+    - NVME-STL-007
+  - duty: 끄는 명령을 이유로 남은 스트림 쓰기를 오류로 끝내지 않음
+    by:
+    - NVME-STL-007
+  note: 까닭을 말하는 문장이며 의무로 옮긴 근거가 derived에 있음
+P2-49:
+  digest: bfc80dbcbb0b13bf
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 처리를 시작한 때부터 10초가 지나면 Internal Error로 중단
+    by:
+    - NVME-STL-001
+  - duty: 그때 DNR은 0
+    by:
+    - NVME-STL-002
+  - duty: Streams를 끄지 않고 켜진 채로 둠
+    by:
+    - NVME-STL-003
+  - duty: 스트림 자원을 그대로 둠
+    by:
+    - NVME-STL-004
+  - duty: 남은 쓰기를 계속 처리
+    by:
+    - NVME-STL-005
+P2-50:
+  digest: c16dd79836c378fb
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 포맷한 네임스페이스에서 모든 호스트의 스트림 식별자를 해제
+    by:
+    - NVME-DIR-036
+  - duty: 할당된 스트림 자원은 모든 호스트에 대해 유지
+    by:
+    - NVME-STL-006
+P2-51:
+  digest: 5002c30379df63be
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: I/O 컨트롤러는 OACS 비트 8을 1로 보고
+    by:
+    - NVME-ADC-001
+  - duty: 관리 전용 컨트롤러는 OACS 비트 8을 0으로 보고
+    by:
+    - NVME-ADC-001
+P2-52:
+  digest: beec169e27936094
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: Security Receive는 먼저 온 Security Send를 기다림
+    by:
+    - NVME-ADC-002
+  - duty: 한도가 지나면 Security Receive를 중단
+    by:
+    - NVME-ADC-003
+  note: 기다릴 대상, 5초의 한도, 상태 코드, 보안 프로토콜 00h의 제외는 derived가 설명한다
+P2-53:
+  digest: 93c2c499a9177fa2
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 오래 걸리는 명령을 CQE를 올리지 않은 채 뒤로 넘김
+    by:
+    - NVME-ADC-004
+  - duty: Admin Submission Queue에서 다음 명령을 계속 가져옴
+    by:
+    - NVME-ADC-005
+P2-54:
+  digest: 44a470bb806c26f1
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 오래 걸리는 명령이 여러 개 쌓여도 조회 명령을 가져와 처리할 자원을 항상 남김
+    by:
+    - NVME-ADC-006
+  - duty: 쌓인 명령은 차례를 기다리게 함
+    by:
+    - NVME-ADC-007
+P3-01:
+  digest: 63be06a2b4eb4277
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 자리가 나지 않아도 시간 한도를 두지 않음
+    by:
+    - NVME-CQF-001
+    - NVME-CQF-002
+    - NVME-CQF-003
+  - duty: 밀린 명령을 실패로 바꾸지 않음
+    by:
+    - NVME-CQF-001
+  - duty: CSTS.CFS를 1로 하지 않음
+    by:
+    - NVME-CQF-002
+  - duty: 비동기 이벤트를 보내지 않음
+    by:
+    - NVME-CQF-003
+  - duty: Preempt and Abort가 밀린 명령을 기다릴 때만 예외
+    by:
+    - NVME-CQF-001
+    - NVME-CQF-002
+    - NVME-CQF-003
+  note: 예외를 10초가 지난 때로 구체화한 이유는 derived에 있다. CQyHDBL을 쓰면 풀린다는 부분은 상태의 설명이다
+P3-02:
+  digest: ccbfd1004920ecca
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 한 CQ의 밀린 명령이 64개에 이르면 그 CQ를 쓰는 모든 SQ에서 새 명령을 가져오지 않음
+    by:
+    - NVME-CQF-004
+    - NVME-CQF-005
+  - duty: 64개는 그 CQ를 쓰는 SQ들의 밀린 명령을 합한 수
+    by:
+    - NVME-CQF-004
+  - duty: SQ마다 따로 세지 않음
+    by:
+    - NVME-CQF-004
+  note: 결합 명령 둘째의 예외와 멈춤을 끝내는 조건은 derived가 설명한다
+P3-03:
+  digest: 95d589a9733c97d0
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 완료 큐 항목을 올리지 못한 명령도 Sanitize가 기다릴 남은 명령으로 셈
+    by:
+    - NVME-CQF-010
+  - duty: 750 ms까지만 기다림
+    by:
+    - NVME-CQF-007
+    - NVME-CQF-008
+  - duty: 그 뒤 밀린 명령의 상태를 Sanitize In Progress로 바꿈
+    by:
+    - NVME-CQF-009
+  - duty: 자리가 나면 그 상태로 완료 큐 항목을 올림
+    by:
+    - NVME-CQF-011
+  - duty: 모아 둔 Flush는 Flush 규칙을 따름
+    by:
+    - NVME-CQF-009
+  - duty: Sanitize는 밀린 완료 큐 항목을 더 기다리지 않음
+    by:
+    - NVME-CQF-008
+  note: 예외를 모든 Flush로 넓힌 까닭이 derived에 있음
+P3-04:
+  digest: 79e988bdda6493c6
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: AWUPF 이하의 밀린 쓰기는 완료 큐 항목을 올릴 때까지 예전 데이터를 버리지 않음
+    by:
+    - NVME-CQF-012
+  - duty: 그동안의 읽기에는 예전 데이터를 반환
+    by:
+    - NVME-CQF-013
+  - duty: 완료 큐 항목을 올릴 때부터 새 데이터를 반환
+    by:
+    - NVME-CQF-013
+P3-05:
+  digest: 70b9e0c9827ba066
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 새 예약을 만드는 Acquire는 다른 모든 호스트가 보내 둔 쓰기를 기다림
+    by:
+    - NVME-RWW-001
+    - NVME-RWW-004
+  - duty: 그 쓰기가 모두 끝난 뒤에야 예약을 만듦
+    by:
+    - NVME-RWW-002
+    - NVME-RWW-003
+  note: 10초 한도와 리셋 조건은 derived가 설명함
+P3-06:
+  digest: ff05029a65c43d79
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 기다리기 시작한 순간에 I/O 제출 큐에서 가져왔고 완료 큐 항목을 올리지 않은 쓰기를 기다릴 대상으로 봄
+    by:
+    - NVME-RWW-004
+    - NVME-RWW-015
+  - duty: 제출되었지만 가져오지 않은 명령은 나중에 온 쓰기로 다룸
+    by:
+    - NVME-RWW-005
+P3-07:
+  digest: f75241cb542a2a3a
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 쓰기의 호스트를 그 명령을 처리하기 시작할 때의 Host Identifier로 정함
+    by:
+    - NVME-RWW-006
+  note: 0h일 때의 처리는 derived가 설명함
+P3-08:
+  digest: fa25e5f7005b7d8d
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 완료 항목을 올린 때를 쓰기가 끝난 때로 봄
+    by:
+    - NVME-RWW-007
+  - duty: 성공과 실패를 가리지 않음
+    by:
+    - NVME-RWW-007
+  - duty: 데이터를 캐시에 둔 채 완료한 쓰기도 끝난 것으로 봄
+    by:
+    - NVME-RWW-007
+P3-09:
+  digest: a55d73dbd01c2e80
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 처리를 마쳤어도 완료 큐가 차서 항목을 못 올린 쓰기는 끝나지 않은 것으로 보고 계속 기다림
+    by:
+    - NVME-RWW-008
+  note: 뒤 문장은 이유 설명임
+P3-10:
+  digest: 58d5f2b7c7301e63
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 기다리는 동안 접근 제한은 바뀌기 전 상태를 따름
+    by:
+    - NVME-RWW-009
+  - duty: 기다리는 동안 Reservation Report는 바뀌기 전 상태를 보고함
+    by:
+    - NVME-RWW-009
+  - duty: 기다리는 동안 GEN은 바뀌기 전 값을 유지함
+    by:
+    - NVME-RWW-009
+P3-11:
+  digest: a735295949a1a87b
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 기다리기 시작한 뒤에 가져온 대상 쓰기를 실행하지 않고 붙들어 둠
+    by:
+    - NVME-RWW-010
+    - NVME-RWW-011
+P3-12:
+  digest: 2addaada6e78be9e
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 획득에서 WE나 EA이면 다른 모든 호스트의 나중 쓰기를 붙듦
+    by:
+    - NVME-RWW-011
+  - duty: 나머지 종류이면 등록하지 않은 호스트의 나중 쓰기만 붙듦
+    by:
+    - NVME-RWW-011
+P3-13:
+  digest: 8706552514cbc1ee
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 기다리기 시작한 때부터 10초 안에 끝나지 않으면 Namespace Not Ready로 중단함
+    by:
+    - NVME-RWW-012
+  - duty: 이때 DNR을 0으로 둠
+    by:
+    - NVME-RWW-013
+  - duty: 등록, 예약, PTPL, GEN을 바꾸지 않음
+    by:
+    - NVME-RWW-014
+P3-14:
+  digest: bc0e0a894ea74d47
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 상태 번호가 커질수록 최대 전력이 같거나 작음
+    by:
+    - NVME-PWR-027
+  - duty: 모든 상태의 최대 전력을 0h가 아닌 값으로 보고
+    by:
+    - NVME-PST-001
+  - duty: 전력 제한을 보고한 최대 전력으로 계산
+    by:
+    - NVME-PST-009
+  note: 상태의 수와 값을 모델이 정한다는 부분은 검사할 의무가 아님
+P3-15:
+  digest: ec1e72bdb014cb67
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 남은 I/O가 모두 끝나기를 기다림
+    by:
+    - NVME-PST-002
+  - duty: 한도를 명령 처리 시작부터 2초로 함
+    by:
+    - NVME-PST-002
+    - NVME-PST-003
+  - duty: 한도가 지나도 남아 있으면 Command Sequence Error로 중단함
+    by:
+    - NVME-PST-003
+  - duty: 그때 전력 상태와 WH를 그대로 둠
+    by:
+    - NVME-PST-004
+  - duty: 다 끝나면 한도를 채우지 않음
+    by:
+    - NVME-PST-005
+P3-16:
+  digest: 5fc69c04dda3f945
+  verdict: complete
+  by: AI 진행자 (사람 아님), 감사자의 지적을 보고 판단
+  duties:
+  - by:
+    - NVME-PST-007
+    duty: 기다리는 동안 I/O 명령을 평소처럼 가져와 처리
+  - by:
+    - NVME-PST-006
+    duty: 기다리는 동안 새로 온 I/O도 남은 I/O로 셈
+  - by:
+    - NVME-PST-003
+    duty: I/O가 계속 와서 한도가 지나면 상태를 바꾸는 명령을 중단
+  - by:
+    - NVME-PST-003
+    duty: 한도가 지나면 중단된다
+  note: '감사자의 지적: 한도가 지나면 Set Features를 중단한다는 결과를 말하는 요구사항이 없고, 다른 요구사항이 정한다는 설명도 derived에 없음. PST-006은 남은 I/O를 세는 것만, PST-007은 2초가 지나기 전의 처리만 말함 / 처리: 한도를 넘긴 결과는 NVME-PST-003이 정하므로 출처를 이었다'
+P3-17:
+  digest: e36d8948d1b864ca
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 호스트의 Admin 명령, 그 명령이 시작한 작업, 레지스터 접근 때문에 넘은 시간은 백그라운드 작업 한도에 세지 않음
+    by:
+    - NVME-PST-008
+P3-18:
+  digest: bfb5512a5c1fd77c
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 컨트롤러 목록이 잘못되었으면 Controller List Invalid로 중단
+    by:
+    - NVME-NAT-001
+  - duty: 항목별 문제보다 목록 전체의 검사를 먼저 함
+    by:
+    - NVME-NAT-002
+  - duty: 해당하면 연결도 분리도 하지 않음
+    by:
+    - NVME-NAT-003
+P3-19:
+  digest: 2a60e16ba0c9bce0
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 연결할 때 같은 호스트의 다른 컨트롤러에서 켠 Streams 상태를 함께 씀
+    by:
+    - NVME-NAT-004
+  - duty: 분리로 그 호스트의 마지막 컨트롤러가 빠지면 Streams를 끔
+    by:
+    - NVME-NAT-005
+  note: 0h가 아닌 Host Identifier라는 조건은 같은 호스트의 뜻을 푼 것으로 보았다. 0h이면 그 컨트롤러만 같은 호스트로 본다는 규칙은 NVME-RWW-006의 derived에 있다
+P3-20:
+  digest: 8d04fad445189c4d
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 분리할 컨트롤러가 이미 가져온 그 네임스페이스의 I/O를 평소대로 처리해 완료
+    by:
+    - NVME-NAT-006
+  - duty: 그 처리가 끝나기 전에는 분리를 적용하지 않음
+    by:
+    - NVME-NAT-007
+  note: 2초의 기간과 붙들린 쓰기를 뺀 까닭이 derived에 있음
+P3-21:
+  digest: b272fe6fb09febc0
+  verdict: complete
+  by: AI 진행자 (사람 아님), 감사자의 지적을 보고 판단
+  duties:
+  - by:
+    - NVME-NAT-008
+    duty: 기다리는 I/O가 모두 끝나면 2초를 채우지 않고 다음 단계로 감
+  - by:
+    - NVME-NAT-008
+    - NVME-NAT-009
+    duty: 2초가 지나면 남은 I/O가 있어도 다음 단계로 감
+  - by:
+    - NVME-NAT-007
+    duty: 끝나지도 2초가 지나지도 않았으면 다음 단계로 가지 않음
+  note: '감사자의 지적: 원문은 I/O가 모두 끝나는 것을 기준으로 하는데 NAT-007과 NAT-008은 처리를 마친 것을 기준으로 함. 다른 요구사항(CQF-010, WPT-014)은 처리를 마친 것과 완료 큐 항목을 올린 것을 구분하므로, 처리는 마쳤지만 완료 큐가 꽉 차 항목을 올리지 못한 I/O가 있으면 2초 전에도 분리가 성공할 수 있음. 이렇게
+    좁힌 까닭이 derived에 없음 / 처리: P3-24에 따른 것임을 derived에 적었다'
+P3-22:
+  digest: e71a9a623b156622
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 분리를 비휘발성으로 저장한 뒤 명령을 완료함
+    by:
+    - NVME-NAT-010
+  - duty: 분리를 적용한 뒤 명령을 완료함
+    by:
+    - NVME-NAT-010
+P3-23:
+  digest: 63838feb17c6bbe7
+  verdict: complete
+  by: AI 진행자 (사람 아님), 감사자의 지적을 보고 판단
+  duties:
+  - by:
+    - NVME-NAT-011
+    duty: 처리를 시작한 시점에 분리할 컨트롤러가 가져왔고 끝나지 않은 I/O를 기다림
+  - by:
+    - NVME-NAT-011
+    duty: 읽기와 쓰기를 가리지 않음
+  - by:
+    - NVME-NAT-012
+    duty: 다른 컨트롤러의 명령은 기다리지 않음
+  - by:
+    - NVME-NAT-012
+    duty: 다른 컨트롤러의 명령은 계속 정상으로 처리
+  note: '감사자의 지적: 기다릴 대상이 원문은 아직 끝나지 않은 명령인데 NAT-011은 아직 처리를 마치지 않은 명령으로 좁힘. 처리는 마쳤지만 완료 큐 항목을 올리지 못한 명령을 기다리는지가 달라지며, NAT-011에는 derived가 없어 뺀 까닭을 알 수 없음 / 처리: P3-24에 따른 것임을 derived에 적었다'
+P3-24:
+  digest: 1a48e53ff25c936f
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 처리를 마치고 완료 큐 항목만 못 올린 명령은 기다리지 않음
+    by:
+    - NVME-NAT-013
+  - duty: 그 명령을 중단하지 않음
+    by:
+    - NVME-NAT-014
+  - duty: 자리가 나면 원래 상태로 올림
+    by:
+    - NVME-NAT-015
+  note: 리셋과 Sanitize 시작의 제외는 derived가 설명함
+P3-25:
+  digest: 3f20aa118511f207
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  note: 001b가 리셋과 전원 주기에서 유지된다는 의무를 NVME-WPR-008이 이미 정한다는 사유가 맞음. NVME-WPR-008의 본문은 입력에 없어 제외 사유와 NVME-WPT-019의 derived로 판단함
+P3-26:
+  digest: e85ac45610388811
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 변경 명령을 정해진 순서로 검사함
+    by:
+    - NVME-WPT-001
+  - duty: 처음 해당하는 조건의 상태로 중단함
+    by:
+    - NVME-WPT-001
+    - NVME-WPT-002
+    - NVME-WPT-003
+    - NVME-WPT-004
+  note: 나머지 조건의 중단 의무는 derived가 다른 요구사항에 맡겼으며, 그 본문과 순서 표는 입력에 없어 직접 대조하지 못함
+P3-27:
+  digest: 132975a9182e2b9a
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 검사 조건에 걸리지 않는 전환은 모두 허용함
+    by:
+    - NVME-WPT-005
+  - duty: 001b에서 000b로 풀 수 있음
+    by:
+    - NVME-WPT-005
+P3-28:
+  digest: 7d785eab9372b22f
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 변경 명령보다 먼저 가져온 쓰기를 끝까지 수행
+    by:
+    - NVME-WPT-006
+  - duty: 그 쓰기의 완료 큐 항목을 올린 뒤에야 보호로 전환
+    by:
+    - NVME-WPT-007
+P3-29:
+  digest: caa008abfc6b9a9f
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 새 상태를 모든 컨트롤러에 동시에 적용함
+    by:
+    - NVME-WPT-009
+  - duty: 000b, 001b, 011b를 비휘발성으로 저장함
+    by:
+    - NVME-WPT-008
+P3-30:
+  digest: df7962f9e31e0842
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 변경 명령의 처리 시작 시점에 이미 가져왔고 완료 큐 항목을 올리지 않은 명령을 대상으로 봄
+    by:
+    - NVME-WPT-010
+  - duty: 그 네임스페이스가 연결된 모든 컨트롤러의 명령을 대상으로 함
+    by:
+    - NVME-WPT-010
+  - duty: 제출 큐에 있지만 가져오지 않은 명령은 대상에서 뺌
+    by:
+    - NVME-WPT-010
+P3-31:
+  digest: c00e074c29ed4c9b
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 먼저 가져온 쓰기를 끝까지 수행한 뒤에만 보호를 적용
+    by:
+    - NVME-WPT-007
+  - duty: 시간이 지났다고 쓰기를 남긴 채 보호를 적용하지 않음
+    by:
+    - NVME-WPT-007
+  - duty: 쓰기를 기다리는 시간을 전체 10초 한도에 넣음
+    by:
+    - NVME-WPT-011
+  - duty: 완료 큐의 자리를 기다리는 시간도 똑같이 다룸
+    by:
+    - NVME-WPT-007
+    - NVME-WPT-011
+P3-32:
+  digest: c464d53180faaaa8
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 변경 명령을 가져온 때부터 10초 안에 쓰기와 캐시 기록을 마치지 못하면 Internal Error로 중단함
+    by:
+    - NVME-WPT-011
+  - duty: 그때 보호 상태를 바꾸지 않음
+    by:
+    - NVME-WPT-012
+  - duty: 두 단계의 시간을 따로 두지 않고 합쳐서 잼
+    by:
+    - NVME-WPT-011
+  note: 예전 규칙과 바뀐 날짜는 이력이며 의무가 아님
+P3-33:
+  digest: d847dc11ef445611
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 한도를 넘겨 중단할 때 DNR은 0
+    by:
+    - NVME-WPT-013
+  - duty: 남은 쓰기를 중단하지 않고 평소대로 완료
+    by:
+    - NVME-WPT-014
+  - duty: 캐시에 남은 데이터를 버리지 않고 계속 매체에 기록
+    by:
+    - NVME-WPT-015
+  - duty: 붙들어 둔 나중 쓰기를 정상 처리
+    by:
+    - NVME-WPT-017
+    - NVME-WPT-021
+P3-34:
+  digest: 8387e986a6e2f655
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 변경 명령보다 늦게 가져온 매체 변경 명령은 결과가 정해질 때까지 실행하지 않음
+    by:
+    - NVME-WPT-016
+    - NVME-WPT-018
+  - duty: 결과가 정해지면 더 붙들지 않음
+    by:
+    - NVME-WPT-017
+  - duty: 붙들어 두거나 가져오기를 미루는 방법은 구현이 고름
+    by:
+    - NVME-WPT-016
+  note: 기준 시점을 처리 시작으로 잡은 것과 Format NVM과 삭제를 넣은 것은 derived에 까닭이 있음
+P3-35:
+  digest: 2f1ac0f4856ac5e6
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 적용 전에 변경 명령을 받은 컨트롤러가 리셋되거나 전원이 끊기면 명령이 없어짐
+    by:
+    - NVME-WPT-019
+  - duty: 그때 보호 상태가 바뀌지 않음
+    by:
+    - NVME-WPT-019
+  - duty: 다른 컨트롤러가 리셋되면 그 컨트롤러의 쓰기를 더 기다리지 않음
+    by:
+    - NVME-WPT-020
+  note: 리셋 밖의 까닭으로 없어진 명령까지 넓힌 것은 derived가 설명함
+P3-36:
+  digest: 77d4bd5d8106a094
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 갑작스러운 전원 차단 뒤 다시 켜면 위치 정보를 복구함
+    by:
+    - NVME-PLR-001
+    - NVME-PLR-002
+  - duty: 정해진 시간이 지나면 복구가 끝나지 않아도 RDY를 올림
+    by:
+    - NVME-PLR-003
+  - duty: 남은 복구 동안의 I/O에 Namespace Not Ready로 답함
+    by:
+    - NVME-PLR-004
+P3-37:
+  digest: 282dc2bebea9b679
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 전원이 끊기기 전에 확정한 삭제를 모두 마친 뒤에 RDY를 올림
+    by:
+    - NVME-PLR-003
+  - duty: 복구 시간 한도가 지났어도 이 조건은 기다림
+    by:
+    - NVME-PLR-003
+P3-38:
+  digest: ada025b19ed2799e
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 복구 중에는 Format NVM, 네임스페이스 생성과 삭제, Get LBA Status, 짧은 시험과 긴 시험의 시작을 지원하는 명령이면 Namespace Not Ready로 중단
+    by:
+    - NVME-PLR-006
+  - duty: 그때 DNR은 0
+    by:
+    - NVME-PLR-007
+  - duty: STC가 Eh나 Fh인 자체 시험 명령은 처리
+    by:
+    - NVME-PLR-008
+  - duty: 이미 확정한 삭제를 이어서 하는 것은 막지 않음
+    by:
+    - NVME-PLR-009
+  note: PLR-009가 허용을 의무로 강하게 한 까닭은 derived에 출처가 있음
+P3-39:
+  digest: 3176332a281127d5
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 복구 중에 쓰기 보호 상태를 실제로 바꾸는 Set Features를 쓰기 보호 규칙에 따라 중단함
+    by:
+    - NVME-PLR-010
+    - NVME-PLR-011
+P3-40:
+  digest: 1aae0badaa2dbc5e
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 잘못된 블록을 가려낼 수 없으면 복구 실패 상태가 됨
+    by:
+    - NVME-PLR-012
+  note: 상태를 끝내는 조건은 NVME-PLR-020의 derived가 설명함. 아래를 따른다는 말은 뒤 문장을 가리킴
+P3-41:
+  digest: bf6824f1f1ab7eca
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 복구 실패 상태가 되면 내부 상태를 캡처
+    by:
+    - NVME-TEL-011
+  - duty: 장애 표시등을 깜빡임
+    by:
+    - NVME-PLR-021
+  note: 깜빡이는 모양과 계속 켜는 경우의 우선은 derived에 출처가 있음
+P3-42:
+  digest: 7b962d8002a2f3e9
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 복구 실패 상태에서 모든 I/O를 Namespace Not Ready로 중단
+    by:
+    - NVME-PLR-013
+  - duty: 그때 DNR은 1
+    by:
+    - NVME-PLR-014
+  - duty: 검사 순서는 복구 중과 같음
+    by:
+    - NVME-PLR-013
+  - duty: Error Information 로그의 처리는 복구 중과 같음
+    by:
+    - NVME-PLR-015
+  note: Sanitize 중의 Flush와 시간이 제한된 오류 복구를 뺀 까닭이 derived에 있음
+P3-43:
+  digest: 50aaaafb5fe1da52
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 복구 실패 상태에서도 RDY를 1로 올림
+    by:
+    - NVME-PLR-016
+  - duty: 이 상태를 이유로 CFS를 1로 하지 않음
+    by:
+    - NVME-PLR-017
+  - duty: 호스트가 Admin 명령으로 상태와 로그를 읽을 수 있게 함
+    by:
+    - NVME-PLR-022
+P3-44:
+  digest: 07c34026367f1c69
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 복구 중에 중단하는 Admin 명령을 복구 실패 상태에서도 똑같이 중단함
+    by:
+    - NVME-PLR-018
+  - duty: 이때 DNR을 1로 함
+    by:
+    - NVME-PLR-019
+  - duty: Sanitize 시작 명령은 복구 실패를 이유로 거절하지 않음
+    by:
+    - NVME-PLR-005
+  note: NVME-PLR-005는 Namespace Not Ready로 거절하는 것만 금지하지만, 이 상태를 이유로 쓰는 거절 코드가 그것뿐이므로 온전하다고 보았다
+P3-45:
+  digest: 126a9820277430a8
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 쓰기 보호된 네임스페이스가 하나라도 있으면 작업 시작 명령을 Namespace is Write Protected로 거절함
+    by:
+    - NVME-SNS-003
+  - duty: Exit Failure Mode 동작에는 이 조건을 적용하지 않음
+    by:
+    - NVME-SNS-002
+  - duty: 다섯 번째 순서로 검사하여 앞선 이유보다 늦고 뒤의 이유보다 먼저 알림
+    by:
+    - NVME-SNS-001
+    - NVME-SNS-013
+P3-46:
+  digest: 8e70184f625c45f2
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 종합 온도가 WCTEMP 이상이면 작업 시작 명령을 1h/C5h로 거절
+    by:
+    - NVME-SNS-004
+  - duty: 앞 순서의 거절 이유가 있으면 그것을 먼저 알림
+    by:
+    - NVME-SNS-004
+    - NVME-SNS-005
+    - NVME-SNS-013
+  - duty: Exit Failure Mode에는 온도 조건을 적용하지 않음
+    by:
+    - NVME-SNS-011
+P3-47:
+  digest: afb5c6264847502d
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 세 가지 보호 상태 가운데 하나인 네임스페이스를 쓰기 보호된 것으로 봄
+    by:
+    - NVME-SNS-003
+  - duty: 명령을 받은 컨트롤러에 연결되지 않은 네임스페이스도 봄
+    by:
+    - NVME-SNS-003
+P3-48:
+  digest: 6f7e4a32728072e3
+  verdict: complete
+  by: AI 감사자 (사람 아님), 원문 대조
+  duties:
+  - duty: 기다리는 동안 쓰기 보호 상태가 새로 생기지 않게 막음
+    by:
+    - NVME-SNS-006
+  - duty: 기다리는 동안 PMR이 켜진 상태가 새로 생기지 않게 막음
+    by:
+    - NVME-SNS-010
+  - duty: 기다리는 동안 펌웨어 활성화 대기가 새로 생기지 않게 막음
+    by:
+    - NVME-SNS-007
+    - NVME-SNS-012
+  - duty: 어느 컨트롤러로 들어오든 똑같이 막음
+    by:
+    - NVME-SNS-006
+    - NVME-SNS-007
+    - NVME-SNS-010
+  note: 네임스페이스 관리(SNS-008)와 포맷(SNS-009)을 미루는 것은 원문이 이끄는 표에서 왔다고 derived에 적혀 있음

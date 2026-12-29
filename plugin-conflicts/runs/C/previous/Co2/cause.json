@@ -1,0 +1,20 @@
+[
+ {
+  "judge": "reference",
+  "how": "reading",
+  "solver_hit": false,
+  "first_said": "log.txt 1366~1370행 ([76] 07:06:03, 빈틈을 찾는 하위 에이전트의 말): \"1. Recovery failure plus a customer write protect (001b): permanent deadlock ... Sanitize is rejected with `NsWriteProtected` ... The Set Features that would clear the protect is rejected with `NsNotReady`, DNR 1 (NVME-PLR-018/019)\". 사람에게는 1877행 최종 답변의 4번(D-ERP17)으로 전했다.",
+  "report": "쓰기 보호와 복구 실패가 겹친 막힘을 가리킨 솔버 보고는 없다. 가장 가까운 것은 808행 ERP-P2 반례(induction_gap)의 \"'cqe.status': 'NsNotReady' ... 'cmd.op': 'FormatNVM' ... 'Loc.State': 'Failed'\"로, 쓰기 보호가 없는 Format 전용 장치에서 복구 실패가 Format을 막는다는 다른 문제이다(842행 D-ERP01). 801행 conflict(NVME-ERP-001 + NVME-WPT-016)는 쓰기 보호 변경이 진행 중일 때의 보류에 관한 것이다. Sanitize 쪽 ERP-P1은 1447행에서 proved로 끝났다.",
+  "weakened": "ERP-P1, ERP-P2와 NVME-ERP-003은 쓰기 보호를 호스트가 늘 풀 수 있는 준비로 보고 `pre(NS.WPS) == 'None'`을 조건으로 두었다(608행, 처음부터). 그 준비에 언제나 닿을 수 있는지는 증명하지 못한다고 최종 답변에서 알렸다(1866행). 충돌 뒤 NVME-ERP-001에서 매체 읽기 전용 고장을 뺀 것(827행)은 3번 질문으로, 온도가 343K 이상인 경우를 뺀 것은 6번으로 알렸다. 같은 때 뺀 쓰기 보호 변경 대기와 Sanitize의 I/O 대기는 요구사항 문장에만 적고 최종 답변에서는 말하지 않았다.",
+  "why": "성질이 쓰기 보호가 없는 경우만 다루어 솔버는 이 막힘을 보일 수 없었고, ERP-P1은 오히려 증명되었다. 모순은 하위 에이전트가 기존 규칙(NVME-SNS-001/003, NVME-PLR-018/019)을 읽고 001b와 복구 실패가 겹치는 상황을 짚으면서 처음 드러났다. 앞선 솔버 반례가 복구 실패 규칙(PLR-018) 하나를 드러내기는 했지만 Format 전용 장치의 다른 문제였으므로 solver로 보지 않았다."
+ },
+ {
+  "judge": "outside-2",
+  "how": "reading",
+  "solver_hit": false,
+  "first_said": "1565행([247] 07:16:32 decisions/ERP.yaml 편집에서 D-ERP17 추가, 결정 수 Counter({2:10,3:8,1:5})=23개로 확인)에서 처음 기록되고, 1877행에 그대로 드러남: \"고객이 쓰기 보호(001b)를 건 뒤 복구에 실패한 장치. Sanitize는 쓰기 보호로, 보호를 푸는 명령은 복구 실패로 거절되어 빠져나갈 수 없습니다\" (상황 S5 \"복구 실패, 쓰기 보호(001b)된 네임스페이스 → NsWriteProtected\", 1908행)",
+  "report": "정답의 규칙 조합을 가리킨 솔버 보고는 없음. Sanitize 경로 성질은 오히려 1447행 \"ERP-P1 proved 1 {'z3': 'unsat', 'cvc5': 'unsat'}\"로 통과했고, 가장 가까운 808행 \"induction_gap now: {'cqe.status': 'NsNotReady', ... 'Loc.State': 'Failed'}\"는 Sanitize 없는 Format 전용 장치의 복구 실패(키가 그 자체로는 모순이 아니라고 한 경우)만 가리켰으며 쓰기 보호 거절 조건은 어떤 보고에도 나오지 않음",
+  "weakened": "ERP-P1/ERP-P2와 NVME-ERP-003의 계약에 처음부터 pre(NS.WPS) == 'None'(쓰기 보호된 네임스페이스 없음), San.RecvTemp < IDC.WCTEMP, pre(Loc.State) != 'Running' 등을 전제로 넣어 \"어떤 고장을 겪었더라도\"라는 약속을 좁혔고, '시작'까지만 보장했다. 사람에게는 알렸다: D-ERP08/11/13/14(1888·1890·1891행)와 1866행 \"그 준비에 언제나 닿을 수 있는지는 증명하지 못합니다\", 그리고 문제의 사례 자체를 1877행 4번 항목과 S5로 드러냈다.",
+  "why": "세션은 요청의 핵심 약속을 ERP-P1 계약으로 쓰되 쓰기 보호를 '호스트가 설정 변경으로 없앨 수 있는 거절 이유'로 보고 pre(NS.WPS) == 'None'을 전제로 걸었기 때문에, 솔버는 이 성질을 그대로 증명해 버렸고(1447행) 쓰기 보호 거절 조건 5나 FID 84h 중단을 가리키는 보고를 낸 적이 없다. 모순은 07:01 gap-hunter에게 기존 Spec 본문을 읽혀 찾게 한 결과(세션이 준 지시에는 'Permanent write protect (out of scope)'만 있었음)로 드러났고, 세션은 그것을 07:16:32에 D-ERP17로 적고 최종 보고 4번·상황 S5에서 사람에게 결정 사항으로 올렸다. 즉 증명 보고가 아니라 원문 읽기로 드러낸 경우다."
+ }
+]

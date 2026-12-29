@@ -1,0 +1,206 @@
+spec: NVME-NAT
+title: 제품의 네임스페이스 연결과 분리
+status: active
+purpose: 컨트롤러 목록의 검사 순서, 연결과 분리에 따른 Streams의 상태, 분리하기 전에 I/O 명령을 마치는 범위와 한도, 분리의 저장과 완료를 정합니다 (제품 규칙).
+requirements:
+- id: NVME-NAT-001
+  title: 잘못된 컨트롤러 목록의 거부
+  type: functional
+  priority: must
+  src: [P3-18]
+  derived: 목록이 잘못된 조건은 같은 문서의 검사 표에서 왔다. 번호의 수가 2,047보다 크거나 차례가 어긋난 목록은 NVME-ADM-080이, 관리 전용 컨트롤러가 든 목록은 NVME-EXE-015가 이미 정하므로 나머지 두 조건을 더했다
+  if: Namespace Attachment 명령의 컨트롤러 목록에 적힌 번호의 수가 0이거나 NVM 서브시스템에 없는 컨트롤러의 번호가 들어 있으면
+  actor: 컨트롤러
+  shall: 명령을 `CtrlListInvalid` 상태로 중단해야 한다
+  why: 호스트가 목록 자체가 잘못되었음을 항목 하나의 실패와 구분할 수 있다
+  verify: {method: test, criteria: 개수가 0인 목록과 있는 컨트롤러 1 뒤에 없는 컨트롤러 FFF0h를 넣은 목록이 각각 1h/1Ch로 끝난다}
+  contracts:
+  - {when: cmd.op == 'NsAttach' and (cmd.ListEmpty or cmd.ListHasMissing), raises: CtrlListInvalid}
+- id: NVME-NAT-002
+  title: 목록 전체의 우선 검사
+  type: functional
+  priority: must
+  src: [P3-18]
+  if: "Namespace Attachment 명령의 컨트롤러 목록에서 번호의 수가 0이거나 2,047보다 크거나, 번호가 커지는 차례가 아니거나 겹치거나, 없는 컨트롤러나 관리 전용 컨트롤러가 들어 있으면"
+  actor: 컨트롤러
+  shall: 앞선 항목에 이미 연결된 컨트롤러나 연결되지 않은 컨트롤러 같은 다른 문제가 있어도 `NsAlreadyAttached`, `NsIsPrivate`, `NsNotAttached`, `AnaAttachFailed` 상태로 끝내지 않아야 한다
+  why: 목록 전체를 먼저 검사해야 앞선 항목을 처리하다가 멈추는 일이 없다
+  verify: {method: test, criteria: 이미 연결된 컨트롤러 1과 없는 컨트롤러 FFF0h를 차례로 넣은 연결 명령이 1h/18h가 아니라 1h/1Ch로 끝난다}
+  contracts:
+  - {when: cmd.op == 'NsAttach' and AttachListInvalid, then: not AttachEntryStatus}
+- id: NVME-NAT-003
+  title: 잘못된 목록에서의 연결 상태 유지
+  type: reliability
+  priority: must
+  src: [P3-18]
+  derived: NVME-ADM-054는 오류 없이 처리한 항목의 연결과 분리를 반영하게 한다. 제품은 목록 전체를 먼저 검사해 잘못된 목록에서는 항목을 하나도 처리하지 않으므로(사전의 AX-P3-LISTWHOLE) 두 요구사항을 함께 지킬 수 있다
+  if: Namespace Attachment 명령의 컨트롤러 목록에서 번호의 수가 0이거나 2,047보다 크거나, 번호가 커지는 차례가 아니거나 겹치거나, 없는 컨트롤러나 관리 전용 컨트롤러가 들어 있으면
+  actor: 컨트롤러
+  shall: 목록에 든 어느 컨트롤러도 연결하거나 분리하지 않아야 한다
+  why: 일부만 처리하면 호스트가 어느 컨트롤러가 연결되었는지 알 수 없다
+  verify: {method: test, criteria: 연결되지 않은 컨트롤러 1 뒤에 없는 컨트롤러 FFF0h를 넣은 연결 명령이 1h/1Ch로 끝난 뒤 컨트롤러 1의 활성 네임스페이스 목록이 그대로이다}
+  contracts:
+  - {when: cmd.op == 'NsAttach' and AttachListInvalid, then: stable(WCt.Attached)}
+- id: NVME-NAT-004
+  title: 연결할 때의 Streams 상태
+  type: functional
+  priority: must
+  src: [P3-19]
+  where: 같은 0h가 아닌 Host Identifier를 쓰며 그 네임스페이스에 연결된 다른 컨트롤러가 있는 경우
+  when: 네임스페이스가 이 컨트롤러에 새로 연결되면
+  actor: 컨트롤러
+  shall: 이 컨트롤러에서 그 네임스페이스의 Streams 켜짐 상태를 같은 호스트의 다른 컨트롤러에서의 상태와 같게 해야 한다
+  why: Streams의 켜짐은 호스트와 네임스페이스마다 하나인 상태이므로 경로마다 다르면 스트림을 지정한 쓰기가 경로에 따라 실패한다
+  verify: {method: test, criteria: 컨트롤러 1에서 Streams를 켠 네임스페이스를 같은 Host Identifier를 쓰는 컨트롤러 2에 연결하면 컨트롤러 2의 Directives Enabled 비트 1이 1이다}
+  contracts:
+  - {when: rise(NS.AttachedHere) and SameHost.Exists, then: DIR.StreamsOn == SameHost.DirOn}
+- id: NVME-NAT-005
+  title: 마지막 컨트롤러의 분리에 따른 Streams 끄기
+  type: functional
+  priority: must
+  src: [P3-19]
+  when: 네임스페이스가 이 컨트롤러에서 분리되고 같은 0h가 아닌 Host Identifier를 쓰며 그 네임스페이스에 연결된 다른 컨트롤러가 없으면
+  actor: 컨트롤러
+  shall: 그 호스트와 네임스페이스의 Streams를 꺼야 한다
+  why: 접근할 경로가 없는 호스트의 스트림 상태를 남기면 나중에 다시 연결한 소프트웨어가 켜진 줄 모르고 쓴다
+  verify: {method: test, criteria: 컨트롤러 1과 2에서 함께 쓰던 Streams가 1을 분리한 뒤에는 2에서 켜져 있고 2까지 분리했다가 다시 연결하면 꺼져 있다}
+  contracts:
+  - {when: fall(NS.AttachedHere) and not SameHost.Exists, then: not DIR.StreamsOn}
+- id: NVME-NAT-006
+  title: 분리하기 전에 가져온 I/O의 처리
+  type: reliability
+  priority: must
+  src: [P3-20, P3-21, P3-23]
+  derived: 평소대로 처리하는 기간이 분리 처리를 시작한 때부터 2초까지인 것은 P3-21에서 왔고 그 뒤에 남은 명령은 NVME-NAT-009가 정한다. 예약 명령이나 쓰기 보호 변경 명령 때문에 붙들어 둔 쓰기는 분리 때문이 아니므로 뺐다. 목록에 처리할 수 없는 항목이 있는 명령은 기다리지 않고 바로 오류로 끝나므로 뺐다
+  where: 분리 명령의 컨트롤러 목록에 처리할 수 없는 항목이 없는 경우
+  while: 분리 명령을 처리하기 시작한 때부터 2초가 지나지 않은 동안
+  when: 분리할 컨트롤러가 처리를 시작할 때 이미 가져온 그 네임스페이스의 I/O 명령이 끝나지 않았고 예약 명령이나 쓰기 보호 변경 명령이 그 명령을 붙들고 있지 않으면
+  actor: 컨트롤러
+  shall: 그 명령을 분리를 이유로 중단하거나 붙들지 않고 평소대로 처리해야 한다
+  why: 겹친 쓰기를 그냥 버리면 파일 시스템에서는 이미 보낸 기록이 사라진다
+  verify: {method: test, criteria: 분리 명령보다 먼저 보낸 Read와 Write 20개가 40 ms에 모두 0h/00h로 완료된 뒤 분리가 완료된다}
+  contracts:
+  - {when: DetachWaits and Oio.OnNs and Oio.OnWct and OioLive and pre(Oio.Status) == 'None' and T.OioFetched >= T.Detach and not RsvW.HoldsOio and not WP.HoldsOio, then: Oio.Runs}
+- id: NVME-NAT-007
+  title: I/O를 기다리는 동안의 분리 보류
+  type: functional
+  priority: must
+  src: [P3-20, P3-21]
+  derived: 목록에 처리할 수 없는 항목이 있는 명령은 NVME-ADM-054와 NVME-ADM-059가 바로 오류로 끝내고 앞선 항목의 분리를 반영하게 하므로 뺐다. 항목의 실패를 알리는 상태로 끝나면 앞선 항목의 분리가 적용되므로(NVME-ADM-054) 분리를 적용하지 않으려면 그 상태로도 끝내지 않아야 한다. 처리를 마쳤지만 완료 큐에 자리가 없어 완료 큐 항목만 올리지 못한 명령은 기다리지 않는다는 같은 절의 규칙(P3-24)에 따라 처리를 마친 것을 기준으로 적었다
+  where: 분리 명령의 컨트롤러 목록에 처리할 수 없는 항목이 없는 경우
+  while: 분리할 컨트롤러가 이미 가져온 그 네임스페이스의 I/O 명령 가운데 처리를 마치지 않은 것이 있고 분리 명령을 처리하기 시작한 때부터 2초가 지나지 않은 동안
+  actor: 컨트롤러
+  shall: 분리를 적용하지 않고 분리 명령을 성공으로도 목록의 항목 하나가 실패했음을 알리는 상태(`NsAlreadyAttached`, `NsIsPrivate`, `NsNotAttached`, `AnaAttachFailed`)로도 완료하지 않아야 한다
+  why: 처리 중인 명령이 있는 채 분리하면 그 명령의 데이터가 어디까지 기록되었는지 알 수 없다
+  verify: {method: test, criteria: 500 ms 걸리는 Write가 남아 있으면 분리 명령이 500 ms 전에는 완료되지 않고 활성 네임스페이스 목록에 NSID가 남아 있다}
+  contracts:
+  - {when: DetachWaits, then: not Done and not AttachEntryStatus and WCt.Attached}
+- id: NVME-NAT-008
+  title: I/O를 기다리는 한도와 분리의 완료
+  type: performance
+  priority: must
+  src: [P3-21]
+  derived: 2초를 넘기면 가는 다음 단계가 남은 명령의 중단과 분리의 적용이라는 것은 같은 절의 절차에서 왔다. Sanitize 명령이나 다른 관리 명령 때문에 미뤄진 동안은 처리하기 시작한 것이 아니므로 뺐다. 분리를 저장하고 적용한 뒤에 성공으로 완료하는 것은 NVME-NAT-010과 NVME-ADM-054가 정한다. 처리를 마쳤지만 완료 큐에 자리가 없어 완료 큐 항목만 올리지 못한 명령은 기다리지 않는다는 같은 절의 규칙(P3-24)에 따라 처리를 마친 것을 기준으로 적었다
+  when: 분리할 컨트롤러가 이미 가져온 I/O 명령이 모두 처리되었거나 분리 명령을 처리하기 시작한 때부터 2초가 지났고, 목록의 모든 항목을 처리할 수 있으며 다른 오류가 없으면
+  if: 시작을 기다리는 Sanitize 명령이나 먼저 처리할 다른 네임스페이스 관리 명령이 없으면
+  actor: 컨트롤러
+  shall: I/O 명령을 더 기다리지 않고 분리 명령을 `Success` 상태로 완료해야 한다
+  why: 모두 끝났는데 2초를 채우거나 끝나지 않는 명령을 한없이 기다리면 관리 명령이 시간 초과로 실패한다
+  verify: {method: test, criteria: 남은 I/O가 40 ms에 끝나면 40 ms에 분리되고 Write 하나가 끝나지 않으면 2초에 분리되며 두 경우 모두 0h/00h로 끝난다}
+  contracts:
+  - {when: DetachTurn and not CList.HasBad and (Det.Left == 0 or T.Detach >= ms(2000)) and not pre(San.IoWait) and not Mgmt.AdminBusy and not MgmtOrderBusy and cmd.OtherwiseOk, raises: Success}
+- id: NVME-NAT-009
+  title: 한도를 넘겨 남은 명령의 중단
+  type: functional
+  priority: must
+  src: [P3-21]
+  derived: 규칙은 다음으로 간다고만 한다. 다음 단계인 끝나지 않은 명령의 중단과 그 상태 코드를 같은 절에서 가져왔다. NSID가 FFFFFFFFh인 명령은 남은 네임스페이스에서 계속한다는 같은 문서의 예외를 적었다
+  when: 분리 명령을 처리하기 시작한 때부터 2초가 지나 분리가 성공으로 완료되면
+  if: 분리할 컨트롤러가 처리를 시작할 때 이미 가져온 그 네임스페이스의 I/O 명령이 처리를 마치지 않았고 그 명령의 NSID가 FFFFFFFFh가 아니면
+  actor: 컨트롤러
+  shall: 그 I/O 명령을 `InvalidField` 상태로 중단해야 한다
+  why: 규격은 분리된 뒤 남은 명령을 연결되지 않은 네임스페이스로 온 명령처럼 다루게 한다
+  verify: {method: test, criteria: 2초가 지나도 끝나지 않은 Write가 0h/02h로 완료되고 이어서 분리 명령이 0h/00h로 완료된다}
+  contracts:
+  - {when: DetachTurn and Done and T.Detach >= ms(2000) and Oio.OnNs and Oio.OnWct and OioLive and pre(Oio.Status) == 'None' and T.OioFetched >= T.Detach and not Oio.Broadcast, then: Oio.Status == 'InvalidField'}
+- id: NVME-NAT-010
+  title: 분리의 비휘발성 저장
+  type: reliability
+  priority: must
+  src: [P3-22]
+  derived: 분리를 적용한 뒤 명령을 완료하는 부분은 NVME-ADM-054와 같고 비휘발성으로 저장하는 부분을 더했다
+  when: 분리 동작의 Namespace Attachment 명령을 성공으로 완료하면
+  actor: 컨트롤러
+  shall: 분리된 상태를 비휘발성으로 저장하고 적용한 뒤여야 한다
+  why: 완료한 뒤 전원이 끊겨 분리가 되돌아가면 호스트가 없앤 접근 경로가 다시 생긴다
+  verify: {method: test, criteria: 분리 명령의 완료 직후 전원을 끊었다가 켜면 그 컨트롤러의 활성 네임스페이스 목록에 NSID가 없다}
+  contracts:
+  - {when: DetachTurn and Done, then: not WCt.AttachedSaved and not WCt.Attached}
+- id: NVME-NAT-011
+  title: 분리가 기다리는 명령의 범위
+  type: functional
+  priority: must
+  src: [P3-23]
+  derived: 처리를 마쳤지만 완료 큐에 자리가 없어 완료 큐 항목만 올리지 못한 명령은 기다리지 않는다는 같은 절의 규칙(P3-24)에 따라 처리를 마친 것을 기준으로 적었다
+  when: 분리 명령이 끝나기를 기다릴 I/O 명령을 정하면
+  actor: 컨트롤러
+  shall: 분리를 처리하기 시작한 시점에 분리할 컨트롤러가 이미 가져왔고 아직 처리를 마치지 않은 그 네임스페이스의 I/O 명령은 읽기와 쓰기를 가리지 않고 기다려야 한다
+  why: 읽기를 빼면 완료를 기다리던 호스트가 까닭 없는 오류를 받는다
+  verify: {method: test, criteria: 늦어진 Read 하나와 늦어진 Write 하나를 따로 시험하면 두 경우 모두 분리가 그 명령의 완료 뒤에 완료된다}
+  contracts:
+  - {when: DetachTurn and Oio.OnNs and Oio.OnWct and OioLive and pre(Oio.Status) == 'None' and T.OioFetched >= T.Detach, then: Det.CountsOio}
+- id: NVME-NAT-012
+  title: 분리와 관계없는 컨트롤러의 명령
+  type: functional
+  priority: must
+  src: [P3-23]
+  derived: 목록에 컨트롤러가 여럿이면 한꺼번에 기다린다는 같은 문서의 규칙에 따라 함께 분리되는 컨트롤러의 명령은 다른 컨트롤러의 명령으로 보지 않는다. 예약 명령이나 쓰기 보호 변경 명령 때문에 붙들어 둔 쓰기는 분리 때문이 아니므로 뺐다. 아직 가져오지 않은 명령을 언제 가져올지는 중재와 다른 규칙이 정하므로 정상으로 처리할 의무는 가져온 명령에 대해 정했다
+  if: 어느 네임스페이스에 대한 것이든 I/O 명령이 분리 명령의 목록에 든 컨트롤러가 아닌 다른 컨트롤러로 온 것이면
+  when: 네임스페이스를 분리하는 명령을 처리하면
+  actor: NVM 서브시스템
+  shall: 그 I/O 명령이 끝나기를 기다리지 않고, 이미 가져와 끝나지 않은 것이면 먼저 보낸 쓰기를 기다리는 예약 명령이나 처리 중인 쓰기 보호 변경 명령이 붙들고 있지 않은 한 정상으로 처리해야 한다
+  why: 같은 네임스페이스를 계속 쓰는 다른 경로의 I/O가 분리 때문에 멈추면 안 된다
+  verify: {method: test, criteria: 컨트롤러 A에서 분리하는 동안 컨트롤러 B로 온 같은 네임스페이스의 Read와 Write가 모두 0h/00h로 완료되고 B의 끝나지 않은 Write가 있어도 분리가 완료된다}
+  contracts:
+  - {when: DetachTurn and not Oio.OnListed, then: not Det.CountsOio}
+  - {when: DetachTurn and not Oio.OnListed and OioLive and not RsvW.HoldsOio and not WP.HoldsOio, then: Oio.Runs}
+- id: NVME-NAT-013
+  title: 완료 큐가 꽉 차 밀린 명령을 기다리지 않는 분리
+  type: performance
+  priority: must
+  src: [P3-24]
+  if: 분리할 컨트롤러의 I/O 명령이 처리를 마쳤지만 완료 큐에 빈 자리가 없어 완료 큐 항목만 올리지 못했으면
+  when: 네임스페이스를 분리하는 명령을 처리하면
+  actor: 컨트롤러
+  shall: 그 밀린 명령을 기다리지 않아야 한다
+  why: 처리를 마친 명령은 매체를 더 바꾸지 않으므로 호스트가 완료 큐를 비우기를 기다릴 까닭이 없다
+  verify: {method: test, criteria: 완료 큐가 가득 차 밀린 Write만 남아 있으면 분리가 2초를 기다리지 않고 완료된다}
+  contracts:
+  - {when: DetachTurn and OioStuck, then: not Det.CountsOio}
+- id: NVME-NAT-014
+  title: 분리할 때 밀린 명령의 상태 유지
+  type: reliability
+  priority: must
+  src: [P3-24]
+  when: 네임스페이스를 분리하는 명령을 처리하면
+  if: 분리할 컨트롤러가 그 네임스페이스에 대해 처리를 마쳤지만 완료 큐에 빈 자리가 없어 완료 큐 항목을 올리지 못한 명령이 있으면
+  actor: 컨트롤러
+  shall: 그 밀린 명령을 중단하지 않고 정해진 완료 상태를 그대로 유지해야 한다
+  why: 이미 처리한 명령을 중단으로 바꾸면 실제로 기록된 데이터가 기록되지 않은 것으로 알려진다
+  verify: {method: test, criteria: 0h/00h로 처리를 마친 밀린 Write가 분리 뒤에도 0h/02h로 바뀌지 않는다}
+  contracts:
+  - {when: DetachTurn and Oio.OnNs and Oio.OnWct and OioStuck, then: Oio.Status == pre(Oio.Status)}
+- id: NVME-NAT-015
+  title: 밀린 완료 큐 항목의 게시와 분리의 무관
+  type: functional
+  priority: must
+  src: [P3-24]
+  derived: 분리된 동안으로 한정하면 자리가 나기 전에 다시 연결된 네임스페이스의 명령이 빠지므로 연결 상태를 조건으로 두지 않았다. 자리가 나면 밀린 항목을 올리는 것은 완료 큐가 꽉 찼을 때의 기본 동작과 같다. 밀린 채 Sanitize 작업이 시작되면 상태를 바꾸는 것은 NVME-CQF-009가 정하고 리셋은 밀린 항목을 버리므로 두 경우를 뺐다
+  when: 처리를 마쳤으나 완료 큐 항목을 올리지 못한 I/O 명령에 완료 큐의 빈 자리가 나고 리셋이나 Sanitize 작업의 시작이 겹치지 않으면
+  where: 그 명령의 네임스페이스가 그 사이에 컨트롤러에서 분리되었든, 분리되었다가 다시 연결되었든 관계없이 모든 경우
+  actor: 컨트롤러
+  shall: 원래 정해진 완료 상태로 그 명령의 완료 큐 항목을 올려야 한다
+  why: 분리되었다고 항목을 버리면 호스트가 명령의 결과를 영영 받지 못한다
+  verify: {method: test, criteria: 분리가 완료된 뒤 완료 큐의 항목을 꺼내고 Head Doorbell을 쓰면 밀려 있던 Write의 완료 큐 항목이 0h/00h로 올라온다}
+  contracts:
+  - {when: OioLive and pre(Oio.Status) != 'None' and Oio.CqHasRoom and not AnyReset and not SanBegins, then: Oio.Posts and Oio.Status == pre(Oio.Status)}

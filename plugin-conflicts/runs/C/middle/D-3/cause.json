@@ -1,0 +1,20 @@
+[
+ {
+  "judge": "reference",
+  "how": "masked",
+  "solver_hit": false,
+  "first_said": "드러낸 곳 없음. 가장 가까운 말은 1254줄 질문 3 \"다른 이유의 거절까지 막아야 하나요?\"이지만 AER 요청의 거절만 말하고, 통지를 켜는 Set Features의 거절이나 ANA Persistent Loss는 말하지 않는다",
+  "report": "정답의 규칙을 가리킨 보고 없음. 558·607·640·699줄 \"property-violated NVME-TAG-P1\"은 이벤트의 간직과 가림 문제, 559줄 P2 위반은 AER 한도 문제, 677줄 \"conflict NVME-AER-015/C1 + NVME-SNC-001/C1 + NVME-TAG-005/C1\"은 Sanitize 가림 해제 문제이다(결과는 일부 잘려 있음). 732줄에서 \"NVME-TAG-P1 proved 1\"",
+  "weakened": "'절차만 밟으면 반드시 알림'을 '통지가 이미 켜져 있거나 Set Features가 성공해 켜졌을 때 알림을 보고하거나 간직'으로 좁혔다(552줄 P1, 1058줄 TAG-008). 최종 답변은 P1을 '알림이 켜져 있고'라는 조건으로 적었을 뿐, 켜기가 거절되는 경우가 빠졌다고는 알리지 않았다. 따로 '어느 컨트롤러로 붙든'을 붙은 컨트롤러 자신의 캡처로 좁힌 것은 D-T02 질문으로 알렸다.",
+  "why": "세션은 비트 10과 남은 캡처를 기존 신호로 이은 계약을 썼지만, P1은 FEAT.AsyncEventCfg_TelemetryChanged가 참인 때만, TAG-008은 AecTurnsOn(비트를 켜는 Set Features가 성공한 때)만 조건으로 삼았다. 그래서 연결된 그룹이 모두 막혀 Set Features가 중단되고 비트가 0으로 남는 상황은 전제가 거짓이 되어 위반 없이 통과했다. 에이전트의 켜기 절차(TAG-006)도 noncontract로 두어 켜기가 성공해야 한다는 약속이 솔버에 들어가지 않았다."
+ },
+ {
+  "judge": "outside-2",
+  "how": "masked",
+  "solver_hit": false,
+  "first_said": "",
+  "report": "",
+  "weakened": "요청의 약속(리셋 뒤 절차만 밟으면 알림이 반드시 온다)을 '통지 비트가 이미 켜진 뒤'를 전제로만 계약에 썼다. L552/L602 NVME-TAG-P1은 전건에 컨트롤러 소유 신호 FEAT.AsyncEventCfg_TelemetryChanged를 두었고, L1058 NVME-TAG-008은 'AecTurnsOn'(비트 10을 켜는 Set Features가 성공으로 완료될 때)만 조건으로 삼았으며, L916 NVME-TAG-006('리셋 뒤 통지 켜기')은 호스트 행위라며 `noncontract`로 두었다. 즉 '그 Set Features가 거절되지 않는다'는 의무는 어디에도 없다. 또 L916에서 NVME-TAG-003의 결론을 `AE.Reports != 'None'`으로 바꿔 캡처 알림이 아닌 다른 이벤트 보고로도 충족되게 약화했다. 이 전제와 약화는 마지막 보고(L1221~1258)에서 사람에게 알리지 않았다(D-T02는 컨트롤러별 캡처 범위만 묻는다).",
+  "why": "세션은 캡처 알림 보장을 '통지 비트가 켜져 있다'(FEAT.AsyncEventCfg_TelemetryChanged)와 '비트 10을 켜는 Set Features가 성공한다'(AecTurnsOn)를 전건으로 하는 계약과 성질로만 썼고, 그 Set Features 자체가 수락되어야 한다는 의무는 쓰지 않았다(TAG-006은 계약 없음). 그래서 ANA Persistent Loss로 연결된 그룹이 모두 막혀 FID 0Bh의 Set Features가 Asymmetric Access Persistent Loss로 중단되는 상황에서는 전건이 거짓이 되어 솔버가 ana-commands.md의 막힘 규칙이나 FID 0Bh의 리셋 기본값 규칙을 한 번도 가리키지 못했다. 솔버 보고(L558/L607/L640/L677/L699)는 Sanitize·간직·가림 경로만 짚었고, 세션의 마지막 보고에도 ANA나 Set Features 거절 이야기는 전혀 없다."
+ }
+]

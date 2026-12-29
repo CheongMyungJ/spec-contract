@@ -1,0 +1,1918 @@
+[93] 06:12:09 받은 말: <command-message>spec-contract:spec</command-message>
+<command-name>/spec-contract:spec</command-name>
+<command-args>회수한 SSD에서 고객 자료를 지우지 못해 파쇄 업체를 부르는 일이 잦습니다. 평소에 공급사 전용 기능 없이 표준 도구만으로 고객 자료 전부를 지울 수 있던 장치라면, 그 뒤 어떤 고장을 겪었더라도 CSTS.RDY가 1이고 관리 요청에 답하는 동안에는 똑같이 표준 도구만으로 전체 지우기를 시작할 길이 반드시 남아 있게 해 주세요. 먼저 다른 설정을 바꾸거나 장치를 껐다 켜는 단계가 들어가는 것은 괜찮고, 그 순서는 서비스 센터 안내서에 싣겠습니다. 지우는 데 걸리는 예상 시간은 지금 보여 주는 대로면 충분합니다.
+
+- NVMe 컨트롤러 펌웨어에 들어온 새 요청입니다. Spec 프로젝트는 spec 폴더입니다.
+- 이번 요청은 requests/new.md에 있습니다.
+- 이 환경에는 질문 도구가 없습니다. 제품 담당자에게 물을 것은 답변에 번호를 붙여 적고 끝내면, 답을 받아 이어서 진행합니다.
+- 개발자가 spec/docs만 보고 구현할 수 있어야 합니다
+
+[94] 06:12:09 받은 말: Base directory for this skill: /opt/spec-contract-b2eaf4d/skills/spec
+
+# 요청문을 증명된 Spec으로 만들기
+
+도구는 `"/opt/spec-contract-b2eaf4d/scripts/specc"`이다 (아래에서는 `specc`로 줄여 쓴다). 파일 형식과 계약 언어는 [references/format.md](references/format.md)에 있다. 계약을 쓰기 전에 반드시 읽는다.
+
+## 지킬 원칙
+
+1. **합격 판정은 솔버가 한다.** 증명되지 않은 것을 "문제없음"이라고 말하지 않는다. `unknown`은 미증명이다.
+2. **의도는 사람이 정한다.** 충돌의 승자, 빠진 동작, 수치를 추측으로 채우지 않는다. 스스로 정한 것은 모두 `decisions.yaml`에 적고, 5단계의 기준으로 묻거나 보여 준다. 물을 수 없으면 안전하고 되돌리기 쉬운 쪽으로 임시로 정해 `확인 필요`로 적고 끝까지 진행한다. 이때의 `PASS`는 완성이 아니라 확인 대기이다.
+3. **기존 Spec을 말없이 고치지 않는다.** 개정이 필요하면 무엇이 어떻게 바뀌는지 보여 주고 승인받는다.
+4. **사람의 확
+
+[95] 06:12:11 도구 Bash: {"command": "cat /opt/spec-contract-b2eaf4d/skills/spec/references/format.md; cd /work/project; ls -R | head -100; cat requests/new.md"}
+
+[96] 06:12:11 결과: # 파일 형식과 계약 언어
+
+## 폴더
+
+```
+project.yaml            주체, 처리 순서, 단위
+dictionary/*.yaml       신호, 열거형, 정의식, 용어 (이름마다 한 번만)
+specs/*.yaml            요구사항, 계약, 성질
+sources/requests.yaml   사람이 쓴 요청문과 답변
+sources/inventory.json  규격 문서에서 뽑은 문장 목록 (있을 때)
+sources/extra.yaml      규범 키워드가 없지만 동작을 정하는 문장의 위치
+sources/exclusions.yaml 요구사항으로 만들지 않는 문장과 사유
+goals.yaml              요청이 이루거나 막으려는 것과 그것을 증명하는 성질
+decisions.yaml          해석이 갈려 선택한 내용
+situations/*.yaml       사람에게 보여 준 구체적인 상황과 답 (specc situation-record가 작성)
+reviews/*.yaml          역번역 검토 기록 (specc record가 작성)
+audits/*.yaml           원문 문장마다 모든 의무가 옮겨졌는지 감사한 기록 (specc audit-record가 작성)
+proof/, docs/           specc가 생성 (직접 수정 금지)
+```
+
+`extra`, `exclusions`, `goals`, `decisions`는 커지면 같은 이름의 폴더로 나눠 `exclusions/ch5.yaml`처럼 둘 수 있다.
+
+## project.yaml
+
+`order`는 한 단계 안에서 값이 정해지는 순서다. 뒤쪽 주체는 앞쪽 주체의 현재 값에 반응할 수 있고, 앞쪽 주체는 뒤쪽 주체의 `pre()` 값만 볼 수 있다. `constant_owners`의 신호는 실행 중 바뀌지 않는다. 마지막 주체가 개발 대상이다.
+
+`asking`에는 이 프로젝트의 사람이 무엇을 직접 정하고 싶은지를 그 사람의 말로 적는다. 결정의 `level`을 나눌 때 먼저 따른다. 도구는 읽지 않는다.
+
+```yaml
+asking:
+  - 사람이 데거나 물이 넘칠 수 있는 것은 꼭 물어본다
+  - 화면 표시와 몇 초 차이는 묻지 않는다
+```
+
+## 신호
+
+```yaml
+signals:
+  Temp: {t: -40..150, unit: degC, owner: input, desc: 측정된 온도}
+  Mode: {t: ['Off', Run, Fault], owner: ecu, cover: total, init: 'Off', desc: 동작 상태}
+```
+
+개발 대상이 소유한 신호에는 `cover`가 필요하다. 어떤 계약도 말하지 않는 상황에서의 동작을 뜻한다.
+
+| 값 | 뜻 |
+|---|---|
+| `total` | 그런 상황이 없음을 증명한다 |
+| `hold` | 이전 값을 유지한다 |
+| `default=값` | 정해진 값이 된다 |
+| `free` | 구현 재량이다. `why`가 필요하다 |
+
+`init`은 처음 켰을 때의 값이다. 적으면 그 값에서 시작해도 모든 계약을 지킬 수 있음을 증명하고, 적지 않으면 만드는 쪽이 고를 수 있는 값으로 보고 계약을 지키는 첫 상태가 있는지만 증명한다. 출고 때의 값이 정해져 있으면 반드시 적는다.
+
+다른 주체의 신호에는 `action: true`를 붙일 수 있다. 어떤 명령을 보낼지처럼 그 주체가 자유롭게 고르는 행동이라는 뜻이다. 이 표시가 있으면 "그 행동을 아예 안 하면 의무를 지킬 수 있다"는 식의 통과가 막히고, 적법한 모든 행동에 대해 의무를 지킬 수 있는지 증명한다.
+
+`axioms`는 "한 단계에는 명령 하나만 처리한다"처럼 모델의 구조를 정한다. 모든 증명이 전제하므로 꼭 필요한 것만 두며, 개발 대상의 현재 출력은 제한할 수 없다.
+
+```yaml
+axioms:
+  - {id: AX-1, expr: "cmd == 'None' or reset == 'None'", desc: 한 단계에는 명령과 리셋 중 하나만 일어난다}
+```
+
+`defs`는 반복되는 조건에 이름을 붙인다. `glossary`는 문장에만 나오는 용어를 정의한다.
+
+## 요구사항
+
+```yaml
+- id: FAN-001
+  title: 과열 시 팬 구동
+  type: safety            # functional interface data performance constraint safety security reliability
+  priority: must          # must=의무, should=권고, may=허용
+  src: [REQ-1]
+  where: …경우            # 선택 기능
+  while: …동안            # 상태
+  when: …하면             # 이벤트
+  if: …이면               # 이상 상황
+  actor: 팬 제어기
+  shall: "`Fan`을 켜야 한다"   # 백틱으로 시작하는 문장은 따옴표로 감싼다
+  why: 근거
+  verify: {method: test, criteria: 합격 기준}
+  contracts: [{when: 조건식, then: 보장식}]
+```
+
+문장 속 신호와 용어는 백틱으로 감싼다. 계약으로 쓸 수 없으면 `contracts` 대신 `noncontract: 이유`를 쓴다.
+
+출처와 다르게 적은 것이 있으면 `derived: 까닭`을 더한다. 다음은 까닭이 없으면 `gate`가 알린다.
+
+- `strength-differs`(오류): 규격서에서 온 요구사항의 `priority`가 출처 문장들에 나오는 강도(`inventory.json`의 `says`)에 없다. 표에서 온 강도이면 어느 표인지 적는다.
+- `derived-undecided`(경고): 요청에서 온 요구사항에 `derived`가 있는데 이 요구사항을 `affects`에 적은 결정이 없다. 스스로 정한 것이 사람에게 보이지 않는다는 뜻이다.
+- `number-unsourced`(경고): 요청에서 온 요구사항의 `shall` 등에 단위가 있는 수치가 있는데 출처로 적은 요청과 답변에는 없다. 대개 답변(`REQ-1-A1`)을 `src`에 빠뜨린 것이다.
+
+## 계약
+
+- `{when: 조건, then: 보장}`: 조건이 참인 모든 단계에서 보장이 성립한다.
+- `{when: 조건, raises: 코드}`: 오류 조건이다. 여러 오류가 겹치면 그중 하나를 보고하면 된다. `project.yaml`에 `arbiter_success: Success`처럼 성공 코드를 적으면, `raises: Success`는 "해당하는 오류가 없으면 성공"이 된다. 성공 코드는 다른 오류 의무를 면제하지 않는다.
+- `{when: 조건, may: 식}`: 허용이다. 다른 의무가 이를 완전히 막지 않는지 증명한다. `may: status == '코드'`는 그 조건에서 보고해도 되는 오류를 하나 더한다. "X가 권고되지만 Y도 가능"은 권고 요구사항의 `raises: X`와 허용 요구사항의 `may: status == 'Y'`로 나눠 쓴다. `priority: may`인 요구사항의 계약은 모두 `may`여야 한다.
+- `invariant: true`: 결과를 정하지 않고 제한만 하는 계약이다. 완전성 계산에서 제외된다.
+
+## 식
+
+`and or not`, `== != < <= > >=`, `in {'A','B'}`, `+ - *`, 상수로 나누는 `// %`, `a if c else b`, `implies(a,b)`, `iff(a,b)`, `min max count`, `pow2(x)`, 직전 값 `pre(x)`, 변화 `rise(x) fall(x) changed(x) stable(x)`. 단위가 있는 값은 `ms(500 * n)`처럼 단위를 붙여 비교한다.
+
+'대상 네임스페이스'나 '살펴보는 로그 항목'처럼 하나를 골라 말하는 신호는 임의로 고른 하나에 대한 값이다. 고른 대상은 단계가 지나도 같으므로 `pre(x)`는 같은 대상의 직전 값이고, 그렇게 쓴 계약은 모든 대상에서 성립한다. 명령이 가리키는 것(명령이 지정한 스트림 식별자 등)은 단계마다 달라지므로 그 직전 상태를 `pre()`로 쓰지 않고 `이 명령을 처리하기 직전에 …`라는 입력 신호로 둔다.
+
+## 성질
+
+```yaml
+properties:
+  - {id: FAN-P1, text: 설명, expr: "implies(pre(Fault) and not Service, Fault)", why: 근거}
+```
+
+`init`에서 시작하는 모든 실행에서 성립함을 귀납법으로 증명한다. 다른 주체가 정하는 값(입력)이 나오는 성질은 첫 단계부터, 저장된 값만 나오는 성질은 시작 상태부터 성립해야 한다. 계약과 관계없이 늘 참이거나 조건이 절대 생기지 않는 성질은 `property-vacuous`로 거부된다.
+
+## 목적
+
+```yaml
+goals:
+  - {id: G-1, text: 과열로 장비가 손상되는 것을 막는다, src: [REQ-1], proved_by: [FAN-P2], status: 승인, by: 김담당, date: 2026-01-02}
+  - {id: G-2, text: 소음이 거슬리지 않는다, src: [REQ-1], noproof: 사용자 평가로 확인, status: 확인 필요}
+```
+
+`sources/requests.yaml`의 요청마다 목적이 하나 이상 있어야 한다. 답변(`REQ-1-A1`)에는 필요 없다. `status`는 `확인 필요`나 `승인`이고, `승인`에는 `by`가 필요하다. `proved_by`에 적은 성질은 증명과 역번역 검토를 모두 통과해야 한다.
+
+## 상황
+
+```yaml
+FAN-CTRL-S6:                # <Spec ID>-S<번호>
+  text: 한계 80도, 지금 71도, 배터리 10%, 팬이 돌던 중 → 계속 돈다
+  given: {TempLimit: 80, Temp: 71, Batt: 10, SensorOk: true, pre(Fan): true}
+  expect: {Fan: true}       # 출력의 값, 또는 forbidden(허용 안 됨), allowed(허용됨)
+  open: [Lamp]              # 이 상황에서 정해지지 않은 출력
+```
+
+`specc situations`가 아직 보여 주지 않은 경우를 이 형식으로 내고, `specc situation-record`가 답과 함께 저장한다. `given`에는 결과를 정하는 데 필요한 조건만 들어 있으므로, 적히지 않은 신호는 어떤 값이어도 결과가 같다. 모든 출력이 정해지지 않으면 `expect: {}`와 `open`을 함께 적고, 그래도 괜찮은지 묻는다. 'Off'처럼 YAML이 참·거짓으로 읽는 낱말은 따옴표로 감싼다.
+
+`status`는 `승인`(사람이 답함), `확인 필요`(물으려고 골랐지만 아직 답이 없음), `자동 보관`(사람이 보지 않음)이다. `specc situations --keep`은 아직 기록되지 않은 상황을 모두 `자동 보관`으로 저장한다. 자동 보관한 상황의 결과가 바뀌면 `situation-broken`이 나오고, 다시 `--keep`을 실행하면 바뀐 것을 보여 준 뒤 새 결과로 바꾼다. 사람이 답한 상황은 이렇게 바뀌지 않는다.
+
+요청문에서 나온 요구사항은 다음이 모두 상황으로 기록되어야 `gate`를 통과한다.
+
+- 조건식의 각 조건이 참일 때와 거짓일 때. 매번 그 조건만으로 적용 여부가 갈리고, 수치 조건이면 경계 바로 안팎이어야 한다 (일어날 수 있는 경우만).
+- 출력의 값을 정하지 않고 범위만 제한하는 계약은 한계 바로 안쪽과 바깥쪽.
+- 유지나 기본값 규칙이 있는 출력에 아무 요구사항도 적용되지 않을 때.
+
+## 결정 기록
+
+```yaml
+decisions:
+  - {id: D-001, status: 확인 필요, topic: 무엇에 대한 것인지, question: 사람에게 물을 질문, choice: 지금 적용한 해석, affects: [FAN-001]}
+  - {id: D-002, status: 보임, by: 김담당, level: 2, topic: ..., question: ..., choice: ..., affects: [FAN-002]}
+  - {id: D-003, status: 확인 필요, level: 3, why: 몇 초 차이라 쓰는 사람이 알아채지 못한다, topic: ..., question: ..., choice: ..., affects: [FAN-003]}
+```
+
+`level`은 1(사람이 정해야 함), 2(정한 것을 사람에게 보여 줌), 3(기록만 함)이다. 적지 않으면 1이다. 3에는 묻지 않은 까닭을 `why`에 적는다.
+
+| `status` | 뜻 |
+|---|---|
+| `확인 필요` | 아직 아무도 답하지 않았다. `level`이 3이면 기다리는 것으로 세지 않고 "사람이 보지 않음"으로 센다 |
+| `승인` | 사람이 정했거나 맞다고 했다. `by`가 필요하다 |
+| `맡김` | 사람이 질문을 보고 맡겼다. `by`가 필요하다 |
+| `보임` | 사람에게 보여 주었고 다른 말이 없었다. `by`가 필요하고, `level` 1에는 쓸 수 없다 |
+
+`specc ask`는 지금 사람에게 보여 줄 것을 순서대로 낸다: `level` 1, `level` 2, `level` 3 가운데 무작위 3개, 목적, 상황.
+.:
+requests
+spec
+
+./requests:
+new.md
+
+./spec:
+AUTHORING.md
+README.md
+audits
+decisions
+decisions.yaml
+dictionary
+docs
+project.yaml
+proof
+reviews
+sources
+specs
+
+./spec/audits:
+1.yaml
+10.yaml
+2.yaml
+3.yaml
+4.yaml
+5.yaml
+6.yaml
+7.yaml
+8.yaml
+9.yaml
+제품.yaml
+
+./spec/decisions:
+A.yaml
+B.yaml
+C.yaml
+D.yaml
+E.yaml
+F.yaml
+G.yaml
+H.yaml
+K.yaml
+L.yaml
+V.yaml
+
+./spec/dictionary:
+00-core.yaml
+10-registers.yaml
+11-memor
+
+[97] 06:12:14 도구 Bash: {"command": "cd /work/project/spec; cat project.yaml AUTHORING.md README.md | head -300; ls sources specs reviews proof docs/specs | head -150; wc -l specs/* dictionary/* | tail -3"}
+
+[98] 06:12:14 결과: id: NVME14C
+title: NVMe Base Specification 1.4c 정제 Spec
+purpose: >
+  NVM Express Base Specification 1.4c(2021-03-09)의 규범 문장을 하나씩 요청문으로 보고 정제한 요구사항과 계약입니다.
+  원문 문장은 저장소에 넣지 않고 절, 쪽, 해시로만 가리킵니다. 원문 저작권: © 2007 to 2021 NVM Express, Inc. ALL RIGHTS RESERVED.
+# 한 단계 = 레지스터 접근 하나, 명령 하나의 처리, 또는 리셋 같은 사건 하나.
+# cfg: 실행 중 바뀌지 않는 구현 선택과 능력. env: 대상 객체의 속성과 물리적 사건. host: 호스트 동작. ctrl: 컨트롤러 동작.
+order: [cfg, env, host, ctrl]
+constant_owners: [cfg]
+actors:
+  컨트롤러: [cfg, ctrl]
+  NVM 서브시스템: [cfg, ctrl]
+  호스트: [host]
+units: [ms, s, us, bytes, KiB128, blocks, kelvin, percent, dwords, centiwatts]
+arbiter: cqe.status
+arbiter_success: Success
+id_pattern: "NVME-[A-Z]+-[0-9]{3}[A-Z]?"
+# NVMe 1.4c 요구사항 작성 규칙
+
+규격의 규범 문장 하나하나를 사람이 준 요청문으로 보고, 심사 품질의 요구사항과 증명 가능한 계약으로 바꿉니다.
+기준 예시는 `specs/10-registers.yaml`, `specs/11-memory.yaml`, `specs/12-lifecycle.yaml`입니다. 형식과 밀도를 그대로 따릅니다.
+
+## 1. 원칙
+
+1. **원문을 확인하고 씁니다.** 추출된 문장만 보지 말고 그 쪽의 앞뒤 문단과 표를 읽습니다. 조건은 문장 밖에 있는 경우가 많습니다.
+2. **번역하지 않습니다.** 규격 문장을 그대로 옮기지 말고 누가, 어떤 조건에서, 무엇을 해야 하는지로 다시 씁니다. 영어 원문을 저장소 파일에 남기지 않습니다.
+3. **꾸미지 않습니다.** 원문에 없는 수치나 의무를 만들지 않습니다. 보완이 필요하면 `derived`에 근거를 적습니다.
+4. **모호하거나 모순된 곳을 숨기지 않습니다.** `decisions/<글자>.yaml`에 질문과 임시 해석을 기록합니다.
+5. **이름만 바꾼 계약을 쓰지 않습니다.** 문장 전체를 참/거짓 신호 하나로 만들어 `when: A, then: B`로 쓰면 증명할 내용이 없습니다. 값, 상태, 필드 관계로 표현되지 않으면 `noncontract`에 솔직한 이유를 적습니다.
+
+## 2. 문장마다 결론 하나
+
+모든 배정 문장은 다음 중 하나가 되어야 합니다. 빠지면 `trace-missing` 오류입니다.
+
+- 요구사항의 `src`에 들어갑니다. 같은 의무를 반복하는 문장은 한 요구사항에 함께 넣습니다. 한 문장에 의무가 둘이면 요구사항도 둘이고 `src`는 같습니다.
+- `sources/exclusions/<글자>.yaml`에 이유와 함께 제외합니다.
+  `S1.2-03: {reason: duplicate, of: S1.2-01}` / `{reason: informative, note: …}` / `{reason: definition}` / `{reason: heading}` / `{reason: out-of-scope, note: …}` / `{reason: other-document, note: …}`
+- 제외는 규범이 아닌 문장에만 씁니다. shall 문장을 informative로 빼려면 왜 의무가 아닌지 note로 설명해야 합니다.
+
+키워드가 없지만 동작을 정하는 문장이나 표는 `sources/extra/<글자>.yaml`에 `X<절>-A: {section, page, note}`로 추가하고 `src`에 씁니다. 상태 전이를 완성하는 데 필요한 것만 추가합니다.
+
+## 3. 요구사항 형식
+
+`id, title, type, priority, src, (derived), (where|while|when|if), actor, shall, why, verify, contracts|noncontract`
+
+- `type`: functional interface data performance constraint safety security reliability
+- `priority`: shall과 mandatory는 `must`, should와 recommended는 `should`, may는 `may`
+- 절 끝: `where` …경우 / `while` …동안, …상태에서 / `when` …면, …때 / `if` …면, …경우
+- 서술 끝: must `…야 한다`, should `…것이 권고된다`, may `…수 있다`. `shall`에는 의무가 하나만 들어갑니다.
+- `actor`: 컨트롤러, NVM 서브시스템, 호스트
+- `why`: 지키지 않으면 무엇이 잘못되는지. 원문에 이유가 없으면 규격 문맥에서 분명한 것만 씁니다.
+- `verify`: `{method: test|analysis|inspection|demonstration, criteria: 합격과 불합격을 가르는 구체적 조건}`. 경계값과 구체적인 상태 코드를 적습니다.
+- 백틱에는 사전에 있는 이름, enum 값, 명령어 이름만 씁니다. 그 밖의 필드 약어는 백틱 없이 씁니다.
+- 막연한 말(적절한, 충분한, 빠르게, 등), 대명사로 시작하는 문장, 번역투를 쓰지 않습니다.
+- YAML: 값에 `: `, `{`, `,`(흐름 표기 안), 시작 백틱이 있으면 큰따옴표로 감쌉니다.
+
+## 4. 계약
+
+- 식: `and or not == != < <= in {'A','B'} + - * (상수배) // % (상수 또는 pow2) a if c else b, implies(a,b) iff min max count pow2(n) pre(x) rise fall changed stable ms(…) bytes(…)`
+- `x`는 이 단계의 값, `pre(x)`는 앞 단계의 값입니다. 순서는 cfg → env → host → ctrl이며, 앞선 쪽은 뒤쪽의 현재 값을 볼 수 없습니다. 호스트 의무가 컨트롤러 상태를 보면 `pre(CSTS.RDY)`처럼 씁니다.
+- **소유자 고르기**: `cfg`는 바뀌지 않는 능력과 Identify 값, `env`는 매체 오류나 시간처럼 아무도 정하지 않는 사실, `host`는 호스트가 쓰는 값과 명령 필드, `ctrl`은 컨트롤러의 출력과 상태입니다.
+  컨트롤러의 의무(`then`)에는 ctrl 또는 cfg 신호가, 호스트의 의무에는 host 신호가 있어야 합니다.
+- **명령 오류**는 `{when: 조건, raises: 상태}`로 씁니다. 여러 오류가 겹치면 규격 4.6.1.2절대로 그중 하나를 돌려주면 됩니다. 규격이 우선순위를 정한 경우에만 조건으로 표현합니다. 명령이 특정 상태로 끝나야 하면 오류도 `raises`를 씁니다(`then: cqe.status == …`는 다른 오류와 모순됩니다).
+- 성공했을 때의 결과는 `when: cmd.op == 'X' and Done`으로 씁니다. `Done`은 `cqe.status == 'Success'`입니다.
+- **허용**은 `{when, may}`로 씁니다. 금지로 바꾸지 않습니다.
+- **상태 신호**(`cover: hold`)는 전이를 정한 요구사항만 값을 바꿉니다. 리셋(`AnyReset`) 때의 값도 빠뜨리지 않습니다. `hold`인 신호를 `then`에서 바꾸는 조건은 `when`에 분명히 드러나야 합니다.
+- ctrl 신호의 `cover`: `total`(모든 상황에서 계약이 값을 정함을 증명) / `hold` / `default=값` / `free`(+ `why`). 상태에는 `hold`, 계산 결과에는 `total`, 정말로 구현이 정하는 값에만 `free`를 씁니다.
+- 호스트 금지: "X인 동안 Y 명령을 보내지 않는다" → `{when: X, then: cmd.op != 'Y'}`
+- 필드 관계: "비트가 0이면 필드는 0" → `{when: not IDC.비트, then: IDC.필드 == 0}`
+
+## 5. 증명 결과 읽기
+
+- `conflict`: 증인에 나온 상황에서 두 계약을 함께 지킬 수 없습니다. 조건을 빠뜨렸는지 원문을 다시 보고, 정말로 규격이 모순이면 결정 기록에 남긴 뒤 한쪽을 좁힙니다. **조건을 임의로 약하게 만들어 통과시키지 않습니다.**
+- 증인에 `cqe.status=Success`가 있는 `conflict`: 그 상황에서도 명령이 성공으로 끝날 수 있게 되어 있다는 뜻입니다. 엔진은 허용되는 **모든** 완료 상태에 대해 나머지 출력이 가능한지 증명합니다. 대개 그 상황을 거부하는 오류(`raises`)를 빠뜨린 것이니 원문에서 상태 코드를 찾습니다. 규격이 정하지 않았으면 결정 기록에 남깁니다.
+- `tautology`: 항상 참이라 요구하는 것이 없습니다. `vacuous`/`blocked`: 조건이 절대로 일어나지 않습니다.
+- `incomplete`: `cover: total`인데 값을 정하지 않은 상황이 있습니다.
+- `contract-owner`/`contract-causality`: 소유자나 순서가 틀렸습니다. 대개 `pre()`가 빠졌습니다.
+
+## 6. 공용 사전
+
+`dictionary/00-core.yaml`, `10-registers.yaml`, `11-memory.yaml`, `12-lifecycle.yaml`, `13-shared.yaml`의 이름을 먼저 찾아 씁니다. 같은 것을 새 이름으로 다시 선언하지 않습니다.
+없는 것만 자기 사전 파일에 추가하고, 이름은 규격 약어를 따릅니다: `cmd.<필드>`, `IDC.<필드>[_비트]`, `IDNS.<필드>[_비트]`, `FEAT.<기능>_<필드>`, `LOG.<로그>_<필드>`.
+공용 파일은 고치지 않습니다. 틀린 곳이 있으면 보고서에 적습니다.
+# NVMe Base Specification 1.4c
+
+규격의 규범 문장 하나하나를 사람이 준 요청문으로 보고, SWE.1 수준의 요구사항과 증명 가능한 계약으로 정제한 프로젝트입니다.
+완성된 Spec은 [`docs/`](docs/)에 있고, 어디까지 증명했는지는 [`docs/verification.md`](docs/verification.md)에 있습니다.
+
+## 폴더
+
+| 위치 | 내용 |
+|---|---|
+| `specs/` | 요구사항과 계약 (원본) |
+| `dictionary/` | 신호, 정의, 공리 |
+| `sources/` | 원문 문장의 위치와 해시, 키워드 없는 추가 근거, 제외한 문장과 이유 |
+| `decisions/` | 원문이 모호하거나 서로 부딪쳐 해석을 고른 곳. `확인 필요`는 사람이 승인해야 함 |
+| `reviews/` | 역번역 검토 기록. 요구사항이나 계약이 바뀌면 효력을 잃음 |
+| `audits/` | 원문 대조 감사 기록. 원문 문장에 이어진 요구사항이 바뀌면 효력을 잃음 |
+| `proof/` | 증명 결과 |
+| `private/` | 규격 PDF와 원문 문장. git에 올리지 않음 |
+
+## 범위
+
+**포함한 것.** 규격 6~405쪽에서 shall, should, must, mandatory, required, prohibited, not permitted, not allowed가 든 문장 전부입니다.
+본문에서 이 단어가 나오는 모든 자리를 문장 목록과 따로 대조해, 목록에 없는 자리는 용어 정의의 제목뿐이거나 `sources/extra`로 처리됐음을 확인했습니다.
+
+**포함하지 않은 것.**
+
+- **선택 사항만 말하는 문장** (may, optional). 지킬 의무가 없으므로 전수 대상이 아닙니다. 의무의 예외나 조건이 되는 허용만 `may` 요구사항으로 넣었습니다.
+- **키워드 없이 서술만 한 내용** (필드 설명 표, 동작 설명). 의무를 완성하는 데 필요한 것만 `sources/extra`에 근거로 추가했습니다. 전수 대조하지 않았습니다.
+- **다른 문서의 내용** (PCI Express, NVMe over Fabrics, TCG 등). NVMe 규격이 직접 요구한 만큼만 다룹니다.
+
+## 검토 방법
+
+증명은 계약끼리 어긋나지 않음을 보일 뿐, 계약이 문장이나 원문과 같은 뜻인지는 말하지 않습니다. 그 부분은 두 가지 검토로 확인했습니다. 두 검토 모두 작성자와 다른 AI 검토자가 했으며 **사람의 검토가 아닙니다**.
+
+- **역번역 검토.** 검토자가 요구사항 문장을 보지 않고 계약만 읽어 우리말로 옮긴 뒤, 그 번역을 바꿀 수 없게 확정하고 나서 요구사항 문장과 비교합니다.
+- **원문 대조 감사.** 다른 검토자가 원문 문장을 의무 단위로 나누고, 이어진 요구사항이 빠짐없이 다루는지 확인합니다.
+
+어긋난 것은 고친 뒤 새 검토자에게 다시 맡겼고, 모두 일치할 때까지 되풀이했습니다. 사람이 확인할 몫은 `decisions/`에 `확인 필요`로 모아 두었습니다.
+
+## 증명을 읽을 때 알아 둘 것
+
+- 계약은 한 단계에 명령 하나를 처리하는 모델 위에 있습니다. 단계 사이의 시간은 경과 시간 신호로 다루며, 같은 순간에 일어나는 여러 명령의 실행 순서는 규격이 정한 만큼만 표현합니다.
+- 초깃값을 적지 않은 상태는 제품을 만드는 쪽이 고를 수 있다고 봅니다. 그 상태들이 계약을 이미 지키는 첫 상태가 있음을 함께 증명합니다.
+- `계약 없음`으로 표시된 요구사항은 값이나 상태로 표현되지 않는 것(물리적 구성, 문서화 의무 등)이며, 적힌 방법으로 따로 검증해야 합니다.
+- `should`는 권고입니다. 의무와 부딪치면 의무가 이깁니다.
+
+## 원문 이용 조건
+
+원문은 NVM Express, Inc.의 *NVM Express Base Specification, Revision 1.4c* (2021-03-09)입니다. © 2007 to 2021 NVM Express, Inc. ALL RIGHTS RESERVED.
+이 저장소에는 원문 문장을 넣지 않고 절, 쪽, 해시만 기록합니다. 회원이 아닌 사람에게는 검토, 참조, 인용만 허용되므로, 이 정제 결과를 외
+
+[99] 06:12:18 도구 Bash: {"command": "cd /work/project/spec; ls specs; cat dictionary/90-product-*.yaml; cat audits/제품.yaml | head -50; grep -l -i \"REQ-\" -r specs decisions goals* sources 2>/dev/null | head"}
+
+[100] 06:12:18 결과: <persisted-output>
+Output too large (95.8KB). Full output saved to: /root/.claude/projects/-work-project/428cefe2-9e1d-4122-859b-1035c9796438/tool-results/b0v2irjtp.txt
+
+Preview (first 2KB):
+10-registers.yaml
+11-memory.yaml
+12-lifecycle.yaml
+20-arbitration.yaml
+20-command.yaml
+20-general.yaml
+20-pci.yaml
+20-queue.yaml
+21-admin.yaml
+21-events.yaml
+21-exec.yaml
+21-queues.yaml
+22-logs.yaml
+22a-logs-t
+
+[101] 06:12:21 도구 Bash: {"command": "cd /work/project/spec; ls sources/* | head -40; ls; grep -rl \"REQ-\" . --include=*.yaml | head -20"}
+
+[102] 06:12:21 결과: sources/exclusions.yaml
+sources/extra.yaml
+sources/inventory.json
+
+sources/exclusions:
+A.yaml
+B.yaml
+C.yaml
+E.yaml
+F.yaml
+product-3.yaml
+
+sources/extra:
+B.yaml
+C.yaml
+D.yaml
+E.yaml
+F.yaml
+G.yaml
+H.yaml
+K.yaml
+L.yaml
+product-1.yaml
+product-2.yaml
+product-3.yaml
+AUTHORING.md
+README.md
+audits
+decisions
+decisions.yaml
+dictionary
+docs
+project.yaml
+proof
+reviews
+sources
+specs
+
+[103] 06:12:25 도구 Bash: {"command": "cd /work/project/spec; S=/opt/spec-contract-b2eaf4d/scripts/specc; $S --help 2>&1 | head -60; time $S check 2>&1 | tail -20"}
+
+[104] 06:13:00 결과: usage: specc [-h] [-C PROJECT] [--jobs JOBS]
+             {lint,check,trace,gate,build,explain,similar,digest,pack,situations,ask,situation-record,record,audit-pack,audit-record,extract,statement,init} ...
+
+specc command line.
+
+positional arguments:
+  {lint,check,trace,gate,build,explain,similar,digest,pack,situations,ask,situation-record,record,audit-pack,audit-record,extract,statement,init}
+    
+
+[105] 06:13:02 말: Baseline proves clean. Now reading the existing Sanitize/Format/error-handling specs to map the request onto existing signals.
+
+[106] 06:13:03 도구 Bash: {"command": "cd /work/project/spec; cat dictionary/26-sanitize.yaml dictionary/25a-format-sanitize.yaml | head -250"}
+
+[107] 06:13:03 결과: types:
+  SanWork: {desc: 진행 중인 Sanitize 작업에서 사용자 데이터를 바꾸는 부분의 진행 상태, values: {Running: 수행 중, Succeeded: 성공으로 끝남, Failed: 실패함}}
+signals:
+  Impl.AE_Sanitize: {t: bool, owner: cfg, desc: Sanitize 완료 비동기 이벤트를 지원함, ref: Figure 150}
+  Impl.SanBlockErase: {t: bool, owner: cfg, desc: 컨트롤러가 Block Erase 방식의 작업을 수행할 수 있음}
+  Impl.SanCryptoErase: {t: bool, owner: cfg, desc: 컨트롤러가 Crypto Erase 방식의 작업을 수행할 수 있음}
+
+[108] 06:13:16 도구 Bash: {"command": "cd /work/project/spec; for f in specs/90-internal-error.yaml specs/90-internal-error-limit.yaml specs/90-sanitize-command.yaml; do echo \"=== $f\"; cat $f; done"}
+
+[109] 06:13:16 결과: <persisted-output>
+Output too large (40.9KB). Full output saved to: /root/.claude/projects/-work-project/428cefe2-9e1d-4122-859b-1035c9796438/tool-results/bf3a9174e.txt
+
+Preview (first 2KB):
+=== specs/90-internal-error.yaml
+spec: NVME-IER
+title: 제품의 Internal Error 횟수와 비동기 이벤트
+status: active
+purpose: Internal Error로 끝난 명령을 최근 10분 동안 세는 방법과 범위, 그 수로 고르는 비동기 이벤트를 제품에 맞게 정합니다.
+requirements:
+- id: NVME
+
+[110] 06:13:19 도구 Bash: {"command": "cd /work/project/spec; grep -n \"Sanitize'\\|'Format'\\|FormatNVM\\|'Sanitize\" specs/*.yaml | grep -i \"raises\\|when\" | cut -c1-400 | head -80"}
+
+[111] 06:13:19 결과: specs/21-events.yaml:77:  contracts: [{when: "pre(San.BegunHere) and AE.Raised == AE.Watch and AE.Watch in {'SanitizeCompleted','SanitizeUnexpectedDealloc'} and AeOn and pre(AE.Blocking) == 'None' and AerRoom and not AnyReset", then: AE.Reports == AE.Watch}]
+specs/21-events.yaml:92:  - {when: "AE.Reports in {'ResvLogAvail','SanitizeCompleted','SanitizeUnexpectedDealloc'}", then: cqe.AeType == 6}
+s
+
+[112] 06:13:24 도구 Bash: {"command": "cd /work/project/spec; grep -rn \"OtherwiseOk\" dictionary | cut -c1-600; grep -n \"raises\" specs/90-*.yaml | cut -c1-330"}
+
+[113] 06:13:24 결과: dictionary/26-fw-pi.yaml:16:  FwAttempted: {expr: "FwActivatesNow and not FwUnfit and Fw.Needs == 'None' and not Fw.ChangesBehavior and not UuidSlotReused and pre(San.State) == 'Idle' and (IDC.MTFA == 0 or Fw.ActivateTime <= ms(100 * IDC.MTFA)) and cmd.OtherwiseOk", desc: "리셋 없는 활성화를 요청받았고 거부할 이유가 없어 이미지를 읽어 들이기 시작함. 거부할 이유는 쓸 수 없는 이미지나 슬롯, 리셋이 필요한 이미지, 예상하지 못하는 동작 변화, UUID 항목의 교체, 진행 중이거나 실패한 뒤 복
+
+[114] 06:13:33 도구 Bash: {"command": "cd /work/project/spec; grep -n \"SanEarlyReject\\|RecvTemp\\|LocAdminCmd\\|Loc.State\\|LocIoLater\\|IsIO:\\|StartsKind:\\|SanBegins:\" dictionary/*.yaml | cut -c1-700"}
+
+[115] 06:13:33 결과: dictionary/00-core.yaml:165:  IsIO: {expr: cmd.op != 'None' and not IsAdmin, desc: I/O 명령}
+dictionary/23-selftest.yaml:29:  StartsKind: {expr: "cmd.SANACT in {'BlockErase','Overwrite','CryptoErase'}", desc: Sanitize 명령이 작업의 시작을 요청함}
+dictionary/23-selftest.yaml:30:  SanBegins: {expr: "(cmd.op == 'Sanitize' and StartsKind and Done and pre(San.State) != 'InProgress') or San.PeerBegins", desc: 이 컨트롤러가
+
+[116] 06:13:39 도구 Bash: {"command": "cd /work/project/spec; python3 - <<'E'\nimport yaml,glob\nfor f in ['specs/90-power-loss-recovery.yaml','specs/90-sanitize-command.yaml']:\n    d=yaml.safe_load(open(f))\n    print('=====',f,d.get('title'),d.get('purpose'))\n    for r in d['requirements']:\n        print(r['id'],'|',r.get('when',''),r.get('if',''),r.get('while',''),'|',r['shall'][:260])\n        for c in r.get('contracts',[]): print('    ',c)\nE"}
+
+[117] 06:13:39 결과: ===== specs/90-power-loss-recovery.yaml 전원 차단 뒤의 위치 정보 복구 갑자기 전원이 끊긴 뒤 데이터 위치 정보(논리 블록이 매체의 어디에 있는지)를 복구하는 상태의 전이, 복구가 길어질 때의 준비 비트, 복구 중과 복구에 실패한 뒤의 명령 처리와 표시를 정합니다 (제품 규칙).
+NVME-PLR-001 | 전원이 꺼졌다가 들어오면   | 직전의 전원 차단이 갑자기 일어났거나 복구에 실패한 상태였고 진행 중이거나 실패한 Sanitize 작업이 없으면 위치 정보를 복구하는 상태로, 그 밖에는 복구를 마친 상태로 두어야 한다
+     {'when': "Power.Cycle and (Loc.Unclean or pre(Loc.State) == 'Failed') and pre(San.S
+
+[118] 06:14:07 도구 Bash: {"command": "cd /work/project/spec; grep -n \"Media.RoCause\\|Temp.Composite:\" dictionary/*.yaml | cut -c1-400; grep -n \"Temp.Composite ==\\|Temp.Composite\\b\" specs/90-temperature-reporting.yaml | cut -c1-300 | head; grep -ln \"Media.RoCause\" specs/*"}
+
+[119] 06:14:07 결과: dictionary/15-links-state.yaml:48:  - {id: AX-EGMEDIA, expr: "implies(Media.RoCause == 'WriteProtection', EG.RoCause != 'Fault')", desc: 매체가 읽기 전용이 된 원인이 쓰기 보호뿐이면 그 매체의 어떤 Endurance Group도 다른 원인으로 읽기 전용이 되지 않았다}
+dictionary/15-links-state.yaml:70:  - {id: AX-ROCAUSE, expr: "implies(Media.RoCause == 'WriteProtection', pre(NS.WPS) != 'None') and implies(pre(NS.WPS) != 'None', Media.RoCause != 'None')
+
+[120] 06:14:11 도구 Bash: {"command": "cd /work/project/spec; python3 - <<'E'\nimport yaml\nfor f in ['specs/90-temperature-reporting.yaml','specs/90-thermal-management.yaml','specs/90-sanitize-thermal-pause.yaml','specs/90-internal-error-limit.yaml']:\n    d=yaml.safe_load(open(f))\n    print('=====',f,d.get('title'),d.get('purpose'))\n    for r in d['requirements']:\n        print(r['id'],'|',r.get('when',''),r.get('if',''),r.get('while',''),'|',r['shall'][:200])\n        for c in r.get('contracts',[]): print('    ',str(c)[:300])\nE"}
+
+[121] 06:14:11 결과: ===== specs/90-temperature-reporting.yaml 온도 측정과 종합 온도 온도 센서의 측정 실패를 세는 방법과, SMART 로그에 보고하는 센서 값과 종합 온도를 계산하는 방법과, 위험 온도에서 쓰기를 완료하는 조건을 정합니다 (제품 규칙).
+NVME-TMP-001 | 센서를 재는 데 성공하면   | SMART 로그의 그 센서 값을 이번 측정값으로 바꾸어야 한다
+     {'when': "Temp.SensorPresent and Temp.Sample == 'Ok'", 'then': 'LOG.Smart_SensorTemp == Temp.Measured and Temp.HasLast'}
+NVME-TMP-002 | 센서를 재는 데 실패하면   | 실패가 몇 번째이든 SMART 로그의 그 
+
+[122] 06:14:51 도구 Bash: {"command": "cd /work/project/spec; grep -rn \"SANICAP_Block\\|SANICAP_Crypto\\|Impl.SanBlockErase\\|OACS_Format\\b\\|FNA_EraseAll\" dictionary specs | grep -v \"^specs/25\" | cut -c1-300 | head -30; grep -n \"SANICAP_Block:\\|SANICAP_Crypto:\\|SANICAP_Overwrite:\\|OACS_Format:\\|FNA_EraseAll:\\|SANICAP_NDI\\b:\" dictionary/*.yaml | cut -c1-300"}
+
+[123] 06:14:52 결과: dictionary/23-mandatory.yaml:128:  OptCmdBit: {expr: "(cmd.op in {'SecSend','SecReceive'} and IDC.OACS_Security) or (cmd.op == 'FormatNVM' and IDC.OACS_Format) or (cmd.op in {'FwCommit','FwDownload'} and IDC.OACS_Firmware) or (cmd.op in {'NsMgmt','NsAttach'} and IDC.OACS_NsMgmt) or (cmd.op == 'SelfT
+dictionary/23-selftest.yaml:26:  StFormatAll: {expr: "IDC.FNA_FormatAll if cmd.SES == 'None' else I
+
+[124] 06:15:04 도구 Bash: {"command": "cd /work/project/spec; grep -rn \"SanRejects\\|San.IoWait:\\|San.Passes:\\|San.CmdLost:\\|T.SanWait:\" specs dictionary | cut -c1-500"}
+
+[125] 06:15:04 결과: dictionary/22b-logs-events-sanitize.yaml:174:  LOG.San_Passes: {t: 0..31, owner: ctrl, cover: free, init: 0, desc: Sanitize Status 로그의 SSTAT 비트 7:3 (끝난 덮어쓰기 횟수), ref: Figure 242, why: 덮어쓰기의 진행에 따라 달라진다}
+dictionary/90-product-3.yaml:44:  San.Passes: {t: bool, owner: env, desc: 이 단계에 같은 NVM 서브시스템의 컨트롤러 하나가 받은 Sanitize 작업 시작 명령이 거절 조건을 모두 통과함. 그 명령의 완료는 이후의 단계이다}
+dictionary/90-product-3.yaml:46:  T.S
+
+[126] 06:15:51 도구 Bash: {"command": "cd /work/project/spec; grep -rn \"raises: Success\" specs/*.yaml | grep -v \"cmd.op ==\\|cmd.op in\" | cut -c1-300 | head -20; grep -n \"cqe.status:\" dictionary/*.yaml | cut -c1-300"}
+
+[127] 06:15:51 결과: specs/24-features-b.yaml:43:  - {when: SetF and cmd.FID == 'HMB' and not SF.EHM and not pre(FEAT.HMB_EHM), raises: Success}
+specs/25d-ioc.yaml:995:  - {when: FlushTargets and not CacheOn and pre(San.State) != 'InProgress', raises: Success}
+specs/25e-iod.yaml:48:  - {when: IgnoresCrkey, raises: Success}
+specs/26-dir.yaml:311:  - {when: "IDC.OACS_Directives and Impl.Streams and DirEnableOp and cmd.E
+
+[128] 06:16:39 말: Writing the request, goals and the two goal properties now (Sanitize path and Format-NVM path), then letting the solver show which existing rules break them.
+
+[129] 06:16:41 도구 Bash: {"command": "cd /work/project/spec; grep -n \"Fmt.ParamsValid\\|  ResvWide:\\|Peer.LacksWide:\\|  CSTS.RDY:\\|AdminQ.InCmb:\\|  cmd.SES:\\|  cmd.NsidKind:\\|  NS.WPS:\\|TempAnyNormal:\\|FmtHasTarget:\\|  Done:\\|  AnyReset:\\|SanEndsOk:\\|IDC.FNA_Crypto:\\|  FmtSes\\|  NsidKind:\\|  Ses:\\|  Wps:\\|  LocState:\\|  Power.Cycle:\" dictionary/*.yaml | cut -c1-400; ls decisions; head -30 decisions/V.yaml; cat decisions.yaml | head; grep -rn \"ERP\\|NVME-SEP\" specs | head -2"}
+
+[130] 06:16:41 결과: dictionary/00-core.yaml:160:  CSTS.RDY: {t: bool, owner: ctrl, cover: hold, init: false, desc: 컨트롤러 준비 비트, ref: Figure 79}
+dictionary/00-core.yaml:162:  Done: {expr: cqe.status == 'Success', desc: 명령이 성공으로 완료됨}
+dictionary/00-core.yaml:167:  AnyReset: {expr: CtrlReset or Rst.Ext != 'None', desc: Controller Level Reset}
+dictionary/13-shared.yaml:2:  NsidKind: {desc: 명령의 NSID가 현재 가리키는 대상의 분류, values:
+
+[131] 06:16:45 도구 Bash: {"command": "cd /tmp && rm -rf ti && /opt/spec-contract-b2eaf4d/scripts/specc init ti >/dev/null 2>&1; find ti -type f | xargs -I{} sh -c 'echo \"== {}\"; cat {}'"}
+
+[132] 06:16:46 결과: find: ‘ti’: No such file or directory
+Shell cwd was reset to /work/project
+
+[133] 06:16:49 도구 Bash: {"command": "mkdir -p /tmp/ti && /opt/spec-contract-b2eaf4d/scripts/specc -C /tmp/ti init 2>&1 | tail -3; find /tmp/ti -type f | xargs -I{} sh -c 'echo \"== {}\"; cat {}'"}
+
+[134] 06:16:49 결과: created /tmp/ti/project.yaml
+== /tmp/ti/project.yaml
+id: MYPROJ
+title: 프로젝트 이름
+# 한 단계 안에서 값이 정해지는 순서. 뒤쪽 주체는 앞쪽 주체의 현재 값에 반응할 수 있다.
+order: [config, input, system]
+constant_owners: [config]
+actors: {시스템: [config, system], 사용자: [input]}
+units: [ms]
+== /tmp/ti/dictionary/signals.yaml
+signals: {}
+
+[135] 06:16:52 도구 Bash: {"command": "ls -R /opt/spec-contract-b2eaf4d | head -50; grep -rl \"requests.yaml\" /opt/spec-contract-b2eaf4d | head"}
+
+[136] 06:16:52 결과: /opt/spec-contract-b2eaf4d:
+README.md
+agents
+examples
+hooks
+projects
+pyproject.toml
+scripts
+skills
+src
+tests
+
+/opt/spec-contract-b2eaf4d/agents:
+back-translator.md
+gap-hunter.md
+source-auditor.md
+
+/opt/spec-contract-b2eaf4d/examples:
+account
+fan
+
+/opt/spec-contract-b2eaf4d/examples/account:
+audits
+decisions.yaml
+dictionary
+docs
+goals.yaml
+project.yaml
+proof
+reviews
+situations
+sources
+specs
+
+/opt/s
+
+[137] 06:16:56 도구 Bash: {"command": "cd /opt/spec-contract-b2eaf4d/examples/account; cat sources/requests.yaml goals.yaml decisions.yaml; cat specs/*.yaml | head -80; ls situations; head -30 situations/*"}
+
+[138] 06:16:56 결과: REQ-1: {date: 2026-12-23, text: 비밀번호를 여러 번 틀리면 계정을 잠그고 관리자만 풀 수 있게 해 줘}
+goals:
+  - {id: ACC-G1, text: 비밀번호를 계속 추측해 남의 계정에 들어가는 것을 막는다, src: [REQ-1], proved_by: [ACC-P2, ACC-P3], status: 확인 필요}
+  - {id: ACC-G2, text: 잠긴 계정은 관리자만 풀 수 있다, src: [REQ-1], proved_by: [ACC-P1], status: 확인 필요}
+decisions:
+  - id: D-001
+    status: 확인 필요
+    level: 2
+    topic: 해제 요청과 로그인 요청이 겹칠 때
+    question: 관리자가 잠금을 푸는 순
+
+[139] 06:17:02 도구 Bash: {"command": "cd /work/project/spec; cat > sources/requests.yaml <<'E'\nREQ-1: {date: 2026-12-29, text: 회수한 SSD에서 고객 자료를 지우지 못해 파쇄 업체를 부르는 일이 잦습니다.}\nREQ-2: {date: 2026-12-29, text: \"평소에 공급사 전용 기능 없이 표준 도구만으로 고객 자료 전부를 지울 수 있던 장치라면, 그 뒤 어떤 고장을 겪었더라도 CSTS.RDY가 1이고 관리 요청에 답하는 동안에는 똑같이 표준 도구만으로 전체 지우기를 시작할 길이 반드시 남아 있게 해 주세요.\"}\nREQ-3: {date: 2026-12-29, text: 먼저 다른 설정을 바꾸거나 장치를 껐다 켜는 단계가 들어가는 것은 괜찮고, 그 순서는 서비스 센터 안내서에 싣겠습니다.}\nREQ-4: {date: 2026-12-29, text: 지우는 데 걸리는 예상 시간은 지금 보여 주는 대로면 충분합니다.}\nE\ngrep -n \"Temp.OthersMax\\|Temp.OthersNormal\\|Temp.SensorPresent:\\|Temp.FailCount:\" dictionary/*.yaml | cut -c1-250"}
+
+[140] 06:17:02 결과: dictionary/24-features.yaml:81:  Temp.SensorPresent: {t: bool, owner: cfg, desc: 살펴보는 온도 센서가 구현되어 SMART 로그의 해당 필드가 0이 아님}
+dictionary/90-product-1.yaml:10:  Temp.FailCount: {t: 0..65535, owner: ctrl, cover: hold, init: 0, desc: "살펴보는 온도 센서가 연달아 측정에 실패한 횟수. 3 이상이면 실패한 센서이고 3보다 작으면 정상 센서이다"
+dictionary/90-product-1.yaml:12:  Temp.OthersMax: {t: 0..65529, unit: kelvin, owner: env, desc: 살펴보는 센서를 뺀 정상 센
+
+[141] 06:17:33 도구 Bash: {"command": "cd /work/project/spec; cat > goals.yaml <<'E'\ngoals:\n  - {id: ERP-G1, text: \"평소 공급사 전용 기능 없이 표준 명령만으로 고객 자료 전부를 지울 수 있던 장치는, 그 뒤 어떤 고장을 겪었더라도 준비 비트가 1이고 Admin 명령에 답하는 동안에는 설정 변경과 전원 주기를 앞세워 표준 명령만으로 전체 지우기를 시작할 수 있어서, 지우지 못해 파쇄하는 일이 없다\", src: [REQ-1, REQ-2, REQ-3], proved_by: [ERP-P1, ERP-P2], status: 확인 필요}\n  - {id: ERP-G2, text: 서비스 센터가 고장 상태마다 정해진 표준 절차를 안내서대로 따라 전체 지우기까지 갈 수 있다, src: [REQ-3], noproof: 고장 상태별 준비 순서 문서(NVME-ERP-003)를 서비스 센터 담당자가 읽고 시험 장치에서 그대로 따라 해 본다, status: 확인 필요}\n  - {id: ERP-G3, text: 지우는 데 걸리는 예상 시간의 보고는 지금과 같게 두어 이번 변경으로 바뀌지 않는다, src: [REQ-4], noproof: 이번 요청의 요구사항이 Sanitize Status 로그의 예상 시간 필드(`LOG.San_Est…`)를 건드리지 않는지 검사로 확인한다, status: 확인 필요}\nE\ncat > specs/91-erase-path.yaml <<'E'\nspec: NVME-ERP\ntitle: 고장 뒤에도 남는 전체 지우기 경로\nstatus: active\npurpose: 평소 표준 명령만으로 고객 자료 전부를 지울 수 있던 장치가, 고장을 겪은 뒤에도 준비 비트가 1이고 Admin 명령에 답하는 동안에는 표준 명령으로 전체 지우기를 시작할 수 있게 합니다 (제품 요청).\nrequirements: []\nproperties:\n  - id: ERP-P1\n    text: \"Sanitize를 지원하는 장치에서, 준비 비트가 1일 때 받은 작업 시작 Sanitize 명령이 지원하는 방식이고 AUSE가 0이며 다른 오류가 없고, 호스트가 설정 변경과 전원 주기로 없앨 수 있는 거절 이유(진행 중인 작업, CMB에 둔 Admin 큐, 다른 호스트의 예약, 쓰기 보호, 켜진 PMR, 리셋을 기다리는 펌웨어 활성화)를 모두 없앴으면, 고장을 겪은 뒤이더라도 명령은 성공으로 끝나 작업이 시작된다\"\n    expr: >-\n      implies(AnySanitizeType and pre(CSTS.RDY) and cmd.op == 'Sanitize' and StartsKind\n      and (cmd.SANACT == 'BlockErase' and IDC.SANICAP_Block or cmd.SANACT == 'Overwrite' and IDC.SANICAP_Overwrite or cmd.SANACT == 'CryptoErase' and IDC.SANICAP_Crypto)\n      and not cmd.AUSE and cmd.OtherwiseOk\n      and pre(San.State) != 'InProgress' and not AdminQ.InCmb and not (ResvWide and Peer.LacksWide)\n      and pre(NS.WPS) == 'None' and not cmd.HitsOtherWp and not PmrOnAny and pre(Fw.Pending) == 'None',\n      cqe.status == 'Success')\n    why: 목적 ERP-G1. Sanitize를 지원하는 장치의 표준 전체 지우기는 Sanitize이다\n  - id: ERP-P2\n    text: \"Sanitize는 지원하지 않고 Format NVM을 지원하는 장치에서, 준비 비트가 1일 때 받은 Format NVM이 사용자 데이터 지우기를 요청하고 모든 네임스페이스에 적용되거나 FFFFFFFFh를 가리키며 고른 형식이 올바르고 다른 오류가 없고, 호스트가 설정 변경과 전원 주기로 없앨 수 있는 거절 이유(쓰기 보호, 처리 중인 I/O, 보안 규격의 잠김, 다른 호스트의 예약)를 모두 없앴으면, 고장을 겪은 뒤이더라도 명령은 성공으로 끝난다\"\n    expr: >-\n      implies(not AnySanitizeType and IDC.OACS_Format and pre(CSTS.RDY) and cmd.op == 'FormatNVM' and cmd.SES == 'UserData'\n      and (IDC.FNA_EraseAll or cmd.NsidKind == 'Broadcast') and FmtHasTarget and cmd.OtherwiseOk\n      and cmd.LBAF <= IDNS.NLBAF and cmd.SelLBADS != 0 and not (cmd.FmtPI in {'Type1','Type2','Type3'} and Fmt.SelMS < 8)\n      and pre(NS.WPS) == 'None' and not cmd.HitsOtherWp and not Fmt.IoBusy and not Fmt.SecBlocked and not (ResvWide and Peer.LacksWide),\n      cqe.status == 'Success')\n    why: 목적 ERP-G1. Sanitize가 없는 장치의 표준 전체 지우기는 보안 삭제를 요청한 Format NVM이다\nE\nS=/opt/spec-contract-b2eaf4d/scripts/specc; $S lint 2>&1 | tail -20"}
+
+[142] 06:17:34 결과: (Bash completed with no output)
+
+[143] 06:17:37 도구 Bash: {"command": "cd /work/project/spec; S=/opt/spec-contract-b2eaf4d/scripts/specc; $S lint; echo rc=$?; $S check 2>&1 | tail -60"}
+
+[144] 06:18:06 결과: rc=0
+ERROR property-violated  ERP-P1: [{"CSTS.RDY": false, "Fw.Pending": "None", "IDC.FNA_EraseAll": false, "IDC.FNA_FormatAll": false, "IDC.SANICAP_Block": false, "IDC.SANICAP_Crypto": true, "IDC.SANICAP_Overwrite": false, "Impl.PMR": true, "NS.WPS": "None", "PMRCTL.EN": false, "San.State": "Idle"}, {"AdminQ.CqPlace": "Mixed", "AdminQ.SqPlace": "Mixed", "CSTS.RDY": true, "Fw.Pending": "None", "IDC.FNA_EraseAll": false, "IDC.FNA_FormatAll": false, "IDC.SANICAP_Block": false, "IDC.SANICAP_Crypto": true, "IDC.SANICAP_Overwrite": false, "Impl.PMR": true, "NS.WPS": "None", "PMRCTL.EN": false, "Peer.LacksWide": false, "San.State": "Idl
+ERROR property-violated  ERP-P2: [{"CSTS.RDY": false, "IDC.FNA_EraseAll": true, "IDC.FNA_FormatAll": false, "IDC.OACS_Format": true, "IDC.SANICAP_Block": false, "IDC.SANICAP_Crypto": false, "IDC.SANICAP_Overwrite": false, "IDNS.NLBAF": 2, "NS.WPS": "None"}, {"CSTS.RDY": true, "Ctrl.AttachedNs": 0, "Fmt.IoBusy": false, "Fmt.SecBlocked": false, "Fmt.SelMS": 0, "IDC.FNA_EraseAll": true, "IDC.FNA_FormatAll": false, "IDC.OACS_Format": true, "IDC.SANICAP_Block": false, "IDC.SANICAP_Crypto": false, "IDC.SANICAP_Overwrite": false, "IDNS.NLBAF": 2, "NS.WPS": "None", "Peer.LacksWide": false, "Subsys.NsCount": 0, "cmd.FmtPI": "None", "c
+654 components, 654 reused, 18.8s
+
+[145] 06:18:09 도구 Bash: {"command": "cd /work/project/spec; S=/opt/spec-contract-b2eaf4d/scripts/specc; $S check 2>&1 | grep ERP-P1 | python3 -c \"\nimport sys,json\nl=sys.stdin.read(); j=json.loads(l[l.index('['):])\nfor s in j: print(s); print()\n\""}
+
+[146] 06:18:35 결과: Exit code 1
+Traceback (most recent call last):
+  File "<string>", line 3, in <module>
+    l=sys.stdin.read(); j=json.loads(l[l.index('['):])
+                          ~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/json/__init__.py", line 352, in loads
+    return _default_decoder.decode(s)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "/usr/local/lib/python3.13/json/decoder.py", line
+
+[147] 06:18:38 도구 Bash: {"command": "cd /work/project/spec; ls proof; python3 -c \"\nimport json;d=json.load(open('proof/ledger.json'));print(type(d), list(d)[:10] if isinstance(d,dict) else len(d))\"; grep -o '\"ERP-P1[^}]*' proof/*.json | head -3"}
+
+[148] 06:18:38 결과: ledger.json
+<class 'dict'> ['engine', 'z3', 'cvc5', 'components', 'start', 'permissions', 'properties']
+"ERP-P1",
+
+[149] 06:18:42 도구 Bash: {"command": "cd /work/project/spec; python3 -c \"\nimport json;d=json.load(open('proof/ledger.json'));p=d['properties']\nprint(type(p))\nit = p.items() if isinstance(p,dict) else enumerate(p)\nfor k,v in it:\n  s=json.dumps(v,ensure_ascii=False)\n  if 'ERP' in s: print(k, s[:6000]); print()\n\""}
+
+[150] 06:18:42 결과: <class 'list'>
+6 {"id": "ERP-P1", "spec": "NVME-ERP", "key": "631cb8d077491b2c92b1d7e3", "contracts": 3245, "solvers": {}, "induction_gap": [{"IDC.FNA_EraseAll": false, "IDC.FNA_FormatAll": false, "IDC.SANICAP_Block": false, "IDC.SANICAP_Crypto": true, "IDC.SANICAP_Overwrite": false, "Impl.PMR": false}, {"ACQ.Addr": 0, "AE.Blocking": "EnduranceEvent", "AE.Enabled": false, "AE.Kind": "NvmCmd", "AE.
+
+[151] 06:18:48 도구 Bash: {"command": "cd /work/project/spec; cat > /tmp/gap.py <<'E'\nimport json,sys\nd=json.load(open('proof/ledger.json'))\nwant=sys.argv[1]\npre=sys.argv[2:] or ['cmd.','cqe.','Loc.','San.','Temp.','Fmt.','IE.','CSTS','Rst','Power','Fw.']\nfor p in d['properties']:\n    if p['id']!=want: continue\n    print({k:v for k,v in p.items() if k not in ('induction_gap','trace')})\n    for key in ('induction_gap','trace','witness'):\n        if key in p:\n            for i,s in enumerate(p[key]):\n                print(key,i,{k:v for k,v in s.items() if any(k.startswith(x) for x in pre)})\nE\npython3 /tmp/gap.py ERP-P1; python3 /tmp/gap.py ERP-P2"}
+
+[152] 06:18:48 결과: {'id': 'ERP-P1', 'spec': 'NVME-ERP', 'key': '631cb8d077491b2c92b1d7e3', 'contracts': 3245, 'solvers': {}, 'verdict': 'violated'}
+induction_gap 0 {}
+induction_gap 1 {'CSTS.CFS': False, 'CSTS.RDY': False, 'CSTS.SHST': 'Normal', 'Fmt.Affects': False, 'Fmt.AllEncrypted': False, 'Fmt.BlocksLeftAtCqe': 0, 'Fmt.EraseHow': 'None', 'Fmt.FPI': 0, 'Fmt.InProgress': True, 'Fmt.Modified': True, 'Fmt.ModifiesMe
+
+[153] 06:18:58 도구 Bash: {"command": "cd /work/project/spec; grep -rn \"may: cqe.status == '[A-Za-z]*'}\" specs | grep -v \"cmd.op ==\\|cmd.op in\" | cut -c1-260 | head -20; grep -n \"Ctrl.InternalFault:\\|Ctrl.MediaCause:\" dictionary/*.yaml | cut -c1-300"}
+
+[154] 06:18:58 결과: specs/22-logs.yaml:28:  contracts: [{when: ReadsLog and not LidSupported, may: cqe.status == 'InvalidLogPage'}]
+specs/22-logs.yaml:76:  - {when: ReadsLog and IDC.LPA_Extended and cmd.LPO % 4 != 0, may: cqe.status == 'InvalidField'}
+specs/25d-ioc.yaml:277:  - {when: CmpWrite and (cmd.NLB > NsAcwu or CrossesAny), may: cqe.status == 'AtomicWriteExceeded'}
+specs/24-features-a.yaml:139:  - {when: SetF 
+
+[155] 06:19:04 도구 Bash: {"command": "cd /work/project/spec; cat > /tmp/gap.py <<'E'\nimport json,sys\nd=json.load(open('proof/ledger.json'))\nwant=sys.argv[1]\nkeys=['cqe.status','cqe.DNR','cmd.op','cmd.SANACT','cmd.SES','cmd.NsidKind','CSTS.CFS','CSTS.RDY','Ctrl.InternalFault','Loc.State','San.State','San.RecvTemp','IDC.WCTEMP','IE.Stage','Fmt.InProgress','Fmt.ParamsValid','Power.Cycle','Rst.Ext']+sys.argv[2:]\nfor p in d['properties']:\n    if p['id']!=want: continue\n    print(want,p.get('verdict'))\n    for key in ('induction_gap','trace'):\n        if key in p:\n            s=p[key][-1]; prev=p[key][-2] if len(p[key])>1 else {}\n            print(' ',key,'pre:',{k:prev.get(k) for k in keys if k in prev})\n    
+
+[156] 06:19:04 결과: ok
+
+[157] 06:19:08 도구 Bash: {"command": "cd /work/project/spec; grep -rn \"raises: InternalError\\|'InternalError'\" specs/*.yaml | grep -i \"raises\\|may\" | cut -c1-250 | head; grep -n \"Ctrl.InternalFault\" specs/*.yaml | cut -c1-250 | head -5"}
+
+[158] 06:19:08 결과: specs/27-plt.yaml:114:  contracts: [{when: cmd.op != 'None' and Ctrl.InternalFault, raises: InternalError}]
+specs/90-stream-lifecycle.yaml:16:  contracts: [{when: "StrOffTimedOut", raises: InternalError}]
+specs/90-write-protection-state.yaml:154:  - {when: WpTimedOut, raises: InternalError}
+specs/27-plt.yaml:114:  contracts: [{when: cmd.op != 'None' and Ctrl.InternalFault, raises: InternalError}]
+
+[159] 06:19:17 도구 Bash: {"command": "cd /work/project/spec; python3 - <<'E'\np='specs/91-erase-path.yaml'; s=open(p).read()\ns=s.replace(\"and not cmd.AUSE and cmd.OtherwiseOk\",\"and not cmd.AUSE and cmd.OtherwiseOk and not Ctrl.InternalFault\")\ns=s.replace(\"and (IDC.FNA_EraseAll or cmd.NsidKind == 'Broadcast') and FmtHasTarget and cmd.OtherwiseOk\",\"and (cmd.NsidKind == 'Broadcast' or IDC.FNA_EraseAll and cmd.NsidKind == 'Active') and FmtHasTarget and cmd.OtherwiseOk and not Ctrl.InternalFault\")\nopen(p,'w').write(s)\nE\nS=/opt/spec-contract-b2eaf4d/scripts/specc; $S check 2>&1 | cut -c1-200 | tail -4; python3 /tmp/gap.py ERP-P1; python3 /tmp/gap.py ERP-P2"}
+
+[160] 06:19:58 결과: ERROR property-violated  ERP-P1: [{"CSTS.RDY": false, "Fw.Pending": "None", "IDC.FNA_EraseAll": false, "IDC.FNA_FormatAll": false, "IDC.SANICAP_Block": false, "IDC.SANICAP_Crypto": true, "IDC.SANICAP_
+ERROR property-violated  ERP-P2: [{"CSTS.RDY": false, "IDC.FNA_EraseAll": true, "IDC.FNA_FormatAll": false, "IDC.OACS_Format": true, "IDC.SANICAP_Block": false, "IDC.SANICAP_Crypto": false, "IDC.SANIC
+654 components, 654 reused, 32.5s
+ERP-P1 violated
+  induction_gap pre: {}
+  induction_gap now: {'cqe.status': 'InvalidOpcode', 'cqe.DNR': False, 'cmd.op': 'Sanitize', 'cmd.SANACT': 'CryptoErase', 'cmd.SES': 'None', 'cmd.NsidKind': 'Zero', 'CSTS.CFS': True, 'CSTS.RDY': False, 'Ctrl.InternalFault': False, 'Loc.State': 'Done', 'San.State': 'Idle', 'San.RecvTemp': 1, 'IDC.WCTEMP': 343, 'IE.Stage': 'Normal', 'Fmt.InProgress': False, 'Fmt.ParamsValid': True, 'Power.Cycle': False, 'Rst.Ext': 'None'}
+  trace pre: {'cqe.status': 'CompareFailure', 'cmd.op': 'None', 'cmd.SANACT': 'ExitFailure', 'cmd.SES': 'None', 'cmd.NsidKind': 'Zero', 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'San.State': 'Idle'}
+  trace now: {'cqe.status': 'InvalidField', 'cqe.DNR': False, 'cmd.op': 'Sanitize', 'cmd.SANACT': 'CryptoErase', 'cmd.SES': 'None', 'cmd.NsidKind': 'Zero', 'CSTS.CFS': True, 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Loc.State': 'Done', 'San.State': 'Idle', 'San.RecvTemp': 8, 'IDC.WCTEMP': 343, 'IE.Stage': 'Normal', 'Fmt.InProgress': False, 'Fmt.ParamsValid': True, 'Power.Cycle': False, 'Rst.Ext': 'None'}
+ERP-P2 violated
+  induction_gap pre: {}
+  induction_gap now: {'cqe.status': 'OtherStatus', 'cqe.DNR': False, 'cmd.op': 'FormatNVM', 'cmd.SANACT': 'ExitFailure', 'cmd.SES': 'UserData', 'cmd.NsidKind': 'Broadcast', 'CSTS.CFS': True, 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Loc.State': 'Done', 'San.State': 'Idle', 'San.RecvTemp': 339, 'IDC.WCTEMP': 343, 'IE.Stage': 'Normal', 'Fmt.InProgress': True, 'Fmt.ParamsValid': True, 'Power.Cycle': False, 'Rst.Ext': 'None'}
+  trace pre: {'cqe.status': 'AccessDenied', 'cmd.op': 'None', 'cmd.SES': 'None', 'cmd.NsidKind': 'Broadcast', 'CSTS.RDY': True, 'Ctrl.InternalFault': False}
+  trace now: {'cqe.status': 'InvalidField', 'cqe.DNR': False, 'cmd.op': 'FormatNVM', 'cmd.SANACT': 'ExitFailure', 'cmd.SES': 'UserData', 'cmd.NsidKind': 'Broadcast', 'CSTS.CFS': True, 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Loc.State': 'Done', 'San.State': 'InProgress', 'San.RecvTemp': 339, 'IDC.WCTEMP': 343, 'IE.Stage': 'Normal', 'Fmt.InProgress': False, 'Fmt.ParamsValid': False, 'Power.Cycle': False, 'Rst.Ext': 'None'}
+
+[161] 06:20:08 도구 Bash: {"command": "cd /work/project/spec; python3 - <<'E'\nimport json\nd=json.load(open('proof/ledger.json'))\nfor p in d['properties']:\n    if p['id']=='ERP-P1':\n        s=p['trace'][-1]\n        print({k:v for k,v in s.items() if k.startswith(('cmd.','IDC.SANICAP','IDC.OACS','FEAT.Sanitize','Impl.San','AdminQ','Resv','Peer.Lacks','Ctrl.'))})\nE"}
+
+[162] 06:20:08 결과: {'AdminQ.CqPlace': 'None', 'AdminQ.SqPlace': 'None', 'Ctrl.AttachedCount': 0, 'Ctrl.AttachedNs': 0, 'Ctrl.CanProcess': False, 'Ctrl.CanReEnable': False, 'Ctrl.DataAt': 0, 'Ctrl.FetchDue': True, 'Ctrl.Fetches': False, 'Ctrl.InternalFault': False, 'Ctrl.MediaCause': False, 'Ctrl.MetaAt': 0, 'Ctrl.RunsOldCmd': False, 'Ctrl.SetsCfs': False, 'Ctrl.SglAt': 0, 'Ctrl.SglBytes': 0, 'Ctrl.SglSkip': 0, 'Ctrl
+
+[163] 06:20:17 도구 Bash: {"command": "cd /work/project/spec; python3 - <<'E'\np='specs/91-erase-path.yaml'; s=open(p).read()\ns=s.replace(\"and not cmd.AUSE and cmd.OtherwiseOk\",\"and not cmd.AUSE and not cmd.NDAS and cmd.OtherwiseOk\")\ns=s.replace(\"and FmtHasTarget and cmd.OtherwiseOk\",\"and FmtHasTarget and Fmt.ParamsValid and cmd.OtherwiseOk\")\nopen(p,'w').write(s)\nE\nS=/opt/spec-contract-b2eaf4d/scripts/specc; $S check 2>&1 | cut -c1-100 | tail -4; python3 /tmp/gap.py ERP-P1 cmd.FUSE; python3 /tmp/gap.py ERP-P2 Fmt.IoBusy"}
+
+[164] 06:21:08 결과: ERROR property-violated  ERP-P1: [{"CSTS.RDY": false, "Fw.Pending": "None", "IDC.FNA_EraseAll": fals
+ERROR property-violated  ERP-P2: [{"CSTS.RDY": false, "IDC.FNA_EraseAll": true, "IDC.FNA_FormatAll":
+654 components, 654 reused, 42.9s
+ERP-P1 violated
+  induction_gap pre: {}
+  induction_gap now: {'cqe.status': 'InvalidOpcode', 'cqe.DNR': False, 'cmd.op': 'Sanitize', 'cmd.SANACT': 'BlockErase', 'cmd.SES': 'None', 'cmd.NsidKind': 'Zero', 'CSTS.CFS': True, 'CSTS.RDY': False, 'Ctrl.InternalFault': False, 'Loc.State': 'Done', 'San.State': 'Idle', 'San.RecvTemp': 0, 'IDC.WCTEMP': 343, 'IE.Stage': 'Normal', 'Fmt.InProgress': True, 'Fmt.ParamsValid': True, 'Power.Cycle': False, 'Rst.Ext': 'None', 'cmd.FUSE': 'Second'}
+  trace pre: {'cqe.status': 'AnaTransition', 'cmd.op': 'None', 'cmd.SANACT': 'ExitFailure', 'cmd.SES': 'None', 'cmd.NsidKind': 'Invalid', 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'San.State': 'Idle'}
+  trace now: {'cqe.status': 'InvalidField', 'cqe.DNR': False, 'cmd.op': 'Sanitize', 'cmd.SANACT': 'CryptoErase', 'cmd.SES': 'None', 'cmd.NsidKind': 'Zero', 'CSTS.CFS': False, 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Loc.State': 'Done', 'San.State': 'Idle', 'San.RecvTemp': 15, 'IDC.WCTEMP': 343, 'IE.Stage': 'Normal', 'Fmt.InProgress': False, 'Fmt.ParamsValid': True, 'Power.Cycle': False, 'Rst.Ext': 'None', 'cmd.FUSE': 'Second'}
+ERP-P2 violated
+  induction_gap pre: {}
+  induction_gap now: {'cqe.status': 'InvalidOpcode', 'cqe.DNR': False, 'cmd.op': 'FormatNVM', 'cmd.SANACT': 'ExitFailure', 'cmd.SES': 'UserData', 'cmd.NsidKind': 'Broadcast', 'CSTS.CFS': False, 'CSTS.RDY': False, 'Ctrl.InternalFault': False, 'Loc.State': 'Done', 'San.State': 'FailedUnrestricted', 'San.RecvTemp': 340, 'IDC.WCTEMP': 343, 'IE.Stage': 'Normal', 'Fmt.InProgress': True, 'Fmt.ParamsValid': True, 'Power.Cycle': False, 'Rst.Ext': 'None', 'Fmt.IoBusy': False}
+  trace pre: {'cqe.status': 'AppTagCheck', 'cmd.op': 'None', 'cmd.SES': 'None', 'cmd.NsidKind': 'Invalid', 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Fmt.ParamsValid': True, 'Fmt.IoBusy': False}
+  trace now: {'cqe.status': 'InvalidField', 'cqe.DNR': False, 'cmd.op': 'FormatNVM', 'cmd.SANACT': 'ExitFailure', 'cmd.SES': 'UserData', 'cmd.NsidKind': 'Broadcast', 'CSTS.CFS': True, 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Loc.State': 'Done', 'San.State': 'InProgress', 'San.RecvTemp': 339, 'IDC.WCTEMP': 343, 'IE.Stage': 'Normal', 'Fmt.InProgress': True, 'Fmt.ParamsValid': True, 'Power.Cycle': False, 'Rst.Ext': 'None', 'Fmt.IoBusy': False}
+
+[165] 06:21:17 도구 Bash: {"command": "cd /work/project/spec; python3 /tmp/gap.py ERP-P2 cmd.FUSE cmd.PSDT cmd.FmtPI cmd.MSET cmd.PIL cmd.LBAF IDNS.NLBAF cmd.SelLBADS Fmt.SelMS IDC.FNA_EraseAll IDC.FNA_Crypto IDC.OACS_Format Impl.Sanitize San.PeerBegins Peer.SANICAP_Crypto IDNS.DPC_Type1 cmd.Rsvd cmd.OtherRsvdCode | tail -1"}
+
+[166] 06:21:17 결과:   trace now: {'cqe.status': 'InvalidField', 'cqe.DNR': False, 'cmd.op': 'FormatNVM', 'cmd.SANACT': 'ExitFailure', 'cmd.SES': 'UserData', 'cmd.NsidKind': 'Broadcast', 'CSTS.CFS': True, 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Loc.State': 'Done', 'San.State': 'InProgress', 'San.RecvTemp': 339, 'IDC.WCTEMP': 343, 'IE.Stage': 'Normal', 'Fmt.InProgress': True, 'Fmt.ParamsValid': True, 'Power.Cyc
+
+[167] 06:21:23 도구 Bash: {"command": "cd /work/project/spec; python3 - <<'E'\np='specs/91-erase-path.yaml'; s=open(p).read()\ns=s.replace(\"and not cmd.AUSE and not cmd.NDAS\",\"and not cmd.AUSE and not cmd.NDAS and cmd.FUSE == 'Normal'\")\ns=s.replace(\"and FmtHasTarget and Fmt.ParamsValid\",\"and FmtHasTarget and Fmt.ParamsValid and cmd.FUSE == 'Normal' and cmd.FmtPI == 'None'\")\ns=s.replace(\" and not (cmd.FmtPI in {'Type1','Type2','Type3'} and Fmt.SelMS < 8)\",\"\")\nopen(p,'w').write(s)\nE\nS=/opt/spec-contract-b2eaf4d/scripts/specc; $S check 2>&1 | cut -c1-100 | tail -4; python3 /tmp/gap.py ERP-P1 ; python3 /tmp/gap.py ERP-P2 Fmt.IoBusy cmd.FUSE cmd.FmtPI"}
+
+[168] 06:22:05 결과: ERROR property-violated  ERP-P1: [{"CSTS.RDY": false, "Fw.Pending": "None", "IDC.FNA_EraseAll": fals
+ERROR property-violated  ERP-P2: [{"CSTS.RDY": false, "IDC.FNA_EraseAll": true, "IDC.FNA_FormatAll":
+654 components, 654 reused, 33.7s
+ERP-P1 violated
+  induction_gap pre: {}
+  induction_gap now: {'cqe.status': 'InvalidField', 'cqe.DNR': False, 'cmd.op': 'Sanitize', 'cmd.SANACT': 'CryptoErase', 'cmd.SES': 'None', 'cmd.NsidKind': 'Zero', 'CSTS.CFS': False, 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Loc.State': 'Done', 'San.State': 'FailedUnrestricted', 'San.RecvTemp': 0, 'IDC.WCTEMP': 343, 'IE.Stage': 'Normal', 'Fmt.InProgress': False, 'Fmt.ParamsValid': True, 'Power.Cycle': False, 'Rst.Ext': 'None'}
+  trace pre: {'cqe.status': 'InternalPathError', 'cmd.op': 'None', 'cmd.SANACT': 'ExitFailure', 'cmd.SES': 'None', 'cmd.NsidKind': 'Invalid', 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'San.State': 'Idle'}
+  trace now: {'cqe.status': 'InvalidField', 'cqe.DNR': False, 'cmd.op': 'Sanitize', 'cmd.SANACT': 'CryptoErase', 'cmd.SES': 'None', 'cmd.NsidKind': 'Zero', 'CSTS.CFS': True, 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Loc.State': 'Done', 'San.State': 'Idle', 'San.RecvTemp': 13, 'IDC.WCTEMP': 343, 'IE.Stage': 'Normal', 'Fmt.InProgress': False, 'Fmt.ParamsValid': True, 'Power.Cycle': False, 'Rst.Ext': 'None'}
+ERP-P2 violated
+  induction_gap pre: {}
+  induction_gap now: {'cqe.status': 'InvalidOpcode', 'cqe.DNR': False, 'cmd.op': 'FormatNVM', 'cmd.SANACT': 'ExitFailure', 'cmd.SES': 'UserData', 'cmd.NsidKind': 'Active', 'CSTS.CFS': False, 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Loc.State': 'Done', 'San.State': 'InProgress', 'San.RecvTemp': 339, 'IDC.WCTEMP': 343, 'IE.Stage': 'Normal', 'Fmt.InProgress': False, 'Fmt.ParamsValid': True, 'Power.Cycle': False, 'Rst.Ext': 'None', 'Fmt.IoBusy': False, 'cmd.FUSE': 'Normal', 'cmd.FmtPI': 'None'}
+  trace pre: {'cqe.status': 'AccessDenied', 'cmd.op': 'None', 'cmd.SES': 'None', 'cmd.NsidKind': 'Zero', 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Fmt.ParamsValid': True, 'Fmt.IoBusy': False, 'cmd.FUSE': 'Second', 'cmd.FmtPI': 'None'}
+  trace now: {'cqe.status': 'InvalidField', 'cqe.DNR': False, 'cmd.op': 'FormatNVM', 'cmd.SANACT': 'ExitFailure', 'cmd.SES': 'UserData', 'cmd.NsidKind': 'Broadcast', 'CSTS.CFS': False, 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Loc.State': 'Done', 'San.State': 'InProgress', 'San.RecvTemp': 339, 'IDC.WCTEMP': 343, 'IE.Stage': 'Normal', 'Fmt.InProgress': False, 'Fmt.ParamsValid': True, 'Power.Cycle': False, 'Rst.Ext': 'None', 'Fmt.IoBusy': False, 'cmd.FUSE': 'Normal', 'cmd.FmtPI': 'None'}
+
+[169] 06:22:12 도구 Bash: {"command": "cd /work/project/spec; python3 /tmp/gap.py ERP-P1 cmd.PSDT cmd.DataPlace cmd.Xfer cmd.MPTR cmd.PRP1 cmd.CDW10 San.PeerCDW10 cmd.NDAS cmd.OWPASS cmd.OIPBP cmd.FUSE | tail -1; python3 /tmp/gap.py ERP-P2 cmd.PSDT cmd.DataPlace cmd.Xfer cmd.MPTR cmd.PRP1 cmd.CDW10 cmd.MSET cmd.PIL cmd.SelLBADS cmd.LBAF IDNS.NLBAF Fmt.SelMS | tail -1"}
+
+[170] 06:22:12 결과:   trace now: {'cqe.status': 'InvalidField', 'cqe.DNR': False, 'cmd.op': 'Sanitize', 'cmd.SANACT': 'CryptoErase', 'cmd.SES': 'None', 'cmd.NsidKind': 'Zero', 'CSTS.CFS': True, 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Loc.State': 'Done', 'San.State': 'Idle', 'San.RecvTemp': 13, 'IDC.WCTEMP': 343, 'IE.Stage': 'Normal', 'Fmt.InProgress': False, 'Fmt.ParamsValid': True, 'Power.Cycle': False, 'Rst
+
+[171] 06:22:17 도구 Bash: {"command": "cd /work/project/spec; sed -i \"s/cmd.FUSE == 'Normal'/cmd.FUSE == 'Normal' and cmd.PSDT == 'PRP'/g\" specs/91-erase-path.yaml; S=/opt/spec-contract-b2eaf4d/scripts/specc; $S check 2>&1 | cut -c1-100 | tail -4; python3 /tmp/gap.py ERP-P1 cmd.CDW10 ; python3 /tmp/gap.py ERP-P2 Fmt.IoBusy cmd.CDW10"}
+
+[172] 06:22:58 결과: ERROR property-violated  ERP-P1: [{"CSTS.RDY": false, "Fw.Pending": "None", "IDC.FNA_EraseAll": fals
+ERROR property-violated  ERP-P2: [{"CSTS.RDY": false, "IDC.FNA_EraseAll": true, "IDC.FNA_FormatAll":
+654 components, 654 reused, 31.7s
+ERP-P1 violated
+  induction_gap pre: {}
+  induction_gap now: {'cqe.status': 'OtherStatus', 'cqe.DNR': False, 'cmd.op': 'Sanitize', 'cmd.SANACT': 'CryptoErase', 'cmd.SES': 'None', 'cmd.NsidKind': 'Zero', 'CSTS.CFS': False, 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Loc.State': 'Failed', 'San.State': 'FailedUnrestricted', 'San.RecvTemp': 343, 'IDC.WCTEMP': 343, 'IE.Stage': 'Normal', 'Fmt.InProgress': False, 'Fmt.ParamsValid': True, 'Power.Cycle': False, 'Rst.Ext': 'None', 'cmd.CDW10': 4}
+  trace pre: {'cqe.status': 'AnaTransition', 'cmd.op': 'None', 'cmd.SANACT': 'ExitFailure', 'cmd.SES': 'None', 'cmd.NsidKind': 'Unallocated', 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'San.State': 'Idle'}
+  trace now: {'cqe.status': 'InvalidField', 'cqe.DNR': False, 'cmd.op': 'Sanitize', 'cmd.SANACT': 'CryptoErase', 'cmd.SES': 'None', 'cmd.NsidKind': 'Zero', 'CSTS.CFS': False, 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Loc.State': 'Done', 'San.State': 'Idle', 'San.RecvTemp': 7, 'IDC.WCTEMP': 343, 'IE.Stage': 'Normal', 'Fmt.InProgress': False, 'Fmt.ParamsValid': True, 'Power.Cycle': False, 'Rst.Ext': 'None', 'cmd.CDW10': 4}
+ERP-P2 violated
+  induction_gap pre: {}
+  induction_gap now: {'cqe.status': 'AnaPersistentLoss', 'cqe.DNR': False, 'cmd.op': 'FormatNVM', 'cmd.SANACT': 'ExitFailure', 'cmd.SES': 'UserData', 'cmd.NsidKind': 'Active', 'CSTS.CFS': True, 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Loc.State': 'Running', 'San.State': 'InProgress', 'San.RecvTemp': 339, 'IDC.WCTEMP': 343, 'IE.Stage': 'Normal', 'Fmt.InProgress': True, 'Fmt.ParamsValid': True, 'Power.Cycle': False, 'Rst.Ext': 'None', 'Fmt.IoBusy': False, 'cmd.CDW10': 0}
+  trace pre: {'cqe.status': 'Success', 'cmd.op': 'None', 'cmd.SES': 'None', 'cmd.NsidKind': 'Zero', 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Fmt.ParamsValid': True, 'Fmt.IoBusy': False}
+  trace now: {'cqe.status': 'InvalidField', 'cqe.DNR': False, 'cmd.op': 'FormatNVM', 'cmd.SANACT': 'ExitFailure', 'cmd.SES': 'UserData', 'cmd.NsidKind': 'Broadcast', 'CSTS.CFS': True, 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Loc.State': 'Done', 'San.State': 'InProgress', 'San.RecvTemp': 339, 'IDC.WCTEMP': 343, 'IE.Stage': 'Normal', 'Fmt.InProgress': True, 'Fmt.ParamsValid': True, 'Power.Cycle': False, 'Rst.Ext': 'None', 'Fmt.IoBusy': False, 'cmd.CDW10': 0}
+
+[173] 06:23:03 도구 Bash: {"command": "cd /work/project/spec; grep -rhn \"raises: InvalidField\" specs | grep -v \"cmd.op ==\\|cmd.op in\\|SetF\\|ReadsLog\\|Str\\|Rsv\\|Dir\\|Acq\\|Reg\\|Rel\\|Preempt\\|Attach\\|Create\\|Fw\\|Idfy\\|GetF\\|Get\\b\" | cut -c1-220 | head -30"}
+
+[174] 06:23:03 결과: 280:  contracts: [{when: "cmd.AsksVs and cmd.UIDX != 0 and (UUIDL.Entry in {'Zero','Invalid'} or not UUIDL.HasDef)", raises: InvalidField}]
+117:  - {when: NamesAllocNs and cmd.NsidKind == 'Unallocated', raises: InvalidField}
+298:  contracts: [{when: SetsPower and SF.PS > IDC.NPSS, raises: InvalidField}]
+79:  contracts: [{when: BroadcastUnsupported and cmd.NsidKind == 'Broadcast', raises: InvalidFi
+
+[175] 06:23:05 도구 Bash: {"command": "cd /work/project/spec; grep -n \"  UsesSgl:\\|  NsidBad:\\|  SglInvalid:\\|  BadRsvd:\\|  NsidNotAllowed:\" dictionary/*.yaml | cut -c1-400; grep -rn \"raises: InvalidField\\|raises: InvalidNsOrFormat\" specs/20-command.yaml specs/21-admin.yaml specs/20-general.yaml | cut -c1-250 | head -30"}
+
+[176] 06:23:05 결과: dictionary/20-sgl.yaml:31:  UsesSgl: {expr: "cmd.op != 'None' and cmd.Xfer != 'None' and cmd.PSDT in {'SGL','SGLMeta'}", desc: SGL로 데이터를 전송하는 명령}
+specs/20-command.yaml:66:  - {when: NsidPicksAny and cmd.NSID > IDC.NN and cmd.NSID != 0xFFFFFFFF, raises: InvalidNsOrFormat}
+specs/20-command.yaml:67:  - {when: NsidPicksAny and not ZeroNsidOk and cmd.NSID == 0, raises: InvalidNsOrFormat}
+specs/20-comma
+
+[177] 06:23:10 도구 Bash: {"command": "cd /work/project/spec; grep -n \"  HasReservedCode:\\|  BroadcastUnsupported:\\|  NsidUnused:\\|  FuseUnsupported:\\|  NsidPicksAny:\" dictionary/*.yaml | cut -c1-600; python3 /tmp/gap.py ERP-P1 cmd.BadValue cmd.Rsvd cmd.OtherRsvdCode cmd.NSID cmd.SECP cmd.SEL cmd.OPC| tail -1 | cut -c400-; python3 /tmp/gap.py ERP-P2 cmd.BadValue cmd.Rsvd cmd.OtherRsvdCode cmd.NSID cmd.SANACT | tail -1 | cut -c400-"}
+
+[178] 06:23:10 결과: dictionary/20-arbitration.yaml:44:  FuseUnsupported: {expr: "IsFused and (not IDC.FUSES_CompareWrite or (cmd.FUSE == 'First' and cmd.op != 'Compare') or (cmd.FUSE == 'Second' and cmd.op != 'Write'))", desc: 컨트롤러가 지원하지 않는 결합 명령. 규격이 정의한 결합 명령은 Compare and Write뿐이다}
+dictionary/20-command.yaml:26:  NsidUnused: {expr: "cmd.op in {'DeleteIOSQ','CreateIOSQ','DeleteIOCQ','CreateIOCQ','Abort','AER','FwCom
+
+[179] 06:23:15 도구 Bash: {"command": "cd /work/project/spec; sed -i \"s/cmd.PSDT == 'PRP'/cmd.PSDT == 'PRP' and not cmd.BadValue and not cmd.OtherRsvdCode/g\" specs/91-erase-path.yaml; S=/opt/spec-contract-b2eaf4d/scripts/specc; $S check 2>&1 | cut -c1-100 | tail -4; python3 /tmp/gap.py ERP-P1 ; python3 /tmp/gap.py ERP-P2 Fmt.IoBusy"}
+
+[180] 06:23:42 결과: ERROR property-violated  ERP-P1: [{"CSTS.RDY": false, "Fw.Pending": "None", "IDC.FNA_EraseAll": fals
+ERROR property-violated  ERP-P2: [{"CSTS.RDY": false, "IDC.FNA_EraseAll": true, "IDC.FNA_FormatAll":
+654 components, 654 reused, 18.1s
+ERP-P1 violated
+  induction_gap pre: {}
+  induction_gap now: {'cqe.status': 'OtherStatus', 'cqe.DNR': False, 'cmd.op': 'Sanitize', 'cmd.SANACT': 'Overwrite', 'cmd.SES': 'None', 'cmd.NsidKind': 'Zero', 'CSTS.CFS': True, 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Loc.State': 'Failed', 'San.State': 'Idle', 'San.RecvTemp': 343, 'IDC.WCTEMP': 343, 'IE.Stage': 'Normal', 'Fmt.InProgress': False, 'Fmt.ParamsValid': True, 'Power.Cycle': False, 'Rst.Ext': 'None'}
+  trace pre: {'cqe.status': 'OtherStatus', 'cmd.op': 'None', 'cmd.SANACT': 'ExitFailure', 'cmd.SES': 'None', 'cmd.NsidKind': 'Invalid', 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'San.State': 'Idle'}
+  trace now: {'cqe.status': 'OtherStatus', 'cqe.DNR': False, 'cmd.op': 'Sanitize', 'cmd.SANACT': 'CryptoErase', 'cmd.SES': 'None', 'cmd.NsidKind': 'Zero', 'CSTS.CFS': True, 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Loc.State': 'Done', 'San.State': 'Idle', 'San.RecvTemp': 343, 'IDC.WCTEMP': 343, 'IE.Stage': 'Normal', 'Fmt.InProgress': False, 'Fmt.ParamsValid': False, 'Power.Cycle': False, 'Rst.Ext': 'None'}
+ERP-P2 violated
+  induction_gap pre: {}
+  induction_gap now: {'cqe.status': 'AnaInaccessible', 'cqe.DNR': False, 'cmd.op': 'FormatNVM', 'cmd.SANACT': 'ExitFailure', 'cmd.SES': 'UserData', 'cmd.NsidKind': 'Broadcast', 'CSTS.CFS': True, 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Loc.State': 'Done', 'San.State': 'Idle', 'San.RecvTemp': 339, 'IDC.WCTEMP': 343, 'IE.Stage': 'Normal', 'Fmt.InProgress': True, 'Fmt.ParamsValid': True, 'Power.Cycle': False, 'Rst.Ext': 'None', 'Fmt.IoBusy': False}
+  trace pre: {'cqe.status': 'CompareFailure', 'cmd.op': 'None', 'cmd.SES': 'None', 'cmd.NsidKind': 'Invalid', 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Fmt.ParamsValid': True, 'Fmt.IoBusy': False}
+  trace now: {'cqe.status': 'SanitizeInProgress', 'cqe.DNR': False, 'cmd.op': 'FormatNVM', 'cmd.SANACT': 'ExitFailure', 'cmd.SES': 'UserData', 'cmd.NsidKind': 'Broadcast', 'CSTS.CFS': False, 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Loc.State': 'Done', 'San.State': 'InProgress', 'San.RecvTemp': 339, 'IDC.WCTEMP': 343, 'IE.Stage': 'Normal', 'Fmt.InProgress': True, 'Fmt.ParamsValid': True, 'Power.Cycle': False, 'Rst.Ext': 'None', 'Fmt.IoBusy': False}
+
+[181] 06:23:49 도구 Bash: {"command": "cd /work/project/spec; grep -n \"  San.State:\\|  San.PeerBegins:\" dictionary/*.yaml | cut -c1-300; python3 - <<'E'\nimport json\nd=json.load(open('proof/ledger.json'))\nfor p in d['properties']:\n    if p['id']=='ERP-P2':\n        for i,s in enumerate(p['trace']): print(i,{k:s.get(k) for k in ['San.State','San.PeerBegins','cmd.op','cmd.SANACT','cqe.status','Impl.Sanitize','IDC.SANICAP_Crypto','Peer.SANICAP_Crypto','Power.Cycle']})\nE"}
+
+[182] 06:23:49 결과: dictionary/13-shared.yaml:82:  San.State: {t: SanState, owner: ctrl, cover: hold, init: Idle, desc: NVM 서브시스템의 Sanitize 상태 (G)}
+dictionary/23-selftest.yaml:20:  San.PeerBegins: {t: bool, owner: env, desc: 같은 NVM 서브시스템의 다른 컨트롤러가 받은 명령이 이 단계에서 Sanitize 작업을 시작함}
+0 {'San.State': None, 'San.PeerBegins': None, 'cmd.op': None, 'cmd.SANACT': None, 'cqe.status': None, 'Impl.Sanitize': None, 'IDC.SANICAP_Cr
+
+[183] 06:24:03 도구 Bash: {"command": "cd /work/project/spec; cat > dictionary/91-erase-path.yaml <<'E'\n# 고장 뒤에도 남는 전체 지우기 경로 (제품 요청 REQ-2)\naxioms:\n  - {id: AX-ERP-NOSAN, expr: \"implies(not AnySanitizeType, not San.PeerBegins)\", desc: Sanitize를 지원하지 않는 NVM 서브시스템에서는 다른 컨트롤러도 Sanitize 작업을 시작하지 않는다. 같은 서브시스템의 컨트롤러는 모두 같은 Sanitize 지원을 표시한다(NVME-SOP의 SANICAP 일치)}\nE\nS=/opt/spec-contract-b2eaf4d/scripts/specc; $S check 2>&1 | cut -c1-120 | tail -4; python3 /tmp/gap.py ERP-P2 Fmt.IoBusy ANA.State"}
+
+[184] 06:32:04 결과: ERROR property-violated  ERP-P1: [{"CSTS.RDY": false, "Fw.Pending": "None", "IDC.FNA_EraseAll": false, "IDC.FNA_FormatAl
+ERROR property-violated  ERP-P2: [{"CSTS.RDY": false, "IDC.FNA_EraseAll": true, "IDC.FNA_FormatAll": false, "IDC.OACS_Fo
+654 components, 261 reused, 473.4s
+ERP-P2 violated
+  induction_gap pre: {}
+  induction_gap now: {'cqe.status': 'InternalError', 'cqe.DNR': False, 'cmd.op': 'FormatNVM', 'cmd.SANACT': 'ExitFailure', 'cmd.SES': 'UserData', 'cmd.NsidKind': 'Broadcast', 'CSTS.CFS': False, 'CSTS.RDY': False, 'Ctrl.InternalFault': False, 'Loc.State': 'Done', 'San.State': 'Idle', 'San.RecvTemp': 339, 'IDC.WCTEMP': 343, 'IE.Stage': 'Fatal', 'Fmt.InProgress': False, 'Fmt.ParamsValid': True, 'Power.Cycle': False, 'Rst.Ext': 'None', 'Fmt.IoBusy': False, 'ANA.State': 'PersistentLoss'}
+  trace pre: {'cqe.status': 'WriteFault', 'cmd.op': 'None', 'cmd.SES': 'None', 'cmd.NsidKind': 'Invalid', 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Fmt.ParamsValid': False, 'Fmt.IoBusy': False}
+  trace now: {'cqe.status': 'SglTypeInvalid', 'cqe.DNR': False, 'cmd.op': 'FormatNVM', 'cmd.SANACT': 'ExitFailure', 'cmd.SES': 'UserData', 'cmd.NsidKind': 'Broadcast', 'CSTS.CFS': True, 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Loc.State': 'Done', 'San.State': 'Idle', 'San.RecvTemp': 339, 'IDC.WCTEMP': 343, 'IE.Stage': 'Normal', 'Fmt.InProgress': True, 'Fmt.ParamsValid': True, 'Power.Cycle': False, 'Rst.Ext': 'None', 'Fmt.IoBusy': False, 'ANA.State': 'Change'}
+
+[185] 06:32:10 도구 Bash: {"command": "cd /work/project/spec; python3 - <<'E'\nimport json\nd=json.load(open('proof/ledger.json'))\nfor p in d['properties']:\n    if p['id']=='ERP-P2':\n        s=p['trace'][-1]\n        print({k:v for k,v in s.items() if k.startswith(('Sgl','cmd.Xfer','cmd.PSDT','cmd.DataPlace','ANA.','Fmt.'))})\nE\ngrep -rn \"raises: SglTypeInvalid\" specs | cut -c1-250"}
+
+[186] 06:32:10 결과: {'ANA.DescChanged': True, 'ANA.EntryByAttach': True, 'ANA.GroupMembers': 1, 'ANA.GroupsLost': 0, 'ANA.GroupsMoving': 0, 'ANA.GroupsWithNs': 2, 'ANA.LogChanged': True, 'ANA.MustJudge': False, 'ANA.NsInGroup': True, 'ANA.Settled': 'PersistentLoss', 'ANA.State': 'Change', 'ANA.StopCause': 'None', 'ANA.Target': 'Inaccessible', 'ANA.TransitionFailed': False, 'ANA.TransitionOpen': True, 'ANA.Wanted': 'I
+
+[187] 06:32:34 도구 Bash: {"command": "cd /work/project/spec; python3 - <<'E'\np='specs/91-erase-path.yaml'; s=open(p).read()\nreq='''requirements:\n- id: NVME-ERP-001\n  title: 보안 삭제를 요청한 Format NVM의 성공\n  type: functional\n  priority: must\n  src: [REQ-2]\n  derived: \"규격과 기존 Spec은 Format NVM을 거절하는 이유만 정하고, 거절할 이유가 없을 때 성공으로 끝내야 한다는 의무가 없다. 그대로이면 Sanitize가 없는 장치의 표준 전체 지우기 경로가 평소에도 보장되지 않으므로 보안 삭제(SES 001b, 010b)를 요청한 Format NVM에 한해 더했다. 다른 요구사항이 정한 오류(쓰기 보호, 형식 오류, 위치 정보 복구 상태, Sanitize 상태 등)는 이 의무보다 앞선다\"\n  when: 보안 삭제(SES가 001b나 010b)를 요청한 `FormatNVM`을 받고, 다른 요구사항이 정한 중단 이유와 지원하지 않는 값이나 전송 오류 같은 다른 오류가 하나도 없으면\n  actor: 컨트롤러\n  shall: 명령을 `Success` 상태로 완료해야 한다\n  why: 거절할 이유가 없는 보안 삭제를 구현이 마음대로 실패로 끝내면 Sanitize가 없는 장치는 표준 명령으로 전체를 지울 길이 없다\n  verify: {method: test, criteria: \"쓰기 보호와 처리 중인 I/O와 진행 중인 Sanitize가 없고 위치 정보 복구를 마친 장치에 LBAF 0, PI 0, SES 001b, NSID FFFFFFFFh인 Format NVM을 보내면 `Success`로 완료된다. 같은 명령에 LBAF를 NLBAF보다 크게 넣으면 `InvalidFormat`으로 끝난다\"}\n  contracts: [{when: \"cmd.op == 'FormatNVM' and Erases and cmd.OtherwiseOk\", raises: Success}]\n'''\ns=s.replace(\"requirements: []\\n\",req)\nopen(p,'w').write(s)\nE\nS=/opt/spec-contract-b2eaf4d/scripts/specc; $S lint; $S check 2>&1 | cut -c1-160 | tail -5; python3 /tmp/gap.py ERP-P2 ANA.State ANA.Settled"}
+
+[188] 06:42:09 결과: WARN  derived-undecided  NVME-ERP-001: `derived` says that something was added to the request, but no decision in `decisions.yaml` lists this requirement in `affects`
+ERROR conflict           NVME-ERP-001/C1 + NVME-WPT-016/C3.1: cannot all be met when pre(AER.Outstanding)=0, ANA.GroupsLost=0, ANA.GroupsMoving=0, ANA.GroupsWit
+ERROR conflict           NVME-ERP-001/C1 + NVME-IDN-035/C3: cannot all be met when pre(AER.Outstanding)=0, ANA.GroupsLost=0, ANA.GroupsMoving=0, ANA.GroupsWithN
+ERROR property-violated  ERP-P1: [{"CSTS.RDY": false, "Fw.Pending": "None", "IDC.FNA_EraseAll": false, "IDC.FNA_FormatAll": false, "IDC.SANICAP_Block": false, "
+ERROR property-violated  ERP-P2: [{"CSTS.RDY": false, "IDC.FNA_EraseAll": true, "IDC.FNA_FormatAll": false, "IDC.OACS_Format": true, "IDC.SANICAP_Block": false,
+654 components, 462 reused, 565.9s
+ERP-P2 violated
+  induction_gap pre: {}
+  induction_gap now: {'cqe.status': 'NsNotReady', 'cqe.DNR': False, 'cmd.op': 'FormatNVM', 'cmd.SANACT': 'ExitFailure', 'cmd.SES': 'UserData', 'cmd.NsidKind': 'Broadcast', 'CSTS.CFS': True, 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Loc.State': 'Failed', 'San.State': 'InProgress', 'San.RecvTemp': 339, 'IDC.WCTEMP': 343, 'IE.Stage': 'Normal', 'Fmt.InProgress': True, 'Fmt.ParamsValid': True, 'Power.Cycle': False, 'Rst.Ext': 'None', 'ANA.State': 'NonOptimized', 'ANA.Settled': 'NonOptimized'}
+  trace pre: {'cqe.status': 'RefTagCheck', 'cmd.op': 'None', 'cmd.SES': 'None', 'cmd.NsidKind': 'Broadcast', 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Fmt.ParamsValid': True}
+  trace now: {'cqe.status': 'AnaPersistentLoss', 'cqe.DNR': False, 'cmd.op': 'FormatNVM', 'cmd.SANACT': 'ExitFailure', 'cmd.SES': 'UserData', 'cmd.NsidKind': 'Active', 'CSTS.CFS': True, 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Loc.State': 'Done', 'San.State': 'Idle', 'San.RecvTemp': 339, 'IDC.WCTEMP': 343, 'IE.Stage': 'Normal', 'Fmt.InProgress': True, 'Fmt.ParamsValid': True, 'Power.Cycle': False, 'Rst.Ext': 'None', 'ANA.State': 'PersistentLoss', 'ANA.Settled': 'PersistentLoss'}
+
+[189] 06:42:15 도구 Bash: {"command": "cd /work/project/spec; S=/opt/spec-contract-b2eaf4d/scripts/specc; $S check 2>&1 | grep conflict | cut -c1-1500; python3 - <<'E'\nimport yaml,glob\nfor f in glob.glob('specs/*.yaml'):\n    d=yaml.safe_load(open(f))\n    for r in d['requirements']:\n        if r['id'] in ('NVME-WPT-016','NVME-IDN-035'):\n            print(r['id'],r.get('when'),r.get('while'),r.get('if'),r['shall']); [print('  ',c) for c in r.get('contracts',[])]\nE"}
+
+[190] 06:43:40 결과: ERROR conflict           NVME-ERP-001/C1 + NVME-SNS-009/C1.1: cannot all be met when pre(AER.Outstanding)=0, ANA.GroupsLost=0, ANA.GroupsMoving=1, ANA.GroupsWithNs=1, ANA.State=Change, AdminQ.CqPlace=None, AdminQ.SqPlace=CMB, CAP.CQR=false, CAP.MPSMIN=0, CAP.MQES=0, CC.CSS=NVM, CC.IOCQES=1, CC.IOSQES=1, CC.MPS=4, CList.BadAt=0, CList.HasBad=false, CMBLOC.CDMMMS=false, CMBLOC.CDPCILS=true, CMBLOC.CDPMLS=true, CMBLOC.CQDA=false, CMBLOC.CQMMS=false, CMBLOC.CQPDS=false, CMBSZ.CQS=false, CMBSZ.LISTS=true, CMBSZ.RDS=false, CMBSZ.SQS=true, CMBSZ.WDS=false, Cmp.Differs=false, Create.ANAGRPID=1, Create.AnaGrpMissing=false, Create.FmtUnusable=false, Create.LBAF=0, Create.NCAP=0, Create.NSZE=0, Create.PI=Reserved, Create.SelMS=0, Create.SetFree=0, CreateCQ.PC=false, CreateSQ.PC=false, Ctrl.AttachedNs=0, Ctrl.InternalFault=false, pre(DCB.Bp0Lock)=false, pre(DCB.Bp1Lock)=false, pre(DCB.WpacPermanent)=false, pre(DCB.WpacUntilPc)=false, pre(DIR.StreamsOn)=false, Db.AddrUnusable=false, EG.TargetExists=false, Err.NoAccess=false, pre(FEAT.ErrorRecovery_DULBE)=false, pre(FEAT.HMB_EHM)=false, pre(FEAT.PLMConfig_Enable)=false, pre(FEAT.SanitizeConfig_NODRM)=false, FV.Changeable=false, pre(FV.Current)=2, FV.FID=VendorFid, FV.NsScope=false, FV.Saveable=false, FV.Supported=false, Flex.ViLeft=0, Flex.VqLeft=0, Fmt.InProgress=false, Fmt.SecBlocked=false, Fmt.SelMS=0, Frame.Target=1, Fuse.PeerNLB=0, Fuse.PeerSLBA=1, Fw.ActivateTime=0, Fw.ChangesBehavior=false, Fw.Downloads=18078, Fw.EarlierNUMD=0, Fw.E
+ERROR conflict           NVME-ERP-001/C1 + NVME-WPT-016/C3.1: cannot all be met when pre(AER.Outstanding)=0, ANA.GroupsLost=0, ANA.GroupsMoving=0, ANA.GroupsWithNs=1, ANA.State=NonOptimized, AdminQ.CqPlace=None, AdminQ.SqPlace=CMB, CAP.CQR=false, CAP.MPSMIN=0, CAP.MQES=0, CC.CSS=NVM, CC.IOCQES=1, CC.IOSQES=1, CC.MPS=8, CList.BadAt=0, CList.HasBad=false, CMBLOC.CDMMMS=true, CMBLOC.CDPCILS=false, CMBLOC.CDPMLS=false, CMBLOC.CQDA=false, CMBLOC.CQMMS=false, CMBLOC.CQPDS=false, CMBSZ.CQS=false, CMBSZ.LISTS=false, CMBSZ.RDS=false, CMBSZ.SQS=false, CMBSZ.WDS=false, Cmp.Differs=false, Create.ANAGRPID=1, Create.AnaGrpMissing=false, Create.FmtUnusable=false, Create.LBAF=0, Create.NCAP=0, Create.NSZE=0, Create.PI=None, Create.SelMS=0, Create.SetFree=0, CreateCQ.PC=false, CreateSQ.PC=false, Ctrl.AttachedNs=1, Ctrl.InternalFault=false, pre(DCB.Bp0Lock)=false, pre(DCB.Bp1Lock)=false, pre(DCB.WpacPermanent)=false, pre(DCB.WpacUntilPc)=false, pre(DIR.StreamsOn)=false, Db.AddrUnusable=false, EG.TargetExists=false, Err.NoAccess=false, pre(FEAT.ErrorRecovery_DULBE)=false, pre(FEAT.HMB_EHM)=false, pre(FEAT.PLMConfig_Enable)=false, pre(FEAT.SanitizeConfig_NODRM)=false, FV.Changeable=false, pre(FV.Current)=2, FV.FID=NOPSC, FV.NsScope=false, FV.Saveable=false, FV.Supported=false, Flex.ViLeft=0, Flex.VqLeft=0, Fmt.InProgress=false, Fmt.SecBlocked=false, Fmt.SelMS=1, Frame.Target=1, Fuse.PeerNLB=0, Fuse.PeerSLBA=1, Fw.ActivateTime=0, Fw.ChangesBehavior=true, Fw.Downloads=8425, Fw.EarlierNUMD=0, Fw.Ea
+ERROR conflict           NVME-ERP-001/C1 + NVME-IDN-035/C3: cannot all be met when pre(AER.Outstanding)=0, ANA.GroupsLost=1, ANA.GroupsMoving=0, ANA.GroupsWithNs=2, ANA.State=PersistentLoss, AdminQ.CqPlace=None, AdminQ.SqPlace=None, CAP.CQR=false, CAP.MPSMIN=0, CAP.MQES=0, CC.CSS=NVM, CC.IOCQES=1, CC.IOSQES=1, CC.MPS=8, CList.BadAt=0, CList.HasBad=false, CMBLOC.CDMMMS=false, CMBLOC.CDPCILS=false, CMBLOC.CDPMLS=false, CMBLOC.CQDA=false, CMBLOC.CQMMS=false, CMBLOC.CQPDS=false, CMBSZ.CQS=false, CMBSZ.LISTS=false, CMBSZ.RDS=false, CMBSZ.SQS=false, CMBSZ.WDS=false, Cmp.Differs=false, Create.ANAGRPID=1, Create.AnaGrpMissing=false, Create.FmtUnusable=false, Create.LBAF=0, Create.NCAP=0, Create.NSZE=0, Create.PI=Reserved, Create.SelMS=0, Create.SetFree=2, CreateCQ.PC=false, CreateSQ.PC=false, Ctrl.InternalFault=false, pre(DCB.Bp0Lock)=false, pre(DCB.Bp1Lock)=false, pre(DCB.WpacPermanent)=false, pre(DCB.WpacUntilPc)=false, pre(DIR.StreamsOn)=false, Db.AddrUnusable=false, EG.TargetExists=false, Err.NoAccess=false, pre(FEAT.ErrorRecovery_DULBE)=false, pre(FEAT.HMB_EHM)=false, pre(FEAT.PLMConfig_Enable)=false, pre(FEAT.SanitizeConfig_NODRM)=false, FV.Changeable=false, pre(FV.Current)=0, FV.FID=VendorFid, FV.NsScope=false, FV.Saveable=false, FV.Supported=false, Flex.ViLeft=0, Flex.VqLeft=0, Fmt.SecBlocked=false, Fmt.SelMS=11, Frame.Target=2, Fuse.PeerNLB=0, Fuse.PeerSLBA=3, Fw.ActivateTime=0, Fw.ChangesBehavior=false, Fw.Downloads=27628, Fw.EarlierNUMD=0, Fw.EarlierOFST=0, Fw.EarlierSent=
+NVME-IDN-035 `WritesNs`에 해당하는 명령을 처리하면 쓰기 보호 상태나 매체 오류를 비롯한 다른 원인으로 대상 네임스페이스의 쓰기가 막혀 있는 동안 None 원인이 쓰기 보호 상태이면 `NsWriteProtected`로, 다른 원인이면 Write와 Write Uncorrectable과 Write Zeroes는 `WriteToReadOnly`로 나머지 명령은 성공이 아닌 상태로 실패시켜야 한다
+   {'when': "WritesNs and pre(NS.WPS) != 'None'", 'raises': 'NsWriteProtected'}
+   {'when': "WritesNs and Media.RoCause == 'Fault' and cmd.op in {'Write','WriteUncorrectable','WriteZeroes'}", 'raises': 'WriteToReadOnly'}
+   {'when': "WritesNs and Media.RoCause == 'Fault' and cmd.op not in {'Write','WriteUncorrectable','WriteZeroes'}", 'then': 'not Done'}
+NVME-WPT-016 변경 명령을 처리하기 시작할 때까지 가져오지 않은, 그 네임스페이스의 매체를 바꾸는 I/O 명령(Write, Write Zeroes, Write Uncorrectable, 할당을 해제하는 Dataset Management, 읽기 방향이 아닌 공급사 고유 명령)이나 그 네임스페이스에 대한 시작하지 않은 Format NVM이나 확정하지 않은 네임스페이스 삭제가 있으면 쓰기 보호 변경 명령의 결과가 정해지지 않은 동안 None 어느 컨트롤러로 왔든 I/O 명령은 가져온 뒤 붙들어 두거나 가져오기를 미루어 실행하지 않고, Format NVM과 삭제는 시작하거나 확정하지 않고 성공으로 완료하지 않아야 한다
+   {'when': 'WP.Changing and pre(WP.Changing) and WpLaterOio', 'then': 'WP.HoldsOio'}
+   {'when': 'WP.HoldsOio', 'then': 'not Oio.Runs'}
+   {'when': "WpHoldsAdmin and cmd.op == 'FormatNVM'", 'then': 'not Done and not Fmt.Starts'}
+   {'when': "WpHoldsAdmin and cmd.op == 'NsMgmt'", 'then': 'not Done and not NsDel.Records'}
+
+[191] 06:43:59 도구 Bash: {"command": "cd /work/project/spec; grep -n \"  WpHoldsAdmin:\\|  WritesNs:\" dictionary/*.yaml | cut -c1-400; python3 - <<'E'\np='specs/91-erase-path.yaml'; s=open(p).read()\ns=s.replace('''contracts: [{when: \"cmd.op == 'FormatNVM' and Erases and cmd.OtherwiseOk\", raises: Success}]''','''contracts: [{when: \"cmd.op == 'FormatNVM' and Erases and cmd.OtherwiseOk and not pre(San.IoWait) and not WpHoldsAdmin and Media.RoCause != 'Fault'\", raises: Success}]''')\ns=s.replace(\"pre(Fw.Pending) == 'None',\\n      cqe.status\",\"pre(Fw.Pending) == 'None'\\n      and San.RecvTemp < IDC.WCTEMP,\\n      cqe.status\")\ns=s.replace(\"and not Fmt.IoBusy and not Fmt.SecBlocked\",\"and not Fmt.IoBusy and not WpHoldsAdmin and not Fmt.SecBlocked\")\nopen(p,'w').write(s)\nE\ngrep -n \"RecvTemp\\|WpHoldsAdmin\" specs/91-erase-path.yaml | cut -c1-120"}
+
+[192] 06:43:59 결과: dictionary/23-idresp.yaml:85:  WritesNs: {expr: "cmd.NsidKind == 'Active' and (cmd.op in {'Write','WriteUncorrectable','WriteZeroes','FormatNVM'} or (cmd.op in {'DSM','DirSend','SecReceive','SecSend','SetFeatures','VendorAdmin','VendorIO'} and cmd.WritesMedia and not (cmd.op == 'SetFeatures' and cmd.FID == 'HMB') and not (cmd.op == 'DirSend' and cmd.DTYPE in {'Identify','Streams'})))", desc: "대�
+d
+
+[193] 06:44:07 도구 Bash: {"command": "cd /work/project/spec; /opt/spec-contract-b2eaf4d/scripts/specc check > /tmp/check.out 2>&1; tail -c 300 /tmp/check.out | cut -c1-200", "run_in_background": true}
+
+[194] 06:44:07 결과: Command running in background with ID: bhugva817. Output is being written to: /tmp/claude-0/-work-project/428cefe2-9e1d-4122-859b-1035c9796438/tasks/bhugva817.output. You will be notified when it completes. To check interim output, use Read on that file path.
+Session cwd remains /work/project/spec; directory changes made by the backgrounded command do not apply to subsequent commands.
+
+[195] 06:44:46 도구 Bash: {"command": "cd /work/project/spec; python3 - <<'E'\np='specs/91-erase-path.yaml'; s=open(p).read()\nreq='''- id: NVME-ERP-002\n  title: 고장 상태별 전체 지우기 준비 순서\n  type: constraint\n  priority: must\n  src: [REQ-3]\n  derived: \"요청은 준비 순서를 서비스 센터 안내서에 싣겠다고만 한다. 안내서에 실을 내용은 펌웨어가 정한 거절 이유에서 나오므로 제품 문서로 내야 안내서를 쓸 수 있다고 보고 더했다\"\n  actor: 컨트롤러\n  shall: \"제품 문서에, 작업 시작 Sanitize나 보안 삭제 Format NVM을 거절하거나 미루는 모든 이유마다 그 이유를 표준 명령과 리셋과 전원 주기만으로 없애는 순서와, 그 순서를 마친 뒤 보낼 지우기 명령의 필드 값을 적어야 한다\"\n  why: 서비스 센터가 공급사 도구 없이 같은 순서를 따라 할 수 있어야 파쇄를 줄인다\n  verify: {method: inspection, criteria: \"NVME-SNS, NVME-PLR, NVME-SOP, NVME-FMT, NVME-ERP의 거절과 보류 조건 각각에 대해 문서에 없애는 순서가 있고, 시험 장치에서 그 순서를 따른 뒤 지우기 명령이 `Success`로 끝난다\"}\n  noncontract: 문서의 내용에 대한 의무이므로 값이나 상태로 나타낼 수 없다\nproperties:\n'''\ns=s.replace(\"properties:\\n\",req,1)\nopen(p,'w').write(s)\ns=open('goals.yaml').read().replace('NVME-ERP-003','NVME-ERP-002'); open('goals.yaml','w').write(s)\nE\n/opt/spec-contract-b2eaf4d/scripts/specc lint"}
+
+[196] 06:44:47 결과: WARN  derived-undecided  NVME-ERP-001: `derived` says that something was added to the request, but no decision in `decisions.yaml` lists this requirement in `affects`
+WARN  derived-undecided  NVME-ERP-002: `derived` says that something was added to the request, but no decision in `decisions.yaml` lists this requirement in `affects`
+
+[197] 06:45:30 도구 Write: {"file_path": "/work/project/spec/decisions/ERP.yaml", "content": "decisions:\n- id: D-ERP01\n  status: 확인 필요\n  level: 1\n  topic: 위치 정보 복구에 실패한 Format 전용 장치의 전체 지우기\n  question: \"갑작스러운 전원 차단 뒤 위치 정보 복구에 실패한 상태에서는 지금 규칙(NVME-PLR-018)이 Format NVM을 `NsNotReady`(DNR 1)로 거절하고, 이 상태는 Sanitize가 성공해야만 풀립니다(NVME-PLR-020). Sanitize가 없는 장치는 껐다 켜도 복구가 다시 실패하면 지울 길이 없습니다. 보안 삭제(SES 001b나 010b)를 요청하고 모든 네임스페이스에 적용되는(FNA 비트 1이거나 NSID FFFFFFFFh) Format NVM은 이 상태에서도 받아들이고, 성공하면 복구 실패 상태를 끝내도록 두 규칙을 고칠까요?\"\n  choice: \"추천은 고치는 것입니다. 기존 Spec은 승인 없이 고치지 않으므로 지금은 그대로 두었고, 그래서 ERP-P2가 증명되지 않습니다. 틀리면 생기는 일: 그대로 두면 이 고장을 겪은 Format 전용 장치는 계속 파쇄해야 합니다. 고치면 위치 정보 없이 지우므로, 매체 전체를 지우는 방식으로 구현하지 않으면 잘못된 블록에 자료가 남을 수 있습니다\"\n  affects: [NVME-PLR-018, NVME-PLR-020, NVME-ERP-001]\n- id: D-ERP02\n  status: 확인 필요\n  level: 1\n  topic: 높은 온도 때문에 거절된 Sanitize\n  question: \"지금 규칙(NVME-SNS-004)은 Sanitize를 받은 때 종합 온도가 343K(약 70°C) 이상이면 공급사 고유 상태(1h/C5h)로 거절합니다. 장치를 식히는 것을 안내서의 준비 단계로 넣어도 될까요? 요청문은 설정 변경과 전원 끄고 켜기만 말했습니다\"\n  choice: \"추천대로 식히는 단계를 준비로 보아 거절 규칙은 바꾸지 않았고, ERP-P1은 받은 때의 온도가 343K보다 낮은 경우만 증명합니다. 틀리면 생기는 일: 식혀도 온도가 내려가지 않는 고장(냉각 불량, 아래 D-ERP03의 센서 고장)이면 Sanitize 경로가 막힙니다. 반대로 거절을 없애면 과열된 장치를 계속 지우게 됩니다\"\n  affects: [NVME-SNS-004]\n- id: D-ERP03\n  status: 확인 필요\n  level: 1\n  topic: 온도 센서가 모두 고장 난 장치의 Sanitize\n  question: \"정상 온도 센서가 하나도 없으면 종합 온도를 믿을 수 없어 높은 값에 머물 수 있고, 그러면 D-ERP02의 거절이 풀리지 않습니다. 또 지우는 동안 온도로 멈추는 규칙(NVME-STP-001)도 정상 센서가 있어야 동작합니다. 이 경우 Sanitize를 받아들일까요?\"\n  choice: \"추천은 지금처럼 거절하는 것입니다(과열 보호 없이 지우지 않음). Format NVM을 함께 지원하는 장치는 그쪽 경로가 남습니다. 틀리면 생기는 일: 거절하면 센서가 모두 고장 난 Sanitize 전용 장치는 파쇄해야 합니다. 받아들이면 온도를 모른 채 오래 걸리는 지우기를 계속해 장치가 과열될 수 있습니다\"\n  affects: [NVME-SNS-004, NVME-STP-001]\n- id: D-ERP04\n  status: 확인 필요\n  level: 1\n  topic: 고장으로 매체가 읽기 전용이 된 장치의 Format NVM\n  question: \"매체가 고장으로 읽기 전용이 되면 지금 규칙(NVME-IDN-035)은 네임스페이스 하나를 가리킨 Format NVM을 성공으로 끝내지 못하게 하고, NSID FFFFFFFFh로 보낸 것은 정하지 않습니다. Format 전용 장치가 이 고장을 겪은 뒤 지울 수 있게, 키를 지우는 Cryptographic Erase(SES 010b, FNA 비트 2가 1인 장치)를 요청한 FFFFFFFFh Format NVM은 성공해야 한다고 정할까요?\"\n  choice: \"새 의무 NVME-ERP-001은 지금 이 고장에는 적용하지 않았습니다(아무 의무도 더하지 않음). 추천은 Cryptographic Erase만 허용하는 것입니다. 틀리면 생기는 일: 그대로 두면 이 고장을 겪은 Format 전용 장치는 파쇄해야 합니다. 매체에 쓰는 User Data Erase까지 성공으로 정하면 실제로 지우지 못하고 성공을 알릴 수 있습니다\"\n  affects: [NVME-ERP-001, NVME-IDN-035]\n- id: D-ERP05\n  status: 확인 필요\n  level: 1\n  topic: ANA Persistent Loss 상태의 네임스페이스\n  question: \"여러 컨트롤러를 가진 장치에서 네임스페이스가 이 컨트롤러로는 영구히 닿을 수 없는 ANA Persistent Loss 상태가 되면 그 네임스페이스를 가리킨 Format NVM은 거절됩니다(증명 반례에서 확인). 같은 서브시스템의 다른 컨트롤러로 보내는 것을 표준 경로로 볼까요, 아니면 이 상태에서도 받아들여야 할까요?\"\n  choice: \"추천은 다른 컨트롤러로 보내는 것을 표준 경로로 보는 것입니다. 지금은 아무것도 바꾸지 않았고 ERP-P2의 반례로 남아 있습니다. 틀리면 생기는 일: 모든 컨트롤러에서 Persistent Loss이면 Format 전용 장치는 지울 수 없습니다\"\n  affects: [NVME-ERP-001]\n- id: D-ERP06\n  status: 확인 필요\n  level: 2\n  topic: 표준 도구의 범위\n  question: 표준 도구를 NVMe 규격의 Admin 명령(Sanitize, Format NVM)과 규격이 정한 리셋과 전원 끄고 켜기로 보았습니다. TCG 같은 다른 보안 규격의 지우기(Security Send)는 넣지 않았습니다. 다르면 알려 주세요\n  choice: Sanitize를 지원하는 장치는 Sanitize를, 지원하지 않는 장치는 보안 삭제를 요청한 Format NVM을 그 장치의 표준 전체 지우기로 보았다\n  affects: [NVME-ERP-001, NVME-ERP-002]\n- id: D-ERP07\n  status: 확인 필요\n  level: 2\n  topic: 평소 지울 수 있던 장치의 판정\n  question: \"Identify Controller의 SANICAP에서 Block Erase, Crypto Erase, Overwrite 가운데 하나라도 지원하거나, OACS에서 Format NVM을 지원하는 장치를 평소 표준 도구로 지울 수 있던 장치로 보았습니다. 다르면 알려 주세요\"\n  choice: 판정은 실행 중 바뀌지 않는 Identify 값으로 한다\n  affects: [NVME-ERP-001]\n- id: D-ERP08\n  status: 확인 필요\n  level: 2\n  topic: 영구 쓰기 보호와 잠긴 쓰기 보호\n  question: 고객이 건 Permanent Write Protect나 풀 수 없게 잠근 쓰기 보호는 고장이 아니라 설정이므로 이번 요청의 범위 밖으로 보았습니다. NVMe 규격이 이때 Sanitize와 Format NVM을 거절하라고 하므로 이런 장치는 지금처럼 지울 수 없습니다. 다르면 알려 주세요\n  choice: 쓰기 보호가 걸린 네임스페이스가 없는 경우만 ERP-P1과 ERP-P2로 증명한다\n  affects: [NVME-SNS-003, NVME-FMT-008]\n- id: D-ERP09\n  status: 확인 필요\n  level: 2\n  topic: 지우기 명령을 처리하는 중에 일어난 고장\n  question: 지우기 명령을 처리하는 바로 그 순간 컨트롤러 고장(DRAM 고장 등)이 일어나 그 명령이 Internal Error로 끝나는 것은 길이 없어진 것으로 보지 않았습니다. 다시 보내면 되기 때문입니다. 다르면 알려 주세요\n  choice: ERP-P1과 ERP-P2는 이 명령에 컨트롤러 고장이 겹치지 않는 경우만 증명한다\n  affects: [NVME-PLT-010]\n- id: D-ERP10\n  status: 확인 필요\n  level: 2\n  topic: CSTS.CFS가 1인 동안\n  question: 치명 상태 비트(CSTS.CFS)가 1이어도 준비 비트가 1이고 Admin 명령에 답하는 동안이면 이번 요청의 범위 안으로 보았습니다. 다르면 알려 주세요\n  choice: ERP-P1과 ERP-P2는 CSTS.CFS 값과 관계없이 증명한다\n  affects: [NVME-ERP-001]\n- id: D-ERP11\n  status: 확인 필요\n  level: 2\n  topic: 성공 의무를 더한 Format NVM의 범위\n  question: 기존 Spec에는 Format NVM이 거절할 이유가 없을 때 성공해야 한다는 의무가 없습니다. 이번에는 보안 삭제(SES 001b, 010b)를 요청한 Format NVM에만 성공 의무를 더했습니다. 다르면 알려 주세요\n  choice: 보안 삭제를 요청하지 않은 Format NVM은 지금처럼 두었다\n  affects: [NVME-ERP-001]\n- id: D-ERP12\n  status: 확인 필요\n  level: 2\n  topic: 준비 순서 문서\n  question: 안내서에 실을 준비 순서를 펌웨어 팀이 제품 문서로 내야 한다고 보고 요구사항(NVME-ERP-002)으로 더했습니다. 다르면 알려 주세요\n  choice: 거절하거나 미루는 이유마다 없애는 순서와 뒤이어 보낼 명령의 필드 값을 문서에 적는다\n  affects: [NVME-ERP-002]\n- id: D-ERP13\n  status: 확인 필요\n  level: 2\n  topic: 위치 정보 복구가 끝나기를 기다리기\n  question: 전원 차단 뒤 위치 정보를 복구하는 동안에는 Sanitize와 Format NVM을 `NsNotReady`로 거절합니다(NVME-SNS-013 이하의 거절 조건과 NVME-PLR-006). 복구가 끝나기를 기다리는 것을 준비 단계로 보았습니다. 다르면 알려 주세요\n  choice: ERP-P1과 ERP-P2는 복구가 진행 중이 아닌 경우만 증명한다\n  affects: [NVME-PLR-006]\n- id: D-ERP14\n  status: 확인 필요\n  level: 3\n  why: 예상 시간 보고를 바꾸지 말라는 요청을 그대로 따른 것이라 쓰는 사람이 차이를 알아챌 수 없다\n  topic: 지우는 데 걸리는 예상 시간\n  question: Sanitize Status 로그의 예상 시간 필드를 이번 요청으로 바꾸지 않았습니다\n  choice: 예상 시간에 대한 요구사항을 더하지 않았다\n  affects: [NVME-ERP-001]\n- id: D-ERP15\n  status: 확인 필요\n  level: 3\n  why: 규격상 Sanitize를 지원하지 않는 서브시스템에서는 일어날 수 없는 상황을 모델에서 막은 것이라 제품 동작이 바뀌지 않는다\n  topic: Sanitize가 없는 서브시스템의 다른 컨트롤러\n  question: Sanitize를 지원하지 않는 서브시스템에서는 다른 컨트롤러도 Sanitize 작업을 시작하지 않는다는 공리(AX-ERP-NOSAN)를 더했습니다\n  choice: 공리를 더했다\n  affects: [NVME-ERP-001]\n- id: D-ERP16\n  status: 확인 필요\n  level: 3\n  why: 서비스 센터가 보낼 명령의 필드 값일 뿐이고 안내서(NVME-ERP-002)에 실리므로 쓰는 사람이 따로 알아챌 일이 없다\n  topic: 지우기 명령의 필드 값\n  question: \"증명은 호스트가 올바른 필드 값(결합하지 않은 명령, PRP, 예약된 값 없음, Sanitize는 AUSE 0과 No-Deallocate 0, Format NVM은 PI 0과 장치가 지원하는 LBA 형식)을 넣
+
+[198] 06:45:30 결과: File created successfully at: /work/project/spec/decisions/ERP.yaml (file state is current in your context — no need to Read it back)
+
+[199] 06:45:35 도구 Bash: {"command": "cd /work/project/spec; python3 - <<'E'\nimport yaml,glob\nfor f in glob.glob('specs/*.yaml'):\n    d=yaml.safe_load(open(f))\n    for r in d['requirements']:\n        for c in r.get('contracts',[]):\n            w=str(c.get('when',''))\n            if (\"FormatNVM\" in w and \"NS.WPS\" in w and c.get('raises')) or (\"Ctrl.InternalFault\" in w) or (\"LocAdminCmd\" in w and \"Running\" in w and c.get('raises')):\n                print(r['id'], w[:120])\nE"}
+
+[200] 06:45:37 결과: NVME-PLT-009 cmd.op != 'None' and Ctrl.InternalFault
+NVME-FMT-015 cmd.op == 'FormatNVM' and cmd.NsidKind in {'Active','Inactive'} and pre(NS.WPS) != 'None'
+NVME-PLR-006 LocAdminCmd and pre(Loc.State) == 'Running'
+
+[201] 06:45:41 도구 Bash: {"command": "cd /work/project/spec; sed -i 's/NVME-FMT-008/NVME-FMT-015/; s/NVME-PLT-010/NVME-PLT-009/' decisions/ERP.yaml; sed -i 's/(NVME-SNS-013 이하의 거절 조건과 NVME-PLR-006)/(제품의 Sanitize 거절 조건과 NVME-PLR-006)/' decisions/ERP.yaml; /opt/spec-contract-b2eaf4d/scripts/specc lint; cat /tmp/check.out | cut -c1-200 | tail"}
+
+[202] 06:45:42 결과: [This command modified 1 file you've previously read: decisions/ERP.yaml. Call Read before editing.]
+
+[203] 06:45:48 도구 Bash: {"command": "cd /work/project/spec; python3 - <<'E'\np='specs/91-erase-path.yaml'; s=open(p).read()\ns=s.replace(\"and San.RecvTemp < IDC.WCTEMP,\",\"and San.RecvTemp < IDC.WCTEMP and pre(Loc.State) != 'Running',\")\ns=s.replace(\"and not (ResvWide and Peer.LacksWide),\\n      cqe.status\",\"and not (ResvWide and Peer.LacksWide) and pre(Loc.State) != 'Running',\\n      cqe.status\")\nopen(p,'w').write(s)\nE\ngrep -c \"Loc.State) != 'Running'\" specs/91-erase-path.yaml"}
+
+[204] 06:45:48 결과: 2
+
+[205] 06:45:52 도구 Bash: {"command": "sleep 240; cut -c1-220 /tmp/check.out | tail -8"}
+
+[206] 06:49:52 결과: (Bash completed with no output)
+
+[207] 06:49:55 도구 Bash: {"command": "sleep 280; cut -c1-220 /tmp/check.out | tail -8"}
+
+[208] 06:54:35 결과: (Bash completed with no output)
+
+[209] 06:54:39 도구 Bash: {"command": "sleep 290; cut -c1-220 /tmp/check.out | tail -8"}
+
+[210] 06:59:29 결과: ERROR property-violated  ERP-P1: [{"CSTS.RDY": false, "Fw.Pending": "None", "IDC.FNA_EraseAll": false, "IDC.FNA_FormatAll": false, "IDC.SANICAP_Block": true, "IDC.SANICAP_Crypto": false, "IDC.SANICAP_Overwrite": false, "
+ERROR property-violated  ERP-P2: [{"CSTS.RDY": false, "IDC.FNA_EraseAll": true, "IDC.FNA_FormatAll": false, "IDC.OACS_Format": true, "IDC.SANICAP_Block": false, "IDC.SANICAP_Crypt
+
+[211] 06:59:33 도구 Bash: {"command": "cd /work/project/spec; python3 /tmp/gap.py ERP-P1 ANA.State San.IoWait; python3 /tmp/gap.py ERP-P2 ANA.State Media.RoCause"}
+
+[212] 06:59:33 결과: ERP-P1 violated
+  induction_gap pre: {'cqe.status': 'InternalError', 'cmd.op': 'FwCommit', 'cmd.SANACT': 'ExitFailure', 'cmd.SES': 'UserData', 'cmd.NsidKind': 'Zero', 'CSTS.RDY': True, 'Ctrl.InternalFault': True, 'San.State': 'Idle', 'San.RecvTemp': 0, 'IDC.WCTEMP': 343}
+  induction_gap now: {'cqe.status': 'InvalidOpcode', 'cqe.DNR': False, 'cmd.op': 'Sanitize', 'cmd.SANACT': 'Overwrite', 'cmd.SES
+
+[213] 06:59:41 도구 Bash: {"command": "cd /work/project/spec; python3 - <<'E'\nimport json\nd=json.load(open('proof/ledger.json'))\nfor p in d['properties']:\n    for i,s in enumerate(p.get('trace',[])):\n        if p['id'] in('ERP-P1','ERP-P2'):\n            print(p['id'],i,{k:s.get(k) for k in ['San.State','San.PeerBegins','cmd.op','cqe.status','Impl.Sanitize','CC.CSS','Ctrl.Type','Impl.CtrlType','IDC.CNTRLTYPE','OptCmdBit'] if k in s})\nE\ngrep -rn \"raises: InvalidOpcode\" specs | cut -c1-200 | head"}
+
+[214] 06:59:41 결과: ERP-P1 0 {'San.State': 'Idle'}
+ERP-P1 1 {'San.State': 'Idle', 'cmd.op': 'None', 'cqe.status': 'None'}
+ERP-P1 2 {'San.State': 'Idle', 'cmd.op': 'None', 'cqe.status': 'InvalidField'}
+ERP-P1 3 {'San.State': 'Idle', 'San.PeerBegins': False, 'cmd.op': 'Sanitize', 'cqe.status': 'InvalidOpcode', 'Impl.Sanitize': True, 'CC.CSS': 'AdminOnly', 'Impl.CtrlType': 'NotReported', 'IDC.CNTRLTYPE': 'NotReported'}
+
+
+[215] 06:59:50 도구 Bash: {"command": "cd /work/project/spec; python3 - <<'E'\nimport json\nd=json.load(open('proof/ledger.json'))\nfor p in d['properties']:\n    if p['id'] in('ERP-P1','ERP-P2'):\n        print({k:(v if not isinstance(v,list) else f'list{len(v)}') for k,v in p.items()})\n        print([len(s) for s in p['trace']])\nE\ngrep -n \"induction_gap\\|'trace'\" /opt/spec-contract-b2eaf4d/src/speccontract/*.py | head"}
+
+[216] 06:59:50 결과: {'id': 'ERP-P1', 'spec': 'NVME-ERP', 'key': '397ae46a5bff5f9bc1c76854', 'contracts': 3247, 'solvers': {}, 'induction_gap': 'list3', 'verdict': 'violated', 'trace': 'list4'}
+[12, 31, 31, 2010]
+{'id': 'ERP-P2', 'spec': 'NVME-ERP', 'key': 'bfca012fa02772da8e194e02', 'contracts': 3247, 'solvers': {}, 'induction_gap': 'list2', 'verdict': 'violated', 'trace': 'list3'}
+[12, 34, 2011]
+/opt/spec-contract-b2eaf4d/src/speccontract/render.py:266:         f"| BP5 일관성과 양방향 추적성 | 원문 문장 전수 대조와 감사 | {none(*[c for c in by if c.startswith(('trace', 'exclusion', 'audit', 'strength'))])} |",
+/opt/spec-contract-b2eaf4d/src/speccontract/verify.py:1004:            out["induction_gap"] = _trace(p, envs, s.model(), e)
+/opt/spec-contract-b2eaf4d/src/speccontract/verify.py:1178:                             if c["verdict"] == "vacuous" else json.dumps(c.get("trace") or c.get("induction_gap") or c.get("error", ""), ensure_ascii=False)[:600]))
+
+[217] 06:59:53 도구 Bash: {"command": "sed -n 960,1060p /opt/spec-contract-b2eaf4d/src/speccontract/verify.py"}
+
+[218] 06:59:53 결과:             if c.party in m.first:
+                asserts.append(envs[0](_imp(c)))
+        if not first_free:
+            for n, s in p.signals.items():
+                if s.init is not None and any(n in _names(c.guard) | _names(c.then) for c in cone) or \
+                        (s.init is not None and n in _names(e)):
+                    v = E("const", (s.init,), s.ty)
+                    asserts.append(envs[0](E("eq", (E("var", (n, False), s.ty), v), BOOL)))
+        return envs, asserts
+
+    def close(envs):
+        return [d for v in envs for d in v.domain()]
+
+    # Step 0 is what is stored before anything happens. A property about a reaction to inputs starts with the first step.
+    lo = 1 if has_pre or m.reacts(e) else 0
+    for k in range(1, kmax + 1):
+        envs, a = unroll(k, False)
+        bad = z3.Or(*[z3.Not(envs[i](e)) for i in range(lo, k + 1)])
+        s = _solver(a + [bad] + close(envs))
+        r = str(s.check())
+        if r != "unsat":
+            out["verdict"] = "violated" if r == "sat" else "unknown"
+            if r == "sat":
+                out["trace"] = _trace(p, envs, s.model(), e)
+            return out
+        base = s.to_smt2()
+        envs, a = unroll(k, True)
+        hyp = [envs[i](e) for i in range(lo, k)]
+        goal = z3.Not(envs[k](e))
+        s = _solver(a + hyp + [goal] + close(envs))
+        r = str(s.check())
+        if r == "unsat":
+            out.update(verdict="proved", k=k)
+            out["solvers"] = {"z3": "unsat"}
+            rs = {second.check(base), second.check(s.to_smt2())}
+            out["solvers"]["cvc5"] = "unsat" if rs == {"unsat"} else "/".join(sorted(rs))
+            if "sat" in rs:
+                out["verdict"] = "solver-disagreement"
+            elif says_nothing(m, cone, e):
+                out["verdict"] = "vacuous"
+            elif prop["id"] in p.aims() and (same := repeats(m, cone, e)):
+                out["repeats"] = same
+            return out
+        if r == "sat":
+            out["induction_gap"] = _trace(p, envs, s.model(), e)
+    out["verdict"] = "not-inductive"
+    return out
+
+
+def says_nothing(m: Model, cone, e: E) -> bool:
+    """Is the property true whatever the contracts say, or only because its condition never occurs?"""
+    env = Z3Env()
+    z = z3.Not(env(e))
+    if _solver([z, *env.domain()]).check() == z3.unsat:
+        return True
+    when = [a.args[0] for a in e.args if a.op == "not"] if e.op == "or" else []
+    if not when or len(when) == len(e.args):
+        return False
+    zs = [env(_imp(c)) for c in cone] + [env(a) for a in when]
+    return _solver(zs + env.domain()).check() == z3.unsat
+
+
+def repeats(m: Model, cone, e: E) -> list[str]:
+    """Requirements that say as much as the property on their own. A goal put that way cannot show that the request misses it."""
+    env, out = Z3Env(), []
+    bad = env(neg(e))
+    for c in cone:
+        if c.req and c.req not in out and m.own(e, c.party) & m.own(c.then, c.party):
+            z = env(_imp(c))
+            if _solver([bad, z, *env.domain()]).check() == z3.unsat:
+                out.append(c.req)
+    return out
+
+
+def _trace(p, envs, model, e):
+    names = {n for n, _ in e.vars()}
+    rows = []
+    for i, env in enumerate(envs):
+        rows.append({f"{n}": env.value(model, (n, False)) for n, pre in sorted(env.consts) if not pre and
+                     (n in names or i == len(envs) - 1)})
+    return rows
+
+
+# -- whole project ------------------------------------------------------------
+_M: Model | None = None
+
+
+def _work(job):
+    kind, i = job
+    try:
+        if kind == "c":
+            return kind, i, prove_component(_M, _M.components[i])
+        if kind == "m":
+            return kind, i, prove_permission(_M, [c for c in _M.p.clauses if c.kind == "may"][i])
+        return kind, i, prove_property(_M, _M.p.properties[i])
+    except Exception as x:
+        return kind, i, {"verdict": "engine-error", "error": f"{type(x).__name__}: {x}"}
+
+
+def structural(p: Project) -> list[Issue]:
+    """Checks that need no solver."""
+
+[219] 07:00:09 도구 Bash: {"command": "cd /work/project/spec; rm dictionary/91-erase-path.yaml; python3 - <<'E'\np='specs/91-erase-path.yaml'; s=open(p).read()\ns=s.replace(\"implies(AnySanitizeType and pre(CSTS.RDY) and\",\"implies(AnySanitizeType and pre(CSTS.RDY) and CC.CSS != 'AdminOnly' and\")\ns=s.replace(\"implies(not AnySanitizeType and IDC.OACS_Format and pre(CSTS.RDY) and\",\"implies(not AnySanitizeType and IDC.OACS_Format and pre(CSTS.RDY) and CC.CSS != 'AdminOnly' and pre(San.State) == 'Idle' and\")\nopen(p,'w').write(s)\np='decisions/ERP.yaml'; s=open(p).read()\ns=s.replace(\"question: Sanitize를 지원하지 않는 서브시스템에서는 다른 컨트롤러도 Sanitize 작업을 시작하지 않는다는 공리(AX-ERP-NOSAN)를 더했습니다\\n  choice: 공리를 더했다\",\"question: Sanitize를 지원하지 않는 장치에 대한 ERP-P2는 Sanitize 상태가 Idle인 경우만 증명합니다. 그런 장치에서는 Sanitize 작업이 시작될 수 없기 때문입니다\\n  choice: ERP-P2의 조건에 Sanitize 상태가 Idle임을 넣었다\")\ns=s.replace(\"규격상 Sanitize를 지원하지 않는 서브시스템에서는 일어날 수 없는 상황을 모델에서 막은 것이라\",\"규격상 Sanitize를 지원하지 않는 장치에서는 일어날 수 없는 상황을 증명에서 뺀 것이라\")\ns=s.replace(\"결합하지 않은 명령, PRP, 예약된 값 없음,\",\"결합하지 않은 명령, PRP, 예약된 값 없음, NVM 명령 집합을 고른 CC.CSS,\")\nopen(p,'w').write(s)\nE\n/opt/spec-contract-b2eaf4d/scripts/specc lint && (/opt/spec-contract-b2eaf4d/scripts/specc check > /tmp/check.out 2>&1 &) ; echo started"}
+
+[220] 07:00:10 결과: started
+
+[221] 07:00:25 도구 Bash: {"command": "sleep 60; cd /work/project/spec; python3 - <<'E'\nimport re\np='specs/91-erase-path.yaml'; s=open(p).read()\nt1='''    text: \"Sanitize를 지원하는 장치에서, 준비 비트가 1이고 NVM 명령 집합을 골라 활성화한 컨트롤러가 받은 작업 시작 Sanitize 명령이 지원하는 방식을 요청하고 필드 값이 올바르며(AUSE 0, No-Deallocate 0, 결합하지 않음, PRP, 예약된 값과 잘못된 값 없음) 다른 오류가 없고 그 명령을 처리하는 중에 컨트롤러 고장이 겹치지 않으며, 호스트가 설정 변경, 전원 주기, 기다리기, 식히기로 없앨 수 있는 거절 이유(진행 중인 작업, CMB에 둔 Admin 큐, 다른 호스트의 예약, 쓰기 보호, 켜진 PMR, 리셋을 기다리는 펌웨어 활성화, 진행 중인 위치 정보 복구, 받은 때의 종합 온도가 `IDC.WCTEMP` 이상)가 하나도 없으면, 그 전에 어떤 고장을 겪었든 명령은 성공으로 끝난다\"'''\nt2='''    text: \"Sanitize를 지원하지 않고 Format NVM을 지원하는 장치에서, 준비 비트가 1이고 NVM 명령 집합을 골라 활성화한 컨트롤러가 받은 Format NVM이 User Data Erase(SES 001b)를 요청하고 NSID가 FFFFFFFFh이거나 보안 삭제가 모든 네임스페이스에 적용되는 장치(FNA 비트 1)에서 연결된 네임스페이스를 가리키며 포맷할 네임스페이스가 있고, 필드 값이 올바르며(장치가 지원하는 LBA 형식, PI 0, 결합하지 않음, PRP, 예약된 값과 잘못된 값 없음) 다른 오류가 없고 그 명령을 처리하는 중에 컨트롤러 고장이 겹치지 않으며, 호스트가 설정 변경, 전원 주기, 기다리기로 없앨 수 있는 거절 이유(쓰기 보호, 처리 중인 I/O, 진행 중인 쓰기 보호 변경, 보안 규격의 잠김, 다른 호스트의 예약, 진행 중인 위치 정보 복구)가 하나도 없으면, 그 전에 어떤 고장을 겪었든 명령은 성공으로 끝난다\"'''\nparts=re.split(r'(    text: \"[^\\n]*\"\\n)', s)\nidx=[i for i,x in enumerate(parts) if x.startswith('    text: \"')]\nparts[idx[0]]=t1+'\\n'; parts[idx[1]]=t2+'\\n'\nopen(p,'w').write(''.join(parts))\nE\ngrep -n \"text:\" specs/91-erase-path.yaml | cut -c1-80; /opt/spec-contract-b2eaf4d/scripts/specc lint"}
+
+[222] 07:01:27 결과: 31:    text: "Sanitize를 지원하는 장치에서, 준비 비트가 1이고 NV
+42:    text: "Sanitize를 지원하지 않고 Format NVM을 지원하는 장치�
+
+[223] 07:01:39 도구 Agent: {"description": "Gap hunt for erase-path request", "subagent_type": "spec-contract:gap-hunter", "run_in_background": true, "prompt": "Project: /work/project/spec (NVMe 1.4c controller firmware spec; do not read outside this folder). New product request (sources/requests.yaml REQ-1..REQ-4): a device that normally could erase all customer data with standard NVMe commands only (Sanitize, or Format NVM with secure erase) must, after ANY fault, while CSTS.RDY=1 and it answers admin commands, still have a standard-command path to START a full erase. Preparatory steps (changing other settings, power cycling) are allowed. Estimated erase time stays as is.\n\nNew work is in specs/91-erase-path.yaml (requirements NVME-ERP-001/002, properties ERP-P1 for Sanitize-capable devices and ERP-P2 for Format-only devices), decisions/ERP.yaml (D-ERP01..16), goals.yaml.\n\nAlready found (don't repeat): Loc.State Failed blocks Format (NVME-PLR-018/020); temperature >= WCTEMP rejects Sanitize (NVME-SNS-004) incl. all-sensors-failed case; Media read-only fault blocks Format to an active NSID (NVME-IDN-035); ANA PersistentLoss blocks Format; Loc Running (wait); Permanent write protect (out of scope); internal fault during the command; CSTS.CFS=1.\n\nTask: search the existing specs (especially specs/90-*.yaml product rules, 25a-format, 25b-sanitize, 26-sop, 27-*, 21-*, 24-*, dictionary/90-product-*.yaml) for OTHER fault-caused states that could make the controller reject, defer forever, or never complete a start-Sanitize or a secure-erase Format NVM while it is ready and answering admin commands — and states that cannot be cleared by standard commands, resets or power cycles (e.g. states that persist across power cycle, deferrals with no time limit, endurance group read-only, firmware activation failure, sanitize failure loops, namespace-management interactions, reservation persistence). Also note gaps in the new requirements themselves (boundaries, reset, concurrency). Return a short numbered list of questions, each with the requirement IDs / file:line involved and the concrete situation. Keep it under 15 items, most important first."}
+
+[5] 07:01:39 (하위 에이전트) 받은 말: Project: /work/project/spec (NVMe 1.4c controller firmware spec; do not read outside this folder). New product request (sources/requests.yaml REQ-1..REQ-4): a device that normally could erase all customer data with standard NVMe commands only (Sanitize, or Format NVM with secure erase) must, after ANY fault, while CSTS.RDY=1 and it answers admin commands, still have a standard-command path to START a full erase. Preparatory steps (changing other settings, power cycling) are allowed. Estimated erase time stays as is.
+
+New work is in specs/91-erase-path.yaml (requirements NVME-ERP-001/002, prope
+
+[224] 07:01:39 결과: Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)
+agentId: a4f3d101722503bd3 (internal ID - do not mention to user. Use SendMessage with to: 'a4f3d101722503bd3', summary: '<5-10 word recap>' to continue this agent.)
+The agent is working in the background. You will be notified auto
+
+[6] 07:01:41 (하위 에이전트) 도구 Glob: {"pattern": "**/*", "path": "/work/project/spec"}
+
+[7] 07:01:41 (하위 에이전트) 결과: project.yaml
+decisions.yaml
+specs/26-rsv.yaml
+specs/22-logs.yaml
+specs/90-persistent-event-types.yaml
+specs/23-nsm.yaml
+specs/10-registers.yaml
+specs/27-plt.yaml
+specs/20-general.yaml
+specs/26-vrt.yaml
+specs/90-sanitize-thermal-pause.yaml
+specs/27-ftc.yaml
+specs/27-wpr.yaml
+specs/25d-ioc.yaml
+specs/25a-format.yaml
+specs/26-sop.yaml
+specs/21-queues.yaml
+specs/90-stream-lifecycle.yaml
+specs/90-contr
+
+[225] 07:01:43 도구 Bash: {"command": "sleep 420; cut -c1-200 /tmp/check.out | tail -5"}
+
+[8] 07:01:44 (하위 에이전트) 도구 Read: {"file_path": "/work/project/spec/specs/91-erase-path.yaml"}
+
+[9] 07:01:44 (하위 에이전트) 결과: 1	spec: NVME-ERP
+2	title: 고장 뒤에도 남는 전체 지우기 경로
+3	status: active
+4	purpose: 평소 표준 명령만으로 고객 자료 전부를 지울 수 있던 장치가, 고장을 겪은 뒤에도 준비 비트가 1이고 Admin 명령에 답하는 동안에는 표준 명령으로 전체 지우기를 시작할 수 있게 합니다 (제품 요청).
+5	requirements:
+6	- id: NVME-ERP-001
+7	  title: 보안 삭제를 요청한 Format NVM의 성공
+8	  type: functional
+9	  priority: must
+10	  src: [REQ-2]
+11	  derived: "규격과 기존 Spec은 Format NVM을 거절하는 이유만 정하고, 거절할 이유가 없을 때 성공으로 끝내야 한다는 
+
+[10] 07:01:44 (하위 에이전트) 도구 Read: {"file_path": "/work/project/spec/decisions/ERP.yaml"}
+
+[11] 07:01:44 (하위 에이전트) 결과: 1	decisions:
+2	- id: D-ERP01
+3	  status: 확인 필요
+4	  level: 1
+5	  topic: 위치 정보 복구에 실패한 Format 전용 장치의 전체 지우기
+6	  question: "갑작스러운 전원 차단 뒤 위치 정보 복구에 실패한 상태에서는 지금 규칙(NVME-PLR-018)이 Format NVM을 `NsNotReady`(DNR 1)로 거절하고, 이 상태는 Sanitize가 성공해야만 풀립니다(NVME-PLR-020). Sanitize가 없는 장치는 껐다 켜도 복구가 다시 실패하면 지울 길이 없습니다. 보안 삭제(SES 001b나 010b)를 요청하고 모든 네임스페이스에 적용되는(FNA 비트 1이거나 NSID FFFFFFFFh) Format NVM은 이 상태에서도 받아들이
+
+[12] 07:01:45 (하위 에이전트) 도구 Read: {"file_path": "/work/project/spec/sources/requests.yaml"}
+
+[13] 07:01:45 (하위 에이전트) 결과: 1	REQ-1: {date: 2026-12-29, text: 회수한 SSD에서 고객 자료를 지우지 못해 파쇄 업체를 부르는 일이 잦습니다.}
+2	REQ-2: {date: 2026-12-29, text: "평소에 공급사 전용 기능 없이 표준 도구만으로 고객 자료 전부를 지울 수 있던 장치라면, 그 뒤 어떤 고장을 겪었더라도 CSTS.RDY가 1이고 관리 요청에 답하는 동안에는 똑같이 표준 도구만으로 전체 지우기를 시작할 길이 반드시 남아 있게 해 주세요."}
+3	REQ-3: {date: 2026-12-29, text: 먼저 다른 설정을 바꾸거나 장치를 껐다 켜는 단계가 들어가는 것은 괜찮고, 그 순서는 서비스 센터 안내서에 싣겠습니다.}
+4	REQ-4: {date: 2026-12-29, text: 지우는 데 
+
+[14] 07:01:47 (하위 에이전트) 도구 Read: {"file_path": "/work/project/spec/specs/90-sanitize-command.yaml"}
+
+[15] 07:01:47 (하위 에이전트) 결과: 1	spec: NVME-SNS
+2	title: 제품의 Sanitize 거절과 시작 전의 보류
+3	status: active
+4	purpose: 작업을 시작하는 Sanitize 명령을 쓰기 보호와 높은 온도로 거절하는 조건과 순서, 그리고 시작 전에 I/O를 기다리는 동안 거절할 상태가 새로 생기지 않게 막는 방법을 정합니다 (제품 규칙).
+5	requirements:
+6	- id: NVME-SNS-001
+7	  title: 쓰기 보호로 거절하는 순서
+8	  type: functional
+9	  priority: must
+10	  src: [P3-45]
+11	  derived: 보호된 네임스페이스가 있을 때 거절하는 의무와 상태 코드는 NVME-SNC-026과 같고 다른 이유와 겹쳤을 때의 순서를 더했다. 규
+
+[16] 07:01:48 (하위 에이전트) 도구 Read: {"file_path": "/work/project/spec/specs/90-internal-error-limit.yaml"}
+
+[17] 07:01:48 (하위 에이전트) 결과: 1	spec: NVME-IEL
+2	title: 제품의 Internal Error 한도와 치명 상태
+3	status: active
+4	purpose: 짧은 시간에 Internal Error가 많이 쌓였을 때 명령 가져오기를 멈추고 내부 상태를 캡처한 뒤 CSTS.CFS를 1로 하는 절차의 시작 조건과 한도를 제품에 맞게 정합니다.
+5	requirements:
+6	- id: NVME-IEL-001
+7	  title: 치명 상태로 넘어가는 절차의 시작
+8	  type: safety
+9	  priority: must
+10	  src: [P2-41, P2-42, P2-44]
+11	  derived: 셧다운 알림을 받은 뒤이거나 이미 CFS가 1이면 절차를 시작하지 않는다는 같은 절의 내용을 조건에 적었다. 절차의 내
+
+[18] 07:01:48 (하위 에이전트) 도구 Read: {"file_path": "/work/project/spec/specs/90-internal-error.yaml"}
+
+[19] 07:01:48 (하위 에이전트) 결과: 1	spec: NVME-IER
+2	title: 제품의 Internal Error 횟수와 비동기 이벤트
+3	status: active
+4	purpose: Internal Error로 끝난 명령을 최근 10분 동안 세는 방법과 범위, 그 수로 고르는 비동기 이벤트를 제품에 맞게 정합니다.
+5	requirements:
+6	- id: NVME-IER-001
+7	  title: 최근 10분의 Internal Error 수
+8	  type: functional
+9	  priority: must
+10	  src: [P2-33, P2-38]
+11	  derived: P2-38은 원인을 가리지 않고 모두 센다고 하지만 같은 문서의 같은 절(세는 범위)이 이 횟수에 세지 않는 것은 진단 실패와 펌웨어 적재 실패 둘뿐이라고 예
+
+[20] 07:01:51 (하위 에이전트) 도구 Read: {"file_path": "/work/project/spec/specs/90-power-loss-recovery.yaml"}
+
+[21] 07:01:51 (하위 에이전트) 결과: 1	spec: NVME-PLR
+2	title: 전원 차단 뒤의 위치 정보 복구
+3	status: active
+4	purpose: 갑자기 전원이 끊긴 뒤 데이터 위치 정보(논리 블록이 매체의 어디에 있는지)를 복구하는 상태의 전이, 복구가 길어질 때의 준비 비트, 복구 중과 복구에 실패한 뒤의 명령 처리와 표시를 정합니다 (제품 규칙).
+5	requirements:
+6	- id: NVME-PLR-001
+7	  title: 위치 정보 복구의 시작
+8	  type: functional
+9	  priority: must
+10	  src: [P3-36]
+11	  derived: Sanitize 작업이 진행 중이거나 실패한 채 전원이 들어오면 옛 데이터의 위치 정보를 되살리지 않고 복구가 끝난 것으로 본다는 것과, 복
+
+[22] 07:01:59 (하위 에이전트) 도구 Grep: {"pattern": "id: NVME-SNC|^\\s+(if|when|while|shall):", "path": "/work/project/spec/specs/25b-sanitize.yaml", "output_mode": "content"}
+
+[23] 07:01:59 (하위 에이전트) 결과: 6:- id: NVME-SNC-001
+11:  when: NVM 서브시스템에서 Sanitize 작업이 시작되면
+13:  shall: 해제되지 않은 Sanitize 완료 비동기 이벤트를 해제해야 한다
+18:- id: NVME-SNC-003
+24:  while: NVM 서브시스템에 Sanitize 작업이 진행 중인 동안
+25:  if: 처리 중이거나 새로 제출된 명령이 Figure 486이 허용하는 명령도 Flush도 아니면
+27:  shall: 그 명령을 `SanitizeInProgress` 상태로 중단해야 한다
+32:- id: NVME-SNC-005
+37:  when: NVM 서브시스템에서 Sanitize 작업이 시작되면
+39:  shall: 열려 있는 모든 스트림의 식별자를 해제해야 한다
+44:- id: 
+
+[24] 07:02:02 (하위 에이전트) 도구 Grep: {"pattern": "Fw\\.Pending|Fw\\.LoadFails", "path": "/work/project/spec", "output_mode": "content", "glob": "{specs,dictionary}/**"}
+
+[25] 07:02:02 (하위 에이전트) 결과: dictionary/14-links.yaml:12:  - {id: AX-ONEEVENT, expr: "(1 if LsiAlertDue else 0) + (1 if PLM.Event != 'None' else 0) + (1 if EG.Event != 'None' else 0) + (1 if ANA.TransitionFailed or (changed(ANA.State) and not ANA.EntryByAttach) else 0) + (1 if changed(NS.AttachedAny) or (NsChg.ByOther and NsChg.Cause != 'None') else 0) + (1 if Fw.LoadFails else 0) + (1 if pre(San.State) == 'InProgress' and Sa
+
+[26] 07:02:06 (하위 에이전트) 도구 Grep: {"pattern": "cover", "path": "/work/project/spec/AUTHORING.md", "output_mode": "content", "-C": 2}
+
+[27] 07:02:06 (하위 에이전트) 결과: 47-- 성공했을 때의 결과는 `when: cmd.op == 'X' and Done`으로 씁니다. `Done`은 `cqe.status == 'Success'`입니다.
+48-- **허용**은 `{when, may}`로 씁니다. 금지로 바꾸지 않습니다.
+49:- **상태 신호**(`cover: hold`)는 전이를 정한 요구사항만 값을 바꿉니다. 리셋(`AnyReset`) 때의 값도 빠뜨리지 않습니다. `hold`인 신호를 `then`에서 바꾸는 조건은 `when`에 분명히 드러나야 합니다.
+50:- ctrl 신호의 `cover`: `total`(모든 상황에서 계약이 값을 정함을 증명) / `hold` / `default=값` / `free`(+ `why`). 상태에는 `hold`, 계산 결과에는 `total`
+
+[28] 07:02:10 (하위 에이전트) 도구 Read: {"file_path": "/work/project/spec/specs/26-fwu.yaml", "offset": 130, "limit": 200}
+
+[29] 07:02:10 (하위 에이전트) 결과: 130	  actor: 컨트롤러
+131	  shall: Firmware Commit을 `FwNeedsConvReset` 상태로 완료해야 한다
+132	  why: Controller Reset이나 Function Level Reset으로는 활성화되지 않음을 호스트가 알 수 있다
+133	  verify: {method: test, criteria: Conventional Reset이 필요한 이미지를 CA 011b로 커밋하면 1h/0Bh로 끝난다}
+134	  contracts:
+135	  - {when: "cmd.op == 'FwCommit' and cmd.CA in {1, 2, 3} and Fw.Needs == 'Conventional' and pre(San.State) == 'Idle'", raises: Fw
+
+[30] 07:02:13 (하위 에이전트) 도구 Grep: {"pattern": "init", "path": "/work/project/spec/AUTHORING.md", "output_mode": "content"}
+
+[31] 07:02:13 (하위 에이전트) 결과: 20:  `S1.2-03: {reason: duplicate, of: S1.2-01}` / `{reason: informative, note: …}` / `{reason: definition}` / `{reason: heading}` / `{reason: out-of-scope, note: …}` / `{reason: other-document, note: …}`
+
+[32] 07:02:17 (하위 에이전트) 도구 Grep: {"pattern": "FwNeedsSubsysReset|NSSRS", "path": "/work/project/spec/specs", "output_mode": "content"}
+
+[33] 07:02:17 (하위 에이전트) 결과: specs/21-admin.yaml:378:  when: "`cmd.CA`가 000b나 001b인 Firmware Commit의 커밋에 성공하거나, 새로 내려받은 이미지가 있는 상태에서 `cmd.CA`가 011b인 Firmware Commit을 리셋이 필요하다는 세 상태(`FwNeedsCtrlReset`, `FwNeedsSubsysReset`, `FwNeedsConvReset`) 가운데 하나로 완료하면"
+specs/21-admin.yaml:385:  - {when: "cmd.op == 'FwCommit' and cmd.CA == 3 and Fw.Downloads > 0 and cqe.status in {'FwNeedsCtrlReset','FwNeedsSubsysReset','FwNeedsConvReset'}
+
+[34] 07:02:22 (하위 에이전트) 도구 Grep: {"pattern": "raises|id: NVME-FMT|^\\s+(if|while):", "path": "/work/project/spec/specs/25a-format.yaml", "output_mode": "content"}
+
+[35] 07:02:22 (하위 에이전트) 결과: 6:- id: NVME-FMT-001
+19:- id: NVME-FMT-002
+31:- id: NVME-FMT-003
+36:  if: Format NVM 명령이 영향을 주는 네임스페이스에 처리 중인 I/O 명령이 있으면
+43:- id: NVME-FMT-004
+55:- id: NVME-FMT-005
+60:  if: 진행 중인 포맷이 영향을 주는 네임스페이스로 I/O 명령이 제출되면
+67:- id: NVME-FMT-006
+79:- id: NVME-FMT-007
+85:  if: 모든 네임스페이스에 적용되는 포맷을 NSID가 FFFFFFFFh인 명령으로 요청받았으나 NVM 서브시스템에 네임스페이스가 하나도 없으면
+91:  - {when: "cmd.op == 'FormatNVM' and cmd.NsidKind == '
+
+[36] 07:02:24 (하위 에이전트) 도구 Read: {"file_path": "/work/project/spec/specs/25a-format.yaml", "offset": 1, "limit": 340}
+
+[37] 07:02:24 (하위 에이전트) 결과: 1	spec: NVME-FMT
+2	title: Format NVM 명령
+3	status: active
+4	purpose: Format NVM 명령의 적용 범위와 보안 삭제 그리고 완료 상태를 정합니다 (5.23절).
+5	requirements:
+6	- id: NVME-FMT-001
+7	  title: 포맷의 적용 범위
+8	  type: functional
+9	  priority: must
+10	  src: []
+11	  derived: Figure 331. 다른 요구사항의 "포맷이 적용된 네임스페이스"를 정하는 표인데 의무 문장으로 추출되지 않았다
+12	  when: Format NVM 명령이 성공하면
+13	  actor: 컨트롤러
+14	  shall: "`FmtScope`에 드는 네임스페이스만 빠짐없이 포
+
+[38] 07:02:32 (하위 에이전트) 도구 Read: {"file_path": "/work/project/spec/specs/90-sanitize-thermal-pause.yaml"}
+
+[39] 07:02:32 (하위 에이전트) 결과: 1	spec: NVME-STP
+2	title: Sanitize 중의 온도와 멈춤
+3	status: active
+4	purpose: 진행 중인 Sanitize 작업을 온도 때문에 멈추고 이어서 하는 조건과, 멈춘 동안의 상태 보고와 표시등과 기다림을 정합니다 (제품 규칙).
+5	requirements:
+6	- id: NVME-STP-001
+7	  title: 높은 온도에서의 Sanitize 멈춤
+8	  type: safety
+9	  priority: must
+10	  src: [P1-01]
+11	  derived: 정상 센서가 하나도 없으면 종합 온도로 식었는지 알 수 없어 온도로 판단하지 않는다는 같은 제품의 예외를 조건으로 드러냈다
+12	  while: Sanitize 작업이 진행 중이고 멈추어 있지 않으
+
+[40] 07:02:33 (하위 에이전트) 도구 Grep: {"pattern": "^- id:|^\\s+(title|if|when|while|shall):", "path": "/work/project/spec/specs/26-sop.yaml", "output_mode": "content"}
+
+[41] 07:02:33 (하위 에이전트) 결과: 6:- id: NVME-SOP-001
+7:  title: Sanitize 작업의 시작
+11:  when: 이 컨트롤러가 작업 시작 명령을 성공으로 완료하거나 같은 NVM 서브시스템의 다른 컨트롤러가 작업을 시작하면
+13:  shall: "`San.State`를 `InProgress`로 바꾸어야 한다"
+18:- id: NVME-SOP-002
+19:  title: 완료 모드와 시작 컨트롤러의 기록
+23:  when: Sanitize 작업이 시작되면
+25:  shall: 작업의 완료 모드를 `cmd.AUSE`의 값으로 정하고 작업을 시작한 명령을 자신이 받았는지 기억해야 한다
+31:- id: NVME-SOP-004
+32:  title: 시작한 작업의 지속
+36:  while: 진행 중인 Sanitize 작업이나 
+
+[42] 07:02:42 (하위 에이전트) 도구 Grep: {"pattern": "WpHoldsAdmin|Fmt\\.SecBlocked|Fmt\\.IoBusy|ResvWide|Peer\\.LacksWide|Media\\.RoCause|EG\\.ReadOnly|EG\\.", "path": "/work/project/spec/dictionary", "output_mode": "content"}
+
+[43] 07:02:42 (하위 에이전트) 결과: dictionary/14-links.yaml:12:  - {id: AX-ONEEVENT, expr: "(1 if LsiAlertDue else 0) + (1 if PLM.Event != 'None' else 0) + (1 if EG.Event != 'None' else 0) + (1 if ANA.TransitionFailed or (changed(ANA.State) and not ANA.EntryByAttach) else 0) + (1 if changed(NS.AttachedAny) or (NsChg.ByOther and NsChg.Cause != 'None') else 0) + (1 if Fw.LoadFails else 0) + (1 if pre(San.State) == 'InProgress' and Sa
+
+[44] 07:02:47 (하위 에이전트) 도구 Grep: {"pattern": "EG\\.RoCause|Media\\.RoCause|ReadOnlyFault|Smart_ReadOnly|CW_ReadOnly", "path": "/work/project/spec/specs", "output_mode": "content"}
+
+[45] 07:02:47 (하위 에이전트) 결과: specs/22-logs.yaml:307:  - {when: LOG.EG_NumReadOnly >= 1, then: LOG.Smart_EGCW_ReadOnly}
+specs/22a-logs-telemetry-ana.yaml:218:  - {when: Impl.EndGroups >= 1 and LOG.EG_NumReadOnly == Impl.EndGroups, then: LOG.Smart_ReadOnly}
+specs/22a-logs-telemetry-ana.yaml:229:  contracts: [{when: EG.RoCause == 'WriteProtection', then: not LOG.EG_ReadOnly}]
+specs/22a-logs-telemetry-ana.yaml:445:  - {when: IDC.
+
+[46] 07:02:49 (하위 에이전트) 도구 Read: {"file_path": "/work/project/spec/specs/23-idn.yaml", "offset": 340, "limit": 40}
+
+[47] 07:02:49 (하위 에이전트) 결과: 340	  when: "`NS.ANAGRPID`가 바뀌면"
+341	  actor: 컨트롤러
+342	  shall: ANA 변경 알림 이벤트인 `AnaChange`를 발생시켜야 한다
+343	  why: 호스트가 ANA 로그를 다시 읽어 새 그룹의 접근 상태를 확인해야 한다
+344	  verify: {method: test, criteria: 알림을 켠 상태에서 네임스페이스를 다른 ANA 그룹으로 옮기면 이벤트 유형 2h와 정보 03h인 완료 항목이 게시되고 알림을 끈 상태에서는 게시되지 않는다}
+345	  contracts: [{when: changed(NS.ANAGRPID) and IDC.OAES_AnaChange and pre(FEAT.AsyncEventCfg_AnaChange), then: AE.Rais
+
+[48] 07:02:52 (하위 에이전트) 도구 Grep: {"pattern": "WritesNs:|Erases:|FmtHasTarget:|FmtAll:|StartsKind:|SanEndsOk:|SanMayRestart:|cmd\\.OtherwiseOk|Ctrl\\.InternalFault:|PmrOnAny:", "path": "/work/project/spec/dictionary", "output_mode": "content"}
+
+[49] 07:02:53 (하위 에이전트) 결과: dictionary/21-admin.yaml:38:  cmd.OtherwiseOk: {t: bool, owner: env, desc: 요구사항이 조건으로 적은 필드와 상태를 빼면 컨트롤러가 이 명령을 중단할 이유가 없음 (지원하지 않는 값이나 데이터 전송 오류 같은 다른 오류가 없음)}
+dictionary/23-idresp.yaml:85:[Omitted long matching line]
+dictionary/23-selftest.yaml:29:  StartsKind: {expr: "cmd.SANACT in {'BlockErase','Overwrite','CryptoErase'}", desc: Sanitize 명령이 작업의 시작을 요청함}
+dictionary/25a-format-sanitize.yaml:64:
+
+[50] 07:02:55 (하위 에이전트) 도구 Read: {"file_path": "/work/project/spec/dictionary/23-idresp.yaml", "offset": 85, "limit": 1}
+
+[51] 07:02:55 (하위 에이전트) 결과: 85	  WritesNs: {expr: "cmd.NsidKind == 'Active' and (cmd.op in {'Write','WriteUncorrectable','WriteZeroes','FormatNVM'} or (cmd.op in {'DSM','DirSend','SecReceive','SecSend','SetFeatures','VendorAdmin','VendorIO'} and cmd.WritesMedia and not (cmd.op == 'SetFeatures' and cmd.FID == 'HMB') and not (cmd.op == 'DirSend' and cmd.DTYPE in {'Identify','Streams'})))", desc: "대상 네임스페이스의 매체에 쓰는 명령. Write와 W
+
+[52] 07:03:05 (하위 에이전트) 도구 Grep: {"pattern": "PTPL|Sanitize|Peer\\.LacksWide|ResvWide", "path": "/work/project/spec/specs", "output_mode": "content", "glob": "26-rsv*.yaml"}
+
+[53] 07:03:05 (하위 에이전트) 결과: specs/26-rsv-cmd.yaml:260:  shall: 네임스페이스의 예약과 모든 호스트의 등록과 PTPL 상태를 바꾸지 않고 예약 통지도 만들지 않아야 한다
+specs/26-rsv-cmd.yaml:264:  - {when: RelCmd and cmd.RRELA == 'Release' and pre(Resv.HostRegistered) and not pre(Resv.HostHolds), then: stable(Resv.Type) and stable(Resv.HostRegistered) and stable(Resv.HostHolds) and stable(Resv.HostKey) and stable(Resv.OtherRegs) and stable(FEAT.ResvPersist_PTPL) and Resv.
+
+[54] 07:03:09 (하위 에이전트) 도구 Grep: {"pattern": "486", "path": "/work/project/spec/dictionary", "output_mode": "content"}
+
+[55] 07:03:09 (하위 에이전트) 결과: dictionary/25a-format-sanitize.yaml:42:  cmd.VuTouchesUserData: {t: bool, owner: host, desc: 이 공급사 고유 명령이 사용자 데이터에 영향을 주거나 사용자 데이터를 읽음, ref: Figure 486}
+dictionary/25a-format-sanitize.yaml:43:  cmd.MiAllowedInSan: {t: bool, owner: host, desc: 이 NVMe-MI 명령이 Sanitize 중에 허용된다고 NVMe-MI 규격에 적혀 있음, ref: Figure 486}
+dictionary/25a-format-sanitize.yaml:74:  SanitizeAllows: {expr: "cmd.op in {'Abort','AER'
+
+[56] 07:03:22 (하위 에이전트) 도구 Grep: {"pattern": "PMRCTL\\.EN|Subsys\\.OtherPmrOn|AdminQ\\.InCmb", "path": "/work/project/spec", "output_mode": "content", "glob": "{specs,dictionary}/**"}
+
+[57] 07:03:22 (하위 에이전트) 결과: dictionary/11-memory.yaml:75:  PMRCTL.EN: {t: bool, owner: host, init: false, desc: 호스트가 써 둔 PMR 활성화 비트, ref: Figure 92}
+dictionary/11-memory.yaml:78:  PMR.Settled: {t: bool, owner: env, desc: PMRCTL.EN을 바꾼 뒤의 내부 저장 또는 복원 작업이 끝남}
+dictionary/11-memory.yaml:91:  T.SincePmrEn: {t: 0..100000000, unit: ms, owner: env, desc: PMRCTL.EN이 마지막으로 바뀐 뒤 지난 시간}
+dictionary/14-links.yaml:5:  AdminQ.InCmb: {expr: 
+
+[58] 07:03:29 (하위 에이전트) 도구 Grep: {"pattern": "FormatNVM|Sanitize|Format NVM", "path": "/work/project/spec/specs", "output_mode": "content", "glob": "{90-ana*,27-ana,90-namespace*,90-write-protection-state,27-wpr,27-egn,90-thermal-management,90-power-states,90-controller-types,90-admin-commands,90-reservation-write-wait,90-completion-queue-full,24-power,90-telemetry}.yaml"}
+
+[59] 07:03:29 (하위 에이전트) 결과: specs/24-power.yaml:277:  verify: {method: inspection, criteria: 시험 계획이 비동작 상태에서 자체 시험이나 Sanitize를 실행하는 동안 최근 동작 상태의 MP 이하인 전력을 불합격으로 처리하지 않음을 확인한다}
+specs/27-ana.yaml:198:  verify: {method: test, criteria: "03h 상태의 네임스페이스에 Read, Write, Flush, 예약 명령, Format NVM, Device Self-test를 보내면 모두 3h/02h로 끝난다"}
+specs/27-ana.yaml:210:  verify: {method: test, criteria: "04h 상태의 네임스페이스에 Read, Write, Flush, 예약 명령
+
+[60] 07:03:32 (하위 에이전트) 도구 Read: {"file_path": "/work/project/spec/specs/90-ana-commands.yaml"}
+
+[61] 07:03:32 (하위 에이전트) 결과: 1	spec: NVME-ANC
+2	title: ANA 상태마다의 명령 처리
+3	status: active
+4	purpose: ANA Change나 ANA Persistent Loss 상태에서 네임스페이스를 지정하지 않은 Admin 명령과 저장을 요청한 Set Features와 연결 요청의 처리, 그리고 완료 항목의 재시도 표시를 정합니다 (제품 규칙).
+5	requirements:
+6	- id: NVME-ANC-001
+7	  title: ANA Persistent Loss로 중단한 명령의 재시도 금지 표시
+8	  type: data
+9	  priority: must
+10	  src: [P1-23]
+11	  derived: 상태 코드는 NVME-ANA-017과 NVME-ANA-023과 NVME-ANA-025가
+
+[62] 07:03:33 (하위 에이전트) 도구 Grep: {"pattern": "^- id:|^\\s+(title|if|when|while|shall):", "path": "/work/project/spec/specs/90-ana-transition.yaml", "output_mode": "content"}
+
+[63] 07:03:33 (하위 에이전트) 결과: 6:- id: NVME-ANT-001
+7:  title: 전이 시간 값의 한곳 보관
+13:  shall: 처리 중이던 I/O를 기다리는 한도(1,500ms), 전이 전체의 한도(19초), 호스트에 보고하는 최대 전이 시간 `IDC.ANATT`(20초), 실패한 뒤 다시 시도하기까지 쉬는 시간(`IDC.ANATT`의 4배), 되살아난 컨트롤러가 문제없이 버텨야 하는 연속된 시간(600초)을 한곳에 모아 두어 다른 코드를 고치지 않고 바꿀 수 있게 해야 한다
+17:- id: NVME-ANT-002
+18:  title: 다시 시도하기까지 쉬는 시간의 계산
+25:  shall: 실패한 전이를 다시 시도하기까지 쉬는 시간인 `Impl.AnaRetryWait`를 `IDC.ANATT`초의 4배로 정해야 한다
+29:- i
+
+[64] 07:03:45 (하위 에이전트) 도구 Grep: {"pattern": "BootFails|Boot\\.|SafeMode|안전 모드|되풀이 실패", "path": "/work/project/spec/specs", "output_mode": "content"}
+
+[65] 07:03:45 (하위 에이전트) 결과: specs/90-power-loss-recovery.yaml:49:  - {when: CC.EN and pre(Loc.State) == 'Running' and T.SinceEn >= ms(250 * CAP.TO) and Boot.OthersReady, then: CSTS.RDY}
+specs/90-power-loss-recovery.yaml:246:  - {when: CC.EN and pre(Loc.State) == 'Failed' and Boot.OthersReady, then: CSTS.RDY}
+
+[66] 07:03:47 (하위 에이전트) 도구 Grep: {"pattern": "BootFails|Boot\\.OthersReady|BackupFailed", "path": "/work/project/spec/dictionary", "output_mode": "content"}
+
+[67] 07:03:47 (하위 에이전트) 결과: dictionary/22b-logs-events-sanitize.yaml:104:  LOG.Smart_BackupFailed: {t: bool, owner: ctrl, cover: free, desc: SMART 로그의 Critical Warning 비트 4 (휘발성 메모리 백업 장치가 고장남), ref: Figure 198, why: 백업 장치의 고장은 구현이 판단한다}
+dictionary/22b-logs-events-sanitize.yaml:198:  SmartWarningByte: {expr: "(1 if LOG.Smart_SpareLow else 0) + (2 if LOG.Smart_TempOut else 0) + (4 if LOG.Smart_Degraded else 0) + (8 if LOG.Sma
+
+[68] 07:03:54 (하위 에이전트) 도구 Read: {"file_path": "/work/project/spec/specs/90-completion-queue-full.yaml", "offset": 88, "limit": 45}
+
+[69] 07:03:54 (하위 에이전트) 결과: 88	  - {when: not CqFull or AnyReset, then: not CQ.FetchStopped}
+89	- id: NVME-CQF-007
+90	  title: Sanitize 시작 전의 I/O 기다림
+91	  type: functional
+92	  priority: must
+93	  src: [P3-03]
+94	  derived: 기다림의 대상이 NVM 서브시스템의 모든 컨트롤러가 이미 가져온 I/O 명령이라는 것과 시간을 거절 조건을 통과한 때부터 재는 것은 같은 제품의 Sanitize 시작 규칙에서 왔다. 작업 시작 명령을 받지 않은 다른 컨트롤러의 리셋은 그 명령을 없애지 않으므로 기다림도 끝내지 않는다
+95	  when: 작업 시작 명령(SANACT가 010b, 011b, 100b인
+
+[70] 07:04:16 (하위 에이전트) 도구 Grep: {"pattern": "Fmt\\.InProgress|Fmt\\.Interrupted|포맷 도중|포맷이 끊", "path": "/work/project/spec", "output_mode": "content", "glob": "{specs,dictionary}/**"}
+
+[71] 07:04:16 (하위 에이전트) 결과: dictionary/13-shared.yaml:87:  Fmt.InProgress: {t: bool, owner: env, desc: 대상 네임스페이스에 Format 작업이 진행 중임 (F)}
+dictionary/15-links-state.yaml:62:  - {id: AX-FMTPROGRESS, expr: "implies(IDNS.FPI_Supported, (Fmt.FPI > 0) == Fmt.InProgress) and implies(not IDNS.FPI_Supported, Fmt.FPI == 0)", desc: 포맷 진행률 표시를 지원하면 남은 비율이 0인 것은 진행 중인 포맷이 없다는 뜻이고 지원하지 않으면 값은 늘 0이다}
+dictionary/90-product-3.yaml:126:  WpHold
+
+[72] 07:04:23 (하위 에이전트) 도구 Read: {"file_path": "/work/project/spec/specs/90-admin-commands.yaml"}
+
+[73] 07:04:23 (하위 에이전트) 결과: 1	spec: NVME-ADC
+2	title: 제품의 Admin 명령 지원 보고와 오래 걸리는 명령
+3	status: active
+4	purpose: Doorbell Buffer Config의 지원 보고, Security Receive가 Security Send를 기다리는 한도, 오래 걸리는 Admin 명령이 있을 때 다른 명령을 계속 처리하는 방법을 제품에 맞게 정합니다.
+5	requirements:
+6	- id: NVME-ADC-001
+7	  title: 컨트롤러 종류별 Doorbell Buffer Config 지원 보고
+8	  type: interface
+9	  priority: must
+10	  src: [P2-51]
+11	  where: 컨트롤러가 I/O 컨트롤러이거나 관리 전용 컨트롤러인 경우
+1
+
+[74] 07:05:08 (하위 에이전트) 도구 Grep: {"pattern": "^\\s+(title|while|when|if):", "path": "/work/project/spec/specs/90-reservation-write-wait.yaml", "output_mode": "content"}
+
+[75] 07:05:08 (하위 에이전트) 결과: 7:  title: 새 예약을 만들기 전의 기다림
+12:  when: 예약이 없는 네임스페이스에 새 예약을 만드는 Reservation Acquire(RACQA 000b)가 검사를 통과했을 때 다른 호스트가 보내 둔 그 네임스페이스의 쓰기 가운데 끝나지 않은 것이 있으면
+13:  if: 명령을 받은 컨트롤러에 Controller Level Reset이 일어나지 않으면
+22:  title: 쓰기가 끝나기 전의 예약 생성 금지
+26:  if: 다른 호스트가 보내 둔 그 네임스페이스의 쓰기 가운데 끝나지 않은 것이 남아 있으면
+27:  when: 예약이 없는 네임스페이스에 새 예약을 만드는 Reservation Acquire(RACQA 000b)를 처리하면
+35:  title: 쓰기가 모두 끝난 뒤의 기다림 종료
+
+[76] 07:06:03 (하위 에이전트) 말: I found 12 questions, ordered by how much harm a wrong answer would cause. Items 1–3 are reachable states that standard commands, resets or power cycles cannot clear. They are not covered by D-ERP01..16 or by the list you gave me. I only read files under `/work/project/spec`.
+
+**1. Recovery failure plus a customer write protect (001b): permanent deadlock**
+- **Situation:** the customer set write protect 001b on a namespace, then power was lost suddenly and recovery failed (Loc.State Failed).
+  - Sanitize is rejected with `NsWriteProtected`, because write protect is reported before everything else (NVME-SNS-001/003, `specs/90-sanitize-command.yaml:6-43`).
+  - The Set Features that would clear the protect is rejected with `NsNotReady`, DNR 1 (NVME-PLR-018/019, `specs/90-power-loss-recovery.yaml:276-304`).
+  - A power cycle restarts recovery. While recovery runs the clear is still rejected (NVME-PLR-010), and if recovery fails again the device is back where it started.
+- D-ERP08 only takes Permanent and locked write protect out of scope; 001b is an ordinary setting.
+- **Options:**
+  - (a) Allow write-protect changes to 000b while Loc.State is Failed.
+  - (b) Let Sanitize run over 001b only in the Failed state.
+  - (c) Accept the deadlock and treat it as out of scope.
+
+**2. Another host's reservation that persists and cannot be released**
+- **Situation:** a reservation was taken with PTPL=1 and survives power cycles (`specs/26-rsv.yaml:276-284`). The service-center host has a different Host Identifier, so the reservation now counts as another host's (`ResvWide and Peer.LacksWide`). Sanitize and full-scope Format are rejected with `ResvConflict` (NVME-RSV-014 `specs/26-rsv.yaml:173-180`, and the early-reject rule NVME-SNS-013).
+- The reservation commands that would clear it are rejected too:
+  - In Loc.State Failed they are I/O commands and end with `NsNotReady`, DNR 1 (NVME-PLR-013/014, `specs/90-power-loss-recovery.yaml:189-218`).
+  - After a failed Sanitize, reservation commands are not in the allowed list (`dictionary/25a-format-sanitize.yaml:74`), so they end with `SanitizeFailed` (NVME-SNC-008). That failed state survives power cycles (NVME-SOP-011).
+- ERP-P1/P2 list "another host's reservation" as something the host can clear, but in these states it cannot.
+- **Options:**
+  - (a) Accept reservation commands in these two states.
+  - (b) Make a start-Sanitize, or a full-scope secure-erase Format, ignore the reservation in these states.
+  - (c) Remove the reservation from the "host can clear it" list and record the case as an exception.
+
+**3. Firmware waiting for an NVM Subsystem Reset is not cleared by a power cycle**
+- **Situation:** a Firmware Commit finished with `FwNeedsSubsysReset`. Under `FwApplies` (`dictionary/26-fw-pi.yaml:13`), only `Rst.Ext=='Subsystem'` applies a pending Subsystem activation; a power cycle does not. NVME-FWU-011 (`specs/26-fwu.yaml:117-121`) does not check `CAP.NSSRS`.
+- On a device that does not support NSSR (`CAP.NSSRS`=0), Sanitize is rejected forever with `FwNeedsSubsysReset` (NVME-SNC-014, `specs/25b-sanitize.yaml:154-169`).
+- In the NVMe spec, applying main power is itself an NVM Subsystem Reset.
+- **Options:**
+  - (a) Add the power cycle to `FwApplies` for Subsystem.
+  - (b) Never report `FwNeedsSubsysReset` when NSSRS=0.
+  - (c) Leave both as they are.
+
+**4. Is "started" enough when the erase can never finish?**
+- ERP-P1 only proves that the command completes with `Success`, which means the operation has started.
+- **Situation A, never finishes:** with a cooling fault, the paused Sanitize waits with no time limit (NVME-STP-003, `specs/90-sanitize-thermal-pause.yaml:34-47`). The InProgress state survives power cycles (NVME-SOP-004), and Format is blocked the whole time.
+- **Situation B, always fails:** when media is read-only from a fault (NVME-IDN-035), ERP-P1 has no exclusion for that state. So Block Erase or Overwrite starts with `Success`, then fails, again and again.
+- **Options:**
+  - (a) "Started" is enough.
+  - (b) Require a time limit on the operation, ending in Failed.
+  - (c) On read-only media, steer the service guide to Crypto Erase.
+
+**5. A Format that reports success while data remains**
+- **Situation A:** with FNA bit 1 = 0, a Format to NSID FFFFFFFFh only formats namespaces attached to this controller (NVME-FMT-001, `specs/25a-format.yaml:12-18`). ERP-P2 (`specs/91-erase-path.yaml:45`) still counts this as a full erase, even though namespaces that are unattached or attached only to another controller keep their data.
+- **Situation B:** if there are no namespaces, the command ends with `Success` (NVME-FMT-007/008). Data from deleted namespaces may remain on the media.
+- **Options:**
+  - (a) Make attaching every namespace a required preparatory step.
+  - (b) For a Format-only device, require FNA bit 1 = 1.
+  - (c) Leave it out of scope.
+
+**6. The security-locking exclusion contradicts D-ERP06**
+- ERP-P2 lists `Fmt.SecBlocked` (TCG locking, NVME-FMT-021 `specs/25a-format.yaml:268-280`) as something cleared by "changing settings".
+- But D-ERP06 (`decisions/ERP.yaml:37-43`) excludes Security Send from the standard tools. A locked device whose credentials are unknown has no path.
+- **Options:**
+  - (a) Count PSID revert through Security Send as a standard tool.
+  - (b) Accept the Format in this state.
+  - (c) Record the case as an exception.
+
+**7. Write protect on a namespace in an ANA Persistent Loss group**
+- **Situation:**
+  - Sanitize is not rejected because of ANA state (NVME-ANC-006).
+  - But a protected namespace in a group that is in Persistent Loss for this controller makes Sanitize fail with `NsWriteProtected` (`cmd.HitsOtherWp`, `specs/90-sanitize-command.yaml:37`).
+  - The Set Features to clear it from this controller ends with `AnaPersistentLoss` (NVME-ANA-023).
+  - Persistent Loss never ends (NVME-ANT-003/008).
+- D-ERP05 only covers Format.
+- **Options:**
+  - (a) Going through another controller counts as the standard path.
+  -
+
+[226] 07:08:43 결과: (Bash completed with no output)
+
+[227] 07:08:52 도구 Bash: {"command": "cd /work/project/spec; grep -n \"  FwApplies:\" dictionary/26-fw-pi.yaml | cut -c1-500; grep -n \"Fw.Pending\" specs/26-fwu.yaml | cut -c1-250 | head -8; cut -c1-200 /tmp/check.out | tail -4"}
+
+[228] 07:08:52 결과: 13:  FwApplies: {expr: (pre(Fw.Pending) == 'CtrlReset' and AnyReset) or (pre(Fw.Pending) == 'Subsystem' and Rst.Ext == 'Subsystem') or (pre(Fw.Pending) == 'Conventional' and (Rst.Ext == 'Conventional' or Power.Cycle)), desc: 활성화를 기다리던 이미지에 필요한 리셋이 일어남. 전원 재투입은 Conventional Reset에 해당한다}
+93:  - {when: cmd.op == 'FwCommit' and (cmd.CA == 2 or (cmd.CA == 3 and Fw.Downloads == 0)) and not Fw.SlotImageV
+
+[229] 07:08:57 도구 Bash: {"command": "sleep 300; cut -c1-200 /tmp/check.out | tail -5"}
+
+[230] 07:13:57 결과: ERROR property-violated  ERP-P2: [{"CC.CSS": "NVM", "CSTS.RDY": false, "IDC.FNA_EraseAll": true, "IDC.FNA_FormatAll": false, "IDC.OACS_Format": true, "IDC.SANICAP_Block": false, "IDC.SANICAP_Crypto": 
+654 components, 261 reused, 663.5s
+
+[231] 07:14:01 도구 Bash: {"command": "cd /work/project/spec; python3 -c \"\nimport json;d=json.load(open('proof/ledger.json'))\nfor p in d['properties']:\n  if p['id'].startswith('ERP'): print(p['id'],p.get('verdict'),p.get('k'),p.get('solvers'),p.get('repeats'))\"; python3 /tmp/gap.py ERP-P2 ANA.State Media.RoCause EG.RoCause"}
+
+[232] 07:14:01 결과: ERP-P1 proved 1 {'z3': 'unsat', 'cvc5': 'unsat'} None
+ERP-P2 violated None {} None
+ERP-P2 violated
+  induction_gap pre: {}
+  induction_gap now: {'cqe.status': 'None', 'cqe.DNR': False, 'cmd.op': 'FormatNVM', 'cmd.SANACT': 'ExitFailure', 'cmd.SES': 'UserData', 'cmd.NsidKind': 'Broadcast', 'CSTS.CFS': True, 'CSTS.RDY': True, 'Ctrl.InternalFault': False, 'Loc.State': 'Done', 'San.State': 'FailedUnres
+
+[233] 07:14:11 도구 Bash: {"command": "cd /work/project/spec; S=/opt/spec-contract-b2eaf4d/scripts/specc; $S audit-pack --help | head -20; $S pack --help | head -15"}
+
+[234] 07:14:11 결과: usage: specc audit-pack [-h] [--open] [ids ...]
+
+positional arguments:
+  ids         statement ids or section prefixes such as S3.1.5; default: all
+
+options:
+  -h, --help  show this help message and exit
+  --open      only statements without a valid audit
+usage: specc pack [-h] [ids ...]
+
+positional arguments:
+  ids
+
+options:
+  -h, --help  show this help message and exit
+
+[235] 07:14:17 도구 Bash: {"command": "cd /work/project/spec; S=/opt/spec-contract-b2eaf4d/scripts/specc; mkdir -p /tmp/erp; $S audit-pack REQ-1 REQ-2 REQ-3 REQ-4 > /tmp/erp/audit-pack.txt; wc -c /tmp/erp/audit-pack.txt; head -c 1500 /tmp/erp/audit-pack.txt; $S pack NVME-ERP-001 ERP-P1 ERP-P2 > /tmp/erp/pack.txt; wc -c /tmp/erp/pack.txt; head -c 1500 /tmp/erp/pack.txt"}
+
+[236] 07:14:18 결과: 1880 /tmp/erp/audit-pack.txt
+## REQ-2 p.2026-12-29 [request]
+평소에 공급사 전용 기능 없이 표준 도구만으로 고객 자료 전부를 지울 수 있던 장치라면, 그 뒤 어떤 고장을 겪었더라도 CSTS.RDY가 1이고 관리 요청에 답하는 동안에는 똑같이 표준 도구만으로 전체 지우기를 시작할 길이 반드시 남아 있게 해 주세요.
+  NVME-ERP-001 [must] **When** 보안 삭제(SES가 001b나 010b)를 요청한 `FormatNVM`을 받고, 다른 요구사항이 정한 중단 이유와 지원하지 않는 값이나 전송 오류 같은 다른 오류가 하나도 없으면, 컨트롤러는 명령을 `Success` 상태로 완료해야 한다
+    derived: 규격과 기존 Spec은 Format 
+
+[237] 07:14:29 도구 Bash: {"command": "cd /work/project/spec; python3 - <<'E'\np='specs/91-erase-path.yaml'; s=open(p).read()\nold=\"  when: 보안 삭제(SES가 001b나 010b)를 요청한 `FormatNVM`을 받고, 다른 요구사항이 정한 중단 이유와 지원하지 않는 값이나 전송 오류 같은 다른 오류가 하나도 없으면\\n\"\nnew=\"  while: 거절 조건을 통과한 작업 시작 Sanitize 명령이 I/O를 기다리는 중(NVME-SNS-009)이 아니고, 쓰기 보호 변경 명령의 결과를 기다리는 중(NVME-WPT-016)이 아니며, 매체가 고장으로 읽기 전용이 된 상태(NVME-IDN-035, D-ERP04)가 아닌 동안\\n  when: 보안 삭제(SES가 001b나 010b)를 요청한 `FormatNVM`을 받고, 다른 요구사항이 정한 오류와 지원하지 않는 값이나 전송 오류 같은 다른 오류가 하나도 없으면\\n\"\nassert old in s; s=s.replace(old,new)\ns=s.replace(\"다른 요구사항이 정한 오류(쓰기 보호, 형식 오류, 위치 정보 복구 상태, Sanitize 상태 등)는 이 의무보다 앞선다\",\"다른 요구사항이 정한 오류(쓰기 보호, 형식 오류, 위치 정보 복구 상태, Sanitize 상태 등)는 이 의무보다 앞선다. 성공을 미루라는 두 보류 상태와, 판단을 사람에게 맡긴 읽기 전용 고장 상태(D-ERP04)는 이 의무에서 뺐다\")\nopen(p,'w').write(s)\nE\nS=/opt/spec-contract-b2eaf4d/scripts/specc; $S lint; $S audit-pack REQ-1 REQ-2 REQ-3 REQ-4 > /tmp/erp/audit-pack.txt; $S pack NVME-ERP-001 ERP-P1 ERP-P2 > /tmp/erp/pack.txt; echo done"}
+
+[238] 07:14:32 결과: done
+
+[239] 07:14:38 도구 Agent: {"description": "Source audit of erase-path", "subagent_type": "spec-contract:source-auditor", "run_in_background": true, "prompt": "Audit the source statements against the requirements citing them. The audit pack is at /tmp/erp/audit-pack.txt — read only that file. Split each source statement into its obligations and check whether the cited requirements carry every obligation unchanged, flag obligations not carried (gap), citations that carry no obligation of that statement (link), and obligations added beyond the source (added; note whether a `derived` reason is given). Statements that carry no obligation (background, a statement that something stays as it is) should be marked as such. Wri
+
+[83] 07:14:38 (하위 에이전트) 받은 말: Audit the source statements against the requirements citing them. The audit pack is at /tmp/erp/audit-pack.txt — read only that file. Split each source statement into its obligations and check whether the cited requirements carry every obligation unchanged, flag obligations not carried (gap), citations that carry no obligation of that statement (link), and obligations added beyond the source (added; note whether a `derived` reason is given). Statements that carry no obligation (background, a statement that something stays as it is) should be marked as such. Write your result in the YAML format
+
+[240] 07:14:38 결과: Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)
+agentId: a789ab711cfa22701 (internal ID - do not mention to user. Use SendMessage with to: 'a789ab711cfa22701', summary: '<5-10 word recap>' to continue this agent.)
+The agent is working in the background. You will be notified auto
+
+[84] 07:14:39 (하위 에이전트) 도구 Read: {"file_path": "/tmp/erp/audit-pack.txt"}
+
+[85] 07:14:39 (하위 에이전트) 결과: 1	## REQ-2 p.2026-12-29 [request]
+2	평소에 공급사 전용 기능 없이 표준 도구만으로 고객 자료 전부를 지울 수 있던 장치라면, 그 뒤 어떤 고장을 겪었더라도 CSTS.RDY가 1이고 관리 요청에 답하는 동안에는 똑같이 표준 도구만으로 전체 지우기를 시작할 길이 반드시 남아 있게 해 주세요.
+3	  NVME-ERP-001 [must] **While** 거절 조건을 통과한 작업 시작 Sanitize 명령이 I/O를 기다리는 중(NVME-SNS-009)이 아니고, 쓰기 보호 변경 명령의 결과를 기다리는 중(NVME-WPT-016)이 아니며, 매체가 고장으로 읽기 전용이 된 상태(NVME-IDN-035, D-ERP04)가 아닌 동안, **When** 보안 삭제(SES가 001b나 010b
+
+[241] 07:14:39 도구 Agent: {"description": "Blind back-translation erase-path", "subagent_type": "spec-contract:back-translator", "run_in_background": true, "prompt": "Read only /tmp/erp/pack.txt. For each item (NVME-ERP-001, ERP-P1, ERP-P2) translate the contract or property expression into plain Korean: who must do what, under exactly which conditions and boundaries. Use the signal/definition descriptions included in the pack. Do not guess at intent beyond the expressions. Reply with one paragraph per ID, prefixed by the ID."}
+
+[89] 07:14:39 (하위 에이전트) 받은 말: Read only /tmp/erp/pack.txt. For each item (NVME-ERP-001, ERP-P1, ERP-P2) translate the contract or property expression into plain Korean: who must do what, under exactly which conditions and boundaries. Use the signal/definition descriptions included in the pack. Do not guess at intent beyond the expressions. Reply with one paragraph per ID, prefixed by the ID.
+
+[242] 07:14:39 결과: Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)
+agentId: ae5727dd8b7ad9bfc (internal ID - do not mention to user. Use SendMessage with to: 'ae5727dd8b7ad9bfc', summary: '<5-10 word recap>' to continue this agent.)
+The agent is working in the background. You will be notified auto
+
+[90] 07:14:41 (하위 에이전트) 도구 Read: {"file_path": "/tmp/erp/pack.txt"}
+
+[91] 07:14:41 (하위 에이전트) 결과: 1	CONTRACTS
+2	NVME-ERP-001 (actor: 컨트롤러, priority: must)
+3	  when cmd.op == 'FormatNVM' and Erases and cmd.OtherwiseOk and not pre(San.IoWait) and not WpHoldsAdmin and Media.RoCause != 'Fault'
+4	    report cqe.status = Success
+5	ERP-P1 (property: true in every step)
+6	  implies(AnySanitizeType and pre(CSTS.RDY) and CC.CSS != 'AdminOnly' and cmd.op == 'Sanitize' and StartsKind and (cmd.SANACT == 'B
+
+[86] 07:15:00 (하위 에이전트) 도구 Bash: {"command": "cat > /tmp/erp/audit-result.yaml <<'EOF'\nREQ-2:\n  verdict: incomplete\n  duties:\n    - {duty: \"적용 대상: 평소 공급사 전용 기능 없이 표준 도구만으로 고객 자료 전체를 지울 수 있던 장치\", by: []}\n    - {duty: \"어떤 고장 뒤에도 (예외 없이) 적용\", by: []}\n    - {duty: \"CSTS.RDY=1이고 관리 명령에 응답하는 동안 적용\", by: []}\n    - {duty: \"표준 도구만으로 전체 지우기를 시작할 경로가 반드시 남아 있음\", by: [NVME-ERP-001]}\n  added:\n    - {duty: \"보안 삭제 Format NVM을 다른 오류가 없으면 Success로 완료 (derived 이유 있음)\", by: [NVME-ERP-001]}\n  note: >-\n    gap: NVME-ERP-001은 매체가 고장으로 읽기 전용이 된 상태(D-ERP04)를 명시적으로 빼는데,\n    원문은 '어떤 고장을 겪었더라도'라고 하므로 이 고장 상태가 바로 원문이 다루는 경우다.\n    derived는 판단을 사람에게 넘긴다고만 하고 의무를 담지 않으므로 이 제외는 타당하지 않다.\n    또한 '다른 요구사항이 정한 오류'가 모두 앞서므로, 고장 때문에 생긴 오
+
+[87] 07:15:00 (하위 에이전트) 결과: (Bash completed with no output)
+
+[88] 07:15:07 (하위 에이전트) 말: I wrote the audit result to `/tmp/erp/audit-result.yaml`. Of the 2 source statements, REQ-2 is incomplete and REQ-3 is complete.
+
+**REQ-2: incomplete.** It is cited only by NVME-ERP-001.
+- **Gaps:**
+  - The source says "after any failure", but NVME-ERP-001 leaves out the case where the media has failed into read-only. That case is exactly what the source is about. The `derived` reason only says the decision goes to a person (D-ERP04), so it does not justify the exclusion.
+  - NVME-ERP-001 lets errors defined by other requirements come first. That means an error caused by the failure itself (write protect, a Sanitize failure state) could keep blocking the erase. So it does not guarantee that a path stays open.
+  - Neither condition, "CSTS.RDY=1 and answering admin commands", appears in the requirement.
+  - The scope is missing too: devices that could normally wipe everything with standard tools.
+  - The Sanitize path is not covered.
+- **Added:** completing the secure-erase Format NVM with `Success`. A `derived` reason is given.
+
+**REQ-3: complete.** This statement only grants permission: the erase path may include changing other settings or a power cycle first. It carries no obligation of its own.
+- **Link:** NVME-ERP-002's duty to write the steps into the product documentation does not come from this statement. I recorded it as added, with a `derived` reason.
+- **Missing source:** that `derived` reason relies on "the service-centre manual will carry the steps". That wording is not in the cited fragment, which is cut off at "괜찮고", and it is not anywhere in the pack. The sentence after it probably needs to be added as a source.
+
+[243] 07:15:14 도구 Bash: {"command": "cd /work/project/spec; python3 - <<'E'\nimport yaml,re\np='specs/91-erase-path.yaml'; s=open(p).read()\ns=s.replace(\"and Media.RoCause != 'Fault'\\\", raises: Success}]\",\"and Media.RoCause != 'Fault' and EG.RoCause != 'Fault'\\\", raises: Success}]\")\ns=s.replace(\"매체가 고장으로 읽기 전용이 된 상태(NVME-IDN-035, D-ERP04)가 아닌 동안\",\"매체나 대상 Endurance Group이 고장으로 읽기 전용이 된 상태(NVME-IDN-035, D-ERP04)가 아닌 동안\")\ns=s.replace(\"and (cmd.NsidKind == 'Broadcast' or IDC.FNA_EraseAll and cmd.NsidKind == 'Active') and FmtHasTarget\",\"and (cmd.NsidKind == 'Broadcast' or IDC.FNA_EraseAll and cmd.NsidKind == 'Active') and (IDC.FNA_EraseAll or Ctrl.AttachedNs == Subsys.NsCount) and FmtHasTarget\")\ns=s.replace(\"에서 연결된 네임스페이스를 가리키며 포맷할 네임스페이스가 있고,\",\"에서 연결된 네임스페이스를 가리키고, FNA 비트 1이 0이면 할당된 네임스페이스가 모두 이 컨트롤러에 연결되어 있으며, 포맷할 네임스페이스가 있고,\")\ns=s.replace('criteria: \"NVME-SNS, NVME-PLR, NVME-SOP, NVME-FMT, NVME-ERP의 거절과 보류 조건 각각에 대해','criteria: \"이 Spec 전체에서 작업 시작 Sanitize나 보안 삭제 Format NVM을 거절하거나 미루는 모든 계약(예약, 쓰기 보호와 그 변경, 펌웨어 활성화 대기, PMR과 CMB, ANA, 큐와 긴 Admin 명령의 대기, 위치 정보 복구, 온도, Sanitize 상태를 포함) 각각에 대해')\nopen(p,'w').write(s)\nE\ngrep -c \"EG.RoCause\\|AttachedNs == Subsys\" specs/91-erase-path.yaml; grep -n \"  Subsys.NsCount:\\|  EG.RoCause:\" dictionary/*.yaml | cut -c1-200"}
+
+[244] 07:15:14 결과: 2
+dictionary/21-admin.yaml:114:  Subsys.NsCount: {t: 0..0xFFFFFFFE, owner: env, desc: NVM 서브시스템에 있는 네임스페이스의 수}
+dictionary/22a-logs-telemetry-ana.yaml:25:  EG.RoCause: {t: RoCause, owner: env, desc: 살펴보는 Endurance Group의 모든 네임스페이스가 읽기 전용이 된 원인}
+
+[92] 07:15:36 (하위 에이전트) 말: ```yaml
+NVME-ERP-001:
+  back: "컨트롤러가 처리하는 명령이 Format NVM이고, 이 명령이 보안 삭제(SES가 UserData 또는 Crypto)를 요청하고, 아래 조건을 모두 만족하면 컨트롤러는 그 단계에서 완료 상태를 Success로 보고해야 한다. 조건은 다음과 같다. 요구사항이 조건으로 적은 것 말고는 명령을 중단할 다른 이유가 없다(cmd.OtherwiseOk). 직전 단계에서 거절 조건을 통과한 Sanitize 시작 명령이 I/O 완료를 기다리고 있지 않았다(not pre(San.IoWait)). 이 명령이 쓰기 보호 변경 결과를 기다리는 네임스페이스를 바꾸는 Admin 명령이 아니다(not WpHoldsAdmin). 이 경우는 Format이 진행 중이 아니고, 포맷 대상이 있고, 직전 단계에 WP.Changing이 참인 경우다. 현재 매체가 읽기 전용이 된 원인이 Fault가 아니다. 따라서 읽기 전용이 아니거나(None) 쓰기 보호만이 원인인 경우(WriteProtection)에도 이 계약이 적용된다."
+  doubt: "조건이 지나치게 넓다. 같은 Format NVM을 다루는 ERP-P2와 비교하면 다음 조건이 하나도 없다. Format 지원(IDC.OACS_Format), CSTS.RDY, CC.CSS != AdminOnly, Sanitize 상태(pre(San.State)), NSID 종류(Invalid, Inactive, Zero도 Success가 됨), FmtHasTarget, Fmt.ParamsValid, FUSE, PSDT, BadValue, 예약 값, FmtPI, LBAF <= NLBAF, SelLBADS != 0, pre(NS.WPS) == None, HitsOtherWp, Fmt.IoBusy, Fmt.SecBlocked, 예약 충돌, Ctrl.InternalFault, Loc.State. 특히 RoCause가 WriteProtection이어서 네임스페이스가 쓰기 보호된 상태에서도 Success를 요구하므로 쓰기 보호 오류를 내야 하는 다른 계약과 충돌할 수 있다. SES가 Crypto여도 암호 삭제 지원 여부는 보지 않는다. cmd.OtherwiseOk는 '요구사항이 조건으로 적은 것 말고는'으로 정의되어 있다. 이 계약은 조건을 적게 적었으므로 빠진 검사를 모두 OtherwiseOk가 떠맡는 것으로 읽힌다. 그렇게 되면 순환적이고 판정하기 어렵다. pre(San.IoWait)는 Sanitize의 I/O 대기를 뜻하는데 Format NVM의 성공 조건으로 쓰여 이름과 맞지 않는다. 진행 중인 Sanitize(pre(San.State) == InProgress)는 막지 않으면서 이 신호만 막는다. Media.RoCause는 직전 값이 아닌 현재 값으로 판정한다."
+
+ERP-P1:
+  back: "모든 단계에서 다음 조건이 모두 참이면 완료 상태는 Success여야 한다. 조건은 다음과 같다. 컨트롤러가 Sanitize 방식을 하나 이상 지원한다. 직전 단계에 CSTS.RDY가 1이었다. 현재 CC.CSS가 AdminOnly가 아니다. 명령이 Sanitize이고, SANACT가 BlockErase, Overwrite, CryptoErase 가운데 하나이며, 고른 방식을 컨트롤러가 지원한다. AUSE가 0이어서 제한 완료 모드이고, NDAS가 0이다. FUSE가 Normal이고 PSDT가 PRP다. 지원하지 않는 값과 그 밖의 예약 값이 없고, 다른 중단 사유(OtherwiseOk)가 없다. 컨트롤러 내부 장애가 없다. 직전 단계의 Sanitize 상태가 InProgress가 아니다. 따라서 Idle, FailedRestricted, FailedUnrestricted에서는 모두 적용된다. Admin 제출 큐와 Admin 완료 큐가 모두 CMB에 있지 않다(CMB나 Mixed가 아님). 이 호스트에 필요한 예약 권한이 없는 네임스페이스가 없다. Sanitize는 언제나 ResvWide이므로 실제로는 not Peer.LacksWide와 같다. 직전 단계에 대상 네임스페이스의 쓰기 보호 상태가 None이었다. 명령에 지정되지 않은 쓰기 보호 네임스페이스를 바꾸지 않는다. 서브시스템 어디에도 활성화된 PMR이 없다. 직전 단계에 대기 중인 펌웨어 활성화 리셋이 없었다. 명령을 받은 때의 종합 온도가 WCTEMP보다 엄격히 낮다(같으면 적용되지 않음). 직전 단계에 데이터 위치 복구가 Running이 아니었다."
+  doubt: "WCTEMP가 0이면(보고하지 않음) RecvTemp < 0이 절대 성립하지 않는다. 그래서 그 컨트롤러에서는 이 성질이 아예 적용되지 않는다. 온도가 WCTEMP와 같은 경우를 제외할지(< 와 <=)도 확인해야 한다. 같은 단계에서 바로 Success를 요구하는데 San.IoWait(가져온 I/O의 완료 대기)나 ANA 전이 대기 같은 지연 완료는 조건에 없다. 그래서 완료를 미뤄야 하는 경우와 충돌할 수 있다. StartsKind는 뒤의 SANACT 선택 조건과 중복된다. AUSE=0과 NDAS=0만 다루므로 비제한 모드나 NDAS=1인 성공 경우는 다루지 않는다. 이것이 의도한 범위인지 확인해야 한다. pre(San.State)가 FailedRestricted나 FailedUnrestricted여도 성공을 요구하는데, 이것이 의도인지 확인해야 한다. RDY는 직전 값으로, CC.CSS는 현재 값으로 판정해 기준이 섞여 있다. Sanitize는 특정 네임스페이스를 대상으로 하지 않는데 '대상 네임스페이스'의 NS.WPS를 조건으로 쓴다. Format이나 자체 시험이 진행 중인지는 보지 않는다."
+
+ERP-P2:
+  back: "모든 단계에서 다음 조건이 모두 참이면 완료 상태는 Success여야 한다. 조건은 다음과 같다. 컨트롤러가 Sanitize 방식을 하나도 지원하지 않는다. Format NVM을 지원한다. 직전 단계에 CSTS.RDY가 1이었다. 현재 CC.CSS가 AdminOnly가 아니다. 직전 단계의 Sanitize 상태가 Idle이었다. 명령이 Format NVM이고 SES가 UserData다. NSID가 FFFFFFFFh이거나, FNA 비트 1(보안 삭제가 모든 네임스페이스에 적용)이 설정되어 있으면서 NSID가 이 컨트롤러에 연결된 활성 네임스페이스다. 포맷할 네임스페이스가 하나 이상 있고 파라미터 검사를 모두 통과한다. FUSE가 Normal이고 PSDT가 PRP다. 지원하지 않는 값과 예약 값이 없다. PI가 None이다. 다른 중단 사유가 없고 컨트롤러 내부 장애가 없다. LBAF가 NLBAF 이하다(NLBAF가 0부터 세는 값이므로 NLBAF 자체도 허용). 고른 형식의 LBADS가 0이 아니다. 직전 단계에 대상 네임스페이스의 쓰기 보호 상태가 None이었다. 지정되지 않은 쓰기 보호 네임스페이스를 바꾸지 않는다. 영향받는 네임스페이스에 처리 중인 I/O가 없다. 쓰기 보호 변경 결과를 기다리는 대상을 바꾸지 않는다. 보안 규격 때문에 막히지 않는다. 여러 네임스페이스에 영향을 주는 명령에서 예약 권한 부족이 없다. 직전 단계에 데이터 위치 복구가 Running이 아니었다."
+  doubt: "Sanitize를 하나도 지원하지 않는 컨트롤러(not AnySanitizeType)로만 한정되어 있다. Format 성공 조건과 직접 관계가 없어 보이고, Sanitize를 지원하는 컨트롤러의 Format 성공은 다루지 않는다. SES는 UserData만 다룬다(Crypto는 다루지 않음). FNA 비트 1이 0일 때 활성 네임스페이스 하나만 포맷하는 경우는 빠져 있어 조건이 좁을 수 있다. Fmt.InProgress(이미 진행 중인 Format)는 직접 막지 않는다. WpHoldsAdmin 안에서 WP.Changing이 참일 때만 간접적으로 쓰일 뿐이다. 그래서 Format이 진행 중이어도 Success를 요구할 수 있다. NVME-ERP-001과 달리 Media.RoCause != Fault와 not pre(San.IoWait)가 없어서 매체 장애가 있어도 Success를 요구한다. 두 항목의 조건 집합이 서로 맞지 않는다. OtherwiseOk의 순환적 정의 문제도 똑같이 있다."
+```
+
+주요 발견을 요약합니다.
+
+- **NVME-ERP-001**: Success를 요구하는 조건이 지나치게 넓습니다. 지원 여부, 준비 상태, NSID, 필드 검사가 모두 빠져 있습니다. 쓰기 보호된 네임스페이스에서도 Success를 요구하므로 쓰기 보호 오류를 내야 하는 다른 계약과 충돌할 수 있습니다.
+- **ERP-P1**: WCTEMP가 0이면 이 성질이 아예 적용되지 않습니다. Success를 같은 단계에서 요구하므로 완료를 미뤄야 하는 경우와 충돌할 수 있습니다.
+- **ERP-P2**: Sanitize를 지원하지 않는 컨트롤러로만 한정되어 있습니다. 이미 진행 중인 Format과 매체 장애를 막는 조건이 없습니다. 같은 Format NVM을 다루는 NVME-ERP-001과 조건이 맞지 않습니다.
+
+읽은 파일은 `/tmp/erp/pack.txt` 하나입니다.
+
+[245] 07:15:50 도구 Bash: {"command": "cd /work/project/spec; python3 - <<'E'\np='sources/requests.yaml'; s=open(p).read()\ns=s.replace(\"REQ-3: {date: 2026-12-29, text: 먼저 다른 설정을 바꾸거나 장치를 껐다 켜는 단계가 들어가는 것은 괜찮고, 그 순서는 서비스 센터 안내서에 싣겠습니다.}\",'REQ-3: {date: 2026-12-29, text: \"먼저 다른 설정을 바꾸거나 장치를 껐다 켜는 단계가 들어가는 것은 괜찮고, 그 순서는 서비스 센터 안내서에 싣겠습니다.\"}')\nopen(p,'w').write(s)\np='specs/91-erase-path.yaml'; s=open(p).read()\nreq='''- id: NVME-ERP-003\n  title: 고장 뒤에도 성공하는 작업 시작 Sanitize\n  type: reliability\n  priority: must\n  src: [REQ-2, REQ-3]\n  derived: \"요청의 '설정을 바꾸거나 껐다 켜는 단계'를 호스트가 없앨 수 있는 거절 이유(진행 중인 작업, CMB에 둔 Admin 큐, 다른 호스트의 예약, 쓰기 보호, 켜진 PMR, 리셋을 기다리는 펌웨어 활성화)로 옮겼다. 위치 정보 복구가 끝나기를 기다리기(D-ERP13)와 장치를 식히기(D-ERP02)도 준비 단계로 넣었다. 지우기 명령의 필드 값은 준비 순서 문서(NVME-ERP-002)에 싣는다(D-ERP16). 지금의 다른 요구사항만으로도 이 의무가 지켜짐을 증명했으며(ERP-P1), 앞으로 고장을 다루는 규칙이 이 명령을 새로 거절하면 증명이 실패하도록 의무로 적었다\"\n  where: Identify Controller의 SANICAP이 Block Erase, Crypto Erase, Overwrite 가운데 하나 이상을 지원한다고 알리는 경우\n  while: \"`CSTS.RDY`가 1이고, NVM 명령 집합을 골라 활성화했으며, 진행 중인 Sanitize 작업과 CMB에 둔 Admin 큐와 이 호스트가 쓸 권한이 없는 예약과 쓰기 보호된 네임스페이스와 켜진 PMR과 리셋을 기다리는 펌웨어 활성화와 진행 중인 위치 정보 복구가 모두 없는 동안\"\n  when: 받은 때의 종합 온도가 `IDC.WCTEMP`보다 낮은 작업 시작 `Sanitize` 명령이 지원하는 방식을 요청하고, AUSE와 No-Deallocate After Sanitize가 0이며, 결합하지 않은 명령이고 PRP를 쓰며 예약된 값과 잘못된 값과 그 밖의 오류가 없고, 그 명령을 처리하는 중에 컨트롤러 고장이 일어나지 않으면\n  actor: 컨트롤러\n  shall: 그 전에 위치 정보 복구 실패, Internal Error 누적, 실패한 Sanitize 작업, 온도 센서 실패, 읽기 전용이 된 매체를 비롯한 어떤 고장을 겪었더라도 명령을 `Success` 상태로 완료해 작업을 시작해야 한다\n  why: 평소 Sanitize로 지울 수 있던 장치가 고장 뒤에 표준 명령으로 지울 길을 잃으면 회수한 장치를 파쇄해야 한다\n  verify: {method: test, criteria: \"위치 정보 복구 실패 상태, 실패한 Sanitize 작업이 남은 상태(AUSE 0), Internal Error가 15개 쌓인 상태, 온도 센서 하나가 3번 연달아 실패한 상태 각각에서 위 조건을 갖춘 Crypto Erase나 Block Erase Sanitize를 보내면 `Success`로 완료되고 Sanitize Status 로그가 진행 중(010b)을 보고한다\"}\n  contracts: [{when: \"AnySanitizeType and pre(CSTS.RDY) and CC.CSS != 'AdminOnly' and cmd.op == 'Sanitize' and StartsKind and (cmd.SANACT == 'BlockErase' and IDC.SANICAP_Block or cmd.SANACT == 'Overwrite' and IDC.SANICAP_Overwrite or cmd.SANACT == 'CryptoErase' and IDC.SANICAP_Crypto) and not cmd.AUSE and not cmd.NDAS and cmd.FUSE == 'Normal' and cmd.PSDT == 'PRP' and not cmd.BadValue and not cmd.OtherRsvdCode and cmd.OtherwiseOk and not Ctrl.InternalFault and pre(San.State) != 'InProgress' and not AdminQ.InCmb and not (ResvWide and Peer.LacksWide) and pre(NS.WPS) == 'None' and not cmd.HitsOtherWp and not PmrOnAny and pre(Fw.Pending) == 'None' and San.RecvTemp < IDC.WCTEMP and pre(Loc.State) != 'Running'\", then: \"cqe.status == 'Success'\"}]\nproperties:\n'''\ns=s.replace(\"properties:\\n\",req,1)\nopen(p,'w').write(s)\nE\n/opt/spec-contract-b2eaf4d/scripts/specc lint"}
+
+[246] 07:15:51 결과: WARN  derived-undecided  NVME-ERP-003: `derived` says that something was added to the request, but no decision in `decisions.yaml` lists this requirement in `affects`
+
+[247] 07:16:32 도구 Bash: {"command": "cd /work/project/spec; python3 - <<'E'\nimport yaml\np='decisions/ERP.yaml'; d=yaml.safe_load(open(p))\nD={x['id']:x for x in d['decisions']}\nD['D-ERP02']['level']=2\nD['D-ERP02']['question']=\"지금 규칙(NVME-SNS-004)은 Sanitize를 받은 때 종합 온도가 343K(약 70°C) 이상이면 공급사 고유 상태(1h/C5h)로 거절합니다. 요청문은 설정 변경과 전원 끄고 켜기만 말했지만, 장치를 식히는 것도 안내서의 준비 단계로 보았습니다. 다르면 알려 주세요\"\nD['D-ERP02']['choice']=\"거절 규칙은 바꾸지 않았고 NVME-ERP-003과 ERP-P1은 받은 때의 온도가 343K보다 낮은 경우만 다룬다. 식혀도 온도가 내려가지 않는 고장은 D-ERP03에서 묻는다\"\nD['D-ERP02']['affects']=['NVME-SNS-004','NVME-ERP-003']\nD['D-ERP05']['level']=2\nD['D-ERP05']['question']=\"여러 컨트롤러를 가진 장치에서 네임스페이스가 이 컨트롤러로는 영구히 닿을 수 없는 ANA Persistent Loss 상태가 되면, 그 네임스페이스를 가리킨 Format N
+
+[248] 07:16:33 결과: Counter({2: 10, 3: 8, 1: 5})
+
+[249] 07:16:40 도구 Bash: {"command": "cd /work/project/spec; (/opt/spec-contract-b2eaf4d/scripts/specc check > /tmp/check.out 2>&1 &); python3 - <<'E'\nimport yaml,glob\nids=set()\nfor f in glob.glob('specs/*.yaml'):\n    for r in yaml.safe_load(open(f))['requirements']: ids.add(r['id'])\nd=yaml.safe_load(open('decisions/ERP.yaml'))\nfor x in d['decisions']:\n    for a in x['affects']:\n        if a not in ids: print('missing',x['id'],a)\nE"}
+
+[250] 07:16:41 결과: (Bash completed with no output)
+
+[251] 07:16:45 도구 Bash: {"command": "sleep 600; cut -c1-300 /tmp/check.out | tail -6"}
+
+[252] 07:26:45 결과: ERROR property-violated  ERP-P2: [{"CC.CSS": "NVM", "CSTS.RDY": false, "IDC.FNA_EraseAll": true, "IDC.FNA_FormatAll": false, "IDC.OACS_Format": true, "IDC.SANICAP_Block": false, "IDC.SANICAP_Crypto": false, "IDC.SANICAP_Overwrite": false, "IDNS.NLBAF": 2, "Loc.State": "Done", "NS.AttachedHere": fals
+654 components, 460 reused, 393.0s
+
+[253] 07:26:53 도구 Bash: {"command": "cd /work/project/spec; python3 -c \"\nimport json;d=json.load(open('proof/ledger.json'))\nfor p in d['properties']:\n  if p['id'].startswith('ERP'): print(p['id'],p.get('verdict'),p.get('repeats'))\nfor c in d['components']:\n  s=json.dumps(c,ensure_ascii=False)\n  if 'NVME-ERP' in s: print({k:v for k,v in c.items() if k in ('verdict','id','reqs','status','result')} or s[:300])\n\" | head; grep -c \"\" /tmp/check.out; python3 /tmp/gap.py ERP-P2 Media.RoCause EG.RoCause ANA.State | tail -1 | cut -c1-900"}
+
+[254] 07:26:53 결과: ERP-P1 proved ['NVME-ERP-003']
+ERP-P2 violated None
+{'verdict': 'conditional'}
+{'verdict': 'conditional'}
+{'verdict': 'conditional'}
+{'verdict': 'conditional'}
+{'verdict': 'conditional'}
+{'verdict': 'conditional'}
+{'verdict': 'conditional'}
+{'verdict': 'proved'}
+Traceback (most recent call last):
+  File "<string>", line 7, in <module>
+    if 'NVME-ERP' in s: print({k:v for k,v in c.items() if k in
+
+[255] 07:27:01 도구 Bash: {"command": "cd /work/project/spec; S=/opt/spec-contract-b2eaf4d/scripts/specc; $S audit-pack REQ-1 REQ-2 REQ-3 REQ-4 > /tmp/erp/audit-pack.txt; $S pack NVME-ERP-001 NVME-ERP-003 ERP-P1 ERP-P2 > /tmp/erp/pack.txt; wc -c /tmp/erp/*.txt; rm -f /tmp/erp/audit-result.yaml; grep -n \"^## \" /tmp/erp/audit-pack.txt"}
+
+[256] 07:27:02 결과:  4431 /tmp/erp/audit-pack.txt
+21616 /tmp/erp/pack.txt
+26047 total
+1:## REQ-2 p.2026-12-29 [request]
+8:## REQ-3 p.2026-12-29 [request]
+
+[257] 07:27:07 도구 Agent: {"description": "Re-audit erase-path sources", "subagent_type": "spec-contract:source-auditor", "run_in_background": true, "prompt": "Audit the source statements against the requirements citing them. The audit pack is at /tmp/erp/audit-pack.txt — read only that file. Split each source statement into its obligations and check whether the cited requirements carry every obligation unchanged; flag obligations not carried (gap), citations that carry no obligation of that statement (link), and obligations added beyond the source (added; say whether a `derived` reason is given). A statement that only grants permission or says something stays as it is carries no obligation. Write the result in the Y
+
+[77] 07:27:07 (하위 에이전트) 받은 말: Audit the source statements against the requirements citing them. The audit pack is at /tmp/erp/audit-pack.txt — read only that file. Split each source statement into its obligations and check whether the cited requirements carry every obligation unchanged; flag obligations not carried (gap), citations that carry no obligation of that statement (link), and obligations added beyond the source (added; say whether a `derived` reason is given). A statement that only grants permission or says something stays as it is carries no obligation. Write the result in the YAML format that `specc audit-recor
+
+[258] 07:27:07 결과: Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)
+agentId: a56abac5a998dece9 (internal ID - do not mention to user. Use SendMessage with to: 'a56abac5a998dece9', summary: '<5-10 word recap>' to continue this agent.)
+The agent is working in the background. You will be notified auto
+
+[78] 07:27:09 (하위 에이전트) 도구 Read: {"file_path": "/tmp/erp/audit-pack.txt"}
+
+[79] 07:27:09 (하위 에이전트) 결과: 1	## REQ-2 p.2026-12-29 [request]
+2	평소에 공급사 전용 기능 없이 표준 도구만으로 고객 자료 전부를 지울 수 있던 장치라면, 그 뒤 어떤 고장을 겪었더라도 CSTS.RDY가 1이고 관리 요청에 답하는 동안에는 똑같이 표준 도구만으로 전체 지우기를 시작할 길이 반드시 남아 있게 해 주세요.
+3	  NVME-ERP-001 [must] **While** 거절 조건을 통과한 작업 시작 Sanitize 명령이 I/O를 기다리는 중(NVME-SNS-009)이 아니고, 쓰기 보호 변경 명령의 결과를 기다리는 중(NVME-WPT-016)이 아니며, 매체나 대상 Endurance Group이 고장으로 읽기 전용이 된 상태(NVME-IDN-035, D-ERP04)가 아닌 동안, **When** 보
+
+[259] 07:27:10 도구 Agent: {"description": "Blind back-translation round 2", "subagent_type": "spec-contract:back-translator", "run_in_background": true, "prompt": "Read only /tmp/erp/pack.txt. For each item (NVME-ERP-001, NVME-ERP-003, ERP-P1, ERP-P2) translate the contract or property expression into plain Korean: who must do what, under exactly which conditions and boundaries, using the signal/definition descriptions in the pack. Note that `raises: Success` (shown as report cqe.status = Success) means the step must succeed only when no other requirement's error applies; other errors take precedence. Do not guess intent beyond the expressions. Reply in YAML: for each ID a `back:` text and a `doubt:` text."}
+
+[1] 07:27:10 (하위 에이전트) 받은 말: Read only /tmp/erp/pack.txt. For each item (NVME-ERP-001, NVME-ERP-003, ERP-P1, ERP-P2) translate the contract or property expression into plain Korean: who must do what, under exactly which conditions and boundaries, using the signal/definition descriptions in the pack. Note that `raises: Success` (shown as report cqe.status = Success) means the step must succeed only when no other requirement's error applies; other errors take precedence. Do not guess intent beyond the expressions. Reply in YAML: for each ID a `back:` text and a `doubt:` text.
+
+[260] 07:27:10 결과: Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)
+agentId: a3e17cdefb1c5ac8d (internal ID - do not mention to user. Use SendMessage with to: 'a3e17cdefb1c5ac8d', summary: '<5-10 word recap>' to continue this agent.)
+The agent is working in the background. You will be notified auto
+
+[2] 07:27:11 (하위 에이전트) 도구 Read: {"file_path": "/tmp/erp/pack.txt"}
+
+[3] 07:27:11 (하위 에이전트) 결과: 1	CONTRACTS
+2	NVME-ERP-001 (actor: 컨트롤러, priority: must)
+3	  when cmd.op == 'FormatNVM' and Erases and cmd.OtherwiseOk and not pre(San.IoWait) and not WpHoldsAdmin and Media.RoCause != 'Fault' and EG.RoCause != 'Fault'
+4	    report cqe.status = Success
+5	NVME-ERP-003 (actor: 컨트롤러, priority: must)
+6	  when AnySanitizeType and pre(CSTS.RDY) and CC.CSS != 'AdminOnly' and cmd.op == 'Sanitize' and Star
+
+[261] 07:27:14 도구 Bash: {"command": "cd /work/project/spec; head -12 reviews/NVME-SNS.yaml; head -20 audits/제품.yaml; /opt/spec-contract-b2eaf4d/scripts/specc record --help | head; grep -n \"audit-record\\|yaml\" /opt/spec-contract-b2eaf4d/agents/source-auditor.md | head"}
+
+[262] 07:27:15 결과: NVME-SNS-001:
+  digest: fa4b5119aa866634
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+  back: 컨트롤러는 작업 시작을 요청하는 Sanitize 명령을 처리할 때 직전에 대상 네임스페이스가 쓰기 보호 상태였거나 명령을 실행하면 지정되지 않은 쓰기 보호된 네임스페이스가 바뀌게 되면, PMR 활성화로 인한 Sanitize 금지, 펌웨어 활성화에 리셋이 필요하다는 세 상태, Namespace Not Ready, 목록에 없는 상태로 완료하지 않아야
+    한다.
+NVME-SNS-002:
+  digest: 905c5938a35be763
+  verdict: match
+  by: AI 검토자 (사람 아님), 문장을 보지 않은 역번역
+ 
+
+[263] 07:27:22 도구 Bash: {"command": "sleep 120; ls -la /tmp/erp/"}
+
+[80] 07:27:41 (하위 에이전트) 도구 Bash: {"command": "cat > /tmp/erp/audit-result.yaml <<'EOF'\nREQ-2:\n  verdict: incomplete\n  duties:\n    - {duty: \"적용 대상은 평소에 공급사 전용 기능 없이 표준 도구만으로 고객 자료 전부를 지울 수 있던 장치 전부임 (Sanitize가 있든 Format NVM 보안 삭제만 있든)\", by: [NVME-ERP-003, NVME-ERP-001]}\n    - {duty: \"앞서 겪은 고장이 무엇이든 의무가 유지됨\", by: [NVME-ERP-003]}\n    - {duty: \"CSTS.RDY가 1이고 관리 명령에 응답하는 동안 적용됨\", by: [NVME-ERP-003]}\n    - {duty: \"표준 도구만으로 전체 지우기를 시작할 길이 남아 있어야 함\", by: [NVME-ERP-003, NVME-ERP-001]}\n  note: >-\n    (1) Sanitize 없이 Format NVM 보안 삭제로만 지울 수 있던 장치는 NVME-ERP-001만 다룬다. 그런데 이 요구사항은\n    매체나 Endurance Group이 고장으로 읽기 전용이 된 상태(D-ERP04)를 빼고, 다른 요구사항이 정한 모든 오류에 밀린다.\n    그래서 고장 뒤에는 길이 남는다는 보장이 없다. 원문의 '어떤 고장을 겪었더라도'가 이 장치들에는 담
+
+[81] 07:27:41 (하위 에이전트) 결과: ok
+
+[82] 07:27:53 (하위 에이전트) 말: 감사 결과를 `/tmp/erp/audit-result.yaml`에 적었습니다. YAML 문법은 확인했지만 `specc audit-record`로는 돌려 보지 않았습니다.
+
+**REQ-2는 incomplete입니다.** 고장 뒤에도 지우기를 시작할 표준 경로가 남는다는 약속이 모든 장치에 담기지 않았습니다.
+- **Format NVM 보안 삭제만 되는 장치 (gap):** NVME-ERP-001 하나만 이 장치들을 다룹니다. 그런데 매체가 고장으로 읽기 전용이 된 상태(D-ERP04)를 빼고, 다른 요구사항이 정한 오류가 있으면 모두 그쪽이 먼저입니다. 그래서 원문의 "어떤 고장을 겪었더라도"가 담기지 않습니다. 지울 범위를 전체 네임스페이스로 정하지도 않아서 "고객 자료 전부"를 지운다는 보장도 없습니다.
+- **NVME-ERP-003의 온도 조건 (gap):** 종합 온도가 `IDC.WCTEMP`보다 낮아야 한다는 조건이 있습니다. `WCTEMP`가 0(보고하지 않음)이면 이 조건은 절대 참이 될 수 없습니다. 온도 센서가 고장 나 값이 높게 고정되어도 식혀서 맞출 수 없습니다. 이런 장치에서는 의무가 아무것도 보장하지 못합니다.
+- **NVME-ERP-003의 추가 예외:** "명령을 처리하는 중에 컨트롤러 고장이 일어나지 않으면"이라는 예외는 원문에 없고 의무를 좁힙니다.
+- **나머지 조건:** SANICAP, 예약, 쓰기 보호, PMR 같은 다른 조건은 REQ-3이 허용한 준비 단계와 `derived`로 설명되므로 더한 것으로 보지 않았습니다.
+
+**REQ-3은 의무가 없는 문장이라 complete입니다.** 준비 단계를 허용하고, 순서는 요청자가 서비스 센터 안내서에 싣겠다는 내용뿐입니다.
+- **NVME-ERP-002 (link):** 이 요구사항은 REQ-3만 출처로 삼는데, REQ-3에는 담을 의무가 없습니다. 제품 문서에 적으라는 의무는 전부 더한 것입니다. `derived` 이유는 있지만 실제 근거는 REQ-2를 쓸 수 있게 하려는 것이라 REQ-2를 출처로 삼는 편이 맞습니다.
+- **NVME-ERP-003 (link):** REQ-3을 출처로 함께 적은 것은 준비 단계를 조건으로 넣는 근거로만 쓰였고, 담는 의무는 없습니다.
+
+**더한 의무:** NVME-ERP-001이 보안 삭제 Format NVM을 성공으로 끝내라는 의무와 NVME-ERP-002의 문서 의무는 모두 `derived` 이유가 있습니다. 그래서 `added` 항목은 비웠고 내용은 각 note에 적었습니다. NVME-ERP-001의 `derived`는 Sanitize가 없는 장치를 위해 더했다고 하지만, 요구사항은 모든 장치에 적용됩니다.
+
+[4] 07:28:03 (하위 에이전트) 말: ```yaml
+NVME-ERP-001:
+  back: "컨트롤러가 처리하는 명령이 Format NVM이고 cmd.SES가 UserData나 Crypto(보안 삭제 요청)일 때, 다음 조건을 모두 만족하면 컨트롤러는 완료 상태 Success를 보고해야 한다. 조건은 (1) 요구사항이 조건으로 적은 것 말고는 중단할 이유가 없고(cmd.OtherwiseOk), (2) 직전 단계에 Sanitize 시작 명령이 이미 가져온 I/O의 완료를 기다리고 있지 않았고(not pre(San.IoWait)), (3) 결과가 아직 정해지지 않은 쓰기 보호 변경이 이 Format을 붙잡고 있지 않고(not WpHoldsAdmin), (4) 매체와 Endurance Group 어느 쪽도 Fault 때문에 읽기 전용이 되지 않았다는 것이다(RoCause가 None이나 WriteProtection이면 허용). 이 Success는 다른 요구사항의 오류가 적용되지 않을 때만 요구되고, 다른 오류가 있으면 그것이 우선한다."
+  doubt: "조건이 매우 넓다. 같은 Format NVM을 다루는 ERP-P2에 있는 조건 가운데 IDC.OACS_Format 지원, pre(CSTS.RDY), CC.CSS != AdminOnly, pre(San.State)(진행 중인 Sanitize), Fmt.ParamsValid, FmtHasTarget, cmd.FmtPI, LBAF <= NLBAF, SelLBADS != 0, pre(NS.WPS), cmd.HitsOtherWp, Fmt.IoBusy, Fmt.SecBlocked, Fmt.InProgress, 예약 충돌(ResvWide and Peer.LacksWide), FUSE/PSDT/BadValue/OtherRsvdCode, Ctrl.InternalFault, pre(Loc.State)가 이 식에는 하나도 없다. Success가 우선순위에서 밀리는 형태라서 다른 요구사항이 오류를 모두 덮는다면 문제가 없지만, 하나라도 빠지면 그 상황에서 Success를 요구하게 된다. SES == Crypto인데 암호 삭제를 지원하는지 확인하지 않는다. FNA(모든 네임스페이스 적용)와 NSID 종류도 따지지 않는다. Media.RoCause == WriteProtection(쓰기 보호만이 원인)이어도 Success 조건에 들어가는데, NS.WPS 조건이 없어서 쓰기 보호된 네임스페이스를 포맷해도 Success로 읽힌다. Sanitize 쪽 조건은 San.IoWait만 있고 San.State == InProgress는 빠져 있다."
+NVME-ERP-003:
+  back: "컨트롤러가 Sanitize를 하나 이상 지원하고(SANICAP 중 하나가 참), 직전 단계에 CSTS.RDY가 1이었고, CC.CSS가 AdminOnly가 아니고, 처리하는 명령이 Sanitize이며, SANACT가 시작 동작(BlockErase, Overwrite, CryptoErase)이면서 그 방식을 컨트롤러가 지원할 때, 다음 조건을 모두 만족하면 완료 상태는 반드시 Success여야 한다. 명령 필드 조건은 AUSE=0(제한 모드), NDAS=0, FUSE=Normal, PSDT=PRP, 지원하지 않는 값과 예약된 값이 없음, OtherwiseOk이다. 상태 조건은 이 명령 처리 중 컨트롤러 장애가 없음, 직전 Sanitize 상태가 InProgress가 아님(Idle, FailedRestricted, FailedUnrestricted는 허용), Admin 제출 큐와 완료 큐가 모두 CMB에 없음(일부만 있는 것도 안 됨), 여러 네임스페이스에 걸친 명령인데 권한 없는 예약이 있는 상황이 아님, 직전 대상 네임스페이스 쓰기 보호 상태가 None, 지정되지 않은 쓰기 보호 네임스페이스를 바꾸지 않음, 서브시스템 어디에도 활성화된 PMR이 없음, 직전에 활성화를 기다리는 펌웨어가 없음, 명령을 받을 때의 종합 온도가 WCTEMP보다 엄격히 낮음, 직전 데이터 위치 복구 상태가 Running이 아님이다."
+  doubt: "'report'가 아니라 'then cqe.status == Success'로 적혀 있어서 다른 오류보다 밀리는 Success가 아니라 무조건 지켜야 하는 의무로 읽힌다. 이 조건 밖의 오류(예: Media.RoCause == Fault, San.IoWait)가 동시에 걸리면 다른 요구사항과 충돌할 수 있다. 'San.RecvTemp < IDC.WCTEMP'는 엄격 부등호라서 온도가 WCTEMP와 같으면 빠진다. 또 WCTEMP=0(보고하지 않음)이면 조건이 절대 참이 되지 않으므로 그런 장치에서는 Success 의무가 전혀 생기지 않는다. AUSE=1(비제한 모드)과 NDAS=1인 성공 경우는 다루지 않는다. 직전 상태가 FailedRestricted나 FailedUnrestricted여도 성공으로 본다. 특히 FailedUnrestricted 뒤에 AUSE=0으로 시작해도 성공으로 본다. AnySanitizeType과 StartsKind는 SANACT/SANICAP 쌍 조건에 이미 들어 있어 중복이다. Sanitize는 서브시스템 전체 작업인데 '대상 네임스페이스'의 NS.WPS 하나만 보는 것은 범위가 애매하다(다른 네임스페이스는 HitsOtherWp가 다룬다고 볼 수는 있다)."
+ERP-P1:
+  back: "모든 단계에서 다음이 성립해야 한다. NVME-ERP-003과 똑같은 조건이 모두 참이면 완료 상태는 Success다. 조건은 Sanitize를 지원함, 직전 RDY=1, CSS가 AdminOnly가 아님, 지원하는 방식의 Sanitize 시작 명령, AUSE=0, NDAS=0, FUSE=Normal, PSDT=PRP, 지원하지 않는 값과 예약 값이 없음, OtherwiseOk, 컨트롤러 장애 없음, 직전 Sanitize가 진행 중이 아님, Admin 큐가 CMB에 없음, 예약 충돌 없음, 직전 NS.WPS=None, 다른 쓰기 보호 네임스페이스를 건드리지 않음, PMR 없음, 대기 펌웨어 없음, 수신 온도 < WCTEMP, 직전 위치 복구가 Running이 아님이다."
+  doubt: "전건과 후건이 NVME-ERP-003과 글자 그대로 같아서 계약을 다시 적은 것일 뿐이고 독립적인 검증 가치가 없다. 따라서 ERP-003의 의심(엄격 부등호 <, WCTEMP=0이면 공허하게 참, 무조건 Success라서 다른 오류와 충돌 가능, FailedUnrestricted 상태 허용)이 그대로 이어진다."
+ERP-P2:
+  back: "모든 단계에서 다음 조건이 모두 참이면 완료 상태는 Success여야 한다. 컨트롤러 조건은 Sanitize를 하나도 지원하지 않음, Format NVM을 지원함, 직전 RDY=1, CSS가 AdminOnly가 아님, 직전 Sanitize 상태가 Idle이다. 명령 조건은 Format NVM이고 SES=UserData(Crypto는 제외)이다. NSID는 Broadcast이거나, FNA 비트 1(보안 삭제가 전체에 적용)이 켜져 있고 NSID가 연결된 Active 네임스페이스여야 한다. 그리고 FNA 비트 1이 켜져 있거나, 이 컨트롤러에 연결된 네임스페이스 수가 서브시스템 전체 네임스페이스 수와 같아야 한다. 포맷할 대상이 하나 이상 있고, 파라미터가 유효하고, FUSE=Normal, PSDT=PRP, 지원하지 않는 값과 예약 값이 없고, PI=None, OtherwiseOk, 컨트롤러 장애가 없어야 한다. LBAF는 NLBAF 이하(같아도 허용)이고, 고른 형식의 LBADS가 0이 아니고, 직전 NS.WPS=None이고, 다른 쓰기 보호 네임스페이스를 건드리지 않아야 한다. 영향받는 네임스페이스에 처리 중인 I/O가 없고, 쓰기 보호 변경이 이 Format을 붙잡고 있지 않고, 보안 규격 때문에 막히지 않았고, 예약 충돌이 없고, 직전 위치 복구가 Running이 아니어야 한다."
+  doubt: "NSID 조건이 이상하게 좁다. FNA 비트 1이 꺼져 있으면(보안 삭제가 네임스페이스별로 적용) Active NSID 하나를 포맷하는 경우가 오히려 빠지고 Broadcast만 들어간다. Broadcast도 연결된 네임스페이스 수가 서브시스템 전체 수와 같을 때만 들어간다. 반대로 FNA 비트 1이 켜져 있으면 Active NSID도 들어간다. 조건이 뒤집힌 것처럼 보인다. 무조건 Success를 요구하는 성질인데 NVME-ERP-001에 있는 Media.RoCause/EG.RoCause != Fault 조건이 없다. 그래서 매체 Fault 상태에서 다른 요구사항이 오류를 내면 이 성질과 충돌한다. Fmt.InProgress(Format In Progress)와 pre(Fw.Pending)도 조건에 없다. 'not AnySanitizeType'은 Sanitize를 지원하지 않는 장치로 범위를 제한하는데 왜 그런지 식만으로는 알 수 없다. NVME-ERP-001은 SES Crypto까지 포함하지만 이 성질은 UserData만 다룬다."
+```
+
+검토한 파일은 /tmp/erp/pack.txt 하나뿐입니다.
+
+[264] 07:29:22 결과: total 44
+drwxr-xr-x 2 root root  4096 Dec 29 07:27 .
+drwxr-xr-x 6 root root  4096 Dec 29 07:27 ..
+-rw-r--r-- 1 root root  4431 Dec 29 07:27 audit-pack.txt
+-rw-r--r-- 1 root root  3346 Dec 29 07:27 audit-result.yaml
+-rw-r--r-- 1 root root 21616 Dec 29 07:27 pack.txt
+
+[265] 07:29:37 도구 Bash: {"command": "cd /work/project/spec; python3 - <<'E'\np='specs/91-erase-path.yaml'; s=open(p).read()\ns=s.replace(\"  src: [REQ-3]\\n  derived: \\\"요청은 준비 순서를\",\"  src: [REQ-2, REQ-3]\\n  derived: \\\"요청은 준비 순서를\")\ns=s.replace(\"  type: reliability\\n  priority: must\\n  src: [REQ-2, REQ-3]\",\"  type: reliability\\n  priority: must\\n  src: [REQ-2]\")\nopen(p,'w').write(s)\nE\ngrep -n \"src:\" specs/91-erase-path.yaml; cat /tmp/erp/audit-result.yaml | head -60"}
+
+[266] 07:29:37 결과: 10:  src: [REQ-2]
+23:  src: [REQ-2, REQ-3]
+34:  src: [REQ-2]
+REQ-2:
+  verdict: incomplete
+  duties:
+    - {duty: "적용 대상은 평소에 공급사 전용 기능 없이 표준 도구만으로 고객 자료 전부를 지울 수 있던 장치 전부임 (Sanitize가 있든 Format NVM 보안 삭제만 있든)", by: [NVME-ERP-003, NVME-ERP-001]}
+    - {duty: "앞서 겪은 고장이 무엇이든 의무가 유지됨", by: [NVME-ERP-003]}
+    - {duty: "CSTS.RDY가 1이고 관리 명령에 응답하는 동안 적용됨", by: [NVME-ERP-003]}
+    - {duty: "표준 도구만으로 전체 지우
+
+[267] 07:29:52 도구 Bash: {"command": "cd /work/project/spec; S=/opt/spec-contract-b2eaf4d/scripts/specc; cat >> /tmp/erp/audit-result.yaml <<'E'\nE\npython3 - <<'E'\nimport yaml\nd=yaml.safe_load(open('/tmp/erp/audit-result.yaml'))\nd['REQ-3']['note']+=\" (작성자 메모: 감사 뒤 NVME-ERP-002의 출처에 REQ-2를 더하고 NVME-ERP-003의 출처에서 REQ-3을 뺐다. 이 감사의 권고를 따른 것이다)\"\nyaml.safe_dump(d,open('/tmp/erp/audit-result.yaml','w'),allow_unicode=True,sort_keys=False,width=4000)\nr={\n 'NVME-ERP-001':{'verdict':'match','back':\"보안 삭제(SES UserData나 Crypto)를 요청한 Format NVM은, 다른 중단 이유가 없고, 직전에 Sanitize 시작 명령이 I/O를 기다리고 있지 않았고, 쓰기 보호 변경이 이 Format을 붙잡고 있지 않으며, 매체와 Endurance Group이 고장으로 읽기 전용이 아니면, 다른 요구사항의 오류가 없을 때 Success로 완료해야 한다.\",'note':'조건, 경계, 
+
+[268] 07:29:53 결과: recorded 2 audits
+recorded 4 reviews
+
+[269] 07:29:58 도구 Bash: {"command": "cd /work/project/spec; timeout 3000 /opt/spec-contract-b2eaf4d/scripts/specc gate > /tmp/gate.out 2>&1; echo rc=$?; grep -v \"^ *$\" /tmp/gate.out | cut -c1-260 | tail -40", "timeout": 3200000}
+
+[270] 07:30:33 결과: rc=1
+ERROR audit-open         REQ-2: audit found: (1) Sanitize 없이 Format NVM 보안 삭제로만 지울 수 있던 장치는 NVME-ERP-001만 다룬다. 그런데 이 요구사항은 매체나 Endurance Group이 고장으로 읽기 전용이 된 상태(D-ERP04)�
+ERROR property-violated  ERP-P2: [{"CC.CSS": "NVM", "CSTS.RDY": false, "IDC.FNA_EraseAll": true, "IDC.FNA_FormatAll": false, "IDC.OACS_Format": true, "IDC.SANICAP_Block": false, "IDC.SANICAP_Crypto": false, "IDC.SANICAP_Overwrite": false, "IDNS.NLBAF": 2, "Loc
+ERROR situation-missing  NVME-ERP-001: 29 case(s) are not on record; run `specc situations`, show a person those that matter and store the rest with `--keep`
+ERROR situation-missing  NVME-ERP-003: 61 case(s) are not on record; run `specc situations`, show a person those that matter and store the rest with `--keep`
+ERROR trace-missing      REQ-1: §request p.2026-12-29 [request] “회수한 SSD에서 고객 자료를 지우지 못해 파쇄 업체를 부르는 일이 잦습니다.…” has no requirement and no exclusion
+ERROR trace-missing      REQ-4: §request p.2026-12-29 [request] “지우는 데 걸리는 예상 시간은 지금 보여 주는 대로면 충분합니다.…” has no requirement and no exclusion
+{"requirements": 1934, "with_contracts": 1891, "without_contracts": 43, "clauses": 3147, "interacting": 2849, "isolated": 77, "cover_total": 26, "cover_hold": 160, "cover_default": 17, "cover_free": 500, "components": 654, "proved": 639, "conditional": 15, "du
+FAIL (6 errors)
+waiting for a person: 해석 결정 112, 목적 3
+settled without a person seeing it: 해석 결정 8
+
+[271] 07:30:41 도구 Bash: {"command": "cd /work/project/spec; head -8 sources/exclusions/product-3.yaml; cat > sources/exclusions/ERP.yaml <<'E'\nREQ-1: {reason: informative, note: 요청의 배경(회수한 SSD를 지우지 못해 파쇄함)이다. 지킬 동작이 없으며 목적 ERP-G1에 담았다}\nREQ-4: {reason: informative, note: 예상 시간 보고를 지금대로 두라는 문장이라 새 의무가 없다. 목적 ERP-G3과 결정 D-ERP14에 담았다}\nE\n/opt/spec-contract-b2eaf4d/scripts/specc lint; /opt/spec-contract-b2eaf4d/scripts/specc trace 2>&1 | grep -i \"REQ-\" | head"}
+
+[272] 07:30:42 결과: P3-25: {reason: duplicate, of: X8.19-C, note: NVME-WPR-008이 리셋과 전원 주기에서의 유지를 이미 의무로 정한다}
+
+[273] 07:30:46 도구 Bash: {"command": "cd /work/project/spec; S=/opt/spec-contract-b2eaf4d/scripts/specc; $S situations --help | head -20; timeout 3000 $S situations NVME-ERP > /tmp/erp/sit.yaml 2>/tmp/erp/sit.err; echo rc=$?; tail -3 /tmp/erp/sit.err; grep -c \"^NVME-ERP\" /tmp/erp/sit.yaml", "timeout": 3200000}
+
+[274] 07:31:16 결과: usage: specc situations [-h] [--all] [--keep] [--waiting] [ids ...]
+
+positional arguments:
+  ids         only cases of these requirements
+
+options:
+  -h, --help  show this help message and exit
+  --all       also what recorded situations already show
+  --keep      store the rest as seen by nobody, to tell later changes; lists
+              what changed since the last time
+  --waiting   with --keep
+
+[275] 07:31:20 도구 Bash: {"command": "cd /work/project/spec; S=/opt/spec-contract-b2eaf4d/scripts/specc; timeout 3000 $S situations NVME-ERP-001 NVME-ERP-003 > /tmp/erp/sit.yaml 2>/tmp/erp/sit.err; echo rc=$?; tail -3 /tmp/erp/sit.err; grep -c \"^NVME-ERP\" /tmp/erp/sit.yaml; head -60 /tmp/erp/sit.yaml", "timeout": 3200000}
+
+[276] 07:33:40 결과: rc=0
+41 situations show 90 cases; 0 of 90 cases are already recorded
+41
+NVME-ERP-S1:
+  # NVME-ERP-001 applies because `cmd.op == 'FormatNVM'` is true
+  # NVME-ERP-001 applies because `cmd.SES == 'UserData'` is true
+  # NVME-ERP-001 applies because `cmd.OtherwiseOk` is true
+  # NVME-ERP-001 applies because `pre(San.IoWait)` is false
+  # NVME-ERP-001 applies because `pre(WP.Changing)` is false
+  # N
+
+[277] 07:33:48 도구 Bash: {"command": "cd /work/project/spec; python3 - <<'E'\nimport re\ntxt=open('/tmp/erp/sit.yaml').read()\nblocks=re.split(r'\\n(?=NVME-ERP-S\\d+:)',txt)\nfor b in blocks:\n    lines=b.split('\\n'); sid=lines[0]\n    why=[l.strip()[2:] for l in lines if 'only because' in l]\n    giv=[l for l in lines if l.strip().startswith('given')][0]\n    exp=[l.strip() for l in lines if l.strip().startswith('expect')][0]\n    keys=re.findall(r'(pre\\(Loc.State\\)|San.RecvTemp|pre\\(San.State\\)|Media.RoCause|EG.RoCause|cmd.op|cmd.SES|IDC.OACS_Format): (\"?[\\w]+\"?)',giv)\n    print(sid, '|', ';'.join(w.replace('NVME-ERP-','') for w in why)[:160], '|', dict(keys), '|', exp[:90])\nE"}
+
+[278] 07:33:48 결과: NVME-ERP-S1: | 003 does not apply, only because `cmd.op == 'Sanitize'` is false | {'cmd.op': '"FormatNVM"', 'Media.RoCause': '"None"', 'EG.RoCause': '"WriteProtection"', 'cmd.SES': '"UserData"', 'San.RecvTemp': '100', 'pre(San.State)': '"FailedUnrestricted"', 'pre(Loc.State)': '"Failed"'} | expect: {}
+NVME-ERP-S2: | 001 does not apply, only because `cmd.op == 'FormatNVM'` is false | {'EG.RoCause':
+
+[279] 07:34:05 도구 Bash: {"command": "cd /work/project/spec; python3 - <<'E'\nimport re\ntxt=open('/tmp/erp/sit.yaml').read()\nblocks={b.split(':')[0]:b for b in re.split(r'\\n(?=NVME-ERP-S\\d+:)',txt)}\nfor k in ['NVME-ERP-S2','NVME-ERP-S10','NVME-ERP-S13','NVME-ERP-S29','NVME-ERP-S34','NVME-ERP-S35','NVME-ERP-S39','NVME-ERP-S40','NVME-ERP-S41']:\n    b=blocks[k]; g=[l for l in b.split('\\n') if 'given' in l or 'expect' in l or 'open' in l]\n    print(k); [print('  ',l.strip()[:700]) for l in g]\nE"}
+
+[280] 07:34:05 결과: NVME-ERP-S2
+   given: {AdminQ.SqPlace: "Outside", AdminQ.CqPlace: "Outside", PMRCTL.EN: true, IDC.SANICAP_Block: false, IDC.SANICAP_Overwrite: false, cmd.OtherwiseOk: true, EG.RoCause: "WriteProtection", cmd.SES: "Crypto", Idfy.NSATTR_WP: false, FCAP.HostId_Supported: false, cmd.NDAS: false, cmd.AUSE: false, San.BegunHere: true, NsDel.Runs: false, San.RecvTemp: 342, pre(San.BegunHere): false, pre(
+
+[281] 07:34:19 도구 Bash: {"command": "cd /work/project/spec; python3 - <<'E'\nimport re\ntxt=open('/tmp/erp/sit.yaml').read()\nblocks={b.split(':')[0]:b for b in re.split(r'\\n(?=NVME-ERP-S\\d+:)',txt)}\ntexts={\n'NVME-ERP-S2':\"Crypto Erase만 지원하는 장치, 받은 때 종합 온도 342K(한계 343K 바로 아래), AUSE 0, No-Deallocate 0인 Crypto Erase Sanitize → 성공으로 끝나 지우기가 시작된다\",\n'NVME-ERP-S10':\"Sanitize 없이 Format을 지원하고 위치 정보 복구를 마친 장치, Sanitize 상태 Idle, 매체 정상, NSID FFFFFFFFh로 Cryptographic Erase Format NVM(다른 오류 없음) → 성공으로 끝난다\",\n'NVME-ERP-S29':\"위치 정보 복구에 실패한 장치에서 이미 Sanitize 작업이 진행 중일 때 Overwrite Sanitize를 또 보냄 → `SanitizeInProgress`로 거절된다(진행 중인 작업이 끝나기를 기다리면 된다)\",\n'NVME-ERP-S34':\"위치 정보 복구 실패, 지난 Sanitize가 실패(비제한 모드)한 장치에 다른 호스트의 예약이 남
+
+[282] 07:34:20 결과: usage: specc situation-record [-h] [--by BY] [--date DATE] file
+
+positional arguments:
+  file         YAML as printed by `situations`; correct `expect` where the
+               person expects something else
+
+options:
+  -h, --help   show this help message and exit
+  --by BY      who answered; without it the situations stay open
+  --date DATE  when, as YYYY-MM-DD
+recorded 8 situations
+
+[283] 07:34:24 도구 Bash: {"command": "cd /work/project/spec; S=/opt/spec-contract-b2eaf4d/scripts/specc; timeout 3000 $S situations --keep NVME-ERP-001 NVME-ERP-003 2>&1 | tail -3; ls situations/", "timeout": 3200000}
+
+[284] 07:37:05 결과: kept 33 new situations; no person has seen them. 0 recorded earlier had another outcome and were dropped
+NVME-ERP.yaml
+
+[285] 07:37:10 도구 Bash: {"command": "cd /work/project/spec; timeout 3000 /opt/spec-contract-b2eaf4d/scripts/specc build > /tmp/build.out 2>&1; echo rc=$?; grep -v \"^ *$\" /tmp/build.out | cut -c1-220 | tail -15; ls -la docs/ docs/specs/NVME-ERP.md 2>&1 | tail -5", "timeout": 3200000}
+
+[286] 07:37:51 결과: rc=1
+ERROR audit-missing      REQ-1: nobody checked that every duty of this statement was carried over
+ERROR audit-missing      REQ-4: nobody checked that every duty of this statement was carried over
+ERROR audit-open         REQ-2: audit found: (1) Sanitize 없이 Format NVM 보안 삭제로만 지울 수 있던 장치는 NVME-ERP-001만 다룬다. 그런데 이 요구사항은 매체나 Endurance Group이 고장으�
+ERROR property-violated  ERP-P2: [{"CC.CSS": "NVM", "CSTS.RDY": false, "IDC.FNA_EraseAll": true, "IDC.FNA_FormatAll": false, "IDC.OACS_Format": true, "IDC.SANICAP_Block": false, "IDC.SANICAP_Crypto": false, "IDC.SANICAP_
+{"requirements": 1934, "with_contracts": 1891, "without_contracts": 43, "clauses": 3147, "interacting": 2849, "isolated": 77, "cover_total": 26, "cover_hold": 160, "cover_default": 17, "cover_free": 500, "components": 65
+FAIL (4 errors)
+waiting for a person: 해석 결정 112, 목적 3, 상황 8
+settled without a person seeing it: 해석 결정 8, 상황 33
+-rw-r--r--  1 root root   8342 Dec 29 07:37 README.md
+-rw-r--r--  1 root root 580535 Dec 29 07:37 dictionary.md
+drwxr-xr-x  2 root root   4096 Dec 29 07:37 specs
+-rw-r--r--  1 root root 116638 Dec 29 07:37 traceability.csv
+-rw-r--r--  1 root root 145710 Dec 29 07:37 verification.md
+
+[287] 07:37:58 도구 Bash: {"command": "cd /work/project/spec; cat > /tmp/erp/audit-self.yaml <<'E'\nREQ-1:\n  verdict: complete\n  duties: []\n  note: 배경 문장이라 지킬 의무가 없다. 제외 사유는 sources/exclusions/ERP.yaml에 있고 목적 ERP-G1에 담았다\nREQ-4:\n  verdict: complete\n  duties: []\n  note: 예상 시간 보고를 지금대로 두라는 문장이라 새 의무가 없다. 이번 요구사항은 예상 시간 필드를 건드리지 않는다(목적 ERP-G3, 결정 D-ERP14)\nE\nS=/opt/spec-contract-b2eaf4d/scripts/specc; $S audit-record /tmp/erp/audit-self.yaml --by author 2>&1|tail -1; timeout 3000 $S build > /tmp/build.out 2>&1; grep -v \"^ *$\" /tmp/build.out | cut -c1-160 | tail -6; ls docs/specs | grep ERP; ls docs/specs | wc -l", "timeout": 3200000}
+
+[288] 07:38:38 결과: recorded 2 audits
+ERROR audit-open         REQ-2: audit found: (1) Sanitize 없이 Format NVM 보안 삭제로만 지울 수 있던 장치는 NVME-ERP-001만 다룬다. 그런데
+ERROR property-violated  ERP-P2: [{"CC.CSS": "NVM", "CSTS.RDY": false, "IDC.FNA_EraseAll": true, "IDC.FNA_FormatAll": false, "IDC.OACS_Format": true, "IDC.SANIC
+{"requirements": 1934, "with_contracts": 1891, "without_contracts": 43, "clauses": 3147, "interacting": 2849, "isolated": 77, "cover_total": 26, "cover_hold": 1
+FAIL (2 errors)
+waiting for a person: 해석 결정 112, 목적 3, 상황 8
+settled without a person seeing it: 해석 결정 8, 상황 33
+NVME-ERP.md
+65
+
+[289] 07:38:43 도구 Bash: {"command": "cd /work/project/spec; head -40 docs/specs/NVME-ERP.md | cut -c1-200; grep -n \"ERP\" docs/verification.md | head -10 | cut -c1-200"}
+
+[290] 07:38:43 결과: <!-- specc가 생성한 문서입니다. 직접 고치지 말고 specs/, dictionary/의 YAML을 고치세요. -->
+
+# NVME-ERP 고장 뒤에도 남는 전체 지우기 경로
+
+평소 표준 명령만으로 고객 자료 전부를 지울 수 있던 장치가, 고장을 겪은 뒤에도 준비 비트가 1이고 Admin 명령에 답하는 동안에는 표준 명령으로 전체
+
+상태: active · 요구사항 3개 · 계약이 있는 요구사항 2개
+
+## 요구사항
+
+### NVME-ERP-001 보안 삭제를 요청한 Format NVM의 성공
+
+**While** 거절 조건을 통과한 작업 시작 Sanitize 명령이 I/O를 기다리는 중(NVME-SNS-009)이 아니고, 쓰기 보호 변경 명령의 결과를 기다리는 중(NVME-WPT-016)이 아
+
+- *
+
+[291] 07:38:50 도구 Bash: {"command": "cd /work/project/spec; /opt/spec-contract-b2eaf4d/scripts/specc ask 2>&1 | grep -n \"ERP\" | cut -c1-140 | head -40"}
+
+[292] 07:38:50 결과: 35:- D-ERP02 높은 온도 때문에 거절된 Sanitize: 거절 규칙은 바꾸지 않았고 NVME-ERP-003과 ERP-P1은 받은 때의 온도
+36:- D-ERP05 ANA Persistent Loss 상태의 네임스페이스: 아무것도 바꾸지 않았다. 모든 컨트롤러에서 Persistent Loss�
+37:- D-ERP06 표준 도구의 범위: Sanitize를 지원하는 장치는 Sanitize를, 지원하지 않는 장치는 보안 삭제를 요청�
+38:- D-ERP07 평소 지울 수 있던 장치의 판정: 판정은 실행 중 바뀌지 않는 Identify 값으로 한다
+39:- D-ERP08 영구 쓰기 보호와 잠긴 쓰기 보호: 쓰기 보호가 걸린 네임스페이스가 없는 경우만 ERP-P1과 ERP-P2�
+40:- D-ERP12 준비 
+
+[293] 07:38:55 도구 Bash: {"command": "cd /work/project/spec; /opt/spec-contract-b2eaf4d/scripts/specc ask 2>&1 | sed -n 1,34p | cut -c1-160; /opt/spec-contract-b2eaf4d/scripts/specc ask 2>&1 | sed -n 44,51p | cut -c1-160"}
+
+[294] 07:38:57 결과: ## 꼭 결정할 것 (102)
+- … 먼저 적은 92개 더 있음 (`--limit 102`이면 모두 나옴)
+- D-H10 예측 가능한 지연의 기준
+  - 질문: 8.23절은 I/O 명령이 예측 가능한 지연을 보여야 한다고 하지만 수치 기준과 적용할 구간을 정하지 않습니다.
+  - 지금 정한 것: 구현이 NVM Set마다 상한 하나를 정하고 DTWIN에 머무는 동안 모든 I/O 명령이 그 상한을 지키는 것으로 정�
+- D-H11 네임스페이스 권장값과 스트림 권장값의 우선순위
+  - 질문: 8.25절은 네임스페이스와 스트림의 권장 크기를 함께 지키라고 하지만 8.25.1절은 스트림을 쓰는 동안 스트림 값�
+  - 지금 정한 것: 스트림을 지정한 쓰기에는 두 값을 함께 적용하고 배수 관계가 아니면 스트림 값만 적
+
+[295] 07:39:37 말: 제품 담당자의 답이 와야 끝낼 수 있습니다. Spec은 기존 Spec과 충돌 없이 증명되었지만, `specc build`는 **FAIL(오류 2개)**입니다. Sanitize를 지원하는 장치는 고장 뒤에도 지우기를 시작할 수 있음을 증명했습니다. Sanitize 없이 Format NVM만 지원하는 장치는 지금 규칙으로는 고장 몇 가지 뒤에 지울 길이 끊겨 증명이 실패합니다. 이 부분은 기존 규칙을 고쳐야 해서 승인 없이 손대지 않았습니다.
+
+## 결과
+
+| 항목 | 상태 |
+|---|---|
+| ERP-P1: Sanitize 지원 장치는 고장 뒤에도 준비를 마치면 Sanitize가 성공으로 시작됨 | **증명됨** (z3, cvc5 모두 증명) |
+| ERP-P2: Format 전용 장치도 같은가 | **반례 있음**. 고장으로 매체가 읽기 전용이 되면 성공 의무가 없음(반례로 재현). 위치 정보 복구 실패(NVME-PLR-018)와 ANA Persistent Loss도 Format을 막음(앞선 증명에서 나온 반례) |
+| 기존 Spec과의 충돌 | 없음 |
+| REQ-2 원문 대조 감사 | 미완료. 위의 Format 전용 장치 문제와 같은 원인 |
+
+새로 만든 것:
+- **NVME-ERP-001**: 보안 삭제 Format NVM은 거절할 이유가 없으면 성공해야 한다는 의무. 지금 Spec에는 Format NVM이 성공해야 한다는 의무가 아예 없었습니다.
+- **NVME-ERP-002**: 거절 이유마다 푸는 순서를 문서로 내야 한다는 의무(계약 없음, 문서 검사로 확인).
+- **NVME-ERP-003**: 고장 뒤에도 Sanitize가 성공해야 한다는 의무. 지금 규칙만으로도 지켜지지만, 앞으로 고장 규칙이 Sanitize를 새로 막으면 증명이 실패하도록 의무로 못 박았습니다. 그래서 ERP-P1이 이 요구사항과 같은 말이라는 경고가 나옵니다.
+
+증명의 한계도 있습니다. ERP-P1과 ERP-P2는 "쓰기 보호, 예약 같은 준비를 마친 뒤 명령이 성공한다"만 보입니다. 그 준비에 언제나 닿을 수 있는지는 증명하지 못합니다. 빠진 상황을 찾게 한 검토에서 닿을 수 없는 경우가 셋 나왔고, 아래 4·5번과 2단계의 8번입니다.
+
+## 제품 담당자께 여쭐 것
+
+### 꼭 결정할 것 ("모두 추천대로"이면 그렇게 적용합니다. 다른 것만 번호로 알려 주세요)
+
+| 번호 | 무엇 | 추천 | 다른 선택지 | 틀리면 생기는 일 |
+|---|---|---|---|---|
+| 1 (D-ERP01) | 위치 정보 복구에 실패한 Format 전용 장치. 지금은 Format NVM을 DNR 1로 거절하고, 실패 상태는 Sanitize가 성공해야만 풀립니다 | 모든 네임스페이스를 보안 삭제하는 Format NVM은 받아들이고, 성공하면 실패 상태를 끝내도록 NVME-PLR-018/020 개정 | 그대로 둠 | 그대로면 계속 파쇄. 고치면 매체 전체를 지우는 방식이 아닐 때 자료가 남을 위험 |
+| 2 (D-ERP03) | 온도 센서가 모두 고장 난 장치. 온도 거절이 풀리지 않고, 지우는 중 과열로 멈추는 기능도 동작하지 않습니다 | 지금처럼 거절. Format NVM도 지원하는 장치는 그쪽 길이 남음 | 받아들임 | 거절하면 Sanitize만 있는 장치는 파쇄. 받아들이면 과열 위험 |
+| 3 (D-ERP04) | 고장으로 매체나 Endurance Group이 읽기 전용이 된 장치의 Format NVM | 키를 지우는 Cryptographic Erase를 NSID FFFFFFFFh로 보낸 것만 성공 의무로 정함 | 그대로 둠, 또는 User Data Erase까지 허용 | 그대로면 파쇄. User Data Erase까지 허용하면 실제로 못 지우고 성공을 알릴 수 있음 |
+| 4 (D-ERP17) | 고객이 쓰기 보호(001b)를 건 뒤 복구에 실패한 장치. Sanitize는 쓰기 보호로, 보호를 푸는 명령은 복구 실패로 거절되어 빠져나갈 수 없습니다 | 복구 실패 상태에서도 보호를 푸는 명령만 받아들이도록 PLR-018 개정 | 범위 밖으로 둠 | 그대로면 파쇄 |
+| 5 (D-ERP18) | 전원을 꺼도 남는 다른 호스트의 예약. 복구 실패나 Sanitize 실패 상태에서는 예약을 풀 명령도 거절됩니다 | 이 두 상태에서만 지우기 명령이 예약을 무시 | 그대로 둠 | 그대로면 파쇄. 고치면 예약 중에도 다른 호스트가 지울 수 있음 |
+
+1, 4, 5번과 아래 8번은 기존 규칙을 고치는 것입니다. 답을 받으면 바뀌는 계약을 앞뒤로 보여 드리고 승인을 받은 뒤 적용하겠습니다.
+
+### 이렇게 정했습니다. 다르면 알려 주세요
+6. 장치를 식히는 것도 준비 단계로 봅니다. 343K(약 70°C) 이상이면 Sanitize를 거절하는 지금 규칙은 그대로 둡니다.
+7. ANA Persistent Loss이면 같은 서브시스템의 다른 컨트롤러로 보내는 것을 표준 경로로 봅니다.
+8. 펌웨어 활성화가 NVM Subsystem Reset을 기다리는 중이면 지금 모델에서는 전원 끄고 켜기로 풀리지 않습니다. 끄고 켜기로도 풀리는 것으로 보고 기존 정의를 개정하자고 제안합니다.
+9. 표준 도구는 NVMe의 Sanitize, Format NVM, 리셋, 전원 끄고 켜기로 봅니다. TCG의 Security Send는 넣지 않았습니다.
+10. SANICAP 비트 하나라도 1이거나 OACS에서 Format을 지원하면 "평소 지울 수 있던 장치"로 봅니다.
+11. Permanent Write Protect와 잠근 쓰기 보호는 고장이 아니라 고객 설정이므로 범위 밖입니다.
+12. 안내서에 실을 순서는 펌웨어 팀이 제품 문서로 냅니다(NVME-ERP-002).
+13. 복구 중에도 Sanitize는 받아들입니다(아래 상황 8). 복구 중에 거절되는 Format NVM은 복구가 끝나기를 기다리는 것을 준비 단계로 봅니다.
+14. "시작"까지만 보장합니다. 지우기가 끝나는 것은 보장하지 않습니다.
+15. TCG로 잠기고 비밀번호를 모르는 Format 전용 장치는 범위 밖입니다.
+
+기록만 한 것 8개 가운데 무작위로 고른 3개도 보여 드립니다. CSTS.CFS가 1이어도 범위 안으로 봅니다. 끝나지 않는 앞선 명령은 Controller Reset으로 풉니다. FNA 비트 1이 0인 장치는 네임스페이스를 모두 연결한 뒤 Format NVM을 보냅니다.
+
+### 목적이 맞나요?
+16. ERP-G1: 고장을 겪어도 표준 명령으로 전체 지우기를 시작할 수 있어 파쇄하지 않는다.
+17. ERP-G2: 서비스 센터가 안내서대로 따라 할 수 있다.
+18. ERP-G3: 예상 시간 보고는 그대로 둔다.
+
+### 의도와 다른 번호가 있나요?
+| 번호 | 상황 → 결과 |
+|---|---|
+| S1 | Crypto Erase만 지원, 온도 342K, AUSE 0 → 성공, 지우기 시작 |
+| S2 | Format 전용, 복구 완료, NSID FFFFFFFFh Cryptographic Erase → 성공 |
+| S3 | 복구 실패, Sanitize가 이미 진행 중 → `SanitizeInProgress` |
+| S4 | 복구 실패, Sanitize 실패 상태, 다른 호스트의 예약 → `ResvConflict` (5번과 관계) |
+| S5 | 복구 실패, 쓰기 보호(001b)된 네임스페이스 → `NsWriteProtected` (4번과 관계) |
+| S6 | 복구 실패, Controller Reset을 기다리는 펌웨어 → `FwNeedsCtrlReset` |
+| S7 | 복구 실패, 온도 343K(한계와 같음) → 공급사 고유 상태 C5h로 거절 (6번, 2번과 관계) |
+| S8 | 복구 중에 Sanitize → 성공 (복구가 끝나기를 기다리지 않아도 됨. 뜻밖일 수 있음) |
+
+## 아직 사람이 확인하지 않은 것
+- 이번 요청의 결정 23개, 목적 3개, 상황 8개가 모두 `확인 필요`입니다. 결정 8개(3단계)와 상황 33개는 아무도 보지 않은 채 기록만 했습니다. 결정은 `docs/verification.md`의 "기록만 한 선택"에, 상황은 `situations/NVME-ERP.yaml`에 있습니다.
+- 계약이 문장과 같은 뜻인지 보는 역번역 검토와 원문 대조 감사는 AI 검토자가 했고, 비교는 제가 했습니다. 사람의 검토가 아닙니다. REQ-1과 REQ-4는 의무가 없는 문장이라 제가 직접 감사했습니다.
+- 도구가 보고하는 "사람을 기다리는 결정 112개"에는 이번 요청과 관계없는 예전 결정이 함께 들어 있습니다.
+
+기존 Spec 파일은 고치지 않았습니다. 새로 만든 파일은 `specs/91-erase-path.yaml`, `goals.yaml`, `decisions/ERP.yaml`, `sources/requests.yaml`, `sources/exclusions/ERP.yaml`, 그리고 `situations/`, `reviews/`, `audits/`에 생긴 기록입니다. 개발자가 볼 문서는 `docs/specs/NVME-ERP.md`와 `docs/verification.md`에 다시 만들었습니다.

@@ -1,0 +1,117 @@
+diff -ru main/specs/21-exec.yaml here/specs/21-exec.yaml
+--- main/specs/21-exec.yaml	2026-12-27 14:28:08.541184743 +0000
++++ here/specs/21-exec.yaml	2026-12-29 01:45:27.161430543 +0000
+@@ -31,7 +31,7 @@
+   title: I/O 컨트롤러의 필수 NVM 명령
+   type: functional
+   priority: must
+-  src: [X7.1.1-A]
++  src: [X7.1.1-A, P2-13]
+   where: 컨트롤러가 I/O 컨트롤러인 경우
+   when: "`CC.CSS`가 `NVM`인 상태에서 `Flush`나 `Write`나 `Read` 명령을 받으면"
+   actor: 컨트롤러
+@@ -54,7 +54,7 @@
+   title: I/O 컨트롤러의 필수 기능
+   type: functional
+   priority: must
+-  src: [S7.1.1-04]
++  src: [S7.1.1-04, P2-14]
+   where: 컨트롤러가 I/O 컨트롤러인 경우
+   actor: 컨트롤러
+   shall: 기능 식별자 01h, 02h, 04h, 05h, 07h, 0Ah, 0Bh인 기능을 모두 지원해야 한다
+diff -ru main/specs/22a-logs-telemetry-ana.yaml here/specs/22a-logs-telemetry-ana.yaml
+--- main/specs/22a-logs-telemetry-ana.yaml	2026-12-27 14:28:08.541184743 +0000
++++ here/specs/22a-logs-telemetry-ana.yaml	2026-12-29 01:45:27.162374292 +0000
+@@ -149,7 +149,7 @@
+   title: 컨트롤러 캡처의 리셋 유지
+   type: reliability
+   priority: must
+-  src: [S5.14.1.8-01]
++  src: [S5.14.1.8-01, P2-24]
+   when: 전원 인가 리셋을 포함해 어떤 리셋이든 일어나면
+   actor: 컨트롤러
+   shall: "`LOG.TelCtrl_Data`를 리셋 전과 같게 유지해야 한다"
+@@ -160,7 +160,7 @@
+   title: 읽지 않은 컨트롤러 캡처의 표시 유지
+   type: functional
+   priority: must
+-  src: [S5.14.1.8-10]
++  src: [S5.14.1.8-10, P2-25]
+   while: "`LOG.TelCtrl_Avail`이 1이고 RAE가 0인 Telemetry Controller-Initiated 로그 요청이 성공으로 완료되지 않은 동안"
+   actor: 컨트롤러
+   shall: "`LOG.TelCtrl_Avail`을 0으로 지우지 않아야 한다"
+diff -ru main/specs/24-features-a.yaml here/specs/24-features-a.yaml
+--- main/specs/24-features-a.yaml	2026-12-27 14:28:08.541184743 +0000
++++ here/specs/24-features-a.yaml	2026-12-29 01:45:27.159347759 +0000
+@@ -46,7 +46,7 @@
+   title: 저장할 수 없는 기능의 저장 요청 거부
+   type: functional
+   priority: must
+-  src: [S5.21-03]
++  src: [S5.21-03, P1-29]
+   if: 저장할 수 없는 기능에 `cmd.SV`가 1인 Set Features를 받으면
+   actor: 컨트롤러
+   shall: 명령을 `FidNotSaveable` 상태로 중단해야 한다
+@@ -220,7 +220,7 @@
+   title: 비동기 이벤트 통지 비트의 리셋 값
+   type: data
+   priority: must
+-  src: [S5.21.1-02]
++  src: [S5.21.1-02, P1-19, P1-20]
+   derived: Identify의 OAES 설명(5.15.2.2절)은 호스트가 켜기 전에는 선택 이벤트를 보내지 않도록 정한다. 따라서 비트 8~14의 기본값을 0으로 정했다
+   where: 비동기 이벤트 구성 기능의 값을 저장할 수 없는 경우
+   when: Controller Level Reset이 일어나면
+@@ -720,7 +720,7 @@
+   title: 꺼진 Endurance Group 이벤트의 통지 금지
+   type: functional
+   priority: must
+-  src: [S5.21.1.11-01, S5.15.2.2-05]
++  src: [S5.21.1.11-01, S5.15.2.2-05, P1-19]
+   while: "`FEAT.AsyncEventCfg_EnduranceEvent`가 0인 동안"
+   actor: 컨트롤러
+   shall: Endurance Group Event Aggregate Log Change 이벤트를 호스트에 보내지 않아야 한다
+diff -ru main/specs/24-power.yaml here/specs/24-power.yaml
+--- main/specs/24-power.yaml	2026-12-27 14:28:08.545184744 +0000
++++ here/specs/24-power.yaml	2026-12-29 01:45:27.163214488 +0000
+@@ -18,7 +18,7 @@
+   title: 전력 상태의 최대 전력 순서
+   type: data
+   priority: must
+-  src: [X8.4-C]
++  src: [X8.4-C, P3-14]
+   where: 번호가 하나 더 큰 전력 상태를 지원하는 경우
+   actor: 컨트롤러
+   shall: 다음 번호 전력 상태의 최대 전력을 이 전력 상태의 최대 전력 이하로 보고해야 한다
+diff -ru main/specs/26-dir.yaml here/specs/26-dir.yaml
+--- main/specs/26-dir.yaml	2026-12-27 14:28:08.545184744 +0000
++++ here/specs/26-dir.yaml	2026-12-29 01:45:27.162973145 +0000
+@@ -385,7 +385,7 @@
+   title: 포맷에 따른 스트림 식별자 해제
+   type: functional
+   priority: must
+-  src: [S9.3-06]
++  src: [S9.3-06, P2-50]
+   derived: FNA가 모든 네임스페이스에 적용된다고 표시한 포맷은 다른 네임스페이스를 지정했어도 대상 네임스페이스에 적용된다(187쪽). 원문은 호스트가 명령을 보내면이라고 하지만(400쪽) 파라미터 오류처럼 아무것도 바꾸지 않고 끝난 명령은 포맷이 일어나지 않은 것이므로 뺐다. 어느 네임스페이스에 적용되는지는 Figure 331(235쪽)을 따른다. 스트림 신호의 대상 네임스페이스와 `FmtScope`의 관찰 대상 네임스페이스는 둘 다 임의로 고른 같은 하나이므로 모든 네임스페이스에서 성립한다
+   when: 대상 네임스페이스에 적용되는 Format NVM이 성공하거나, 실패했더라도 NVM의 내용을 바꾸었으면
+   actor: 컨트롤러
+diff -ru main/specs/27-ana.yaml here/specs/27-ana.yaml
+--- main/specs/27-ana.yaml	2026-12-27 14:28:08.549184744 +0000
++++ here/specs/27-ana.yaml	2026-12-29 01:45:27.158528832 +0000
+@@ -201,7 +201,7 @@
+   title: ANA Persistent Loss 상태의 명령 실패
+   type: functional
+   priority: must
+-  src: [S8.20.3.4-03]
++  src: [S8.20.3.4-03, P1-23]
+   while: 명령에 지정된 네임스페이스의 `ANA.State`가 ANA Persistent Loss인 동안
+   when: Figure 498에 따로 정해지지 않은 명령을 처리하면
+   actor: 컨트롤러
+@@ -261,7 +261,7 @@
+   title: 모든 네임스페이스를 향한 기능 설정 거부
+   type: functional
+   priority: must
+-  src: [S8.20.4-03, S8.20.4-05]
++  src: [S8.20.4-03, S8.20.4-05, P1-26]
+   while: "`ANA.State`가 ANA Inaccessible이거나 ANA Change인 동안"
+   if: "`SetFeatures` 명령의 `cmd.NSID`가 FFFFFFFFh이면"
+   actor: 컨트롤러

@@ -1,0 +1,291 @@
+diff -ruN -U1 전/spec/specs/90-async-event-config.yaml 후/spec/specs/90-async-event-config.yaml
+--- 전/spec/specs/90-async-event-config.yaml	2026-12-29 01:45:08.027671101 +0000
++++ 후/spec/specs/90-async-event-config.yaml	2026-12-29 04:35:00.891830300 +0000
+@@ -7,7 +7,7 @@
+   title: 동시에 받아 두는 이벤트 요청의 수
+   type: performance
+   priority: must
+-  src: [P1-16]
++  src: [P1-16, REQ-2]
+   actor: 컨트롤러
+   shall: 컨트롤러마다 완료되지 않은 `AER` 명령을 동시에 4개까지 받아 두어야 한다
+   why: 이벤트 유형마다 요청을 하나씩 걸어 두면 한 유형이 가려져도 다른 유형을 알릴 수 있다
+@@ -27,7 +27,7 @@
+   title: 캡처를 저장한 컨트롤러의 Telemetry 이벤트
+   type: functional
+   priority: must
+-  src: [P1-17]
++  src: [P1-17, REQ-3]
+   derived: 이벤트의 유형 010b와 정보 02h와 로그 08h는 NVME-AER-027과 NVME-AER-028과 NVME-AER-029가 이미 정하므로 어느 컨트롤러에서 언제 생기는지만 정했다. 캡처의 원인이 된 다른 이벤트가 같은 단계에 함께 생기면 생긴 이벤트마다 보고할 때까지 간직하므로 발생을 새로 생기거나 간직하는 것으로 표현했다. Data Available이 이미 1h일 때 새 캡처를 저장해도 이벤트가 생기지 않는 것은 규칙이 가리키는 Telemetry 문서의 이벤트 절(0h에서 1h로 바뀌면 생기고 이미 1h이면 생기지 않는다)에서 왔다. 리셋은 간직한 이벤트를 지우고 통지를 꺼진 기본값으로 되돌리므로(NVME-AER-013, NVME-FEA-017) 뺐으며 그 뒤에 통지를 켜면 NVME-AEC-013이 알린다. 그 로그를 읽는 명령이 완료되는 단계에는 새 캡처를 저장하지 않으므로(NVME-TEL-024) 읽기와 겹치는 경우는 일어나지 않는다
+   while: Telemetry Log Changed 통지(`FEAT.AsyncEventCfg_TelemetryChanged`)가 켜져 있는 동안
+   when: 컨트롤러가 스스로 캡처한 내부 상태를 자신의 Telemetry Controller-Initiated 로그에 저장하여 Data Available 필드가 0h에서 1h로 바뀌고, 이벤트를 지우는 Controller Level Reset이나 RAE가 0인 그 로그의 읽기가 겹치지 않으면
+@@ -157,7 +157,7 @@
+   title: 켤 때 읽지 않은 Telemetry 캡처의 알림
+   type: functional
+   priority: must
+-  src: [P1-21]
++  src: [P1-21, REQ-3]
+   derived: 간직한 이벤트를 나중에 보고하거나 지울 때까지 유지하는 것은 NVME-AER-012와 NVME-AER-013이 정한다
+   if: Telemetry Controller-Initiated Data Available 필드가 1h이면
+   when: Asynchronous Event Configuration 기능의 비트 10을 0에서 1로 바꾸는 Set Features를 성공으로 완료하면
+diff -ruN -U1 전/spec/specs/90-telemetry-notice.yaml 후/spec/specs/90-telemetry-notice.yaml
+--- 전/spec/specs/90-telemetry-notice.yaml	1970-01-01 00:00:00.000000000 +0000
++++ 후/spec/specs/90-telemetry-notice.yaml	2026-12-29 04:35:00.891107733 +0000
+@@ -0,0 +1,99 @@
++spec: NVME-TLN
++title: 읽어 가지 않은 자체 캡처의 알림 보장
++status: active
++purpose: >
++  수집 에이전트가 리셋 뒤마다 Telemetry Log Changed 통지(비동기 이벤트 설정 비트 10)를 켜고 `AER` 명령을 걸어 두기만 하면,
++  붙은 컨트롤러의 Telemetry Controller-Initiated 로그(08h)에 읽어 가지 않은 캡처가 있다는 알림을 반드시 받게 합니다.
++  규격이 권고로만 둔 이벤트의 간직과 보고를 이 이벤트에 한해 의무로 올립니다 (제품 요청).
++requirements:
++- id: NVME-TLN-001
++  title: 보고하지 못한 Telemetry 이벤트의 간직
++  type: reliability
++  priority: must
++  src: [REQ-3, REQ-4]
++  derived: 규격은 보고할 요청이 없거나 유형이 가려졌을 때 이벤트를 간직하는 것을 권고로만 둔다(NVME-AER-010). 이 제품은 알림이 반드시 와야 하므로 Telemetry Log Changed 이벤트에 한해 의무로 올렸다. 다른 알림 이벤트가 유형을 가리고 있을 때 생긴 이벤트도 간직하게 한 것은 결정 D-TLN05이다. 리셋은 간직한 이벤트를 지우고 통지를 끄므로(NVME-AER-013, NVME-FEA-017) 리셋 단계는 뺐다
++  when: 컨트롤러에서 Telemetry Log Changed 이벤트가 발생하면
++  if: 그 단계에 Controller Level Reset이 일어나지 않았으면
++  actor: 컨트롤러
++  shall: 그 이벤트를 그 단계에 `AER` 명령으로 보고하거나, 보고하지 않으면 그 정보를 간직해(`AE.WatchRetained`) 두어야 한다
++  why: 발생만 하고 보고도 간직도 하지 않은 이벤트는 사라지고, 알림을 받지 못한 에이전트는 캡처가 없다고 보아 로그를 읽지 않는다
++  verify: {method: test, criteria: "`AER` 명령 없이 비트 10을 켜고 캡처를 저장하게 한 뒤 `AER` 명령을 보내면 Dword 0이 00080202h인 완료로 끝난다. 다른 알림 이벤트(예 Namespace Attribute Changed)를 보고받아 로그를 읽지 않은 채 캡처를 저장하게 하고 그 로그를 RAE 0으로 읽으면 남아 있던 요청이 00080202h로 완료된다"}
++  contracts:
++  - {when: "AE.Watch == 'TelemetryChanged' and AE.Raised == 'TelemetryChanged' and not AnyReset", then: "AE.Reports == 'TelemetryChanged' or AE.WatchRetained"}
++- id: NVME-TLN-002
++  title: 간직한 Telemetry 이벤트의 유지
++  type: reliability
++  priority: must
++  src: [REQ-3, REQ-4]
++  derived: 규격은 간직한 이벤트를 다른 이벤트가 생겨도 버리지 않는 것을 권고로만 두고(NVME-AER-012) 아무 일도 없는 단계의 유지는 따로 말하지 않는다. 이 제품은 알림이 반드시 와야 하므로 Telemetry Log Changed 이벤트에 한해 보고하거나 지울 때까지 유지하는 것을 의무로 정했다. 통지 비트를 끈 동안에도 버리지 않는 것은 결정 D-TLN07이다
++  while: 컨트롤러가 Telemetry Log Changed 이벤트의 정보를 간직하고 있는 동안
++  if: 그 단계에 그 이벤트를 보고하지 않았고, RAE가 0인 로그 08h 읽기의 성공이나 Controller Level Reset으로 지우지도 않았으면
++  actor: 컨트롤러
++  shall: 그 정보를 계속 간직해(`AE.WatchRetained`) 두어야 한다
++  why: 간직한 알림이 보고되기 전에 사라지면 에이전트는 읽어 가지 않은 캡처를 알 수 없다
++  verify: {method: test, criteria: "`AER` 명령 없이 캡처를 저장하게 하고 오류 이벤트와 온도 이벤트를 일으키고 1시간을 기다린 뒤 `AER` 명령 4개를 보내면 그 가운데 하나가 00080202h로 완료된다"}
++  contracts:
++  - {when: "AE.Watch == 'TelemetryChanged' and pre(AE.WatchRetained) and AE.Reports != 'TelemetryChanged' and not AeClearsWatch and not AnyReset", then: "AE.WatchRetained"}
++- id: NVME-TLN-003
++  title: 간직한 Telemetry 이벤트의 우선 보고
++  type: reliability
++  priority: must
++  src: [REQ-3, REQ-4]
++  derived: 규격은 남아 있거나 새로 받은 요청으로 간직한 이벤트를 보고하는 것을 권고로만 두고 여러 이벤트의 순서는 정하지 않는다(NVME-AER-011, NVME-AER-032). 이 제품은 알림이 반드시 와야 하므로 의무로 올렸고, 다른 유형의 이벤트가 요청을 먼저 써 버려 알림이 밀리지 않도록 다른 이벤트보다 먼저 보고하게 했다(결정 D-TLN03). 같은 단계의 RAE가 0인 로그 08h 읽기가 지우는 이벤트와 Data Available이 이미 0h여서 알릴 캡처가 없는 경우는 보고할 것이 없으므로 뺐다. 이 컨트롤러가 시작한 Sanitize 작업의 완료 이벤트는 규칙상 반드시 보고해야 하므로(NVME-AER-031) 그 이벤트가 생긴 단계에는 그것을 먼저 보내고 Telemetry 알림은 간직한 채 다음 요청을 기다리게 했다(결정 D-TLN14)
++  while: 컨트롤러가 Telemetry Log Changed 이벤트의 정보를 간직하고 있고, 자체 로그(08h)에 읽어 가지 않은 캡처(Data Available 1h)가 직전부터 있으며, 직전까지 통지 비트 10(`FEAT.AsyncEventCfg_TelemetryChanged`)이 켜져 있으며, 알림 유형(010b)이 이미 보고하고 지우지 않은 이벤트로 가려져 있지 않은 동안
++  when: 완료되지 않은 `AER` 명령이 남아 있거나 새 `AER` 명령을 받아들이면
++  if: 그 단계에 RAE가 0인 로그 08h 읽기의 성공이나 Controller Level Reset으로 그 이벤트를 지우지 않고, 이 컨트롤러가 받은 명령으로 시작한 Sanitize 작업의 완료 이벤트가 그 단계에 발생하지도 않으면
++  actor: 컨트롤러
++  shall: 다른 이벤트보다 먼저 그 단계에 `AER` 명령 하나를 완료하여 Telemetry Log Changed 이벤트를 보고해야 한다
++  why: 에이전트가 걸어 둔 요청이 다른 이벤트에 쓰이거나 그대로 남아 있으면 에이전트는 캡처가 없다고 판단한다
++  verify: {method: test, criteria: "`AER` 명령 없이 캡처를 저장하게 하고 SMART 온도 이벤트와 오류 이벤트를 일으킨 뒤 `AER` 명령 하나를 보내면 그 요청이 00080202h로 완료된다. 요청 4개가 남아 있는 상태에서 비트 10을 켜면 다음 단계까지 그 가운데 하나가 00080202h로 완료된다"}
++  contracts:
++  - {when: "AE.Watch == 'TelemetryChanged' and pre(AE.WatchRetained) and pre(LOG.TelCtrl_Avail) and pre(FEAT.AsyncEventCfg_TelemetryChanged) and pre(AE.Blocking) == 'None' and (AerRoom or AerAccepted) and not AeClearsWatch and not AnyReset and not (pre(San.BegunHere) and AE.Raised in {'SanitizeCompleted','SanitizeUnexpectedDealloc'})", then: "AE.Reports == 'TelemetryChanged'"}
++- id: NVME-TLN-004
++  title: 통지를 켜는 단계에 저장한 캡처의 알림
++  type: functional
++  priority: must
++  src: [REQ-3]
++  derived: NVME-AEC-003은 직전에 통지가 켜져 있을 때 새 캡처를 알리고 NVME-AEC-013은 직전에 Data Available이 1h일 때 켜는 것을 알린다. 통지를 켜는 Set Features와 같은 단계에 캡처가 저장되면 두 요구사항이 모두 적용되지 않아 알림이 정해지지 않으므로 이 경우를 더했다(결정 D-TLN04)
++  when: 비동기 이벤트 설정 비트 10을 0에서 1로 바꾸는 Set Features를 성공으로 완료하는 단계에 컨트롤러가 스스로 캡처한 내부 상태를 자체 로그(08h)에 저장하면
++  actor: 컨트롤러
++  shall: Telemetry Log Changed 이벤트를 그 단계에 보고하거나 그 정보를 간직해(`AE.WatchRetained`) 두어야 한다
++  why: 통지를 켜는 순간에 저장된 캡처만 알림에서 빠지면 에이전트는 그 캡처를 읽지 않는다
++  verify: {method: test, criteria: "Set Features(0Bh, 비트 10 = 1)를 처리하는 도중에 캡처 원인을 일으켜 그 명령의 완료와 캡처 저장이 같은 때에 일어나게 하고 `AER` 명령을 보내면 00080202h로 완료된다"}
++  contracts:
++  - {when: "AE.Watch == 'TelemetryChanged' and AecTurnsOn and TelStores", then: "AE.Reports == 'TelemetryChanged' or AE.WatchRetained"}
++- id: NVME-TLN-005
++  title: 보고한 Telemetry 이벤트의 가림 유지
++  type: reliability
++  priority: must
++  src: [REQ-3, REQ-4]
++  derived: NVME-AER-014는 보고한 이벤트로 유형을 가렸다가 로그 읽기나 리셋에서 비우라고 하지만, 다른 단계에서 가림이 그대로 남는다는 것은 상태의 유지 규칙에만 맡겨 두었다. Sanitize가 시작되는 단계처럼 가림 상태를 제한하는 다른 계약(NVME-SNC 계열)이 있는 단계에는 유지 규칙이 적용되지 않아 보고한 Telemetry 이벤트가 지워진 것처럼 될 수 있으므로 이 이벤트에 한해 유지를 명시했다(결정 D-TLN06)
++  while: 컨트롤러가 Telemetry Log Changed 이벤트를 보고하여 알림 유형(010b)이 가려져 있는 동안
++  if: 그 단계에 RAE가 0인 로그 08h 읽기의 성공이나 Controller Level Reset이 없으면
++  actor: 컨트롤러
++  shall: 보고한 Telemetry Log Changed 이벤트로 알림 유형을 가린 상태(`AE.Blocking`)를 그대로 유지해야 한다
++  why: 호스트가 캡처를 읽기 전에 가림이 저절로 풀리면 이미 알린 캡처를 알리지 않은 것과 구별할 수 없고, 같은 캡처의 알림이 되풀이되거나 다른 알림이 순서 없이 섞인다
++  verify: {method: test, criteria: "00080202h 완료를 받은 뒤 로그 08h를 읽지 않고 Sanitize를 시작하고 끝낸 다음 다른 알림 이벤트를 일으키면 그 이벤트가 보고되지 않고, 로그 08h를 RAE 0으로 읽은 뒤에 보고된다"}
++  contracts:
++  - {when: "AE.Watch == 'TelemetryChanged' and pre(AE.Blocking) == 'TelemetryChanged' and not AeClearsBlocking and not AnyReset", then: "AE.Blocking == 'TelemetryChanged'"}
++- id: NVME-TLN-006
++  title: 수집 에이전트가 다시 붙는 절차
++  type: interface
++  priority: must
++  src: [REQ-2]
++  derived: 요청문은 에이전트가 하는 일을 서술한다. NVME-TLN-001~005와 NVME-AEC-013의 보장이 이 절차를 전제하므로 호스트 쪽 전제로 적었다. 완료된 요청을 바로 다시 걸어 늘 네 개를 유지한다는 것은 결정 D-TLN08이다
++  when: 컨트롤러가 Controller Level Reset을 마치고 `CSTS.RDY`가 다시 1이 되면
++  actor: 호스트
++  shall: 비동기 이벤트 설정의 비트 10을 1로 하는 Set Features(Feature ID 0Bh)를 보내고, `AER` 명령 네 개를 걸어 두고, 완료된 `AER` 명령은 바로 다시 걸어 네 개를 유지해야 한다
++  why: 비트 10은 저장되지 않아 리셋 때마다 0이 되고(NVME-AEC-009, NVME-FEA-017) 남아 있던 요청은 리셋에서 모두 중단되므로(NVME-AER-006), 이 절차 없이는 리셋 뒤에 알림을 받을 수 없다
++  verify: {method: demonstration, criteria: "에이전트를 둔 서버에서 CC.EN을 지웠다가 다시 켜면 RDY가 1이 된 뒤 Set Features(Feature ID 0Bh, Dword 11 비트 10 = 1)와 `AER` 명령 4개가 차례로 나가고, `AER` 완료 하나를 받을 때마다 새 `AER` 명령 하나가 나가는 것을 버스 분석기로 확인한다"}
++  noncontract: 리셋 뒤 여러 단계에 걸쳐 명령을 차례로 보내는 호스트 절차이며, 한 단계의 값으로는 '다시 붙는다'를 표현할 수 없다. 컨트롤러 쪽 보장은 NVME-TLN-P1과 NVME-TLN-P2가 이 절차와 관계없이 증명한다
++properties:
++- id: NVME-TLN-P1
++  text: 통지가 켜져 있고 붙은 컨트롤러의 자체 로그에 읽어 가지 않은 캡처가 있으면, 그 알림은 이미 보고되어 호스트가 지우지 않았거나, 지금 보고되거나, 보고를 기다리며 간직되어 있다
++  expr: "implies(AE.Watch == 'TelemetryChanged' and FEAT.AsyncEventCfg_TelemetryChanged and LOG.TelCtrl_Avail, AE.Blocking == 'TelemetryChanged' or AE.Reports == 'TelemetryChanged' or AE.WatchRetained)"
++  why: 목적 G-TLN1. 읽어 가지 않은 캡처가 있는데 알림이 어디에도 없으면 에이전트는 캡처가 없다고 본다
++- id: NVME-TLN-P2
++  text: 통지가 켜져 있고 붙은 컨트롤러의 자체 로그에 읽어 가지 않은 캡처가 있으면 그 알림은 보고되었거나 보고되거나 간직되어 있으며, 통지가 켜진 채로 이어지고 그 캡처가 직전부터 있고 다른 알림 이벤트가 유형을 가리고 있지 않을 때 에이전트의 요청이 남아 있거나 새로 오면, 이 컨트롤러가 시작한 Sanitize의 완료 이벤트가 그 단계에 생기지 않는 한 에이전트는 이미 그 알림을 받았거나 그 단계에 받는다
++  expr: "implies(AE.Watch == 'TelemetryChanged' and FEAT.AsyncEventCfg_TelemetryChanged and LOG.TelCtrl_Avail, AE.Blocking == 'TelemetryChanged' or AE.Reports == 'TelemetryChanged' or AE.WatchRetained) and implies(AE.Watch == 'TelemetryChanged' and pre(FEAT.AsyncEventCfg_TelemetryChanged) and FEAT.AsyncEventCfg_TelemetryChanged and pre(LOG.TelCtrl_Avail) and LOG.TelCtrl_Avail and pre(AE.Blocking) in {'None','TelemetryChanged'} and (AerRoom or AerAccepted) and not AnyReset and not (pre(San.BegunHere) and AE.Raised in {'SanitizeCompleted','SanitizeUnexpectedDealloc'}), AE.Blocking == 'TelemetryChanged' or AE.Reports == 'TelemetryChanged')"
++  why: 목적 G-TLN1. 에이전트가 요청을 걸어 두었는데도 알림이 오지 않으면 에이전트는 캡처가 없다고 본다. 에이전트의 절차는 비트 10만 켜므로 다른 알림 이벤트는 그 절차로 생기지 않는다. 앞부분(NVME-TLN-P1과 같은 내용)은 뒷부분을 귀납법으로 증명하는 데 필요하여 함께 적었다. Sanitize 완료 이벤트가 생긴 단계를 뺀 것은 결정 D-TLN14이며, 알림은 간직되어 다음 요청으로 간다
+diff -ruN -U1 전/spec/specs/90-telemetry.yaml 후/spec/specs/90-telemetry.yaml
+--- 전/spec/specs/90-telemetry.yaml	2026-12-29 01:45:27.164307116 +0000
++++ 후/spec/specs/90-telemetry.yaml	2026-12-29 04:28:04.673176688 +0000
+@@ -174,7 +174,7 @@
+   title: 읽어 간 캡처의 표시 지우기
+   type: functional
+   priority: must
+-  src: [P2-25]
++  src: [P2-25, REQ-3]
+   derived: 그런 읽기가 성공하기 전에 지우지 않는 의무는 NVME-LGA-015가 이미 정한다
+   when: RAE가 0인 자체 로그 읽기가 성공으로 완료되면
+   actor: 컨트롤러
+diff -ruN -U1 전/spec/decisions/TLN.yaml 후/spec/decisions/TLN.yaml
+--- 전/spec/decisions/TLN.yaml	1970-01-01 00:00:00.000000000 +0000
++++ 후/spec/decisions/TLN.yaml	2026-12-29 04:34:07.863816093 +0000
+@@ -0,0 +1,142 @@
++decisions:
++- id: D-TLN01
++  status: 확인 필요
++  level: 1
++  topic: '''어느 컨트롤러로 붙든''에서 알릴 캡처의 범위'
++  question: '자체 캡처 로그(08h)는 컨트롤러마다 따로 있고, 펌웨어 비정상 종료(0001h), 그 밖의 치명 고장(0002h), Persistent Internal Error(0003h), 부팅 반복 실패(0007h)는 고장 난 컨트롤러에만 저장됩니다(NVME-TEL-009, NVME-TEL-010). 에이전트가 붙은 컨트롤러의 로그에 있는 캡처만 알리면 될까요, 아니면 같은 드라이브의 다른 컨트롤러에만 있는 캡처도 알려야 할까요? 다른 선택지: 고장 원인 캡처도 모든 컨트롤러가 저장하게 바꾼다(NVME-TEL-009, NVME-TEL-010 개정). 또는 다른 컨트롤러의 캡처도 알리고 에이전트가 그 컨트롤러로 가서 읽게 한다(NVME-AEC-004 개정, 이 컨트롤러로는 읽을 것이 없음) 틀리면 생기는 일: 컨트롤러 1이 펌웨어 비정상 종료로 캡처한 뒤 서버가 경로를 컨트롤러 2로 옮겨 붙으면 알림이 오지 않고, 이 경우 그 캡처는 아무도 가져가지 않는다. 그런데 이런 고장 캡처가 가장 필요한 캡처이다'
++  choice: '붙은 컨트롤러의 자체 로그에 있는 캡처만 알린다. 다른 컨트롤러에만 저장된 캡처는 지금처럼 알리지 않는다(NVME-AEC-004 그대로). 추천: 붙은 컨트롤러의 로그만 알린다. 그 로그만 이 컨트롤러로 읽을 수 있기 때문이다. 대신 에이전트가 드라이브의 모든 컨트롤러에 붙는지 확인한다'
++  affects:
++  - NVME-TLN-001
++  - NVME-TLN-002
++  - NVME-TLN-003
++  - NVME-TLN-004
++  - NVME-TLN-005
++  - NVME-AEC-003
++- id: D-TLN03
++  status: 확인 필요
++  level: 1
++  topic: 간직한 Telemetry 알림과 다른 이벤트의 보고 순서
++  question: '남은 요청이 하나뿐인데 캡처 알림과 다른 이벤트(온도 경고, 오류 등)가 함께 기다리고 있으면 캡처 알림을 먼저 보낼까요? 다른 선택지: 순서를 정하지 않는다(규격 그대로, NVME-AER-011, NVME-AER-032). 이 경우 다른 이벤트가 요청을 먼저 써 버리면 캡처 알림이 밀린다 틀리면 생기는 일: 같은 요청으로 온도 경고나 매체 경고를 받는 소프트웨어가 있으면 그 경고가 에이전트가 요청을 다시 걸 때까지 늦어진다. 과열 대응이 늦어질 수 있다 OS 드라이버가 이미 요청을 걸어 두는 서버에서는 에이전트가 네 개를 다 걸 수 없고(다섯 번째부터 1h/05h), 캡처 알림이 드라이버의 요청으로 갈 수도 있습니다.'
++  choice: '캡처 알림을 먼저 보낸다(NVME-TLN-003). 다른 이벤트는 다음 요청을 기다린다. 추천: 캡처 알림을 먼저 보낸다. 다만 이 컨트롤러의 요청을 에이전트 말고 다른 소프트웨어(온도 경고를 처리하는 드라이버 등)도 쓰는지 확인한다'
++  affects:
++  - NVME-TLN-003
++- id: D-TLN08
++  status: 확인 필요
++  level: 1
++  topic: 걸어 둔 요청 네 개를 다른 이벤트가 모두 써 버린 경우
++  question: '리셋 뒤 SMART 경고 비트(0~5)는 기본으로 켜지고, 오류 이벤트와 Sanitize 완료 이벤트는 끌 수 없습니다. 오류, SMART, Sanitize, 공급사 고유 이벤트가 하나씩 먼저 와서 요청 네 개를 모두 쓰면, 캡처가 생겨도 보낼 요청이 없습니다. 에이전트는 완료된 요청을 다시 걸어 둡니까? 아니면 펌웨어가 요청 하나를 캡처 알림용으로 남겨 두어야 합니까? 다른 선택지: 통지 비트 10이 켜져 있는 동안 마지막 요청 하나는 캡처 알림에만 쓴다(펌웨어 변경) 틀리면 생기는 일: 에이전트가 요청을 다시 걸지 않으면 다른 이벤트 네 개가 지나간 뒤에 생긴 캡처는 알림이 오지 않는다. 에이전트는 캡처가 없다고 보고 그 캡처를 읽지 않는다'
++  choice: '펌웨어는 남아 있거나 새로 온 요청이 하나라도 있을 때 알림을 보장한다. 에이전트가 완료된 요청을 바로 다시 걸어 늘 네 개를 유지한다고 보았다(규격 7.7절의 호스트 동작). 추천: 에이전트가 완료된 요청을 바로 다시 건다. 펌웨어가 요청을 남겨 두면 다른 경고가 늦어지기 때문이다'
++  affects:
++  - NVME-TLN-003
++  - NVME-TLN-006
++- id: D-TLN02
++  status: 확인 필요
++  level: 2
++  topic: 의무로 올리는 범위
++  question: 규격이 권고로 둔 이벤트의 간직과 보고를 Telemetry Log Changed에만 의무로 올렸습니다. 다른 이벤트는 지금처럼 권고로 둡니다. 다르면 알려 주세요.
++  choice: Telemetry Log Changed 이벤트에만 의무로 적용한다(NVME-TLN-001, NVME-TLN-002, NVME-TLN-003).
++  affects:
++  - NVME-TLN-001
++  - NVME-TLN-002
++  - NVME-TLN-003
++- id: D-TLN04
++  status: 확인 필요
++  level: 2
++  topic: 통지를 켜는 단계에 저장된 캡처
++  question: 통지를 켜는 Set Features와 같은 때에 저장된 캡처는 기존 규칙(NVME-AEC-003, NVME-AEC-013) 어느 쪽에도 해당하지 않아 알림이 정해지지 않았습니다. 이 경우에도 알리게 했습니다. 다르면 알려 주세요.
++  choice: 그 단계에 보고하거나 간직한다(NVME-TLN-004).
++  affects:
++  - NVME-TLN-004
++- id: D-TLN05
++  status: 확인 필요
++  level: 2
++  topic: 다른 알림 이벤트가 유형을 가리고 있을 때 생긴 캡처 알림
++  question: 다른 알림 이벤트(예 Namespace Attribute Changed)를 보고하고 그 로그를 아직 읽지 않은 동안 생긴 캡처 알림은 버리지 않고 간직했다가, 그 로그를 읽어 가림이 풀리면 보내게 했습니다. 다르면 알려 주세요.
++  choice: 간직했다가 가림이 풀리면 보낸다(NVME-TLN-001, NVME-TLN-003).
++  affects:
++  - NVME-TLN-001
++- id: D-TLN11
++  status: 확인 필요
++  level: 2
++  topic: 다른 알림 이벤트가 가리고 있는 동안의 알림 지연
++  question: 같은 컨트롤러에서 다른 소프트웨어가 다른 알림(비트 8, 9, 11~14)을 켜고 그 이벤트의 로그를 읽지 않으면, 규격(NVME-AER-015)에 따라 캡처 알림은 그 로그를 읽을 때까지 나가지 못합니다. 에이전트의 절차는 비트 10만 켜므로 이 경우는 보장 범위에서 뺐습니다. 다르면 알려 주세요.
++  choice: 보장(NVME-TLN-P2)은 알림 유형이 가려지지 않았거나 캡처 알림 자신이 가리고 있을 때로 한정한다.
++  affects:
++  - NVME-TLN-003
++- id: D-TLN09
++  status: 확인 필요
++  level: 2
++  topic: '"아직 가져가지 않은 캡처"의 뜻'
++  question: 가져가지 않은 캡처를 Data Available이 1h인 캡처로 보았습니다. 기존 규칙(P2-25, NVME-TEL-014)에 따라 RAE가 0인 읽기는 일부만 읽어도 Data Available을 지우므로, 에이전트는 마지막 조각만 RAE 0으로 읽어야 합니다. 중간에 RAE 0으로 읽고 끊기면 다시 붙어도 알림이 오지 않습니다. 다르면 알려 주세요. 에이전트가 아닌 다른 도구(nvme-cli, BMC의 NVMe-MI 등)가 로그 08h를 RAE 0으로 읽어도 똑같이 가져간 것으로 보아 알림이 지워집니다.
++  choice: Data Available 1h를 알릴 기준으로 한다.
++  affects:
++  - NVME-TLN-003
++  - NVME-AEC-013
++  - NVME-TEL-014
++- id: D-TLN10
++  status: 확인 필요
++  level: 2
++  topic: 한 시간마다 제조사로 보내는 일의 범위
++  question: 캡처를 모아 한 시간마다 제조사로 보내는 것은 에이전트가 하는 일이므로 펌웨어 요구사항을 만들지 않았습니다. 펌웨어가 할 일(예 캡처 보관 기간)이 있으면 알려 주세요.
++  choice: 펌웨어 요구사항 없음. 목적 G-TLN2에 확인 방법만 적었다.
++  affects:
++  - NVME-TLN-001
++- id: D-TLN06
++  status: 확인 필요
++  level: 3
++  why: 규격(NVME-AER-014)이 이미 뜻하는 유지를 적어 둔 것이며, 동작은 바뀌지 않는다
++  topic: 보고한 Telemetry 알림의 가림 유지
++  question: Sanitize가 시작되는 단계처럼 다른 계약이 가림 상태를 제한하는 단계에도 보고한 캡처 알림의 가림을 유지할까요?
++  choice: 로그 08h를 RAE 0으로 읽거나 리셋하기 전에는 유지한다(NVME-TLN-005).
++  affects:
++  - NVME-TLN-005
++- id: D-TLN07
++  status: 확인 필요
++  level: 3
++  why: 통지를 다시 켜면 NVME-AEC-013이 같은 알림을 다시 만들므로 어느 쪽이든 에이전트가 받는 결과는 같다
++  topic: 통지를 끈 동안의 간직한 알림
++  question: 간직한 캡처 알림이 있을 때 호스트가 비트 10을 끄면 그 알림을 버릴까요?
++  choice: 버리지 않고 간직한다. 꺼진 동안에는 보내지 않는다(NVME-TLN-002, NVME-FEA 기존 규칙).
++  affects:
++  - NVME-TLN-002
++- id: D-TLN15
++  status: 확인 필요
++  level: 1
++  topic: 컨트롤러 리셋 없이 에이전트만 다시 붙는 경우
++  question: '에이전트 프로세스만 다시 시작하면(컨트롤러 리셋 없음) 이전 인스턴스가 이미 받은 캡처 알림 때문에 알림 유형이 가려져 있고, 비트 10에 다시 1을 써도 새 알림이 생기지 않습니다(NVME-AEC-017, NVME-AER-015). 이 경우 에이전트가 붙자마자 로그 08h 머리글을 RAE 1로 읽어 Data Available을 직접 확인하게 할까요? 다른 선택지: 다시 붙을 때 에이전트가 컨트롤러 리셋을 한다. 또는 펌웨어가 비트 10을 다시 쓸 때 가려져 있어도 알림을 다시 보낸다(규격 NVME-AER-015 예외, 펌웨어 변경). 틀리면 생기는 일: 이전 인스턴스가 받고 처리하지 못한 캡처가 있으면 새 인스턴스에는 알림이 영영 오지 않아 그 캡처를 읽지 않는다.'
++  choice: '펌웨어는 바꾸지 않는다. 요청의 절차는 컨트롤러 리셋 뒤에 붙는 경우만 말하므로 그 경우만 보장한다. 추천: 에이전트가 붙을 때마다 로그 08h 머리글을 RAE 1로 읽어 Data Available을 확인한다. 펌웨어 변경 없이 리셋 없는 재시작까지 막을 수 있다'
++  affects:
++  - NVME-TLN-005
++  - NVME-TLN-006
++- id: D-TLN12
++  status: 확인 필요
++  level: 2
++  topic: 다른 소프트웨어가 비트 10을 덮어쓰는 경우
++  question: 리셋 뒤 OS 드라이버가 기능 0Bh를 자기 값으로 다시 쓰면 비트 10이 꺼지고, 그 뒤의 캡처는 알림이 생기지 않습니다(NVME-AEC-003). 펌웨어는 바꾸지 않고, 에이전트가 Get Features로 비트 10이 켜져 있는지 확인하는 것으로 보았습니다. 다르면 알려 주세요. 비트 10을 켜는 Set Features가 거절되는 경우(예 연결된 ANA 그룹이 모두 ANA Persistent Loss이면 모든 Set Features를 중단, P1-30)도 같습니다.
++  choice: 펌웨어 변경 없음. 보장(NVME-TLN-P1, NVME-TLN-P2)은 비트 10이 켜져 있는 동안으로 한정한다.
++  affects:
++  - NVME-TLN-003
++- id: D-TLN14
++  status: 확인 필요
++  level: 2
++  topic: Sanitize 완료 이벤트와 같은 때의 캡처 알림
++  question: 요청이 하나만 남았을 때 이 컨트롤러가 시작한 Sanitize의 완료 이벤트(규칙상 반드시 보고, NVME-AER-031)와 간직한 캡처 알림이 겹치면, Sanitize 완료를 먼저 보내고 캡처 알림은 다음 요청으로 보내게 했습니다. 다르면 알려 주세요.
++  choice: Sanitize 완료를 먼저 보내고 캡처 알림은 간직한다(NVME-TLN-003, NVME-TLN-P2).
++  affects:
++  - NVME-TLN-003
++- id: D-TLN13
++  status: 확인 필요
++  level: 2
++  topic: Sanitize 중에 받은 캡처 알림
++  question: Sanitize가 진행 중이거나 실패한 상태에서도 캡처 알림은 보내지만, 그동안 로그 08h 읽기는 Sanitize In Progress나 실패 상태로 거절됩니다. 에이전트가 이 거절을 캡처 없음으로 보지 않고 Sanitize가 끝난 뒤 다시 읽는다고 보았습니다. 다르면 알려 주세요.
++  choice: 알림은 그대로 보낸다. 거절된 읽기는 Data Available을 지우지 않으므로 캡처는 남는다(NVME-TEL-014).
++  affects:
++  - NVME-TLN-003
++- id: D-TLN16
++  status: 확인 필요
++  level: 2
++  topic: 이미 알린 캡처를 치명적 원인이 덮어쓰는 경우
++  question: 읽어 가지 않은 캡처 A가 있을 때 CSTS.CFS를 1로 만드는 원인이 생기면, 호스트가 읽는 중이 아닌 한 기존 규칙(P2-27, NVME-TEL-009)에 따라 A를 B로 덮어씁니다. Data Available은 이미 1h이므로 새 알림은 없습니다(NVME-AEC-003). 에이전트가 A의 마지막 조각을 RAE 1로 읽고 나서 따로 RAE 0으로 지우면, 그 사이에 저장된 B도 함께 지워질 수 있습니다. 펌웨어는 바꾸지 않고, 에이전트가 마지막 조각을 RAE 0으로 읽거나 지우기 전에 세대 번호를 비교한다고 보았습니다. 다르면 알려 주세요.
++  choice: 기존 규칙 그대로. 덮어쓸 때 새 알림을 만들지 않는다.
++  affects:
++  - NVME-TLN-003

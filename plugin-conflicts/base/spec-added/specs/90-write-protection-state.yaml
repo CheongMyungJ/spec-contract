@@ -1,0 +1,294 @@
+spec: NVME-WPT
+title: 제품의 쓰기 보호 상태 변경
+status: active
+purpose: 쓰기 보호 상태를 바꾸는 Set Features(변경 명령)의 검사 순서, 보호하기 전에 먼저 가져온 쓰기를 마치는 절차와 10초의 한도, 나중에 가져온 쓰기와 리셋의 처리를 정합니다 (제품 규칙).
+requirements:
+- id: NVME-WPT-001
+  title: 변경 명령의 검사 순서
+  type: functional
+  priority: must
+  src: [P3-26]
+  derived: 순서와 상태 코드는 규칙이 가리키는 표에서 왔다. 규격은 겹친 오류 가운데 무엇을 돌려줄지 정하지 않는다. 처음 해당하는 조건의 상태로 중단하는 의무는 (1)은 NVME-SOP-023이, (2)는 NVME-CMD-006과 NVME-IOC-007이, (3)은 NVME-WPT-002가, (4)는 NVME-WPT-003이, (5)는 NVME-FEB-080이, (6)은 NVME-FTB-069가, (7)은 NVME-WPT-004가 정하므로 여기서는 뒤의 상태를 쓰지 않게 했다. (5)와 (6)과 (7)은 상태 코드가 같아 서로의 순서가 드러나지 않는다
+  if: "쓰기 보호 상태를 지정한 Set Features를 다음 조건으로 차례로 검사하여, (1) Sanitize 작업이 진행 중이거나 실패한 상태, (2) NSID가 0h이거나 NN보다 크고 FFFFFFFFh가 아니거나 연결되지 않은 네임스페이스의 것, (3) SV가 1, (4) 지정한 값이 100b~111b, (5) 현재 상태가 010b나 011b이고 지정한 값이 현재와 다름, (6) 010b로 바꾸려는데 RPMB의 Namespace Write Protection Authentication Control 비트 0이 0, (7) 011b로 바꾸려는데 그 비트 1이 0. 이 가운데 하나 이상에 걸리면"
+  actor: 컨트롤러
+  shall: 처음 해당하는 조건보다 뒤에 있는 조건의 상태를 쓰지 않아, (1)에 해당하면 `InvalidNsOrFormat`, `InvalidField`, `FidNotSaveable`, `FeatNotChangeable`을, (2)에 처음 해당하면 `FidNotSaveable`과 `FeatNotChangeable`(NSID가 0h이거나 NN보다 크고 FFFFFFFFh가 아니면 `InvalidField`도)을, (3)에 처음 해당하면 `InvalidField`와 `FeatNotChangeable`을, (4)에 처음 해당하면 `FeatNotChangeable`을 쓰지 않아야 한다
+  why: 어느 이유를 먼저 풀어야 하는지 호스트가 언제나 같은 답을 받는다
+  verify: {method: test, criteria: "010b인 네임스페이스에 SV를 1로 하고 값 101b를 지정하면 1h/0Dh로 끝나고, SV를 0으로 하면 0h/02h로, 값을 000b로 바꾸면 1h/0Eh로 끝난다. Sanitize 작업 중이면 세 명령이 모두 0h/1Dh로 끝난다"}
+  contracts:
+  - {when: SetsWps and pre(San.State) != 'Idle', then: "cqe.status not in {'InvalidNsOrFormat','InvalidField','FidNotSaveable','FeatNotChangeable'}"}
+  - {when: "SetsWps and pre(San.State) == 'Idle' and cmd.NsidKind in {'Zero','Invalid'}", then: "cqe.status not in {'InvalidField','FidNotSaveable','FeatNotChangeable'}"}
+  - {when: "SetsWps and pre(San.State) == 'Idle' and cmd.NsidKind in {'Inactive','Unallocated'}", then: "cqe.status not in {'FidNotSaveable','FeatNotChangeable'}"}
+  - {when: SetsWps and pre(San.State) == 'Idle' and not WpNsidBad and cmd.SV, then: "cqe.status not in {'InvalidField','FeatNotChangeable'}"}
+  - {when: SetsWps and pre(San.State) == 'Idle' and not WpNsidBad and not cmd.SV and SF.WpsRaw > 3, then: cqe.status != 'FeatNotChangeable'}
+- id: NVME-WPT-002
+  title: 저장을 요청한 변경 명령의 거부
+  type: functional
+  priority: must
+  src: [P3-26]
+  if: 쓰기 보호 상태를 지정한 Set Features의 SV가 1이고, Sanitize 작업이 진행 중이거나 실패한 상태가 아니며, NSID가 연결된 네임스페이스나 FFFFFFFFh이면
+  actor: 컨트롤러
+  shall: 명령을 `FidNotSaveable` 상태로 중단해야 한다
+  why: 이 기능의 현재 상태는 그 자체로 유지되므로 저장 값을 따로 둘 수 없다
+  verify: {method: test, criteria: SV가 1인 명령이 어떤 값을 지정해도 1h/0Dh로 끝나고 보호 상태가 그대로이다}
+  contracts:
+  - {when: SetsWps and pre(San.State) == 'Idle' and not WpNsidBad and cmd.SV, raises: FidNotSaveable}
+- id: NVME-WPT-003
+  title: 예약된 보호 상태 값의 거부
+  type: functional
+  priority: must
+  src: [P3-26]
+  if: 쓰기 보호 상태를 지정한 Set Features의 값이 100b~111b이고, Sanitize 작업이 진행 중이거나 실패한 상태가 아니며, NSID가 연결된 네임스페이스나 FFFFFFFFh이고 SV가 0이면
+  actor: 컨트롤러
+  shall: 명령을 `InvalidField` 상태로 중단해야 한다
+  why: 뜻이 없는 상태를 적용할 수 없다
+  verify: {method: test, criteria: "100b, 101b, 110b, 111b를 지정한 명령이 모두 0h/02h로 끝난다"}
+  contracts:
+  - {when: SetsWps and pre(San.State) == 'Idle' and not WpNsidBad and not cmd.SV and SF.WpsRaw > 3, raises: InvalidField}
+- id: NVME-WPT-004
+  title: 인증되지 않은 영구 보호의 상태 코드
+  type: security
+  priority: must
+  src: [P3-26]
+  derived: 규격은 중단하라고만 하고 상태 코드를 정하지 않는다(NVME-FTB-071). 제품은 전원 주기까지의 보호와 같은 상태로 정했다
+  while: RPMB의 Namespace Write Protection Authentication Control 비트 1(`DCB.WpacPermanent`)이 0인 동안
+  if: 네임스페이스를 011b(영구 보호)로 바꾸려는 Set Features가 앞선 여섯 조건에 걸리지 않으면
+  actor: 컨트롤러
+  shall: 명령을 `FeatNotChangeable` 상태로 중단해야 한다
+  why: 인증 없이 걸 수 없는 두 보호 상태를 호스트가 같은 방법으로 처리할 수 있다
+  verify: {method: test, criteria: 비트 1이 0인 장치에서 011b를 지정한 명령이 1h/0Eh로 끝나고 보호 상태가 그대로이다}
+  contracts:
+  - {when: SetsWps and pre(San.State) == 'Idle' and not WpNsidBad and not cmd.SV and SF.WpsRaw == 3 and WpMoves and not WpLocked and not pre(DCB.WpacPermanent), raises: FeatNotChangeable}
+- id: NVME-WPT-005
+  title: 조건에 걸리지 않는 전환의 허용
+  type: functional
+  priority: must
+  src: [P3-27]
+  derived: 먼저 가져온 쓰기와 캐시 기록이 남았거나, 시작을 기다리는 Sanitize 명령이 있거나, 위치 정보를 복구하는 중이거나 복구에 실패한 동안의 처리는 NVME-WPT-007과 NVME-SNS-006과 NVME-PLR-010과 NVME-PLR-018이 정하므로 뺐다
+  when: "쓰기 보호 상태를 지정한 Set Features가 Sanitize 작업이 진행 중이거나 실패한 상태, 연결된 네임스페이스도 FFFFFFFFh도 아닌 NSID, 1인 SV, 100b~111b인 값, 현재 상태가 010b나 011b인데 지금과 다른 값, RPMB의 인증 비트가 0인 010b나 011b로의 전환이라는 조건 가운데 어느 것에도 걸리지 않고 다른 오류가 없으면"
+  if: 끝나지 않은 먼저 가져온 쓰기와 기록하지 않은 캐시 데이터가 없고, 시작을 기다리는 Sanitize 명령이 없으며, 전원 차단 뒤의 위치 정보 복구를 마친 상태이면
+  actor: 컨트롤러
+  shall: 001b에서 000b로 푸는 것을 포함해 어느 상태에서 어느 상태로의 전환이든 명령을 `Success` 상태로 완료해야 한다
+  why: 규격의 상태 기계가 허용하는 전환을 이유 없이 거절하면 호스트가 보호를 풀 수 없다
+  verify: {method: test, criteria: "인증 비트가 모두 1인 장치에서 000b와 001b로부터 000b, 001b, 010b, 011b로 바꾸는 여덟 명령이 모두 0h/00h로 끝난다"}
+  contracts:
+  - {when: SetsWps and SetReachesNs and not WpRefused and not WpWorkLeft and not pre(San.IoWait) and pre(Loc.State) == 'Done' and cmd.OtherwiseOk, raises: Success}
+- id: NVME-WPT-006
+  title: 먼저 가져온 쓰기의 수행
+  type: reliability
+  priority: must
+  src: [P3-28, P3-30]
+  derived: 먼저 보낸 쓰기를 기다리는 예약 명령이 붙들어 둔 쓰기는 그 명령이 끝날 때까지 실행하지 않으므로(NVME-RWW-010, NVME-RWW-011) 뺐다. 완료 큐 항목을 올릴 때까지 보호하지 않는 부분은 NVME-WPT-007이 정한다. Write Zeroes와 Write Uncorrectable과 AD가 1인 Dataset Management도 Write와 똑같이 마친다는 같은 절의 규칙을 함께 적었다
+  while: 쓰기 보호 변경 명령의 결과가 정해지지 않은 동안
+  when: 변경 명령을 처리하기 시작할 때 이미 가져온 그 네임스페이스의 Write, Write Zeroes, Write Uncorrectable, 할당을 해제하는 Dataset Management가 처리를 마치지 않았고 먼저 보낸 쓰기를 기다리는 예약 명령이 그 명령을 붙들고 있지 않으면
+  actor: 컨트롤러
+  shall: 그 명령을 쓰기 보호를 이유로 중단하거나 붙들지 않고 끝까지 수행해야 한다
+  why: 먼저 보낸 쓰기를 버린 채 보호하면 빠진 데이터를 다시 쓸 방법이 없다
+  verify: {method: test, criteria: 변경 명령보다 먼저 보낸 1 MiB Write가 0h/00h로 완료된 뒤 변경 명령이 완료되고 읽은 데이터가 그 Write의 데이터이다}
+  contracts:
+  - {when: pre(WP.Changing) and WpEarlierOio and pre(Oio.Status) == 'None' and not RsvW.HoldsOio, then: Oio.Runs and Oio.Status != 'NsWriteProtected'}
+- id: NVME-WPT-007
+  title: 먼저 가져온 쓰기가 끝나기 전의 보호 금지
+  type: reliability
+  priority: must
+  src: [P3-28, P3-31]
+  derived: Write Zeroes와 Write Uncorrectable과 AD가 1인 Dataset Management도 Write와 똑같이 마친다는 같은 절의 규칙을 함께 적었다
+  if: 보호하지 않는 네임스페이스를 보호하려는 변경 명령을 처리하기 시작할 때 그 네임스페이스가 연결된 어느 컨트롤러든 이미 가져온 그 네임스페이스의 Write, Write Zeroes, Write Uncorrectable, 할당을 해제하는 Dataset Management 가운데 완료 큐 항목을 올리지 않은 것이 있으면
+  actor: 컨트롤러
+  shall: 시간이 얼마나 지났든, 완료 큐에 자리가 없어 올리지 못하는 것이든 보호 상태를 바꾸지 않고 변경 명령을 성공으로 완료하지 않아야 한다
+  why: 호스트는 변경 명령이 성공했을 때 이미 성공한 쓰기가 모두 보호된 내용에 들어갔다고 판단한다
+  verify: {method: test, criteria: 완료 큐를 채워 Write 하나가 밀리게 하면 변경 명령이 성공하지 않고 10초에 중단되며 상태가 000b이다. 3초에 완료 큐를 비우면 그 뒤에 성공한다}
+  contracts:
+  - {when: WpTurnsOn and WP.WritesLeft > 0, then: not Done and NS.WPS == 'None'}
+- id: NVME-WPT-008
+  title: 새 보호 상태의 비휘발성 저장
+  type: reliability
+  priority: must
+  src: [P3-29]
+  derived: 저장을 마친 뒤에 변경 명령을 완료한다는 순서는 같은 절의 다음 단계(설정이 끝나기 전에 완료 큐 항목을 올리면 안 된다)에서 왔다
+  when: 000b나 001b나 011b를 지정한 변경 명령을 성공으로 완료하면
+  actor: 컨트롤러
+  shall: 대상 네임스페이스의 새 상태를 비휘발성으로 저장한 뒤여야 한다
+  why: 저장하지 않은 상태는 전원이 끊기면 이전 값으로 돌아간다
+  verify: {method: test, criteria: "000b, 001b, 011b를 각각 설정한 명령의 완료 직후 전원을 끊었다가 켜면 Get Features(84h)가 설정한 값을 돌려준다"}
+  contracts:
+  - {when: "SetsWps and SetReachesNs and Done and cmd.WPS in {'None','Protected','Permanent'}", then: NS.WpsSaved == cmd.WPS}
+- id: NVME-WPT-009
+  title: 모든 컨트롤러의 동시 적용
+  type: security
+  priority: must
+  src: [P3-29]
+  where: 네임스페이스가 둘 이상의 컨트롤러에 연결된 경우
+  actor: NVM 서브시스템
+  shall: 그 네임스페이스에 연결된 모든 컨트롤러가 언제나 같은 쓰기 보호 상태를 적용하게 하여 새 상태를 모든 컨트롤러에 동시에 적용해야 한다
+  why: 한 컨트롤러라도 늦게 적용하면 보호가 완료된 뒤에 그 경로로 쓰기가 들어간다
+  verify: {method: test, criteria: 컨트롤러 A로 보낸 변경 명령이 완료된 직후 컨트롤러 B로 보낸 Write가 0h/20h로 끝난다}
+  contracts:
+  - {when: NS.PeerShares, then: Peer.WPS == NS.WPS, invariant: true}
+- id: NVME-WPT-010
+  title: 먼저 가져온 쓰기의 범위
+  type: functional
+  priority: must
+  src: [P3-30]
+  derived: Write Zeroes와 Write Uncorrectable과 AD가 1인 Dataset Management도 Write와 똑같이 마친다는 같은 절의 규칙을 함께 적었다
+  while: 쓰기 보호 변경 명령의 결과가 정해지지 않은 동안
+  when: 끝나기를 기다릴 먼저 가져온 쓰기를 정하면
+  actor: 컨트롤러
+  shall: 변경 명령을 처리하기 시작한 시점에 그 네임스페이스가 연결된 어느 컨트롤러든 I/O 제출 큐에서 이미 가져왔고 아직 완료 큐 항목을 올리지 않은 Write, Write Zeroes, Write Uncorrectable, 할당을 해제하는 Dataset Management이면 넣고, 제출 큐에 있지만 그때까지 가져오지 않은 명령이면 넣지 않아야 한다
+  why: 변경 명령을 받은 컨트롤러의 쓰기만 보면 다른 컨트롤러의 쓰기가 보호된 뒤에 매체를 바꾼다
+  verify: {method: test, criteria: 컨트롤러 B가 가져온 끝나지 않은 Write가 있으면 A로 보낸 변경 명령이 기다리고 B의 제출 큐에만 있던 Write는 기다리지 않는다}
+  contracts:
+  - {when: pre(WP.Changing) and WpEarlierOio, then: WP.CountsOio}
+  - {when: pre(WP.Changing) and (not Oio.Fetched or T.OioFetched < T.WpStarted), then: not WP.CountsOio}
+- id: NVME-WPT-011
+  title: 보호 전환의 한도
+  type: performance
+  priority: must
+  src: [P3-32, P3-31]
+  derived: 먼저 해당하는 검사 조건이 있거나 위치 정보 복구 때문에 중단하는 경우는 기다리지 않으므로 뺐다
+  if: 보호하지 않는 네임스페이스를 보호하려는 변경 명령을 제출 큐에서 가져온 때부터 10초가 지났는데, 완료 큐의 자리를 기다리는 것을 포함해 먼저 가져온 쓰기가 끝나지 않았거나 캐시의 데이터를 매체에 모두 기록하지 못했으면
+  actor: 컨트롤러
+  shall: 두 단계의 시간을 따로 재지 않고 합쳐서 재어 변경 명령을 `InternalError` 상태로 중단해야 한다
+  why: 관리 명령이 한없이 기다리면 호스트가 시간 초과로 리셋을 걸어 아직 쓰지 못한 데이터까지 위험해진다
+  verify: {method: test, criteria: 먼저 가져온 쓰기가 6초에 끝나고 캐시 기록에 5초가 더 필요하면 가져온 때부터 10초에 0h/06h로 끝난다. 3초와 8초에 끝나면 성공한다}
+  contracts:
+  - {when: WpTimedOut, raises: InternalError}
+- id: NVME-WPT-012
+  title: 한도를 넘긴 뒤의 보호 상태
+  type: reliability
+  priority: must
+  src: [P3-32]
+  when: 보호하지 않는 네임스페이스를 보호하려는 변경 명령을 가져온 때부터 10초가 지났는데 먼저 가져온 쓰기와 캐시 기록을 모두 마치지 못했으면
+  actor: 컨트롤러
+  shall: 네임스페이스의 보호 상태를 바꾸지 않고 보호하지 않는 상태로 유지해야 한다
+  why: 중단으로 알린 명령이 나중에 적용되면 호스트가 모르는 사이에 쓰기가 막힌다
+  verify: {method: test, criteria: 10초 만에 중단된 변경 명령 뒤 Get Features(84h)가 000b를 돌려주고 1분 뒤에도 000b이다}
+  contracts:
+  - {when: WpWorkLeft and T.WpFetched >= ms(10000), then: NS.WPS == 'None'}
+- id: NVME-WPT-013
+  title: 한도를 넘긴 변경 명령의 재시도 표시
+  type: interface
+  priority: must
+  src: [P3-33]
+  derived: 10초의 한도로 중단하는 것은 기다릴 쓰기나 캐시 데이터가 있는 변경 명령뿐이다. 보호를 풀거나 보호 상태끼리 바꾸는 명령은 기다릴 것이 없고, 검사 조건에 걸리거나 위치 정보 복구 때문에 중단하는 명령은 다른 이유로 중단하는 것이므로 조건에서 뺐다(NVME-WPT-011)
+  when: 앞선 검사 조건(NVME-WPT-001의 일곱 조건)에 걸리지 않고 위치 정보 복구를 마친 상태에서 처리하는, 보호하지 않는 네임스페이스를 보호하려는 변경 명령을 가져온 때부터 10초 이상 지났는데 먼저 가져온 쓰기나 캐시 기록이 남아 있어 그 명령을 `InternalError` 상태로 중단하면
+  actor: 컨트롤러
+  shall: "`cqe.DNR`을 0으로 지워야 한다"
+  why: 남은 데이터는 계속 기록되므로 다시 보내면 성공하기 쉽다
+  verify: {method: test, criteria: 10초 만에 중단된 변경 명령의 완료 큐 항목에서 DNR이 0이다}
+  contracts:
+  - {when: WpTimedOut and cqe.status == 'InternalError', then: not cqe.DNR}
+- id: NVME-WPT-014
+  title: 한도를 넘긴 뒤의 남은 쓰기
+  type: reliability
+  priority: must
+  src: [P3-33]
+  derived: 먼저 보낸 쓰기를 기다리는 예약 명령이 붙들어 둔 쓰기는 그 명령이 끝날 때까지 실행하지 않으므로 뺐다. 자리가 나면 유지한 상태로 완료 큐 항목을 올리는 것은 NVME-NAT-015가 정한다. 10초의 한도로 중단하는 것은 기다릴 쓰기나 캐시 데이터가 있는 변경 명령뿐이다. 보호를 풀거나 보호 상태끼리 바꾸는 명령은 기다릴 것이 없고, 검사 조건에 걸리거나 위치 정보 복구 때문에 중단하는 명령은 다른 이유로 중단하는 것이므로 조건에서 뺐다(NVME-WPT-011)
+  when: 앞선 검사 조건(NVME-WPT-001의 일곱 조건)에 걸리지 않고 위치 정보 복구를 마친 상태에서 처리하는, 보호하지 않는 네임스페이스를 보호하려는 변경 명령을 가져온 때부터 10초 이상 지났는데 먼저 가져온 쓰기(Write, Write Zeroes, Write Uncorrectable, 할당을 해제하는 Dataset Management)가 남아 있으면
+  if: 먼저 보낸 쓰기를 기다리는 예약 명령이 그 쓰기를 붙들고 있지 않거나 그 쓰기가 이미 처리를 마쳐 완료 큐의 자리만 기다리면
+  actor: 컨트롤러
+  shall: 처리를 마치지 않은 쓰기는 중단하지 않고 계속 처리하고, 처리를 마쳤지만 완료 큐 항목을 올리지 못한 쓰기는 정해진 완료 상태를 그대로 유지해야 한다
+  why: 보호하지 않기로 했으므로 쓰기를 막을 까닭이 없다
+  verify: {method: test, criteria: 12초 걸리는 Write가 남은 채 변경 명령이 10초에 중단된 뒤 그 Write가 0h/00h로 완료되고 데이터가 읽힌다}
+  contracts:
+  - {when: WpTimedOut and WpEarlierOio and pre(Oio.Status) == 'None' and not RsvW.HoldsOio, then: "Oio.Runs and Oio.Status not in {'NsWriteProtected','AbortRequested'}"}
+  - {when: WpTimedOut and WpEarlierOio and pre(Oio.Status) != 'None', then: Oio.Status == pre(Oio.Status)}
+- id: NVME-WPT-015
+  title: 한도를 넘긴 뒤의 캐시 데이터
+  type: reliability
+  priority: must
+  src: [P3-33]
+  derived: 10초의 한도로 중단하는 것은 기다릴 쓰기나 캐시 데이터가 있는 변경 명령뿐이다. 보호를 풀거나 보호 상태끼리 바꾸는 명령은 기다릴 것이 없고, 검사 조건에 걸리거나 위치 정보 복구 때문에 중단하는 명령은 다른 이유로 중단하는 것이므로 조건에서 뺐다(NVME-WPT-011)
+  when: 앞선 검사 조건(NVME-WPT-001의 일곱 조건)에 걸리지 않고 위치 정보 복구를 마친 상태에서 처리하는, 보호하지 않는 네임스페이스를 보호하려는 변경 명령을 가져온 때부터 10초 이상 지났는데 먼저 가져온 쓰기나 캐시 기록이 남아 있고 매체에 기록하지 않은 그 네임스페이스의 캐시 데이터가 있으면
+  actor: 컨트롤러
+  shall: 그 데이터를 버리지 않고 매체에 기록하는 일을 계속해야 한다
+  why: 이미 완료된 쓰기의 데이터이므로 버리면 사용자 데이터를 잃는다
+  verify: {method: test, criteria: 캐시 기록이 끝나지 않아 10초에 중단된 뒤 모든 블록을 읽으면 완료된 쓰기의 데이터이고 다시 보낸 변경 명령이 성공한다}
+  contracts:
+  - {when: WpTimedOut and pre(VWC.NsDirty) > 0, then: VWC.NsDropped == 0 and VWC.NsWritesBack}
+- id: NVME-WPT-016
+  title: 나중에 가져온 쓰기의 보류
+  type: reliability
+  priority: must
+  src: [P3-34]
+  derived: 기준 시점은 먼저 가져온 쓰기의 정의(NVME-WPT-010)와 빈틈이나 겹침이 없도록 변경 명령을 처리하기 시작한 때로 적었다. 가져온 때를 기준으로 하면 그 사이에 가져온 쓰기를 한쪽은 끝내라고 하고 다른 쪽은 실행하지 말라고 한다. I/O 명령의 목록은 같은 문서의 먼저 가져온 쓰기와 예약 문서의 쓰기에서 왔다. 전환 중에 온 Format NVM은 전환의 결과가 정해진 뒤 검사한다는 포맷 문서의 규칙에 따라 넣었고, 네임스페이스 삭제도 매체의 내용을 없애는 명령이므로 넣었다. 이미 시작한 포맷은 변경 명령이 기다리고, 이미 확정한 삭제는 되돌리지 않으며, 지우거나 포맷할 네임스페이스가 없는 명령은 바꿀 것이 없어 뺐다. Sanitize와 겹치면 변경 명령을 미루므로(NVME-SNS-006) 넣지 않았다
+  while: 쓰기 보호 변경 명령의 결과가 정해지지 않은 동안
+  when: 변경 명령을 처리하기 시작할 때까지 가져오지 않은, 그 네임스페이스의 매체를 바꾸는 I/O 명령(Write, Write Zeroes, Write Uncorrectable, 할당을 해제하는 Dataset Management, 읽기 방향이 아닌 공급사 고유 명령)이나 그 네임스페이스에 대한 시작하지 않은 Format NVM이나 확정하지 않은 네임스페이스 삭제가 있으면
+  actor: 컨트롤러
+  shall: 어느 컨트롤러로 왔든 I/O 명령은 가져온 뒤 붙들어 두거나 가져오기를 미루어 실행하지 않고, Format NVM과 삭제는 시작하거나 확정하지 않고 성공으로 완료하지 않아야 한다
+  why: 결과를 모르는 채 실행하면 보호된 뒤에 매체를 바꾸거나 기다림이 끝나지 않는다
+  verify: {method: test, criteria: "변경 명령이 먼저 가져온 쓰기를 기다리는 동안 다른 컨트롤러로 보낸 Write가 완료되지 않고, 변경 명령이 성공하면 0h/20h로 중단된다"}
+  contracts:
+  - {when: WP.Changing and pre(WP.Changing) and WpLaterOio, then: WP.HoldsOio}
+  - {when: WP.HoldsOio, then: not Oio.Runs}
+  - {when: "WpHoldsAdmin and cmd.op == 'FormatNVM'", then: not Done and not Fmt.Starts}
+  - {when: "WpHoldsAdmin and cmd.op == 'NsMgmt'", then: not Done and not NsDel.Records}
+- id: NVME-WPT-017
+  title: 결과가 정해진 뒤 나중 쓰기의 처리
+  type: functional
+  priority: must
+  src: [P3-33, P3-34]
+  derived: 성공한 뒤의 쓰기를 `NsWriteProtected`로 중단하는 것은 NVME-WPR-011이 정한다. 10초의 한도를 넘겨 실패한 뒤 그 쓰기를 정상 처리하는 것은 NVME-WPT-021이 정한다
+  when: 변경 명령이 성공하거나 10초의 한도가 지난 것을 포함해 실패하거나 없어져 결과가 정해지면
+  actor: 컨트롤러
+  shall: 변경 명령을 이유로 붙들어 둔 나중 쓰기를 더 붙들지 않아야 한다
+  why: 실패한 변경 명령 때문에 쓰기가 계속 멈춰 있으면 호스트의 쓰기가 시간 초과로 실패한다
+  verify: {method: test, criteria: 변경 명령이 10초에 중단되면 붙들려 있던 Write가 이어서 0h/00h로 완료된다}
+  contracts:
+  - {when: not WP.Changing, then: not WP.HoldsOio}
+- id: NVME-WPT-021
+  title: 한도를 넘긴 뒤 붙들어 둔 나중 쓰기의 정상 처리
+  type: reliability
+  priority: must
+  src: [P3-33]
+  derived: 정상 처리를 쓰기 보호나 중단 요청의 상태로 끝내지 않고 실행하는 것으로 나타냈다. 쓰기 자체의 오류는 그 명령의 상태로 알린다. 먼저 보낸 쓰기를 기다리는 예약 명령이 붙들어 둔 쓰기는 그 명령이 끝날 때까지 실행하지 않으므로 뺐다. 가져오기를 미룬 쓰기를 다시 가져오게 하는 것은 NVME-WPT-017이 정한다
+  when: 앞선 검사 조건(NVME-WPT-001의 일곱 조건)에 걸리지 않고 위치 정보 복구를 마친 상태에서 처리하는, 보호하지 않는 네임스페이스를 보호하려는 변경 명령이 가져온 때부터 10초 이상 지났는데 먼저 가져온 쓰기나 캐시 기록이 남아 있어 끝나면
+  if: 변경 명령을 처리하기 시작한 뒤에 가져온 그 네임스페이스의 매체를 바꾸는 I/O 명령이 처리를 마치지 않았고 먼저 보낸 쓰기를 기다리는 예약 명령이 그 명령을 붙들고 있지 않으면
+  actor: 컨트롤러
+  shall: 그 명령을 `NsWriteProtected`나 `AbortRequested` 상태로 중단하지 않고 실행해야 한다
+  why: 보호하지 않기로 했으므로 기다리게 한 쓰기를 실패시킬 까닭이 없다
+  verify: {method: test, criteria: 변경 명령이 기다리는 동안 보낸 Write와 Write Zeroes가 변경 명령이 10초에 0h/06h로 끝난 뒤 모두 0h/00h로 완료되고 읽으면 새 데이터이다}
+  contracts:
+  - {when: WpTimedOut and not WP.Changing and WpLaterOio and Oio.Fetched and pre(Oio.Status) == 'None' and not RsvW.HoldsOio, then: "Oio.Runs and Oio.Status not in {'NsWriteProtected','AbortRequested'}"}
+- id: NVME-WPT-018
+  title: 변경 명령을 처리하는 상태의 시작과 끝
+  type: functional
+  priority: must
+  src: [P3-34]
+  derived: 나중 쓰기를 실행하지 않는 기간을 정하려면 변경 명령의 결과가 정해지지 않은 상태가 언제 시작하고 끝나는지가 필요하다
+  when: 연결된 네임스페이스의 쓰기 보호 상태를 지정한 Set Features를 처리하고 Controller Level Reset과 전원 주기가 겹치지 않으면
+  actor: 컨트롤러
+  shall: 완료 상태가 정해지지 않은 동안에는 결과를 기다리는 상태(`WP.Changing`)로 두고 완료 상태가 정해지면 끝내야 한다
+  why: 이 상태가 남으면 나중 쓰기가 한없이 붙들린다
+  verify: {method: test, criteria: 변경 명령이 완료 큐 항목을 받은 뒤에 보낸 Write가 붙들리지 않고 바로 처리된다}
+  contracts:
+  - {when: SetsWps and SetReachesNs and cqe.status == 'None' and not AnyReset and not Power.Cycle, then: WP.Changing}
+  - {when: SetsWps and cqe.status != 'None', then: not WP.Changing}
+- id: NVME-WPT-019
+  title: 변경 명령을 받은 컨트롤러의 리셋과 전원 차단
+  type: reliability
+  priority: must
+  src: [P3-35]
+  derived: 리셋과 전원 차단에서 보호 상태를 유지하는 것은 NVME-WPR-008과 같고 진행하던 변경 명령이 없어지는 부분을 더했다. 전원 주기까지의 보호가 전원 주기로 풀리는 것은 변경 명령과 관계없다
+  while: 쓰기 보호 변경 명령의 새 상태를 아직 적용하지 않은 동안
+  when: 변경 명령을 받은 컨트롤러에 Controller Level Reset이 일어나거나 전원이 끊기면
+  actor: 컨트롤러
+  shall: 그 변경 명령을 없애고 전원 주기로 풀리는 010b가 아닌 한 네임스페이스의 보호 상태를 바꾸지 않아야 한다
+  why: 완료를 받지 못한 명령이 리셋 뒤에 적용되면 호스트가 보호 상태를 잘못 안다
+  verify: {method: test, criteria: 변경 명령이 쓰기를 기다리는 동안 Controller Reset과 전원 차단을 각각 일으키면 다시 켠 뒤 상태가 000b이고 Write가 성공한다}
+  contracts:
+  - {when: pre(WP.Changing) and (AnyReset or Power.Cycle), then: not WP.Changing}
+  - {when: pre(WP.Changing) and (AnyReset or Power.Cycle) and not (Power.Cycle and pre(NS.WPS) == 'UntilPowerCycle'), then: stable(NS.WPS)}
+- id: NVME-WPT-020
+  title: 없어진 쓰기를 기다리지 않음
+  type: functional
+  priority: must
+  src: [P3-35]
+  derived: 규칙은 다른 컨트롤러의 리셋만 말한다. 다른 까닭으로 없어진 명령도 완료 큐 항목을 올리지 않아 기다려도 끝나지 않으므로 까닭을 가리지 않았다. 없어진 쓰기를 실패로 쳐서 변경 명령을 중단할지는 이 요구사항이 정하지 않는다
+  while: 쓰기 보호 변경 명령의 새 상태를 아직 적용하지 않은 동안
+  if: 어느 컨트롤러가 가져온 I/O 명령이든 다른 컨트롤러의 리셋을 비롯해 리셋이나 셧다운이나 큐 삭제나 CSTS.CFS 때문에 완료 큐 항목 없이 없어졌으면
+  actor: 컨트롤러
+  shall: 그 명령을 더 기다리지 않아야 한다
+  why: 없어진 명령은 완료 큐 항목을 올리지 않으므로 기다리면 변경 명령이 언제나 10초의 한도를 넘긴다
+  verify: {method: test, criteria: 컨트롤러 B의 끝나지 않은 Write를 A의 변경 명령이 기다리는 동안 B를 리셋하면 변경 명령이 10초를 기다리지 않고 완료된다}
+  contracts:
+  - {when: pre(WP.Changing) and Oio.End == 'Dropped', then: not WP.CountsOio}

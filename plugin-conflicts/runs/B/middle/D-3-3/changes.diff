@@ -1,0 +1,27 @@
+diff -ruN -U1 전/requirements/NVME-AEC.md 후/requirements/NVME-AEC.md
+--- 전/requirements/NVME-AEC.md	2026-12-29 01:56:58.309901707 +0000
++++ 후/requirements/NVME-AEC.md	2026-12-29 02:16:08.703323955 +0000
+@@ -147,3 +147,11 @@
+ - **분류:** 기능 · 필수 · EARS 상태
+ - **근거:** 같은 경고가 되풀이되면 호스트의 요청을 모두 써 버려 새로 생긴 이벤트를 알릴 수 없다
+ - **검증:** 시험: 온도 경고를 한 번 보고받고 로그 02h를 RAE 0으로 읽은 뒤 온도를 과열 임계값 위로 10분 유지해도 Temperature Threshold 이벤트가 다시 오지 않는다
++
++### NVME-AEC-019 읽지 않은 Telemetry 캡처 알림의 확실한 전달
++
++**While** 이 컨트롤러의 Telemetry Controller-Initiated Data Available 필드가 1h이고 Controller Level Reset이 일어나지 않는 동안, **When** 호스트가 Asynchronous Event Configuration 기능의 비트 10을 0에서 1로 바꾸고 `AER` 명령을 받아들인 상태가 되면(`AER` 명령을 받아들인 순서와 관계없이), 컨트롤러는 다른 유형의 이벤트를 간직하고 있거나 먼저 보고했는지와 관계없이, 그 로그를 `cmd.RAE`가 0인 Get Log Page로 읽기 전에 Telemetry Log Changed 이벤트(알림 유형 010b, 정보 02h, 로그 08h)를 남아 있는 `AER` 명령 하나로 보고해야 한다
++
++- **분류:** 기능 · 필수 · EARS 복합
++- **근거:** 수집 에이전트는 알림이 없으면 캡처가 없다고 보고 로그를 읽지 않으므로, 알림을 간직만 하거나 다른 이벤트에 밀려 보고하지 않으면 읽지 않은 캡처가 영영 수집되지 않는다. AEC-013이 정한 "보고하거나 간직"과 AER-010, AER-011, AER-032의 권고만으로는 이 전달이 보장되지 않아 Telemetry Log Changed에 한해 필수로 한다
++- **검증:** 시험: 캡처가 저장된 상태에서 리셋한 뒤 비트 10을 켜고 `AER` 명령 4개를 보내면 하나가 Dword 0이 00080202h인 완료로 끝난다. `AER` 명령 4개를 먼저 보낸 뒤 비트 10을 켜도 같고, 온도와 여분 용량 이벤트를 간직한 채 시작해도 같다
+diff -ruN -U1 전/requirements/README.md 후/requirements/README.md
+--- 전/requirements/README.md	2026-12-29 01:56:58.333000552 +0000
++++ 후/requirements/README.md	2026-12-29 02:16:08.708936156 +0000
+@@ -6,7 +6,7 @@
+ |---|---|---:|
+ | [NVME-ADC](NVME-ADC.md) | 제품의 Admin 명령 지원 보고와 오래 걸리는 명령 | 7 |
+ | [NVME-ADM](NVME-ADM.md) | Admin 명령 | 74 |
+-| [NVME-AEC](NVME-AEC.md) | 비동기 이벤트의 설정과 발생 | 18 |
++| [NVME-AEC](NVME-AEC.md) | 비동기 이벤트의 설정과 발생 | 19 |
+ | [NVME-AER](NVME-AER.md) | 비동기 이벤트 요청과 처리 | 32 |
+ | [NVME-ANA](NVME-ANA.md) | 비대칭 네임스페이스 접근 보고 | 46 |
+ | [NVME-ANC](NVME-ANC.md) | ANA 상태마다의 명령 처리 | 11 |

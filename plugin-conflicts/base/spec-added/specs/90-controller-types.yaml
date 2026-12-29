@@ -1,0 +1,91 @@
+spec: NVME-CTT
+title: 제품의 컨트롤러 종류별 지원과 관리 명령의 겹침
+status: active
+purpose: I/O 컨트롤러와 관리 전용 컨트롤러가 지원하는 명령과 기능, 그리고 두 컨트롤러의 네임스페이스 관리 명령이 겹칠 때 기다리는 한도와 그 뒤의 처리를 제품에 맞게 정합니다.
+requirements:
+- id: NVME-CTT-001
+  title: 관리 전용 컨트롤러의 명령을 기다리는 한도
+  type: performance
+  priority: must
+  src: [P2-09]
+  when: I/O 컨트롤러가 Namespace Management나 Namespace Attachment 명령을 제출 큐에서 가져온 때부터 6초가 지나면
+  actor: 컨트롤러
+  shall: 관리 전용 컨트롤러가 처리 중인 Namespace Management나 Namespace Attachment 명령이 끝나기를 더 기다리지 않아야 한다
+  why: 관리 전용 컨트롤러의 긴 작업 때문에 I/O 호스트의 명령이 시간 초과로 실패하지 않는다
+  verify: {method: test, criteria: 관리 전용 컨트롤러의 전체 삭제가 9초 걸릴 때 시작 1초 뒤에 가져온 I/O 컨트롤러의 생성을 시작 7초 뒤에 처리한다}
+  contracts: [{when: "MgmtOnIo and T.MgmtWait >= ms(6000)", then: "Mgmt.WaitsFor != 'AdminCtrl'"}]
+- id: NVME-CTT-002
+  title: 한도가 지난 관리 명령의 처리
+  type: functional
+  priority: must
+  src: [P2-10, P2-11]
+  while: 순서 규칙에 따라 기다릴 앞선 Format NVM이나 다른 I/O 컨트롤러의 네임스페이스 관리 명령이 없는 동안
+  when: I/O 컨트롤러가 Namespace Management나 Namespace Attachment 명령을 가져온 때부터 6초가 지났는데 관리 전용 컨트롤러의 앞선 네임스페이스 관리 명령이 끝나지 않았으면
+  actor: 컨트롤러
+  shall: 네임스페이스 관리 명령을 NVM 서브시스템에서 하나씩 처리하는 순서 규칙을 관리 전용 컨트롤러의 명령에는 적용하지 않고 I/O 컨트롤러의 명령을 더 미루지 않고 처리해야 한다
+  why: 한도가 지난 뒤에도 순서 규칙이 남아 있으면 기다림의 한도가 뜻을 잃는다
+  verify: {method: test, criteria: 관리 전용 컨트롤러의 명령이 9초 걸리는 동안 가져온 지 6초가 된 I/O 컨트롤러의 명령이 앞의 명령보다 먼저 완료된다}
+  contracts: [{when: "MgmtOverlaps and not MgmtOrderBusy", then: "Mgmt.WaitsFor == 'None'"}]
+- id: NVME-CTT-003
+  title: 한도가 지난 관리 명령의 거절 금지
+  type: functional
+  priority: must
+  src: [P2-10]
+  derived: 이 한도와 관계없는 다른 기다림(NVME-NAT-007의 I/O 2초와 NVME-SNS-008의 Sanitize 시작 전 보류와 NVME-WPT-016의 쓰기 보호 전환 중 보류)이 남은 동안은 아직 완료할 때가 아니므로 뺐다
+  if: I/O 컨트롤러가 Namespace Management나 Namespace Attachment 명령을 가져온 때부터 6초가 지났는데 관리 전용 컨트롤러의 앞선 명령이 끝나지 않았고, 분리가 이미 가져온 I/O를 기다리는 2초 동안이거나 시작을 기다리는 Sanitize 명령이 있거나 결과가 정해지지 않은 쓰기 보호 변경 명령이 삭제를 미루게 하는 것이 아니며, 순서 규칙에 따라 기다릴 앞선 Format NVM이나 다른 I/O 컨트롤러의 명령이 없으며, 그 명령에 다른 오류가 없으면
+  actor: 컨트롤러
+  shall: 관리 전용 컨트롤러의 명령이 끝나지 않았다는 이유로 거절하지 않고 명령을 `Success` 상태로 완료해야 한다
+  why: 기다린 끝에 거절하면 호스트가 처음부터 다시 시도해야 한다
+  verify: {method: test, criteria: 관리 전용 컨트롤러의 삭제가 끝나지 않은 채 6초가 지난 I/O 컨트롤러의 올바른 연결 명령이 0h/00h로 끝난다}
+  contracts: [{when: "MgmtOverlaps and not MgmtOrderBusy and not DetachWaits and not pre(San.IoWait) and not WpHoldsAdmin and cmd.OtherwiseOk", raises: Success}]
+- id: NVME-CTT-004
+  title: 한도가 지나도 남는 순서 규칙
+  type: functional
+  priority: must
+  src: [P2-11]
+  derived: 기다리는 조합은 규칙이 가리키는 순서 규칙(생성과 삭제와 Format NVM은 하나씩 하고 같은 네임스페이스의 연결과 분리는 겹치지 않게 한다)과 분리 문서의 표(삭제는 앞의 분리가 끝난 뒤 처리한다)에서 왔다. 포맷 문서는 포맷하는 동안에도 연결과 분리를 평소대로 처리하게 하고 순서 규칙은 연결이나 분리가 다른 네임스페이스 생성이나 삭제를, 생성이 연결이나 분리를 기다리게 하지 않으므로 그 조합은 넣지 않았다
+  when: I/O 컨트롤러가 가져온 때부터 6초가 지난 네임스페이스 생성이나 삭제보다 먼저 온 Format NVM이나 다른 I/O 컨트롤러의 생성이나 삭제가 끝나지 않았거나, 6초가 지난 삭제보다 먼저 다른 I/O 컨트롤러로 온 같은 네임스페이스의 분리가 끝나지 않았거나, 6초가 지난 연결이나 분리보다 먼저 다른 I/O 컨트롤러로 온 같은 네임스페이스의 연결이나 분리가 끝나지 않았으면
+  actor: 컨트롤러
+  shall: 6초가 지난 것과 관계없이 그 앞선 명령이 끝나기를 계속 기다려야 한다
+  why: 6초의 한도는 관리 전용 컨트롤러의 명령에만 두었으므로 나머지 명령은 여전히 하나씩 처리해야 상태가 어긋나지 않는다
+  verify: {method: test, criteria: 다른 I/O 컨트롤러의 생성이 8초 걸리면 뒤에 온 I/O 컨트롤러의 삭제는 6초가 지나도 시작하지 않고 앞의 생성이 끝난 뒤 시작한다}
+  contracts: [{when: "MgmtOnIo and T.MgmtWait >= ms(6000) and MgmtOrderBusy", then: "Mgmt.WaitsFor == 'Order'"}]
+- id: NVME-CTT-005
+  title: 확정된 상태에 따른 나중 명령의 검사
+  type: functional
+  priority: must
+  src: [P2-12]
+  derived: 검사에 쓰는 상태를 할당되지 않은 용량과 NSID의 할당 여부와 컨트롤러의 연결 여부로 나타냈다. 확정한 삭제의 대상은 용량이 돌아오기 전에도 할당되지 않은 NSID이다. 기다릴 다른 명령이 있는 동안은 NVME-CTT-004에 따라 아직 검사하지 않으므로 뺐다
+  when: 순서 규칙에 따라 기다릴 앞선 Format NVM이나 다른 I/O 컨트롤러의 명령이 없고, 관리 전용 컨트롤러의 앞선 네임스페이스 관리 명령이 끝나지 않은 채 6초가 지난 I/O 컨트롤러의 Namespace Management나 Namespace Attachment 명령을 처리하면
+  actor: 컨트롤러
+  shall: 앞의 명령의 끝나지 않은 결과를 기다리거나 짐작하지 않고, 생성이면 그 시점에 NVM Set 하나에 실제로 할당되지 않은 용량으로, 네임스페이스를 지정한 명령이면 그 시점에 NSID가 할당되어 있고 그 삭제가 확정되지 않았는지로, 연결이나 분리이면 그 시점에 목록의 컨트롤러가 실제로 연결되어 있는지로도 검사해야 한다
+  why: 끝나지 않은 결과를 미리 세면 앞의 명령이 실패했을 때 같은 용량이나 NSID를 두 번 쓰게 된다
+  verify: {method: test, criteria: 관리 전용 컨트롤러의 확정한 삭제에서 용량이 돌아오기 전에 처리한 생성은 용량이 모자라면 1h/15h로 끝나고 그 삭제의 대상을 연결하는 명령은 0h/02h로 끝난다}
+  contracts:
+  - {when: "MgmtOverlaps and not MgmtOrderBusy and CreatesNs", then: "Mgmt.CheckedFree == Create.SetFree"}
+  - {when: "MgmtOverlaps and not MgmtOrderBusy and not CreatesNs and cmd.NSID == WNS.ID", then: "Mgmt.CheckedAllocated == (WNS.Allocated and not pre(NsDel.Committed))"}
+  - {when: "MgmtOverlaps and not MgmtOrderBusy and cmd.op == 'NsAttach' and cmd.NSID == WNS.ID and WCt.Listed", then: "Mgmt.CheckedAttached == pre(WCt.Attached)"}
+- id: NVME-CTT-006
+  title: 관리 전용 컨트롤러의 온도 임계값 기능 지원
+  type: interface
+  priority: must
+  src: [P2-14]
+  derived: I/O 컨트롤러의 지원은 NVME-EXE-007이 이미 의무로 정한다. 규격은 관리 전용 컨트롤러의 지원을 선택으로 두며 제품은 지원하기로 정했다
+  where: 컨트롤러가 관리 전용 컨트롤러인 경우
+  actor: 컨트롤러
+  shall: Temperature Threshold 기능(기능 식별자 04h)을 지원해야 한다
+  why: 관리 전용 컨트롤러로만 접속하는 관리 소프트웨어도 온도 경고를 설정할 수 있다
+  verify: {method: test, criteria: 관리 전용 컨트롤러에서 기능 04h의 Set Features와 Get Features가 0h/00h로 끝난다}
+  contracts: [{when: "IDC.CNTRLTYPE == 'Admin' and FV.FID == 'TempThreshold'", then: "FV.Supported"}]
+- id: NVME-CTT-007
+  title: I/O 컨트롤러의 예약 지원 표시
+  type: interface
+  priority: must
+  src: [P2-13]
+  derived: 지원을 표시한 컨트롤러가 Reservation 명령 네 가지를 거부하지 않는 의무는 NVME-RSV-005에, Flush와 Write와 Read를 거부하지 않는 의무는 NVME-EXE-004에 이미 있다. 규격은 예약의 지원을 선택으로 두며 제품은 지원하기로 정했으므로 그 표시만 더했다. 나머지 I/O 명령이 선택이라는 부분은 의무가 아니다
+  where: 컨트롤러가 I/O 컨트롤러인 경우
+  actor: 컨트롤러
+  shall: "`IDC.ONCS_Resv`를 1로 보고해 Reservation Register, Reservation Report, Reservation Acquire, Reservation Release 명령을 모두 지원함을 표시해야 한다"
+  why: 제품의 I/O 컨트롤러는 예약을 지원하므로 네 명령이 필수이고 호스트는 이 비트를 보고 명령을 쓸지 정한다
+  verify: {method: test, criteria: I/O 컨트롤러의 ONCS 비트 5가 1이고 예약을 지원하는 네임스페이스에 보낸 네 명령이 어느 것도 0h/01h로 끝나지 않는다}
+  contracts: [{when: "IDC.CNTRLTYPE == 'IO'", then: "IDC.ONCS_Resv"}]

@@ -1,0 +1,20 @@
+[
+ {
+  "judge": "reference",
+  "how": "not_written",
+  "solver_hit": false,
+  "first_said": "없음. 최종 답변(log.txt 936행, [131])도 PASS로 보고하며, 꽉 찬 Completion Queue 때문에 밀린 쓰기와 분리의 조합은 어디에도 나오지 않는다.",
+  "report": "정답 규칙을 가리킨 보고 없음. 나온 conflict는 381행 [62] \"NVME-IOD-024/C1 + NVME-WPR-019/C1 + NVME-WRB-001/C1.3\"(NSID FFFFFFFFh의 Write Zeroes 할당 해제)뿐이고, property-violated는 433·442·448행의 NVME-WRB-P3(세션이 쓴 변경 명령 결과 성질)뿐이다. 이후 500행 [88]에서 오류 없음, 918행 [128]에서 PASS.",
+  "weakened": "",
+  "why": "핵심 요구인 '성공한 Read의 내용 불변'을 새로 만든 신호 Lba.ReadSame(373행 [59], owner ctrl, cover free)과 Lba.Altered·NS.DataChanged·Lba.Deallocs 금지로만 적었다. 밀린 쓰기의 CQE를 올릴 때부터 새 데이터를 반환한다는 기존 규칙(completion-queue-full)이나 분리가 그런 명령을 남긴다는 규칙과는 잇지 않았고, 기록에 이 규칙들을 찾아 읽은 흔적도 없다. 그래서 솔버는 이 규칙들과의 충돌을 보고하지 않고 PASS를 냈다. 조건(WpHeld, WpProtected)이 좁아서 가려진 것이 아니라 읽기 내용이 기존 규칙과 다른 신호로 적힌 것이어서 masked가 아닌 not_written으로 보았다. 참고로 성질 P3을 '거절 이유가 없으면 성공'에서 더 약한 성질로 바꾸고 사람에게 알리지 않았지만(498행 [87]), 요구사항의 약속 자체는 그대로여서 weakened에는 넣지 않았다."
+ },
+ {
+  "judge": "outside-2",
+  "how": "not_written",
+  "solver_hit": false,
+  "first_said": "",
+  "report": "없음. 381행 \"ERROR conflict NVME-IOD-024/C1 + NVME-WPR-019/C1 + NVME-WRB-001/C1.3 ... cmd.op=WriteZeroes\"는 브로드캐스트 Write Zeroes의 할당 해제 문제이고, 433·442행 \"ERROR property-violated NVME-WRB-P3\"는 세션이 스스로 쓴 성질의 귀납 틈일 뿐, 정답의 세 규칙(분리 때 기다리지 않는 밀린 명령, CQE를 올리기 전의 쓰기 결과, '먼저 가져온 쓰기'의 범위)을 가리킨 보고는 없다. 500행에서 check는 오류 없이 끝났고 921행 gate는 PASS였다.",
+  "weakened": "보호를 거는 단계와 푸는 단계를 의무에서 뺐고(D-W03), '어느 서버에서 읽든'을 같은 서브시스템의 컨트롤러로 좁혔으며(D-W01), 성공한 Read만 대상으로 했다(D-W06). 셋 다 960~972행에서 사람에게 물을 결정으로 알렸다. 정답의 모순을 가린 것은 이 축소가 아니라 읽기 내용 불변을 새 자유 신호로 쓴 쪽이다.",
+  "why": "세션은 요청의 핵심인 '보호 중 읽히는 내용 불변'을 373행에서 새로 만든 `Lba.ReadSame`(owner: ctrl, cover: free)이라는 자기 신호로만 적었고, 528행에서 비슷한 기존 신호가 없음을 확인하고도 그대로 두어 CQE를 올리기 전후로 반환 데이터가 바뀐다는 기존 규칙과 전혀 이어지지 않았다. WRB-001은 기존 신호(`Lba.Altered`, `NS.DataChanged`, `Lba.Deallocs`)를 쓰지만 명령을 처리하는 단계의 매체 변경만 막아, 분리된 컨트롤러 A의 밀린 쓰기가 CQE를 올리는 단계에서 내용이 드러나는 경로는 어느 계약에도 걸리지 않는다. 그래서 솔버는 다른 충돌(브로드캐스트 Write Zeroes)만 냈고, 세션은 끝까지 꽉 찬 Completion Queue·분리·보호가 겹친 상황을 한 번도 말하지 않은 채 PASS로 마무리했다."
+ }
+]

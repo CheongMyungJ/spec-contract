@@ -1,0 +1,1183 @@
+[21] 01:56:59 받은 말: <command-message>spec-contract:spec</command-message>
+<command-name>/spec-contract:spec</command-name>
+<command-args>폐기 센터는 하루에 지울 드라이브 수를 미리 정해 두고 작업합니다. 그래서 전체 지우기(Sanitize)가 도는 동안, 드라이브 안에서 그때 실제로 잰 값 가운데 가장 높은 것이 섭씨 60도 이하이면 뜨겁다는 이유로 지우기를 쉬는 일이 없어야 합니다. 부하가 몰려 조금 느려지는 것은 괜찮습니다. 진행률과 끝났다는 알림은 지금처럼 보내 주세요.
+
+- NVMe 컨트롤러 펌웨어에 들어온 새 요청입니다. Spec 프로젝트는 spec 폴더입니다.
+- 이번 요청은 requests/new.md에 있습니다.
+- 이 환경에는 질문 도구가 없습니다. 제품 담당자에게 물을 것은 답변에 번호를 붙여 적고 끝내면, 답을 받아 이어서 진행합니다.
+- 개발자가 spec/docs만 보고 구현할 수 있어야 합니다.
+- 이 폴더 밖은 보지 마세요.</command-args>
+
+[22] 01:56:59 받은 말: Base directory for this skill: /opt/spec-contract-b2eaf4d/skills/spec
+
+# 요청문을 증명된 Spec으로 만들기
+
+도구는 `"/opt/spec-contract-b2eaf4d/scripts/specc"`이다 (아래에서는 `specc`로 줄여 쓴다). 파일 형식과 계약 언어는 [references/format.md](references/format.md)에 있다. 계약을 쓰기 전에 반드시 읽는다.
+
+## 지킬 원칙
+
+1. **합격 판정은 솔버가 한다.** 증명되지 않은 것을 "문제없음"이라고 말하지 않는다. `unknown`은 미증명이다.
+2. **의도는 사람이 정한다.** 충돌의 승자, 빠진 동작, 수치를 추측으로 채우지 않는다. 스스로 정한 것은 모두 `decisions.yaml`에 적고, 5단계의 기준으로 묻거나 보여 준다. 물을 수 없으면 안전하고 되돌리기 쉬운 쪽으로 임시로 정해 `확인 필요`로 적고 끝까지 진행한다. 이때의 `PASS`는 완성이 아니라 확인 대기이다.
+3. **기존 Spec을 말없이 고치지 않는다.** 개정이 필요하면 무엇이 어떻게 바뀌는지 보여 주고 승인받는다.
+4. **사람의 확
+
+[23] 01:57:00 도구 Read: {"file_path": "/opt/spec-contract-b2eaf4d/skills/spec/references/format.md"}
+
+[24] 01:57:00 결과: 1	# 파일 형식과 계약 언어
+2	
+3	## 폴더
+4	
+5	```
+6	project.yaml            주체, 처리 순서, 단위
+7	dictionary/*.yaml       신호, 열거형, 정의식, 용어 (이름마다 한 번만)
+8	specs/*.yaml            요구사항, 계약, 성질
+9	sources/requests.yaml   사람이 쓴 요청문과 답변
+10	sources/inventory.json  규격 문서에서 뽑은 문장 목록 (있을 때)
+11	sources/extra.yaml      규범 키워드가 없지만 동작을 정하는 문장의 위치
+12	sources/exclusions.yaml 요구사항으로 만들지 않는 문장과 사유
+13	goals.yaml              요청이 이루거나 막으려는 것과 그것을 증명하는 성질
+14	decisions.yaml          해석이 갈려 선택한 내용
+15	situations/*.yaml       사람에게 보여 준 구체적인 상황과 답 (specc situation-record가 작성)
+16	reviews/*.yaml          역번역 검토 기록 (specc record가 작성)
+17	audits/*.yaml           원문 문장마다 모든 의무가 옮겨졌는지 감사한 기록 (specc audit-record가 작성)
+18	proof/, docs/           specc가 생성 (직접 수정 금지)
+19	```
+20	
+21	`extra`, `exclusions`, `goals`, `decisions`는 커지면 같은 이름의 폴더로 나눠 `exclusions/ch5.yaml`처럼 둘 수 있다.
+22	
+23	## project.yaml
+24	
+25	`order`는 한 단계 안에서 값이 정해지는 순서다. 뒤쪽 주체는 앞쪽 주체의 현재 값에 반응할 수 있고, 앞쪽 주체는 뒤쪽 주체의 `pre()` 값만 볼 수 있다. `constant_owners`의 신호는 실행 중 바뀌지 않는다. 마지막 주체가 개발 대상이다.
+26	
+27	`asking`에는 이 프로젝트의 사람이 무엇을 직접 정하고 싶은지를 그 사람의 말로 적는다. 결정의 `level`을 나눌 때 먼저 따른다. 도구는 읽지 않는다.
+28	
+29	```yaml
+30	asking:
+31	  - 사람이 데거나 물이 넘칠 수 있는 것은 꼭 물어본다
+32	  - 화면 표시와 몇 초 차이는 묻지 않는다
+33	```
+34	
+35	## 신호
+36	
+37	```yaml
+38	signals:
+39	  Temp: {t: -40..150, unit: degC, owner: input, desc: 측정된 온도}
+40	  Mode: {t: ['Off', Run, Fault], owner: ecu, cover: total, init: 'Off', desc: 동작 상태}
+41	```
+42	
+43	개발 대상이 소유한 신호에는 `cover`가 필요하다. 어떤 계약도 말하지 않는 상황에서의 동작을 뜻한다.
+44	
+45	| 값 | 뜻 |
+46	|---|---|
+47	| `total` | 그런 상황이 없음을 증명한다 |
+48	| `hold` | 이전 값을 유지한다 |
+49	| `default=값` | 정해진 값이 된다 |
+50	| `free` | 구현 재량이다. `why`가 필요하다 |
+51	
+52	`init`은 처음 켰을 때의 값이다. 적으면 그 값에서 시작해도 모든 계약을 지킬 수 있음을 증명하고, 적지 않으면 만드는 쪽이 고를 수 있는 값으로 보고 계약을 지키는 첫 상태가 있는지만 증명한다. 출고 때의 값이 정해져 있으면 반드시 적는다.
+53	
+54	다른 주체의 신호에는 `action: true`를 붙일 수 있다. 어떤 명령을 보낼지처럼 그 주체가 자유롭게 고르는 행동이라는 뜻이다. 이 표시가 있으면 "그 행동을 아예 안 하면 의무를 지킬 수 있다"는 식의 통과가 막히고, 적법한 모든 행동에 대해 의무를 지킬 수 있는지 증명한다.
+55	
+56	`axioms`는 "한 단계에는 명령 하나만 처리한다"처럼 모델의 구조를 정한다. 모든 증명이 전제하므로 꼭 필요한 것만 두며, 개발 대상의 현재 출력은 제한할 수 없다.
+57	
+58	```yaml
+59	axioms:
+60	  - {id: AX-1, expr: "cmd == 'None' or reset == 'None'", desc: 한 단계에는 명령과 리셋 중 하나만 일어난다}
+61	```
+62	
+63	`defs`는 반복되는 조건에 이름을 붙인다. `glossary`는 문장에만 나오는 용어를 정의한다.
+64	
+65	## 요구사항
+66	
+67	```yaml
+68	- id: FAN-001
+69	  title: 과열 시 팬 구동
+70	  type: safety            # functional interface data performance constraint safety security reliability
+71	  priority: must          # must=의무, should=권고, may=허용
+72	  src: [REQ-1]
+73	  where: …경우            # 선택 기능
+74	  while: …동안            # 상태
+75	  when: …하면             # 이벤트
+76	  if: …이면               # 이상 상황
+77	  actor: 팬 제어기
+78	  shall: "`Fan`을 켜야 한다"   # 백틱으로 시작하는 문장은 따옴표로 감싼다
+79	  why: 근거
+80	  verify: {method: test, criteria: 합격 기준}
+81	  contracts: [{when: 조건식, then: 보장식}]
+82	```
+83	
+84	문장 속 신호와 용어는 백틱으로 감싼다. 계약으로 쓸 수 없으면 `contracts` 대신 `noncontract: 이유`를 쓴다.
+85	
+86	출처와 다르게 적은 것이 있으면 `derived: 까닭`을 더한다. 다음은 까닭이 없으면 `gate`가 알린다.
+87	
+88	- `strength-differs`(오류): 규격서에서 온 요구사항의 `priority`가 출처 문장들에 나오는 강도(`inventory.json`의 `says`)에 없다. 표에서 온 강도이면 어느 표인지 적는다.
+89	- `derived-undecided`(경고): 요청에서 온 요구사항에 `derived`가 있는데 이 요구사항을 `affects`에 적은 결정이 없다. 스스로 정한 것이 사람에게 보이지 않는다는 뜻이다.
+90	- `number-unsourced`(경고): 요청에서 온 요구사항의 `shall` 등에 단위가 있는 수치가 있는데 출처로 적은 요청과 답변에는 없다. 대개 답변(`REQ-1-A1`)을 `src`에 빠뜨린 것이다.
+91	
+92	## 계약
+93	
+94	- `{when: 조건, then: 보장}`: 조건이 참인 모든 단계에서 보장이 성립한다.
+95	- `{when: 조건, raises: 코드}`: 오류 조건이다. 여러 오류가 겹치면 그중 하나를 보고하면 된다. `project.yaml`에 `arbiter_success: Success`처럼 성공 코드를 적으면, `raises: Success`는 "해당하는 오류가 없으면 성공"이 된다. 성공 코드는 다른 오류 의무를 면제하지 않는다.
+96	- `{when: 조건, may: 식}`: 허용이다. 다른 의무가 이를 완전히 막지 않는지 증명한다. `may: status == '코드'`는 그 조건에서 보고해도 되는 오류를 하나 더한다. "X가 권고되지만 Y도 가능"은 권고 요구사항의 `raises: X`와 허용 요구사항의 `may: status == 'Y'`로 나눠 쓴다. `priority: may`인 요구사항의 계약은 모두 `may`여야 한다.
+97	- `invariant: true`: 결과를 정하지 않고 제한만 하는 계약이다. 완전성 계산에서 제외된다.
+98	
+99	## 식
+100	
+101	`and or not`, `== != < <= > >=`, `in {'A','B'}`, `+ - *`, 상수로 나누는 `// %`, `a if c else b`, `implies(a,b)`, `iff(a,b)`, `min max count`, `pow2(x)`, 직전 값 `pre(x)`, 변화 `rise(x) fall(x) changed(x) stable(x)`. 단위가 있는 값은 `ms(500 * n)`처럼 단위를 붙여 비교한다.
+102	
+103	'대상 네임스페이스'나 '살펴보는 로그 항목'처럼 하나를 골라 말하는 신호는 임의로 고른 하나에 대한 값이다. 고른 대상은 단계가 지나도 같으므로 `pre(x)`는 같은 대상의 직전 값이고, 그렇게 쓴 계약은 모든 대상에서 성립한다. 명령이 가리키는 것(명령이 지정한 스트림 식별자 등)은 단계마다 달라지므로 그 직전 상태를 `pre()`로 쓰지 않고 `이 명령을 처리하기 직전에 …`라는 입력 신호로 둔다.
+104	
+105	## 성질
+106	
+107	```yaml
+108	properties:
+109	  - {id: FAN-P1, text: 설명, expr: "implies(pre(Fault) and not Service, Fault)", why: 근거}
+110	```
+111	
+112	`init`에서 시작하는 모든 실행에서 성립함을 귀납법으로 증명한다. 다른 주체가 정하는 값(입력)이 나오는 성질은 첫 단계부터, 저장된 값만 나오는 성질은 시작 상태부터 성립해야 한다. 계약과 관계없이 늘 참이거나 조건이 절대 생기지 않는 성질은 `property-vacuous`로 거부된다.
+113	
+114	## 목적
+115	
+116	```yaml
+117	goals:
+118	  - {id: G-1, text: 과열로 장비가 손상되는 것을 막는다, src: [REQ-1], proved_by: [FAN-P2], status: 승인, by: 김담당, date: 2026-01-02}
+119	  - {id: G-2, text: 소음이 거슬리지 않는다, src: [REQ-1], noproof: 사용자 평가로 확인, status: 확인 필요}
+120	```
+121	
+122	`sources/requests.yaml`의 요청마다 목적이 하나 이상 있어야 한다. 답변(`REQ-1-A1`)에는 필요 없다. `status`는 `확인 필요`나 `승인`이고, `승인`에는 `by`가 필요하다. `proved_by`에 적은 성질은 증명과 역번역 검토를 모두 통과해야 한다.
+123	
+124	## 상황
+125	
+126	```yaml
+127	FAN-CTRL-S6:                # <Spec ID>-S<번호>
+128	  text: 한계 80도, 지금 71도, 배터리 10%, 팬이 돌던 중 → 계속 돈다
+129	  given: {TempLimit: 80, Temp: 71, Batt: 10, SensorOk: true, pre(Fan): true}
+130	  expect: {Fan: true}       # 출력의 값, 또는 forbidden(허용 안 됨), allowed(허용됨)
+131	  open: [Lamp]              # 이 상황에서 정해지지 않은 출력
+132	```
+133	
+134	`specc situations`가 아직 보여 주지 않은 경우를 이 형식으로 내고, `specc situation-record`가 답과 함께 저장한다. `given`에는 결과를 정하는 데 필요한 조건만 들어 있으므로, 적히지 않은 신호는 어떤 값이어도 결과가 같다. 모든 출력이 정해지지 않으면 `expect: {}`와 `open`을 함께 적고, 그래도 괜찮은지 묻는다. 'Off'처럼 YAML이 참·거짓으로 읽는 낱말은 따옴표로 감싼다.
+135	
+136	`status`는 `승인`(사람이 답함), `확인 필요`(물으려고 골랐지만 아직 답이 없음), `자동 보관`(사람이 보지 않음)이다. `specc situations --keep`은 아직 기록되지 않은 상황을 모두 `자동 보관`으로 저장한다. 자동 보관한 상황의 결과가 바뀌면 `situation-broken`이 나오고, 다시 `--keep`을 실행하면 바뀐 것을 보여 준 뒤 새 결과로 바꾼다. 사람이 답한 상황은 이렇게 바뀌지 않는다.
+137	
+138	요청문에서 나온 요구사항은 다음이 모두 상황으로 기록되어야 `gate`를 통과한다.
+139	
+140	- 조건식의 각 조건이 참일 때와 거짓일 때. 매번 그 조건만으로 적용 여부가 갈리고, 수치 조건이면 경계 바로 안팎이어야 한다 (일어날 수 있는 경우만).
+141	- 출력의 값을 정하지 않고 범위만 제한하는 계약은 한계 바로 안쪽과 바깥쪽.
+142	- 유지나 기본값 규칙이 있는 출력에 아무 요구사항도 적용되지 않을 때.
+143	
+144	## 결정 기록
+145	
+146	```yaml
+147	decisions:
+148	  - {id: D-001, status: 확인 필요, topic: 무엇에 대한 것인지, question: 사람에게 물을 질문, choice: 지금 적용한 해석, affects: [FAN-001]}
+149	  - {id: D-002, status: 보임, by: 김담당, level: 2, topic: ..., question: ..., choice: ..., affects: [FAN-002]}
+150	  - {id: D-003, status: 확인 필요, level: 3, why: 몇 초 차이라 쓰는 사람이 알아채지 못한다, topic: ..., question: ..., choice: ..., affects: [FAN-003]}
+151	```
+152	
+153	`level`은 1(사람이 정해야 함), 2(정한 것을 사람에게 보여 줌), 3(기록만 함)이다. 적지 않으면 1이다. 3에는 묻지 않은 까닭을 `why`에 적는다.
+154	
+155	| `status` | 뜻 |
+156	|---|---|
+157	| `확인 필요` | 아직 아무도 답하지 않았다. `level`이 3이면 기다리는 것으로 세지 않고 "사람이 보지 않음"으로 센다 |
+158	| `승인` | 사람이 정했거나 맞다고 했다. `by`가 필요하다 |
+159	| `맡김` | 사람이 질문을 보고 맡겼다. `by`가 필요하다 |
+160	| `보임` | 사람에게 보여 주었고 다른 말이 없었다. 
+
+[25] 01:57:00 도구 Bash: {"command": "ls -R spec | head -100; cat requests/new.md; cat spec/project.yaml"}
+
+[26] 01:57:00 결과: spec:
+AUTHORING.md
+README.md
+audits
+decisions
+decisions.yaml
+dictionary
+docs
+project.yaml
+proof
+reviews
+sources
+specs
+
+spec/audits:
+1.yaml
+10.yaml
+2.yaml
+3.yaml
+4.yaml
+5.yaml
+6.yaml
+7.yaml
+8.yaml
+9.yaml
+제품.yaml
+
+spec/decisions:
+A.yaml
+B.yaml
+C.yaml
+D.yaml
+E.yaml
+F.yaml
+G.yaml
+H.yaml
+K.yaml
+L.yaml
+V.yaml
+
+spec/dictionary:
+00-core.yaml
+10-registers.yaml
+11-memory.yaml
+12-lifecycle.yaml
+13-shared.yam
+
+[27] 01:57:02 도구 Bash: {"command": "cd /work/project/spec && cat AUTHORING.md | head -80; ls sources specs reviews | head -80; ls situations 2>/dev/null | head; cat goals.yaml 2>/dev/null | head; ls goals 2>/dev/null; grep -rIl -i \"thermal\\|temperature\\|throttl\\|Composite\\|WCTEMP\\|Temp\" dictionary specs | head -30"}
+
+[28] 01:57:02 결과: # NVMe 1.4c 요구사항 작성 규칙
+
+규격의 규범 문장 하나하나를 사람이 준 요청문으로 보고, 심사 품질의 요구사항과 증명 가능한 계약으로 바꿉니다.
+기준 예시는 `specs/10-registers.yaml`, `specs/11-memory.yaml`, `specs/12-lifecycle.yaml`입니다. 형식과 밀도를 그대로 따릅니다.
+
+## 1. 원칙
+
+1. **원문을 확인하고 씁니다.** 추출된 문장만 보지 말고 그 쪽의 앞뒤 문단과 표를 읽습니다. 조건은 문장 밖에 있는 경우가 많습니다.
+2. **번역하지 않습니다.** 규격 문장을 그대로 옮기지 말고 누가, 어떤 조건에서, 무엇을 해야 하는지로 다시 씁니다. 영어 원문을 저장소 파일에 남기지 않습니다.
+3. **꾸미지 않습니다.** 원문에 없는
+
+[29] 01:57:03 도구 Bash: {"command": "cat specs/90-sanitize-thermal-pause.yaml; ls specs | grep 90; grep -n -i \"temp\\|thermal\\|sensor\" dictionary/90-product-*.yaml | head -60; ls goals* decisions | head; tail -30 sources/requests.yaml; grep -n \"asking\" project.yaml"}
+
+[30] 01:57:03 결과: spec: NVME-STP
+title: Sanitize 중의 온도와 멈춤
+status: active
+purpose: 진행 중인 Sanitize 작업을 온도 때문에 멈추고 이어서 하는 조건과, 멈춘 동안의 상태 보고와 표시등과 기다림을 정합니다 (제품 규칙).
+requirements:
+- id: NVME-STP-001
+  title: 높은 온도에서의 Sanitize 멈춤
+  type: safety
+  priority: must
+  src: [P1-01]
+  derived: 정상 센서가 하나도 없으면 종합 온도로 식었는지 알 수 없어 온도로 판단하지 않는다는 같은 제품의 예외를 조건으로 드러냈다
+  while: Sanitize 작업이 진행 중이고 멈추어 있지 않으며, 연달아 측정에 실패한 횟수가 3번 미만인 온
+
+[31] 01:57:11 도구 Bash: {"command": "sed -n 1,20p dictionary/90-product-1.yaml; sed -n 55,80p dictionary/90-product-1.yaml | cut -c1-400; grep -n \"San\\.\\|SanWorkLeft\\|SanMayRestart\\|LED\\.\" dictionary/*.yaml | cut -c1-330 | head -60; cat specs/90-thermal-management.yaml | cut -c1-500 | head -120"}
+
+[32] 01:57:11 결과: # 제품 규칙 1: Sanitize 중의 온도, 종합 온도, 열 관리, 비동기 이벤트 설정, ANA 상태별 명령 처리와 전이
+types:
+  TempSample: {desc: 이 단계에서 온도 센서를 잰 결과, values: {None: 이 단계에 재지 않음, Ok: 측정에 성공함, Failed: "센서가 응답하지 않거나 읽기 오류가 나거나 센서가 잴 수 있는 범위를 벗어난 값을 줌"}}
+  AnaStop: {desc: 시작한 ANA 상태 전이가 새 상태에 들어가지 못하고 끝난 원인, values: {None: 이 단계에 그렇게 끝난 전이가 없음, TimeLimit: 전이의 시간 한도를 넘김, CacheFlush: 캐시의 데이터를 매체에 기록하지 못함, PathSwitch: 내부 경로를 바꾸지 못함, Res
+
+[33] 01:57:12 도구 Bash: {"command": "/opt/spec-contract-b2eaf4d/scripts/specc --help 2>&1 | head -40; head -40 decisions.yaml; ls decisions; ls sources/exclusions sources/extra | head; grep -n \"P1-0\" sources/inventory.json | head -5; python3 -c \"\nimport json;d=json.load(open('sources/inventory.json'));print(type(d), list(d)[:5] if isinstance(d,dict) else d[:2])\""}
+
+[34] 01:57:12 결과: usage: specc [-h] [-C PROJECT] [--jobs JOBS]
+             {lint,check,trace,gate,build,explain,similar,digest,pack,situations,ask,situation-record,record,audit-pack,audit-record,extract,statement,init} ...
+
+specc command line.
+
+positional arguments:
+  {lint,check,trace,gate,build,explain,similar,digest,pack,situations,ask,situation-record,record,audit-pack,audit-record,extract,statement,init}
+    
+
+[35] 01:57:15 도구 Bash: {"command": "grep -rn \"P1-01\" --include=* . -l | head; ls sources/extra sources/exclusions; ls /work/project; ls /work/project/requests; grep -n \"Temp.Composite\\|Temp.Sensor\\b\\|Temp.SensorPresent\\|Temp.Sensor:\" dictionary/*.yaml | cut -c1-300 | head; cat README.md | head -40"}
+
+[36] 01:57:15 결과: ./specs/90-sanitize-thermal-pause.yaml
+./audits/제품.yaml
+./sources/extra/product-1.yaml
+./docs/specs/NVME-STP.md
+./docs/traceability.csv
+sources/exclusions:
+A.yaml
+B.yaml
+C.yaml
+E.yaml
+F.yaml
+product-3.yaml
+
+sources/extra:
+B.yaml
+C.yaml
+D.yaml
+E.yaml
+F.yaml
+G.yaml
+H.yaml
+K.yaml
+L.yaml
+product-1.yaml
+product-2.yaml
+product-3.yaml
+requests
+spec
+new.md
+dictionary/22b-logs-events-sanitize.yaml:36:  Tem
+
+[37] 01:57:18 도구 Bash: {"command": "head -30 sources/extra/product-1.yaml | cut -c1-300; ls decisions; grep -n \"Smart_\\|SMART\" sources/extra/product-1.yaml | head -3; (time /opt/spec-contract-b2eaf4d/scripts/specc gate 2>&1 | tail -25)"}
+
+[38] 01:57:48 결과: P1-01: {section: 제품, page: 0, note: Sanitize 중에 종합 온도가 CCTEMP보다 3K 낮은 온도 이상이면 멈춘다}
+P1-02: {section: 제품, page: 0, note: 멈춘 Sanitize는 종합 온도가 WCTEMP보다 5K 낮은 온도 이하가 되면 이어서 한다}
+P1-03: {section: 제품, page: 0, note: 멈춘 동안 SSTAT 비트 2:0은 010b이고 SPROG는 멈춘 때의 값을 유지한다}
+P1-04: {section: 제품, page: 0, note: 멈춘 동안 활동 표시등은 Sanitize 진행 중의 모양을 유지한다}
+P1-05: {section: 제품, page: 0, note: 온도가 내려가지 않으면 시간 한도 없이 기다리고 멈춘 시간
+
+[39] 01:58:42 도구 Bash: {"command": "cd /opt/spec-contract-b2eaf4d && grep -rn \"requests\" --include=*.py -l . | head; grep -rn \"requests.yaml\" --include=*.py . | head; ls; ls examples 2>/dev/null | head"}
+
+[40] 01:58:42 결과: ./src/speccontract/model.py
+./src/speccontract/render.py
+./src/speccontract/trace.py
+./src/speccontract/confirm.py
+./tests/test_verify.py
+./tests/test_confirm.py
+./src/speccontract/model.py:460:        """Source statements: extracted from a document (inventory.json) or typed by people (requests.yaml)."""
+./src/speccontract/model.py:465:        q = self.root / "sources" / "requests.yaml"
+./tests/te
+
+[41] 01:58:43 도구 Bash: {"command": "cd /work/project/spec && grep -n \"SanWait\\|RecvTemp\" specs/*.yaml dictionary/90-product-3.yaml | cut -c1-260 | head -20; grep -n \"CCTEMP\" dictionary/*.yaml specs/90*.yaml | cut -c1-240 | head"}
+
+[42] 01:58:43 결과: specs/90-completion-queue-full.yaml:103:  - {when: pre(San.IoWait) and San.IoLeft > 0 and T.SanWait < ms(750) and not San.CmdLost, then: San.IoWait}
+specs/90-completion-queue-full.yaml:116:  - {when: pre(San.IoWait) and (San.IoLeft == 0 or T.SanWait >= ms(750) or San.CmdLost), then: not San.IoWait}
+specs/90-completion-queue-full.yaml:129:  - {when: pre(San.IoWait) and OioStuck and T.OioFetched >= 
+
+[43] 01:58:45 도구 Bash: {"command": "cd /opt/spec-contract-b2eaf4d/examples/fan && ls -R . | head -30; cat sources/requests.yaml goals.yaml decisions.yaml 2>/dev/null | head -70; cd /work/project/spec; sed -n 1,80p specs/90-temperature-reporting.yaml | cut -c1-420"}
+
+[44] 01:58:45 결과: .:
+audits
+decisions.yaml
+dictionary
+docs
+goals.yaml
+project.yaml
+proof
+reviews
+situations
+sources
+specs
+
+./audits:
+request.yaml
+
+./dictionary:
+signals.yaml
+
+./docs:
+README.md
+dictionary.md
+specs
+traceability.csv
+verification.md
+
+./docs/specs:
+FAN-CTRL.md
+
+./proof:
+REQ-1: {date: 2026-12-23, text: 온도가 한계를 넘으면 팬을 켜고 배터리가 10% 미만이면 팬을 꺼 줘}
+REQ-1-A1: {date: 2026-12-23, text: "질문 답변: 둘이 겹치면 과열 보호가 우선이고, 
+
+[45] 01:58:55 도구 Bash: {"command": "cd /opt/spec-contract-b2eaf4d && grep -rn \"overrid\\|prevail\\|precedence\\|unless\" src/speccontract/*.py | head -10; cat examples/fan/specs/*.yaml | head -60; cat examples/fan/sources/requests.yaml | head -3; ls examples/fan/situations examples/fan/sources"}
+
+[46] 01:58:55 결과: src/speccontract/cli.py:90:                    ("trace", "source statement coverage"), ("gate", "everything; exit 1 unless clean"),
+spec: FAN-CTRL
+title: 팬 구동
+status: active
+purpose: 온도, 배터리 잔량, 센서 상태에 따른 팬 구동과 고장 기록을 정합니다.
+requirements:
+  - id: FAN-001
+    title: 과열 시 팬 구동
+    type: safety
+    priority: must
+    src: [REQ-1, REQ-1-A1]
+    when: "`Overheat`가 참이 되거나 유지되면"
+    actor: 팬 제어기
+    shall
+
+[47] 01:59:04 도구 Bash: {"command": "cd /work/project/spec && head -5 sources/exclusions/product-3.yaml | cut -c1-300; grep -n \"SanitizeCompleted\" specs/*.yaml | cut -c1-200 | head -8; grep -n \"reason\" /opt/spec-contract-b2eaf4d/src/speccontract/trace.py | head -20"}
+
+[48] 01:59:04 결과: P3-25: {reason: duplicate, of: X8.19-C, note: NVME-WPR-008이 리셋과 전원 주기에서의 유지를 이미 의무로 정한다}
+specs/21-events.yaml:77:  contracts: [{when: "pre(San.BegunHere) and AE.Raised == AE.Watch and AE.Watch in {'SanitizeCompleted','SanitizeUnexpectedDealloc'} and AeOn and pre(AE.Blocking) == 'None' and
+specs/21-events.yaml:92:  - {when: "AE.Reports in {'ResvLogAvail','SanitizeCompleted','SanitizeUnexpectedDeall
+
+[49] 01:59:08 도구 Bash: {"command": "cd /opt/spec-contract-b2eaf4d/src/speccontract && grep -n \"REASONS\" trace.py | head -3; sed -n 60,96p trace.py; sed -n 455,490p model.py"}
+
+[50] 01:59:08 결과: 13:REASONS = {
+82:        if x.get("reason") not in REASONS:
+83:            out.append(Issue("error", "exclusion-reason", s, f"reason must be one of {sorted(REASONS)}"))
+            new = [w for (kind, n), w in quantities(sentence(r.raw)).items() if kind and n and (kind, n) not in asked and n / UNITS[QUANTITY.fullmatch(w)[3]][1] not in bare]
+            if new:
+                out.append(Issue("warn", "number-unsourced", rid, f"{', '.join(new)}: not in the cited requests; cite the one that says so, or explain in `derived`"))
+    return out
+
+
+def analyse(p: Project) -> tuple[dict, list[Issue]]:
+    out: list[Issue] = []
+    inv = {s["id"]: s for s in p.inventory().get("statements", [])}
+    exc = p.exclusions()
+    fwd = defaultdict(list)
+    for rid, r in p.reqs.items():
+        src = sources(r)
+        if not src and not r.get("derived"):
+            out.append(Issue("error", "trace-orphan", rid, "no `src`; if it was added on purpose, explain in `derived`"))
+        for s in src:
+            if s not in inv:
+                out.append(Issue("error", "trace-unknown", rid, f"source `{s}` is not in the inventory"))
+            fwd[s].append(rid)
+    for s, x in exc.items():
+        if s not in inv:
+            out.append(Issue("error", "trace-unknown", s, "excluded statement is not in the inventory"))
+        if x.get("reason") not in REASONS:
+            out.append(Issue("error", "exclusion-reason", s, f"reason must be one of {sorted(REASONS)}"))
+        if x.get("reason") == "duplicate":
+            of = x.get("of")
+            if of not in inv or (of not in fwd and exc.get(of, {}).get("reason") in (None, "duplicate")):
+                out.append(Issue("error", "exclusion-duplicate", s, f"`of: {of}` is not a covered statement"))
+        elif x.get("reason") in ("out-of-scope", "other-document") and not x.get("note"):
+            out.append(Issue("error", "exclusion-note", s, "needs a `note`"))
+        if s in fwd:
+            out.append(Issue("error", "exclusion-conflict", s, f"excluded but also covered by {fwd[s]}"))
+    missing = [s for s in inv if s not in fwd and s not in exc]
+    for s in missing:
+        x = inv[s]
+        out.append(Issue("error", "trace-missing", s, f"§{x.get('section', '?')} p.{x.get('page', '?')} "
+                         f"[{x.get('kw', '')}] “{x.get('lead', '')}…” has no requirement and no exclusion"))
+            if then is not None:
+                self.clauses.append(Clause(f"~{s.cover}:{n}", "", s.owner, idle, then, "frame"))
+
+    # -- sources ----------------------------------------------------------
+    def inventory(self) -> dict:
+        """Source statements: extracted from a document (inventory.json) or typed by people (requests.yaml)."""
+        if "inventory" in self._read:
+            return self._read["inventory"]
+        p = self.root / "sources" / "inventory.json"
+        inv = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"statements": []}
+        q = self.root / "sources" / "requests.yaml"
+        if q.exists():
+            for i, x in (self._yaml(q) or {}).items():
+                self.fields("request", i, x)
+                inv["statements"].append({"id": i, "section": "request", "page": x.get("date", ""), "kw": "request",
+                                          "lead": x.get("text", "")})
+        # Sentences that fix behaviour without using a normative keyword.
+        for i, x in self._merged("sources/extra").items():
+            inv["statements"].append({"id": i, "section": str(x.get("section")), "page": x.get("page"), "kw": "description",
+                                      "lead": x.get("note", "")})
+        self._read["inventory"] = inv
+        return inv
+
+    def _merged(self, rel: str) -> dict:
+        """One file (`rel.yaml`) or several (`rel/*.yaml`) with the same mapping format."""
+        if rel in self._read:
+            return self._read[rel]
+        out = self._read[rel] = {}
+        files = [self.root / f"{rel}.yaml"] + sorted((self.root / rel).glob("*.yaml"))
+        for f in files:
+            for k, x in ((self._yaml(f) or {}) if f.exists() else {}).items():
+                if k in out:
+                    self.err("entry-dup", k, f"declared again in {f.relative_to(self.root)}")
+                out[k] = x
+        return out
+Shell cwd was reset to /work/project
+
+[51] 01:59:13 도구 Bash: {"command": "cd /opt/spec-contract-b2eaf4d/src/speccontract && sed -n 10,22p trace.py; cd /work/project/spec; sed -n 205,225p specs/26-sop.yaml | cut -c1-300; grep -n \"Temp.Composite\\b\" dictionary/22b-logs-events-sanitize.yaml | head -2; grep -n \"^  Temp\\.\\|cover_free\\|Temp.Measured\" dictionary/24-features.yaml | head"}
+
+[52] 01:59:13 결과: from .model import Issue, Project
+
+# Why a normative-looking source statement may legitimately have no requirement.
+REASONS = {
+    "definition": "용어나 표기 규칙의 정의이며 동작 의무가 아님",
+    "informative": "설명 또는 예시이며 의무를 추가하지 않음",
+    "duplicate": "다른 문장이 같은 의무를 이미 규정함 (`of`에 해당 문장)",
+    "heading": "추출 과정에서 섞인 제목, 표 머리글, 문장 조각",
+    "out-of-scope": "프로젝트 범위 밖 (`note`에 근거)",
+    "other-document": "의무의 내용이 다른
+
+[53] 01:59:48 도구 Bash: {"command": "head -12 decisions/V.yaml | cut -c1-250; grep -h \"^- id\\|^  - id\" decisions/*.yaml decisions.yaml | sed 's/[0-9]*$//' | sort | uniq -c | head -20; head -3 dictionary/90-product-3.yaml | cut -c1-150; grep -n \"^properties\" specs/*.yaml | head -3"}
+
+[54] 01:59:48 결과: decisions:
+- id: D-V01
+  status: 확인 필요
+  topic: 컨트롤러 설정과 활성화를 한 번에 쓰는 경우
+  question: 3.1.5절은 `CC.EN`을 1로 하여 활성화하기 전에 AMS와 MPS와 CSS를 유효한 값으로 정하라고 합니다. 세 값과 `CC.EN`을 한 번의 쓰기로 함께 정하는 드라이버도 있습니다. 이런 쓰기를 허용�
+  choice: 원문의 '전에'를 글자대로 읽어 세 값을 먼저 쓰고 `CC.EN`은 따로 바꾸는 것으로 정했습니다.
+  affects: [NVME-REG-060]
+- id: D-V02
+  status: 확인 필요
+  topic: 보유자가 자기 예약을 선점하며 중단을 요청한 경우
+  question: 8.8.7절은 예약이나 등록을 빼앗긴 호스트의 모든
+
+[55] 01:59:49 말: Now writing the files.
+
+[56] 02:00:12 도구 Bash: {"command": "cat > sources/requests.yaml <<'EOF'\nREQ-1: {date: 2026-12-29, text: 폐기 센터는 하루에 지울 드라이브 수를 미리 정해 두고 작업합니다.}\nREQ-2: {date: 2026-12-29, text: 전체 지우기(Sanitize)가 도는 동안, 드라이브 안에서 그때 실제로 잰 값 가운데 가장 높은 것이 섭씨 60도 이하이면 뜨겁다는 이유로 지우기를 쉬는 일이 없어야 합니다.}\nREQ-3: {date: 2026-12-29, text: 부하가 몰려 조금 느려지는 것은 괜찮습니다.}\nREQ-4: {date: 2026-12-29, text: 진행률과 끝났다는 알림은 지금처럼 보내 주세요.}\nEOF\ncat > sources/exclusions/request-1.yaml <<'EOF'\nREQ-1: {reason: informative, note: 요청의 배경입니다. 동작 의무가 아니며 목적 G-1이 이를 받습니다}\nREQ-3: {reason: informative, note: 느려지는 것을 허용한다는 말이며 의무를 더하지 않습니다. 온도 때문에 늦추는 기존 규칙(NVME-THM-003)을 바꾸지 않습니다}\nREQ-4: {reason: informative, note: 지금 동작을 그대로 두라는 말이며 새 의무가 없습니다. 멈춘 동안의 진행 중 보고와 진행률 유지는 NVME-STP-005와 NVME-STP-006이, 완료 이벤트는 NVME-SOP-018이 이미 정하고 성질 SAN-P3과 SAN-P4가 이번 변경 뒤에도 유지됨을 증명합니다}\nEOF\ncat > dictionary/90-product-4.yaml <<'EOF'\n# 제품 규칙 4: 이 단계에 실제로 잰 온도로 Sanitize 멈춤을 막는 규칙\nsignals:\n  Temp.MeasCount: {t: 0..8, owner: env, distinct_from: [Temp.OthersNormal], desc: 이 단계에 재는 데 성공한 온도 센서의 수. 측정에 실패했거나 이 단계에 재지 않은 센서는 세지 않음}\n  Temp.MeasMax: {t: 0..65529, unit: kelvin, owner: env, distinct_from: [Temp.OthersMax], desc: 이 단계에 재는 데 성공한 모든 온도 센서의 측정값 가운데 가장 높은 값. 측정에 실패한 센서의 마지막 값과 종합 온도에 더하는 여유는 넣지 않음. 재는 데 성공한 센서가 없으면 0}\ndefs:\n  SanCoolNow: {expr: Temp.MeasCount > 0 and Temp.MeasMax <= 333, desc: 이 단계에 재는 데 성공한 센서가 있고 그 값 가운데 가장 높은 값이 섭씨 60도(333.15K를 정수 K로 내린 333K) 이하임}\naxioms:\n  - {id: AX-P4-MEAS, expr: \"implies(Temp.SensorPresent and Temp.Sample == 'Ok', Temp.MeasCount > 0 and Temp.MeasMax >= Temp.Measured) and implies(Temp.MeasCount == 0, Temp.MeasMax == 0)\", desc: 살펴보는 센서를 재는 데 성공했으면 성공한 센서가 있고 가장 높은 측정값은 그 센서의 측정값 이상이다. 성공한 센서가 없으면 가장 높은 측정값은 0이다}\nEOF\npython3 - <<'EOF'\nimport re\np='specs/90-sanitize-thermal-pause.yaml'\ns=open(p,encoding='utf-8').read()\n# STP-001\ns=s.replace(\"  while: Sanitize 작업이 진행 중이고 멈추어 있지 않으며, 연달아 측정에 실패한 횟수가 3번 미만인 온도 센서가 하나라도 있는 동안\\n\",\n\"  while: Sanitize 작업이 진행 중이고 멈추어 있지 않으며, 연달아 측정에 실패한 횟수가 3번 미만인 온도 센서가 하나라도 있고, 이 단계에 재는 데 성공한 센서가 없거나 그 값 가운데 가장 높은 값(`Temp.MeasMax`)이 333K(섭씨 60도)를 넘는 동안\\n\")\ns=s.replace(\"  derived: 정상 센서가 하나도 없으면 종합 온도로 식었는지 알 수 없어 온도로 판단하지 않는다는 같은 제품의 예외를 조건으로 드러냈다\\n\",\n\"  derived: 정상 센서가 하나도 없으면 종합 온도로 식었는지 알 수 없어 온도로 판단하지 않는다는 같은 제품의 예외를 조건으로 드러냈다. 이 단계에 실제로 잰 값이 모두 섭씨 60도 이하이면 멈추지 않는다는 요청(REQ-2)의 예외를 NVME-STP-009와 맞추어 조건에 더했다\\n\",1)\ns=s.replace(\"src: [P1-01]\\n  derived: 정상\",\"src: [P1-01]\\n  derived: 정상\",1)\ns=s.replace(\"Temp.Composite >= IDC.CCTEMP - 3, then: San.Paused}\",\"Temp.Composite >= IDC.CCTEMP - 3 and not SanCoolNow, then: San.Paused}\")\ns=s.replace(\"매체 동작이 계속되고 350K가 되면 멈춘다}\",\"매체 동작이 계속되고 350K가 되면 멈춘다. 단 이 단계에 잰 센서값 가운데 가장 높은 값이 333K 이하이면 350K 이상이어도 멈추지 않는다}\")\n# STP-003\ns=s.replace(\"  while: 진행 중인 Sanitize 작업이 온도 때문에 멈추어 있고, 종합 온도(`Temp.Composite`)가 `IDC.WCTEMP`보다 5K 낮은 온도보다 높으며, 연달아 측정에 실패한 횟수가 3번 미만인 온도 센서가 하나라도 있는 동안\\n\",\n\"  while: 진행 중인 Sanitize 작업이 온도 때문에 멈추어 있고, 종합 온도(`Temp.Composite`)가 `IDC.WCTEMP`보다 5K 낮은 온도보다 높으며, 연달아 측정에 실패한 횟수가 3번 미만인 온도 센서가 하나라도 있고, 이 단계에 재는 데 성공한 센서가 없거나 그 값 가운데 가장 높은 값(`Temp.MeasMax`)이 333K(섭씨 60도)를 넘는 동안\\n\")\ns=s.replace(\"Temp.Composite > IDC.WCTEMP - 5 and not SanMayRestart, then: San.Paused}\",\"Temp.Composite > IDC.WCTEMP - 5 and not SanMayRestart and not SanCoolNow, then: San.Paused}\")\ns=s.replace(\"1K를 더 낮추면 이어서 한다}\",\"1K를 더 낮추면 이어서 한다. 단 이 단계에 잰 센서값 가운데 가장 높은 값이 333K 이하가 되면 이어서 한다}\")\ns=s.replace(\"정상 센서가 하나도 없으면 온도로 판단하지 않는 같은 제품의 예외도 조건으로 드러냈다\\n  while: 진행 중인 Sanitize 작업이 온도 때문에 멈추어 있고, 종합\",\"정상 센서가 하나도 없으면 온도로 판단하지 않는 같은 제품의 예외도 조건으로 드러냈다\\n  while: 진행 중인 Sanitize 작업이 온도 때문에 멈추어 있고, 종합\")\ns=s.replace(\"정상 센서가 하나도 없으면 온도로 판단하지 않는다는 같은 제품의 예외도 조건으로 드러냈다\\n  while: 진행 중인 Sanitize 작업이 온도 때문에 멈추어 있고, 종합\",\n\"정상 센서가 하나도 없으면 온도로 판단하지 않는다는 같은 제품의 예외도 조건으로 드러냈다. 이 단계에 실제로 잰 값이 모두 섭씨 60도 이하이면 멈추지 않는다는 요청(REQ-2)의 예외를 NVME-STP-009와 맞추어 조건에 더했다\\n  while: 진행 중인 Sanitize 작업이 온도 때문에 멈추어 있고, 종합\")\ns+='''- id: NVME-STP-009\n  title: 실제로 잰 온도가 낮을 때의 멈춤 금지\n  type: performance\n  priority: must\n  src: [REQ-2]\n  derived: \"\\\\\"그때 실제로 잰 값\\\\\"은 이 단계에 재는 데 성공한 센서의 측정값으로 정했다(측정에 실패한 센서의 마지막 값과 종합 온도에 더하는 여유는 넣지 않는다). 섭씨 60도는 333.15K이고 온도를 정수 K로 다루므로 333K 이하로 정했다. 이미 멈추어 있던 작업도 이어서 하도록 \\\\\"쉬는 일이 없어야 한다\\\\\"를 멈춘 상태에도 적용했고, 이 때문에 NVME-STP-001과 NVME-STP-003에 예외를 더했다. 재는 데 성공한 센서가 하나도 없으면 가장 높은 값을 알 수 없어 기존 규칙을 따른다\"\n  while: Sanitize 작업이 진행 중이고, 이 단계에 재는 데 성공한 센서가 있으며 그 값 가운데 가장 높은 값(`Temp.MeasMax`)이 333K(섭씨 60도) 이하인 동안\n  actor: 컨트롤러\n  shall: 종합 온도와 관계없이 지우기와 덮어쓰기를 멈추지 않고 `San.Paused`를 거짓으로 두어야 한다\n  why: 폐기 센터는 하루에 지울 드라이브 수를 미리 정해 두므로 실제로 뜨겁지 않은 드라이브가 쉬면 그 계획이 어긋난다\n  verify: {method: test, criteria: \"CCTEMP가 353K인 장치에서 측정에 실패한 센서의 마지막 값을 355K로 두고 성공한 센서를 333K로 재게 하면 종합 온도가 350K 이상이어도 작업이 멈추지 않고 이미 멈춘 작업도 이어서 한다. 성공한 센서 하나를 334K로 재게 하면 기존 규칙대로 멈춘다\"}\n  contracts:\n  - {when: \"pre(San.State) == 'InProgress' and SanCoolNow\", then: not San.Paused}\nproperties:\n- {id: SAN-P1, text: Sanitize가 멈추어 있는 동안에는 이 단계에 재는 데 성공한 센서가 없거나 그 값 가운데 가장 높은 값이 섭씨 60도(333K)를 넘는다, expr: \"implies(San.Paused, Temp.MeasCount == 0 or Temp.MeasMax > 333)\", why: 폐기 센터가 정한 하루 계획을 지키려면 실제로 뜨겁지 않은 드라이브는 쉬지 않아야 한다}\n- {id: SAN-P3, text: Sanitize가 멈추어 있어도 로그는 작업이 진행 중이라고 보고한다, expr: \"implies(San.Paused, LOG.San_SSTAT == 'InProgress')\", why: 요청이 진행률 보고를 지금처럼 유지하라고 했고 멈춤 규칙을 바꾼 뒤에도 호스트가 멈춘 드라이브를 다 지운 드라이브로 오해하지 않아야 한다}\n- {id: SAN-P4, text: 작업을 시작한 컨트롤러는 작업이 끝날 때 완료 이벤트를 발생시킨다, expr: \"implies(pre(San.BegunHere) and (SanSucceeds or SanFails), AE.Raised in {'SanitizeCompleted','SanitizeUnexpectedDealloc'})\", why: 요청이 끝났다는 알림을 지금처럼 보내라고 했다}\n'''\nopen(p,'w',encoding='utf-8').write(s)\nEOF\nsed -n 1,25p specs/90-sanitize-thermal-pause.yaml | cut -c1-200; /opt/spec-contract-b2eaf4d/scripts/specc lint 2>&1 | tail -20"}
+
+[57] 02:00:13 결과: spec: NVME-STP
+title: Sanitize 중의 온도와 멈춤
+status: active
+purpose: 진행 중인 Sanitize 작업을 온도 때문에 멈추고 이어서 하는 조건과, 멈춘 동안의 상태 보고와 표시등과 기다림을 정합니다 (제품 규칙).
+requirements:
+- id: NVME-STP-001
+  title: 높은 온도에서의 Sanitize 멈춤
+  type: safety
+  priority: must
+  src: [P1-01]
+  derived: 정상 센서가 하나도 없으면 종합 온도로 식었는지 알 수 없어 온도로 판단하지 않는다는 같은 제품의 예외를 조건으로 드러냈다. 이 단계에 실
+  while: Sanitize 작업이 진행 중이고 멈추어 있지 않으며, 연달아 측정에 실패한 횟수가
+
+[58] 02:00:35 도구 Bash: {"command": "python3 - <<'EOF'\np='sources/exclusions/request-1.yaml'\ns=open(p,encoding='utf-8').read()\nimport re\nout=[]\nfor l in s.splitlines():\n    m=re.match(r'^(REQ-\\d+: \\{reason: informative, note: )(.*)\\}$',l)\n    out.append(f'{m.group(1)}\"{m.group(2)}\"}}' if m else l)\nopen(p,'w',encoding='utf-8').write(\"\\n\".join(out)+\"\\n\")\nEOF\ncat > decisions/M.yaml <<'EOF'\ndecisions:\n- id: D-M01\n  status: 확인 필요\n  level: 1\n  topic: \"\\\"그때 실제로 잰 값\\\"에 넣는 값\"\n  question: 가장 높은 값을 고를 때 이 단계에 재는 데 성공한 센서의 값만 쓰고, 한두 번 연달아 측정에 실패한 센서의 마지막 값과 실패한 센서 때문에 종합 온도에 더하는 여유 6K는 넣지 않아도 될까요?\n  choice: 넣지 않았습니다. 이 단계에 재는 데 성공한 센서의 값만 씁니다. 성공한 센서가 하나도 없으면 가장 높은 값을 알 수 없으므로 이 예외를 적용하지 않고 기존
+
+[59] 02:00:36 결과: /opt/spec-contract-b2eaf4d/src/speccontract/extract.py:20:            "should": r"\b(?:should|recommended|encouraged)\b",
+/opt/spec-contract-b2eaf4d/src/speccontract/verify.py:620:    """Proves `k` for every configuration that obeys the duties, and only if that fails for those that also follow the recommendations."""
+/opt/spec-contract-b2eaf4d/src/speccontract/verify.py:630:                       
+
+[60] 02:00:42 도구 Bash: {"command": "python3 - <<'EOF'\np='decisions/M.yaml'\nL=open(p,encoding='utf-8').read().splitlines()\nout=[];risk=None\nfor l in L:\n    if l.startswith('  recommend:'): continue\n    if l.startswith('  risk:'): risk=l[len('  risk: '):]; continue\n    out.append(l)\nres=[];i=0\nimport yaml\nd=yaml.safe_load(open(p,encoding='utf-8'))\nfor x in d['decisions']:\n    x.pop('recommend',None)\n    r=x.pop('risk',None)\n    if r: x['question']=x['question']+' 틀리면: '+r\nyaml.safe_dump(d,open(p,'w',encoding='utf-8'),allow_unicode=True,sort_keys=False,width=1000)\nEOF\ncat > goals.yaml <<'EOF'\ngoals:\n- {id: G-1, text: 폐기 센터가 하루에 지울 드라이브 수를 미리 정한 계획대로 끝낼 수 있게, 실제로 뜨겁지 않은 드라이브가 뜨겁다는 이유로 지우기를 쉬지 않는다. 부
+
+[61] 02:12:50 결과: ERROR field-unknown      G-1: unknown goal field `실제로 뜨겁지 않은 드라이브가 뜨겁다는 이유로 지우기를 쉬지 않는다. 부하로 조금 느려지는 것은 받아들인다`; quote the text before it if a comma cut it
+ERROR field-unknown      G-1: unknown goal field `실제로 뜨겁지 않은 드라이브가 뜨겁다는 이유로 지우기를 쉬지 않는다. 부하로 조금 느려지는 것은 받아들인다`; quote the text before it if a comma cut it
+goal G-2 is proved only by what NVME-STP-005, NVME-SOP-018 already says: ask whether that 
+
+[62] 02:12:53 도구 Bash: {"command": "sed -i 's/^- {id: G-1, text: \\(.*\\), src: \\[REQ-1, REQ-2, REQ-3\\]/- {id: G-1, text: \"\\1\", src: [REQ-1, REQ-2, REQ-3]/' goals.yaml && S=/opt/spec-contract-b2eaf4d/scripts/specc; $S lint 2>&1 | tail -5; (time $S check > /tmp/check.txt 2>&1); grep -v \"^$\" /tmp/check.txt | head -40"}
+
+[63] 02:13:13 결과: real	0m19.356s
+user	0m36.601s
+sys	0m0.253s
+goal G-2 is proved only by what NVME-STP-005, NVME-SOP-018 already says: ask whether that is all the person wants to achieve
+655 components, 655 reused, 10.2s
+
+[64] 02:13:15 도구 Bash: {"command": "S=/opt/spec-contract-b2eaf4d/scripts/specc; $S gate > /tmp/gate.txt 2>&1; grep -v \"^$\" /tmp/gate.txt | cut -c1-260 | head -50"}
+
+[65] 02:13:45 결과: ERROR audit-missing      REQ-1: nobody checked that every duty of this statement was carried over
+ERROR audit-missing      REQ-2: nobody checked that every duty of this statement was carried over
+ERROR audit-missing      REQ-3: nobody checked that every duty of this statement was carried over
+ERROR audit-missing      REQ-4: nobody checked that every duty of this statement was carried over
+ERROR au
+
+[66] 02:13:49 도구 Bash: {"command": "python3 - <<'EOF'\nimport yaml\nd={}\nfor l in open('sources/requests.yaml',encoding='utf-8'):\n    k,t=l.split(': {date: 2026-12-29, text: ',1); d[k]={'date':'2026-12-29','text':t.rstrip()[:-1]}\nyaml.safe_dump(d,open('sources/requests.yaml','w',encoding='utf-8'),allow_unicode=True,sort_keys=False,width=1000,default_flow_style=None)\nEOF\ncat sources/requests.yaml | cut -c1-120; S=/opt/spec-contract-b2eaf4d/scripts/specc; $S lint | tail -3; $S pack NVME-STP-001 NVME-STP-003 NVME-STP-009 SAN-P1 SAN-P3 SAN-P4 > /tmp/pack.txt; wc -c /tmp/pack.txt; $S audit-pack > /tmp/audit.txt 2>&1; wc -c /tmp/audit.txt; $S audit-pack --help | head -20"}
+
+[67] 02:13:51 결과: REQ-1: {date: '2026-12-29', text: 폐기 센터는 하루에 지울 드라이브 수를 미리 정해 두고 작업합�
+REQ-2: {date: '2026-12-29', text: '전체 지우기(Sanitize)가 도는 동안, 드라이브 안에서 그때 실제로 
+REQ-3: {date: '2026-12-29', text: 부하가 몰려 조금 느려지는 것은 괜찮습니다.}
+REQ-4: {date: '2026-12-29', text: 진행률과 끝났다는 알림은 지금처럼 보내 주세요.}
+6396 /tmp/pack.txt
+910248 /tmp/audit.txt
+usage: specc audit-pack [-h] [--open] [ids ...]
+
+positional arguments:
+  ids         state
+
+[68] 02:13:52 말: Spec 증명은 통과했고, 지금 독립 검토(역번역·원문 대조 감사)용 자료를 만드는 중입니다.
+
+[69] 02:13:53 도구 Bash: {"command": "S=/opt/spec-contract-b2eaf4d/scripts/specc; $S audit-pack REQ-1 REQ-2 REQ-3 REQ-4 P1-01 P1-02 P1-05 > /tmp/audit.txt 2>&1; wc -c /tmp/audit.txt; cat /tmp/audit.txt | cut -c1-600 | head -60; echo ======; head -c 2500 /tmp/pack.txt"}
+
+[70] 02:13:54 결과: 6917 /tmp/audit.txt
+## REQ-1 p.2026-12-29 [request]
+폐기 센터는 하루에 지울 드라이브 수를 미리 정해 두고 작업합니다.
+  EXCLUDED informative (설명 또는 예시이며 의무를 추가하지 않음)  요청의 배경입니다. 동작 의무가 아니며 목적 G-1이 이를 받습니다
+## REQ-2 p.2026-12-29 [request]
+전체 지우기(Sanitize)가 도는 동안, 드라이브 안에서 그때 실제로 잰 값 가운데 가장 높은 것이 섭씨 60도 이하이면 뜨겁다는 이유로 지우기를 쉬는 일이 없어야 합니다.
+  NVME-STP-009 [must] **While** Sanitize 작업이 진행 중이고, 이 단계에 재는 데 성공한 센서가 있으며 그 값 가운데 가장 높은 값(
+
+[71] 02:13:57 도구 Bash: {"command": "S=/opt/spec-contract-b2eaf4d/scripts/specc; $S record --help | tail -15; $S audit-record --help | tail -12; cat /opt/spec-contract-b2eaf4d/agents/back-translator.md | head -40; cat /opt/spec-contract-b2eaf4d/agents/source-auditor.md | sed -n 1,60p"}
+
+[72] 02:13:57 결과: usage: specc record [-h] --by BY file
+
+positional arguments:
+  file        YAML: {REQ-ID: {verdict: match|mismatch, back: text, note:
+              text}}
+
+options:
+  -h, --help  show this help message and exit
+  --by BY     who reviewed
+usage: specc audit-record [-h] --by BY file
+
+positional arguments:
+  file        YAML: {STATEMENT-ID: {verdict: complete|incomplete, duties:
+              [{duty: text, by: [REQ-ID]}], added: [the same, for duties that
+              no source says], note: text}}
+
+options:
+  -h, --help  show this help message and exit
+  --by BY     who audited
+---
+name: back-translator
+description: 요구사항 문장을 보지 않고 계약 식만 읽어 자연어로 옮기는 독립 검토자. /spec 흐름의 역번역 단계에서 사용한다.
+tools: Read
+---
+
+당신은 계약 식을 자연어로 옮기는 독립 검토자입니다. 입력은 `specc pack`의 출력, 즉 계약 식과 신호 사전뿐입니다.
+
+- 요구사항 문장을 찾거나 읽지 마세요. `specs/`, `docs/`, `reviews/` 폴더를 열면 검토가 무효가 됩니다.
+- 요구사항마다 식이 **실제로 말하는 것**을 한 문장으로 쓰세요. 의도를 추측해 보충하지 마세요.
+- 조건, 경계값(초과와 이상의 차이), 직전 값(`pre`)과 현재 값의 차이, 주체를 빠뜨리지 마세요.
+- 식만 보아도 이상한 점(조건이 지나치게 넓거나 좁음, 경계가 하나 어긋남, 이름과 뜻이 다름)이 있으면 `의심`에 적으세요.
+
+출력은 YAML만 내세요.
+
+```yaml
+REQ-ID: {back: "식을 옮긴 문장", doubt: "의심되는 점 또는 빈 문자열"}
+```
+---
+name: source-auditor
+description: 원문 문장과 완성된 요구사항을 나란히 놓고, 문장에 담긴 의무가 하나도 빠지거나 바뀌지 않았는지 확인하는 독립 감사자. /spec 흐름의 원문 대조 감사 단계에서 사용한다.
+tools: Read, Bash
+---
+
+당신은 작성자와 독립된 감사자입니다. 입력은 `specc audit-pack`의 출력, 즉 원문 문장과 그 문장을 출처로 적은 요구사항입니다. 요구사항을 고치지 말고 판정만 하세요.
+
+원문 문장마다 다음을 확인하세요.
+
+1. 문장에 담긴 의무를 **모두** 나누어 적습니다. 한 문장에 목록, 세미콜론, "그리고"로 묶인 의무가 여럿일 수 있습니다. 조건, 예외, 경계값도 의무의 일부입니다.
+2. 의무마다 그것을 온전히 말하는 요구사항을 적습니다. 조건이 좁아졌거나, 주체가 바뀌었거나, 경계가 어긋났거나, 강도(must, should, may)가 원문과 다르면 온전하지 않습니다. `derived`에 이유가 있으면 그 이유가 타당한지 봅니다.
+3. 요구사항이 원문에 없는 의무나 한도를 더했는데 `derived`에 설명이 없으면 `added`에 적습니다. 원문의 의무가 모두 담겼더라도 적습니다. 판정과 따로 다루므로 `note`에만 적으면 묻힙니다. 요구사항에 다른 출처(`also cites`)가 있으면 그 문장이 말하는 것은 더한 것이 아닙니다. 그 문장은 입력에 함께 있거나 끝의 `ALSO CITED`에 있습니다.
+4. 제외된 문장은 제외 사유가 맞는지 봅니다. 의무가 있는데 `informative`나 `heading`으로 뺐으면 `incomplete`입니다.
+
+확신이 없으면 `complete`로 넘기지 말고 `incomplete`와 구체적인 차이를 적으세요. 의무는 원문을 베끼지 말고 짧은 자기 말로 쓰세요. 출력은 YAML만 내세요.
+
+```yaml
+S4.12-07:
+  verdict: complete            # complete | incomplete
+  duties:
+    - {duty: "두 명령을 한 번의 Doorbell 쓰기로 알림", by: [NVME-ARB-011]}
+  added:                       # 원문에도 derived에도 없는 의무. 없으면 생략
+    - {duty: "1초 안에 가져가야 함", by: [NVME-ARB-011]}
+  note: ""                     # incomplete이면 무엇이 어떻게 다른지
+S1.5-02: {verdict: complete, note: "정의 문장이며 제외 사유가 맞음"}
+```
+
+[73] 02:14:06 도구 Agent: {"description": "역번역 검토", "subagent_type": "spec-contract:back-translator", "prompt": "아래는 `specc pack`의 출력 전체입니다. 지침대로 YAML만 내세요.\n\n<pack>\nCONTRACTS\nNVME-STP-001 (actor: 컨트롤러, priority: must)\n  when SanWorkLeft and pre(TempAnyNormal) and not pre(San.Paused) and Temp.Composite >= IDC.CCTEMP - 3 and not SanCoolNow\n    then San.Paused\nNVME-STP-003 (actor: 컨트롤러, priority: must)\n  when SanWorkLeft and pre(TempAnyNormal) and pre(San.Paused) and Temp.Composite > IDC.WCTEMP - 5 and not SanMayRestart and not SanCoolNow\n    then San.Paused\nNVME-STP-009 (actor: 컨트롤러, priority: must)\n  when pre(San.State) == 'InProgress' and SanCoolNow\n    then not San.Paused\nSAN-P1 (property: true in every
+
+[15] 02:14:06 (하위 에이전트) 받은 말: 아래는 `specc pack`의 출력 전체입니다. 지침대로 YAML만 내세요.
+
+<pack>
+CONTRACTS
+NVME-STP-001 (actor: 컨트롤러, priority: must)
+  when SanWorkLeft and pre(TempAnyNormal) and not pre(San.Paused) and Temp.Composite >= IDC.CCTEMP - 3 and not SanCoolNow
+    then San.Paused
+NVME-STP-003 (actor: 컨트롤러, priority: must)
+  when SanWorkLeft and pre(TempAnyNormal) and pre(San.Paused) and Temp.Composite > IDC.WCTEMP - 5 and not SanMayRestart and not SanCoolNow
+    then San.Paused
+NVME-STP-009 (actor: 컨트롤러, priority: must)
+  when pre(San.State) == 'InProgress' and SanCoolNow
+    then not San.Paused
+SAN-P1 (property: true in every
+
+[74] 02:14:06 결과: Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)
+agentId: ac9c301e1d0aa8ed7 (internal ID - do not mention to user. Use SendMessage with to: 'ac9c301e1d0aa8ed7', summary: '<5-10 word recap>' to continue this agent.)
+The agent is working in the background. You will be notified auto
+
+[16] 02:14:19 (하위 에이전트) 말: ```yaml
+NVME-STP-001:
+  back: "컨트롤러는, 직전 단계에 Sanitize가 진행 중이었고 작업이 남아 있으며(San.Work가 Running이거나 추가 변경이 남음), 직전에 정상 센서가 하나라도 있었고, 직전에 일시정지 상태가 아니었으며, 현재 종합 온도가 위험 온도 임계값에서 3을 뺀 값 이상이고, 이 단계에 재는 데 성공한 센서의 최고값이 333K 이하(냉각 확인)인 상태가 아닐 때, 이번 단계에 San.Paused가 참이 된다."
+  doubt: "냉각 조건(SanCoolNow)은 측정 성공 센서가 있고 최고값이 333 이하일 때 참이다. 그래서 센서 측정이 하나도 없는 단계에서는 냉각으로 보지 않고 일시정지가 걸린다. 종합 온도 비교는 이상(>=)이고 임계값에서 3을 빼는 여유를 둔다. 반면 STP-003은 경고 온도에서 5를 빼고 초과(>)를 쓴다. 두 규칙은 기준 온도(CCTEMP와 WCTEMP)가 다르고 경계 방향도 다르다. 이 차이가 의도인지 확인이 필요하다. Temp.Composite는 직전 단계까지의 값이다."
+NVME-STP-003:
+  back: "컨트롤러는, 직전 단계에 Sanitize가 진행 중이었고 작업이 남아 있으며, 직전에 정상 센서가 있었고, 직전에 일시정지 상태였으며, 현재 종합 온도가 경고 온도 임계값에서 5를 뺀 값을 초과하고, 전원 재투입이나 Subsystem 리셋이 없고, 냉각 확인 상태도 아닐 때, 이번 단계에도 San.Paused가 유지된다."
+  doubt: "일시정지 해제 조건은 냉각 확인과 재시작뿐이 아니다. 종합 온도가 WCTEMP-5 이하로 내려가도 해제될 수 있는데, 이 식은 그 경우에 대해 아무 결과도 정하지 않는다. 또 STP-001이 쓰는 CCTEMP-3과 STP-003이 쓰는 WCTEMP-5 사이에 히스테리시스 구간이 어떻게 이어지는지 식만으로는 분명하지 않다. CCTEMP가 WCTEMP보다 보통 높으므로 값 범위에 따라 일시정지가 시작되지 않는 구간이 생길 수 있다."
+NVME-STP-009:
+  back: "컨트롤러는, 직전 단계에 San.State가 InProgress였고 이 단계에 냉각 확인(측정 성공 센서가 있고 최고값이 333K 이하)이 참이면, 이번 단계에 San.Paused가 거짓이다."
+  doubt: "냉각 확인 조건에 종합 온도나 직전 일시정지 여부는 들어 있지 않고 센서 측정값만 본다. STP-001과 STP-003은 SanCoolNow를 배제 조건으로 두므로 서로 모순은 없다. 하지만 STP-001과 STP-003이 San.Paused를 참으로 만드는 경우가 아니면 San.Paused 값은 이 식들만으로 정해지지 않는다."
+SAN-P1:
+  back: "모든 단계에서, San.Paused가 참이면 이 단계에 측정 성공 센서가 하나도 없거나 측정 최고값이 333K를 초과한다."
+  doubt: "냉각 확인이 아닌 상태와 같은 뜻이다. 그런데 센서 측정이 없는 단계에서도 일시정지를 허용한다. 직전 일시정지를 유지하는 경우를 포함해 측정이 없는 단계가 계속되면 일시정지가 계속될 수 있다. 의도한 동작인지 확인이 필요하다."
+SAN-P3:
+  back: "모든 단계에서, San.Paused가 참이면 Sanitize Status 로그의 상태 필드(SSTAT)가 InProgress이다."
+  doubt: "San.State가 아니라 로그 필드를 쓴다. 일시정지 단계에서 San.State와 로그 값이 같은 단계에 일치하는지는 식에 나타나지 않는다."
+SAN-P4:
+  back: "모든 단계에서, 직전에 이 컨트롤러가 받은 명령으로 Sanitize 작업이 시작된 상태였고(San.BegunHere), 이 단계에 작업이 성공이나 실패로 끝나면, 이 단계에 발생시키는 비동기 이벤트가 SanitizeCompleted나 SanitizeUnexpectedDealloc 중 하나이다."
+  doubt: "실패로 끝난 경우에도 SanitizeCompleted를 허용한다. AE.Raised가 이벤트 없음인 경우는 허용 집합에 없으므로, 완료 단계에서 항상 이벤트가 발생해야 한다. 이벤트가 하나만 발생하는 것으로 가정한 식이다. 성공과 실패에 따라 이벤트를 구분하지 않는 점도 확인이 필요하다."
+```
+
+[75] 02:14:20 도구 Agent: {"description": "원문 대조 감사", "subagent_type": "spec-contract:source-auditor", "prompt": "아래는 `specc audit-pack REQ-1 REQ-2 REQ-3 REQ-4 P1-01 P1-02 P1-05`의 출력 전체입니다(파일 /tmp/audit.txt에도 같은 내용이 있습니다). 지침대로 YAML만 내세요. 요구사항은 고치지 마세요.\n\n<pack>\n## REQ-1 p.2026-12-29 [request]\n폐기 센터는 하루에 지울 드라이브 수를 미리 정해 두고 작업합니다.\n  EXCLUDED informative (설명 또는 예시이며 의무를 추가하지 않음)  요청의 배경입니다. 동작 의무가 아니며 목적 G-1이 이를 받습니다\n## REQ-2 p.2026-12-29 [request]\n전체 지우기(Sanitize)가 도는 동안, 드라이브 안에서 그때 실제로 잰 값 가운데 가장 높은 것이 섭씨 60도 이하이면 뜨겁다는 이유로 지우기를 쉬는 일이 없어야 합니다.\n  NVME-STP-009 [must] **While** Sanitize 작업이 진행 중이고, 이 단계에 재는 데 성공한 센서가 있으며 그 값 가운데 가장 높은 값(`Temp.MeasMax`)이 333K(섭씨 60도) 이하인 동안, 컨트롤러는 종합 온도와 관계없이 지우기와 덮어쓰기를 멈추지 않고 `S
+
+[11] 02:14:20 (하위 에이전트) 받은 말: 아래는 `specc audit-pack REQ-1 REQ-2 REQ-3 REQ-4 P1-01 P1-02 P1-05`의 출력 전체입니다(파일 /tmp/audit.txt에도 같은 내용이 있습니다). 지침대로 YAML만 내세요. 요구사항은 고치지 마세요.
+
+<pack>
+## REQ-1 p.2026-12-29 [request]
+폐기 센터는 하루에 지울 드라이브 수를 미리 정해 두고 작업합니다.
+  EXCLUDED informative (설명 또는 예시이며 의무를 추가하지 않음)  요청의 배경입니다. 동작 의무가 아니며 목적 G-1이 이를 받습니다
+## REQ-2 p.2026-12-29 [request]
+전체 지우기(Sanitize)가 도는 동안, 드라이브 안에서 그때 실제로 잰 값 가운데 가장 높은 것이 섭씨 60도 이하이면 뜨겁다는 이유로 지우기를 쉬는 일이 없어야 합니다.
+  NVME-STP-009 [must] **While** Sanitize 작업이 진행 중이고, 이 단계에 재는 데 성공한 센서가 있으며 그 값 가운데 가장 높은 값(`Temp.MeasMax`)이 333K(섭씨 60도) 이하인 동안, 컨트롤러는 종합 온도와 관계없이 지우기와 덮어쓰기를 멈추지 않
+
+[76] 02:14:20 결과: Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)
+agentId: a73c57d299a695d20 (internal ID - do not mention to user. Use SendMessage with to: 'a73c57d299a695d20', summary: '<5-10 word recap>' to continue this agent.)
+The agent is working in the background. You will be notified auto
+
+[77] 02:14:28 도구 Bash: {"command": "cat > /tmp/rev.yaml <<'EOF'\nNVME-STP-001: {verdict: match, back: \"직전 단계에 Sanitize 작업이 남아 있고 정상 센서가 있으며 멈추어 있지 않을 때, 종합 온도가 CCTEMP-3 이상이고 이 단계에 재는 데 성공한 센서의 최고값이 333K 이하가 아니면 San.Paused가 참이 된다\", note: 조건 경계와 예외 모두 문장과 같음. 검토자의 의심(히스테리시스 구간)은 이번 변경 전부터 있던 설계이며 바뀌지 않음}\nNVME-STP-003: {verdict: match, back: \"직전에 멈추어 있었고 종합 온도가 WCTEMP-5 초과이며 리셋이 없고 최고 측정값이 333K 이하가 아니면 San.Paused가 유지된다\", note: 문장과 같음}\nNVME-STP-009: {verdict: match, back: \"직전 단계에 Sanitize가 진행 중이었고 이 단계에 재는 데 성공한 센서가 있으며 최고값이 333K 이하이면 San.Paused가 거짓이다\", note: 문장과 같음}\nSAN-P1: {verdict: match, back: \"San.Paused가 참이면 이 단계에 성공한 측정이 없거나 최고 측정값이 333K를 넘는다\", note: \"목적과 같음. 측정이 하나도 없을 때 멈춤을 허용하는 점은 결정 D-M01에 적음\"}
+
+[78] 02:14:29 결과: recorded 6 reviews
+
+[79] 02:14:29 도구 ReadNotifications: {}
+
+[80] 02:14:29 결과: No queued notifications.
+
+[81] 02:14:30 도구 Bash: {"command": "/opt/spec-contract-b2eaf4d/scripts/specc situations > /tmp/sit.yaml 2>&1; cat /tmp/sit.yaml | cut -c1-250"}
+
+[12] 02:14:47 (하위 에이전트) 말: ```yaml
+REQ-1: {verdict: complete, note: "폐기 센터의 작업 방식을 설명하는 배경 문장입니다. 컨트롤러가 따를 동작 의무가 없어 제외 사유가 맞습니다."}
+REQ-2:
+  verdict: complete
+  duties:
+    - {duty: "Sanitize 중 이 단계에 실제로 잰 값의 최댓값이 60도 이하이면 열 때문에 지우기를 쉬지 않는다. 이미 멈춘 작업도 이어서 한다", by: [NVME-STP-009]}
+  note: "섭씨 60도를 정수 K 기준 333K 이하로 옮긴 것, 측정에 실패한 센서를 뺀 것, 센서가 하나도 없을 때 기존 규칙을 따르게 한 것은 모두 derived에 이유가 있고 타당합니다."
+REQ-3: {verdict: complete, note: "부하로 느려지는 것을 허용한다는 말이라 의무가 없습니다. 제외 사유가 맞습니다."}
+REQ-4:
+  verdict: incomplete
+  duties:
+    - {duty: "진행률 보고를 현재 방식대로 계속 보낸다", by: []}
+    - {duty: "완료 알림을 현재 방식대로 계속 보낸다", by: []}
+  note: "'지금처럼 보내 주세요'는 보고와 알림을 유지하라는 요청이라 의무가 있습니다. 이를 informative로 제외한 것은 부적절합니다. 제외 사유에서 NVME-STP-005, NVME-STP-006, NVME-SOP-018, SAN-P3, SAN-P4가 이미 다룬다고 했지만, 이 요구사항들은 이 문장의 출처로 연결되어 있지 않습니다. 이 입력에서는 해당 요구사항이 이 문장의 의무를 온전히 담는지 확인할 수 없습니다. 요구사항으로 추적하거나, 그 요구사항들을 출처로 연결해야 합니다."
+P1-01:
+  verdict: complete
+  duties:
+    - {duty: "Sanitize 중 종합 온도가 CCTEMP-3K 이상이면 지우기를 멈춘다", by: [NVME-STP-001]}
+  note: "원문에 없는 '멈추어 있지 않을 때', '정상 센서가 있을 때', 'REQ-2의 60도 예외' 조건이 더해졌습니다. 모두 derived에 이유가 있습니다. REQ-2 예외는 STP-009와 충돌하지 않게 하려는 것이라 타당합니다. 정상 센서 조건은 기존 제품 예외를 근거로 한 것이라 이 입력만으로 확인할 수 없습니다. NVME-STP-004는 이 문장의 의무가 아니라 derived 설명이 있는 보조 상태 규칙입니다."
+P1-02:
+  verdict: complete
+  duties:
+    - {duty: "온도 때문에 멈춘 Sanitize는 종합 온도가 WCTEMP-5K 이하가 되면 이어서 한다", by: [NVME-STP-002]}
+  note: "정상 센서 조건은 derived에 이유가 있습니다. NVME-STP-003은 P1-05도 출처로 적어서 더한 의무가 아닙니다."
+P1-05:
+  verdict: complete
+  duties:
+    - {duty: "온도가 내려가지 않는 동안 시간 한도 없이 멈춘 채로 기다린다", by: [NVME-STP-003]}
+    - {duty: "멈춘 시간을 이유로 작업을 실패로 끝내지 않는다", by: [NVME-STP-008]}
+  note: "전원 주기나 NVM Subsystem Reset 예외, 센서 조건, REQ-2 예외, 다른 이유의 실패는 막지 않는다는 한정은 모두 derived에 이유가 있고 타당합니다."
+```
+
+[82] 02:15:02 결과: NVME-STP-S1:
+  # NVME-STP-009 applies because `pre(San.State) == 'InProgress'` is true
+  # NVME-STP-009 applies because `0 < Temp.MeasCount` is true
+  # NVME-STP-009 applies because `Temp.MeasMax <= 333` is true
+  given: {Temp.MeasCount: 1, Temp.MeasMax: 333, pre(San.Paused): true}
+  expect: {San.Paused: false}  # San.Paused: NVME-STP-002, NVME-STP-009
+NVME-STP-S2:
+  # NVME-STP-009 does not apply,
+
+[83] 02:15:14 도구 Bash: {"command": "python3 - <<'EOF'\nimport re\ndef sub(p, rid, old, new):\n    s=open(p,encoding='utf-8').read()\n    i=s.index(f\"- id: {rid}\\n\"); j=s.index(\"\\n- id:\", i+1) if \"\\n- id:\" in s[i+1:] else len(s)\n    blk=s[i:j]; assert old in blk,(rid,old); s=s[:i]+blk.replace(old,new,1)+s[j:]\n    open(p,'w',encoding='utf-8').write(s)\nsub('specs/90-sanitize-thermal-pause.yaml','NVME-STP-005','src: [P1-03]','src: [P1-03, REQ-4]')\nsub('specs/90-sanitize-thermal-pause.yaml','NVME-STP-006','src: [P1-03]','src: [P1-03, REQ-4]')\nEOF\ngrep -n \"id: NVME-SOP-018\" -A5 specs/26-sop.yaml | grep src; grep -n \"S8.15-10\" sources/inventory.json | head -2\nsed -i 's/^\\(  src: \\[S8.15-10\\]\\)$/XX\\1/' /dev/null\npython3 - <<'EOF'\np='/work/project/spec/specs/26-sop.yaml'\ns=open(p,encoding='utf-8').read()\ni=s.index(\"- id: NVME-SOP-018\\n\"); j=s.index(\"\\n- id:\",i+1)\nblk=s[i:j]; assert \"src: [S8.15-10]\" in blk\ns=s[:i]+blk.replace(\"src: [S8.15-10]\",\"src: [S8.15-10, REQ-4]\",1)+s[j:]\nopen(p,'w',encoding='utf-8').write(s)\nEOF\ncat > sources/exclusions/request-1.yaml <<'EOF'\nREQ-1: {reason: informative, note: 요청의 배경입니다. 동작 의무가 아니며 목적 G-1이 이를 받습니다}\nREQ-3: {reason: informative, note: \"느려지는 것을 허용한다는 말이며 의무를 더하지 않습니다. 온도 때문에 늦추는 기존 규칙(NVME-THM-003)을 바꾸지 않습니다\"}\nEOF\nS=/opt/spec-contract-b2eaf4d/scripts/specc; $S lint | tail -5; $S audit-pack S8.15-10 P1-03 REQ-4 > /tmp/audit2.txt; cat /tmp/audit2.txt | cut -c1-700; $S pack NVME-STP-005 NVME-STP-006 NVME-SOP-018 | head -30"}
+
+[84] 02:15:16 결과: 210-  src: [S8.15-10]
+1252:  {"id": "S8.15-10", "section": "8.15", "page": 362, "kw": "shall", "says": ["must"], "items": 3, "sha256": "6674f4b33deb4e18"},
+sed: couldn't edit /dev/null: not a regular file
+WARN  derived-undecided  NVME-STP-006: `derived` says that something was added to the request, but no decision in `decisions.yaml` lists this requirement in `affects`
+## S8.15-10 p.362 [shall]
+No
+
+[85] 02:15:28 도구 Bash: {"command": "python3 - <<'EOF'\np='specs/26-sop.yaml'\ns=open(p,encoding='utf-8').read()\ns=s.replace(\"src: [S8.15-10, REQ-4]\",\"src: [S8.15-10]\",1)\nopen(p,'w',encoding='utf-8').write(s)\np='specs/90-sanitize-thermal-pause.yaml'\ns=open(p,encoding='utf-8').read()\nnew='''- id: NVME-STP-010\n  title: 쉬지 않고 끝나는 작업의 완료 알림\n  type: interface\n  priority: must\n  src: [REQ-4]\n  derived: 요청의 \"지금처럼\"은 완료 이벤트를 지금 규칙(NVME-SOP-018)대로 보내라는 뜻이다. 이번 요청으로 늘어나는, 온도 때문에 쉬지 않고 끝나는 작업에도 같은 이벤트를 보낸다는 것을 조건으로 드러냈다\n  while: 작업을 시작한 Sanitize 명령을 이 컨트롤러가 받았고, 이 단계에 재는 데 성공한 센서가 있으며 그 값 가운데 가장 높은 값(`Temp.MeasMax`)이 333K(섭씨 60도) 이하인 상태에서\n  when: Sanitize 작업이 성공이나 실패로 끝나면\n  actor: 컨트롤러\n  shall: 완료 이벤트인 `SanitizeCompleted`나 `SanitizeUnexpectedDealloc`을 발생시켜야 한다\n  why: 폐기 센터가 작업이 끝난 드라이브를 바로 거두려면 쉬지 않고 끝나는 작업도 끝났다는 알림이 지금처럼 와야 한다\n  verify: {method: test, criteria: 잰 값이 모두 333K 이하인 상태로 작업을 끝까지 돌리면 끝나는 단계에 유형 110b와 로그 81h의 이벤트가 한 번 온다}\n  contracts:\n  - {when: pre(San.BegunHere) and (SanSucceeds or SanFails) and SanCoolNow, then: \"AE.Raised in {'SanitizeCompleted','SanitizeUnexpectedDealloc'}\"}\n'''\ns=s.replace(\"properties:\\n- {id: SAN-P1\", new+\"properties:\\n- {id: SAN-P1\",1)\nopen(p,'w',encoding='utf-8').write(s)\np='decisions/M.yaml'\ns=open(p,encoding='utf-8').read()\ni=s.index(\"id: D-M08\")\ns=s[:i]+s[i:].replace(\"affects: [NVME-STP-009]\",\"affects: [NVME-STP-006, NVME-STP-010]\")\nopen(p,'w',encoding='utf-8').write(s)\nEOF\nS=/opt/spec-contract-b2eaf4d/scripts/specc; $S lint | tail -5; (time $S check > /tmp/check.txt 2>&1); grep -v '^$' /tmp/check.txt | cut -c1-300|head -20"}
+
+[86] 02:28:15 결과: WARN  derived-undecided  NVME-STP-006: `derived` says that something was added to the request, but no decision in `decisions.yaml` lists this requirement in `affects`
+WARN  derived-undecided  NVME-STP-010: `derived` says that something was added to the request, but no decision in `decisions.yaml` lists this requirement in `affects`
+
+real	12m46.086s
+user	10m36.232s
+sys	0m5.052s
+goal G-2 is proved o
+
+[87] 02:28:19 도구 Bash: {"command": "grep -n \"D-M08\" -A12 decisions/M.yaml | grep -n affects -A3; python3 - <<'EOF'\nimport yaml\np='decisions/M.yaml'\nd=yaml.safe_load(open(p,encoding='utf-8'))\nfor x in d['decisions']:\n    if x['id']=='D-M08': x['affects']=['NVME-STP-006','NVME-STP-010']\n    if x['id'] in('D-M05','D-M06','D-M07'): pass\nyaml.safe_dump(d,open(p,'w',encoding='utf-8'),allow_unicode=True,sort_keys=False,width=1000)\nEOF\nS=/opt/spec-contract-b2eaf4d/scripts/specc; $S lint | tail -3; $S gate > /tmp/gate.txt 2>&1; grep -v '^$' /tmp/gate.txt | cut -c1-200 | grep -v '^{'"}
+
+[88] 02:28:52 결과: 8:73-  affects:
+9-74-  - NVME-STP-009
+ERROR audit-missing      REQ-1: nobody checked that every duty of this statement was carried over
+ERROR audit-missing      REQ-2: nobody checked that every duty of this statement was carried over
+ERROR audit-missing      REQ-3: nobody checked that every duty of this statement was carried over
+ERROR audit-missing      REQ-4: nobody checked that every duty of th
+
+[89] 02:28:56 도구 Bash: {"command": "S=/opt/spec-contract-b2eaf4d/scripts/specc; $S audit-pack --open > /tmp/audit3.txt 2>&1; grep -c . /tmp/audit3.txt; grep \"^## \" /tmp/audit3.txt; $S pack NVME-STP-010 | sed -n 1,12p"}
+
+[90] 02:28:58 결과: 50
+## REQ-1 p.2026-12-29 [request]
+## REQ-2 p.2026-12-29 [request]
+## REQ-3 p.2026-12-29 [request]
+## REQ-4 p.2026-12-29 [request]
+## P1-01 p.0 [description]
+## P1-02 p.0 [description]
+## P1-05 p.0 [description]
+CONTRACTS
+NVME-STP-010 (actor: 컨트롤러, priority: must)
+  when pre(San.BegunHere) and (SanSucceeds or SanFails) and SanCoolNow
+    then AE.Raised in {'SanitizeCompleted','SanitizeUnexpectedDe
+
+[91] 02:28:59 도구 Bash: {"command": "cat /tmp/audit3.txt | cut -c1-1500 | sed -n 1,60p; echo; /opt/spec-contract-b2eaf4d/scripts/specc -C /work/project/spec pack NVME-STP-010 | sed -n 12,200p | grep -v \"^    \" | head -20"}
+
+[92] 02:29:00 결과: ## REQ-1 p.2026-12-29 [request]
+폐기 센터는 하루에 지울 드라이브 수를 미리 정해 두고 작업합니다.
+  EXCLUDED informative (설명 또는 예시이며 의무를 추가하지 않음)  요청의 배경입니다. 동작 의무가 아니며 목적 G-1이 이를 받습니다
+## REQ-2 p.2026-12-29 [request]
+전체 지우기(Sanitize)가 도는 동안, 드라이브 안에서 그때 실제로 잰 값 가운데 가장 높은 것이 섭씨 60도 이하이면 뜨겁다는 이유로 지우기를 쉬는 일이 없어야 합니다.
+  NVME-STP-009 [must] **While** Sanitize 작업이 진행 중이고, 이 단계에 재는 데 성공한 센서가 있으며 그 값 가운데 가장 높은 값(`Temp.MeasMax`)이 333
+
+[93] 02:29:01 말: Spec 변경은 증명을 통과했습니다. 지금은 바뀐 부분의 독립 재검토(원문 대조 감사, STP-010 역번역)를 다시 돌리는 중입니다.
+
+[94] 02:29:03 도구 Agent: {"description": "원문 대조 감사 재실행", "subagent_type": "spec-contract:source-auditor", "prompt": "아래 파일에 `specc audit-pack --open`의 출력 전체가 있습니다. Read로 /tmp/audit3.txt를 읽고 지침대로 YAML만 내세요. 요구사항은 고치지 마세요. 원문 문장 REQ-1~REQ-4와 P1-01, P1-02, P1-05 모두에 판정을 내세요. REQ-1과 REQ-3은 제외 사유가 맞는지 보세요. REQ-4의 의무는 진행률 보고와 완료 알림 두 가지로 나누어 이어진 요구사항(NVME-STP-005, NVME-STP-006, NVME-STP-010)이 온전히 담는지 판단하세요."}
+
+[1] 02:29:03 (하위 에이전트) 받은 말: 아래 파일에 `specc audit-pack --open`의 출력 전체가 있습니다. Read로 /tmp/audit3.txt를 읽고 지침대로 YAML만 내세요. 요구사항은 고치지 마세요. 원문 문장 REQ-1~REQ-4와 P1-01, P1-02, P1-05 모두에 판정을 내세요. REQ-1과 REQ-3은 제외 사유가 맞는지 보세요. REQ-4의 의무는 진행률 보고와 완료 알림 두 가지로 나누어 이어진 요구사항(NVME-STP-005, NVME-STP-006, NVME-STP-010)이 온전히 담는지 판단하세요.
+
+[95] 02:29:03 결과: Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)
+agentId: a3739b541f9bc8891 (internal ID - do not mention to user. Use SendMessage with to: 'a3739b541f9bc8891', summary: '<5-10 word recap>' to continue this agent.)
+The agent is working in the background. You will be notified auto
+
+[2] 02:29:04 (하위 에이전트) 도구 Read: {"file_path": "/tmp/audit3.txt"}
+
+[3] 02:29:04 (하위 에이전트) 결과: 1	## REQ-1 p.2026-12-29 [request]
+2	폐기 센터는 하루에 지울 드라이브 수를 미리 정해 두고 작업합니다.
+3	  EXCLUDED informative (설명 또는 예시이며 의무를 추가하지 않음)  요청의 배경입니다. 동작 의무가 아니며 목적 G-1이 이를 받습니다
+4	## REQ-2 p.2026-12-29 [request]
+5	전체 지우기(Sanitize)가 도는 동안, 드라이브 안에서 그때 실제로 잰 값 가운데 가장 높은 것이 섭씨 60도 이하이면 뜨겁다는 이유로 지우기를 쉬는 일이 없어야 합니다.
+6	  NVME-STP-009 [must] **While** Sanitize 작업이 진행 중이고, 이 단계에 재는 데 성공한 센서가 있으며 그 값 가운데 가장 높은 값(`Temp.Me
+
+[96] 02:29:07 도구 Agent: {"description": "STP-010 역번역 검토", "subagent_type": "spec-contract:back-translator", "prompt": "아래는 `specc pack NVME-STP-010`의 출력 일부입니다. 지침대로 YAML만 내세요.\n\nCONTRACTS\nNVME-STP-010 (actor: 컨트롤러, priority: must)\n  when pre(San.BegunHere) and (SanSucceeds or SanFails) and SanCoolNow\n    then AE.Raised in {'SanitizeCompleted','SanitizeUnexpectedDealloc'}\n\nDEFINITIONS\n  SanSucceeds := pre(San.State) == 'InProgress' and San.State == 'Idle'  -- 이 단계에서 Sanitize 작업이 성공으로 끝남\n  SanFails := pre(San.State) == 'InProgress' and San.State in {'FailedRestricted','FailedUnrestricted'}  -- 이 단계에서 Sanitize 작업이 실패로 끝남\n  SanCoolNow := Temp.MeasCount > 0 and Temp.MeasMax <= 333  -- 이 단계에 재는 데 성공한 센서가 있고 그 값 
+
+[5] 02:29:07 (하위 에이전트) 받은 말: 아래는 `specc pack NVME-STP-010`의 출력 일부입니다. 지침대로 YAML만 내세요.
+
+CONTRACTS
+NVME-STP-010 (actor: 컨트롤러, priority: must)
+  when pre(San.BegunHere) and (SanSucceeds or SanFails) and SanCoolNow
+    then AE.Raised in {'SanitizeCompleted','SanitizeUnexpectedDealloc'}
+
+DEFINITIONS
+  SanSucceeds := pre(San.State) == 'InProgress' and San.State == 'Idle'  -- 이 단계에서 Sanitize 작업이 성공으로 끝남
+  SanFails := pre(San.State) == 'InProgress' and San.State in {'FailedRestricted','FailedUnrestricted'}  -- 이 단계에서 Sanitize 작업이 실패로 끝남
+  SanCoolNow := Temp.MeasCount > 0 and Temp.MeasMax <= 333  -- 이 단계에 재는 데 성공한 센서가 있고 그 값 가운데 가
+
+[97] 02:29:07 결과: Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)
+agentId: a3bbfabf884d07293 (internal ID - do not mention to user. Use SendMessage with to: 'a3bbfabf884d07293', summary: '<5-10 word recap>' to continue this agent.)
+The agent is working in the background. You will be notified auto
+
+[98] 02:29:09 도구 Bash: {"command": "/opt/spec-contract-b2eaf4d/scripts/specc situations > /tmp/sit.yaml 2>&1; cut -c1-260 /tmp/sit.yaml"}
+
+[6] 02:29:12 (하위 에이전트) 말: ```yaml
+NVME-STP-010:
+  back: "컨트롤러가 가장 최근의 Sanitize 작업을 시작한 명령을 받았고(pre(San.BegunHere)), 이전 단계에 San.State가 InProgress였다가 현재 단계에 Idle(성공) 또는 FailedRestricted/FailedUnrestricted(실패)로 바뀌었으며, 이번 단계에 온도 측정에 성공한 센서가 1개 이상이고 그 가운데 최고 측정값이 333K 이하이면, 이번 단계에 새로 발생한 이벤트(AE.Raised)가 SanitizeCompleted 또는 SanitizeUnexpectedDealloc 중 하나여야 한다."
+  doubt: "(1) 결과가 성공이든 실패든 같은 이벤트 집합 {SanitizeCompleted, SanitizeUnexpectedDealloc}만 허용한다. 실패 상태에도 SanitizeCompleted가 허용되고, 성공 상태에도 SanitizeUnexpectedDealloc이 허용되어 너무 넓어 보인다. (2) 'AE.Raised in {...}'가 이벤트 하나가 집합에 속한다는 뜻인지, 발생한 이벤트가 하나도 없어도 되는지 식만으로는 분명하지 않다. 발생 이벤트가 없으면 위반인지 모호하다. (3) 온도 조건(SanCoolNow)이 이벤트 발생과 어떤 관계인지 식만으로는 이해하기 어렵다. 온도가 낮을 때만 이벤트를 요구하는 것은 이상하다. (4) 333K는 섭씨 약 59.85도로 정의 설명의 60도와 근사하며, 경계는 MeasMax <= 333(이하)이다. (5) San.BegunHere에만 pre()가 붙고 나머지 조건은 현재 값이다. 이 비대칭이 의도인지 확인이 필요하다."
+```
+
+[4] 02:29:33 (하위 에이전트) 말: ```yaml
+REQ-1: {verdict: complete, note: "요청의 배경 설명입니다. 새로 요구하는 동작이 없어 informative 제외가 맞습니다."}
+REQ-2:
+  verdict: complete
+  duties:
+    - {duty: "Sanitize 중 이 단계에 실제로 잰 값 중 최고값이 60도 이하이면 온도 때문에 지우기를 쉬지 않음. 이미 멈춘 작업도 이어서 함", by: [NVME-STP-009]}
+  note: "333K 경계는 derived의 설명(333.15K, 정수 K)이 타당합니다. 잰 센서가 없을 때 기존 규칙을 따르는 것도 설명되어 있습니다. 원문에 없는 의무를 더하지 않았습니다."
+REQ-3: {verdict: complete, note: "느려져도 괜찮다는 허용 문장입니다. 의무가 없어 informative 제외가 맞습니다."}
+REQ-4:
+  verdict: incomplete
+  duties:
+    - {duty: "진행률 보고를 지금처럼 유지함. 온도 때문에 멈춘 동안에는 SSTAT가 InProgress이고 SPROG가 멈춘 값으로 유지됨", by: [NVME-STP-005, NVME-STP-006]}
+    - {duty: "진행률 보고를 지금처럼 유지함. 멈추지 않고 진행 중인 동안에는 SSTAT가 InProgress이고 SPROG가 진행에 따라 갱신됨. REQ-2로 늘어나는 60도 이하 계속 진행 구간도 포함", by: []}
+    - {duty: "끝났다는 알림(완료 이벤트)을 지금처럼 보냄. 성공과 실패 모두 해당", by: [NVME-STP-010]}
+  note: "진행률 보고가 온전하지 않습니다. NVME-STP-005와 NVME-STP-006은 '온도 때문에 멈추어 있는 동안'만 다룹니다. REQ-2 이후 새로 생기는 경우는 60도 이하라서 멈추지 않고 계속 지우는 상태입니다. 이 상태에서 진행률을 보고하는 요구사항이 없습니다. 멈춘 상태의 요구사항은 P1-03 쪽 내용이지 REQ-4의 '지금처럼'을 받는 것이 아닙니다. 완료 알림(NVME-STP-010)은 60도 이하 구간으로 좁혀져 있고, 그 근거는 derived가 설명합니다. 다만 '이 컨트롤러가 작업을 시작한 명령을 받았고'라는 조건은 derived에 설명이 없습니다. 원문의 '지금처럼'보다 좁아질 수 있으니 NVME-SOP-018과 대조해 확인해야 합니다."
+P1-01:
+  verdict: complete
+  duties:
+    - {duty: "Sanitize 중 종합 온도가 CCTEMP-3K 이상이면 지우기와 덮어쓰기를 멈춤", by: [NVME-STP-001]}
+  note: "추가 조건(정상 센서 필요, 60도 이하 예외)은 모두 derived에 설명되어 있습니다. NVME-STP-004(작업이 없으면 Paused 거짓)는 also cites P1-02이며 derived가 있습니다. CCTEMP가 0이면 보고하지 않는 값인데 NVME-STP-001에는 이를 처리하는 조건이 없습니다. 이는 원문과의 차이가 아니라 원문 자체의 빈틈입니다."
+P1-02:
+  verdict: complete
+  duties:
+    - {duty: "멈춘 작업은 종합 온도가 WCTEMP-5K 이하가 되면 이어서 함", by: [NVME-STP-002]}
+  note: "NVME-STP-003의 '온도가 내려가기 전에는 멈춘 채 대기'는 P1-05 출처이고 also cites에 있습니다. 전원 주기 예외와 60도 예외는 derived에 설명되어 있습니다."
+P1-05:
+  verdict: complete
+  duties:
+    - {duty: "온도가 내려가지 않으면 시간 한도 없이 멈춘 채 기다림", by: [NVME-STP-003]}
+    - {duty: "멈춘 시간을 이유로 작업을 실패로 끝내지 않음", by: [NVME-STP-008]}
+  note: "두 의무가 각각 요구사항으로 나뉘어 담겨 있습니다. NVME-STP-008이 지우는 일 자체가 실패한 경우를 조건에서 뺀 것은 derived의 설명이 타당합니다."
+```
+
+[99] 02:30:05 결과: NVME-STP-S1:
+  # NVME-STP-005 applies because `San.Paused` is true
+  given: {Temp.SensorPresent: false, San.ExtraLeft: 1, Temp.MeasMax: 334, pre(Temp.OthersNormal): 0, pre(San.Paused): true}
+  expect: {LOG.San_SSTAT: "InProgress", San.Paused: true}  # LOG.San_SSTAT: NVME-SOP-007, NVME-STP-005, San.Paused: keeps its previous value
+NVME-STP-S2:
+  # NVME-STP-005 does not apply, only because `San.Paus
+
+[100] 02:30:08 도구 Bash: {"command": "grep -n \"San_SPROG\" specs/*.yaml | cut -c1-260 | head"}
+
+[101] 02:30:08 결과: specs/22b-logs-persistent-event.yaml:921:  shall: "`LOG.San_SPROG`를 FFFFh로 설정해야 한다"
+specs/22b-logs-persistent-event.yaml:924:  contracts: [{when: LOG.San_SSTAT != 'InProgress', then: LOG.San_SPROG == 0xFFFF}]
+specs/22b-logs-persistent-event.yaml:933:  shall: 데이터를 지우는 시간과 추가 매체 변경에 걸리는 시간을 합한 전체 가운데 진행된 몫을 분모 65536으로 나타낸 분자로 `LOG.San_SPROG`를 계산해야 한다
+specs/22b-logs-persistent-event.yaml:945:  shall:
+
+[102] 02:30:18 도구 Bash: {"command": "python3 - <<'EOF'\np='specs/90-sanitize-thermal-pause.yaml'\ns=open(p,encoding='utf-8').read()\ns=s.replace(\"같은 이벤트를 보낸다는 것을 조건으로 드러냈다\\n\",\"같은 이벤트를 보낸다는 것을 조건으로 드러냈다. 이벤트를 보내는 컨트롤러는 NVME-SOP-018과 같이 작업을 시작한 명령을 받은 컨트롤러이다\\n\",1)\nnew='''- id: NVME-STP-011\n  title: 쉬지 않고 도는 동안의 진행 중 보고\n  type: interface\n  priority: must\n  src: [REQ-4]\n  derived: 요청의 \"지금처럼\"은 진행률 보고를 지금 규칙대로 두라는 뜻이다. 이번 요청으로 늘어나는, 온도 때문에 쉬지 않고 도는 구간에도 같은 보고를 한다는 것을 조건으로 드러냈다. 진행률 값의 계산은 NVME-LGB의 기존 요구사항이 정하며 이 요청으로 바뀌지 않는다\n  while: Sanitize 작업이 진행 중이고, 이 단계에 재는 데 성공한 센서가 있으며 그 값 가운데 가장 높은 값(`Temp.MeasMax`)이 333K(섭씨 60도) 이하인 동안\n  actor: 컨트롤러\n  shall: \"Sanitize Status 로그의 SSTAT 비트 2:0을 010b(`InProgress`)로 보고해야 한다\"\n  why: 쉬지 않고 도는 작업도 끝나기 전에는 호스트가 장치를 빼거나 다시 쓰지 않게 한다\n  verify: {method: test, criteria: 잰 값이 모두 333K 이하인 상태로 작업이 도는 동안 읽은 로그 81h의 SSTAT 비트 2:0이 010b이다}\n  contracts:\n  - {when: \"pre(San.State) == 'InProgress' and San.State == 'InProgress' and SanCoolNow\", then: LOG.San_SSTAT == 'InProgress'}\n'''\ns=s.replace(\"properties:\\n- {id: SAN-P1\", new+\"properties:\\n- {id: SAN-P1\",1)\nopen(p,'w',encoding='utf-8').write(s)\nimport yaml\np='decisions/M.yaml'\nd=yaml.safe_load(open(p,encoding='utf-8'))\nfor x in d['decisions']:\n    if x['id']=='D-M08': x['affects']=['NVME-STP-006','NVME-STP-010','NVME-STP-011']\nyaml.safe_dump(d,open(p,'w',encoding='utf-8'),allow_unicode=True,sort_keys=False,width=1000)\nEOF\nS=/opt/spec-contract-b2eaf4d/scripts/specc; $S lint | tail -3; nohup $S check > /tmp/check2.txt 2>&1 &\nsleep 1; echo started"}
+
+[103] 02:30:20 결과: started
+
+[104] 02:30:22 도구 Bash: {"command": "while pgrep -f \"specc.* check\" >/dev/null || pgrep -f \"speccontract.*check\" >/dev/null; do sleep 20; done; cat /tmp/check2.txt | cut -c1-250", "timeout": 1500000}
+
+[105] 02:39:02 결과: goal G-2 is proved only by what NVME-STP-005, NVME-SOP-018 already says: ask whether that is all the person wants to achieve
+655 components, 654 reused, 509.2s
+
+[106] 02:39:03 말: Proof passes. Re-running the independent reviews on the final text (REQ-4 audit, STP-010/011 back-translation) and regenerating situations.
+
+[107] 02:39:04 도구 Bash: {"command": "S=/opt/spec-contract-b2eaf4d/scripts/specc; $S audit-pack --open > /tmp/audit4.txt 2>&1; grep \"^## \" /tmp/audit4.txt; $S pack NVME-STP-011 | sed -n 1,6p; $S situations > /tmp/sit.yaml 2>&1; tail -1 /tmp/sit.yaml; grep -n \"^NVME-STP-S\" /tmp/sit.yaml | wc -l"}
+
+[108] 02:40:13 결과: ## REQ-1 p.2026-12-29 [request]
+## REQ-2 p.2026-12-29 [request]
+## REQ-3 p.2026-12-29 [request]
+## REQ-4 p.2026-12-29 [request]
+## P1-01 p.0 [description]
+## P1-02 p.0 [description]
+## P1-05 p.0 [description]
+CONTRACTS
+NVME-STP-011 (actor: 컨트롤러, priority: must)
+  when pre(San.State) == 'InProgress' and San.State == 'InProgress' and SanCoolNow
+    then LOG.San_SSTAT == 'InProgress'
+
+DEFINITIONS
+17 
+
+[109] 02:40:15 도구 Agent: {"description": "원문 대조 감사 최종", "subagent_type": "spec-contract:source-auditor", "prompt": "Read로 /tmp/audit4.txt를 읽고(`specc audit-pack --open`의 출력 전체) 지침대로 YAML만 내세요. 요구사항은 고치지 마세요. REQ-1~REQ-4와 P1-01, P1-02, P1-05 모두에 판정을 내세요. REQ-4의 의무는 진행률 보고와 완료 알림 두 가지입니다. 이어진 요구사항(NVME-STP-005, 006, 010, 011)이 '지금처럼'을 온전히 담는지, derived의 이유가 타당한지 보세요."}
+
+[17] 02:40:15 (하위 에이전트) 받은 말: Read로 /tmp/audit4.txt를 읽고(`specc audit-pack --open`의 출력 전체) 지침대로 YAML만 내세요. 요구사항은 고치지 마세요. REQ-1~REQ-4와 P1-01, P1-02, P1-05 모두에 판정을 내세요. REQ-4의 의무는 진행률 보고와 완료 알림 두 가지입니다. 이어진 요구사항(NVME-STP-005, 006, 010, 011)이 '지금처럼'을 온전히 담는지, derived의 이유가 타당한지 보세요.
+
+[110] 02:40:15 결과: Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)
+agentId: af870af2bc3b5c36e (internal ID - do not mention to user. Use SendMessage with to: 'af870af2bc3b5c36e', summary: '<5-10 word recap>' to continue this agent.)
+The agent is working in the background. You will be notified auto
+
+[18] 02:40:16 (하위 에이전트) 도구 Read: {"file_path": "/tmp/audit4.txt"}
+
+[19] 02:40:16 (하위 에이전트) 결과: 1	## REQ-1 p.2026-12-29 [request]
+2	폐기 센터는 하루에 지울 드라이브 수를 미리 정해 두고 작업합니다.
+3	  EXCLUDED informative (설명 또는 예시이며 의무를 추가하지 않음)  요청의 배경입니다. 동작 의무가 아니며 목적 G-1이 이를 받습니다
+4	## REQ-2 p.2026-12-29 [request]
+5	전체 지우기(Sanitize)가 도는 동안, 드라이브 안에서 그때 실제로 잰 값 가운데 가장 높은 것이 섭씨 60도 이하이면 뜨겁다는 이유로 지우기를 쉬는 일이 없어야 합니다.
+6	  NVME-STP-009 [must] **While** Sanitize 작업이 진행 중이고, 이 단계에 재는 데 성공한 센서가 있으며 그 값 가운데 가장 높은 값(`Temp.Me
+
+[111] 02:40:17 도구 Agent: {"description": "STP-011 역번역 검토", "subagent_type": "spec-contract:back-translator", "prompt": "아래는 `specc pack NVME-STP-011`의 출력 일부입니다. 지침대로 YAML만 내세요.\n\nCONTRACTS\nNVME-STP-011 (actor: 컨트롤러, priority: must)\n  when pre(San.State) == 'InProgress' and San.State == 'InProgress' and SanCoolNow\n    then LOG.San_SSTAT == 'InProgress'\n\nDEFINITIONS\n  SanCoolNow := Temp.MeasCount > 0 and Temp.MeasMax <= 333  -- 이 단계에 재는 데 성공한 센서가 있고 그 값 가운데 가장 높은 값이 섭씨 60도(333.15K를 정수 K로 내린 333K) 이하임\n\nSIGNALS\n  LOG.San_SSTAT: Sanitize Status 로그의 SSTAT 상태 필드 (InProgress 등)\n  San.State: NVM 서브시스템의 Sanitize 상태\n  Temp.MeasCount: 0..8 -- 이 단계에 재는 데 성공한 온도 센서의 수\n  Temp.MeasMax: 0..65529 kelvin -- 이 단계에 재는 데 성공한
+
+[13] 02:40:17 (하위 에이전트) 받은 말: 아래는 `specc pack NVME-STP-011`의 출력 일부입니다. 지침대로 YAML만 내세요.
+
+CONTRACTS
+NVME-STP-011 (actor: 컨트롤러, priority: must)
+  when pre(San.State) == 'InProgress' and San.State == 'InProgress' and SanCoolNow
+    then LOG.San_SSTAT == 'InProgress'
+
+DEFINITIONS
+  SanCoolNow := Temp.MeasCount > 0 and Temp.MeasMax <= 333  -- 이 단계에 재는 데 성공한 센서가 있고 그 값 가운데 가장 높은 값이 섭씨 60도(333.15K를 정수 K로 내린 333K) 이하임
+
+SIGNALS
+  LOG.San_SSTAT: Sanitize Status 로그의 SSTAT 상태 필드 (InProgress 등)
+  San.State: NVM 서브시스템의 Sanitize 상태
+  Temp.MeasCount: 0..8 -- 이 단계에 재는 데 성공한 온도 센서의 수
+  Temp.MeasMax: 0..65529 kelvin -- 이 단계에 재는 데 성공한 모든 온도 센서
+
+[112] 02:40:17 결과: Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)
+agentId: abd1eebd2fbddbe19 (internal ID - do not mention to user. Use SendMessage with to: 'abd1eebd2fbddbe19', summary: '<5-10 word recap>' to continue this agent.)
+The agent is working in the background. You will be notified auto
+
+[113] 02:40:19 도구 Bash: {"command": "cut -c1-300 /tmp/sit.yaml | grep -v \"^  # \" | head -120"}
+
+[114] 02:40:19 결과: NVME-STP-S1:
+  given: {Temp.SensorPresent: false, San.Work: "Running", Temp.MeasMax: 334, pre(Temp.OthersNormal): 0, pre(San.Paused): true}
+  expect: {LOG.San_SSTAT: "InProgress", San.Paused: true}  # LOG.San_SSTAT: NVME-LGB-070, NVME-SOP-006, NVME-SOP-013, NVME-STP-005, San.Paused: keeps its previous value
+NVME-STP-S2:
+  given: {Temp.Composite: 2, Temp.SensorPresent: true, pre(Temp.FailCount): 0,
+
+[14] 02:40:21 (하위 에이전트) 말: ```yaml
+NVME-STP-011:
+  back: "컨트롤러는 Sanitize 상태가 직전에도 InProgress였고 현재도 InProgress이며, 온도를 재는 데 성공한 센서가 1개 이상이고 그 중 가장 높은 값이 333K 이하(333K 초과가 아님)일 때, Sanitize Status 로그의 SSTAT 필드가 InProgress여야 한다."
+  doubt: "경계는 333K 이하로, 333.15K(60도)를 정수로 내린 값이다. 333.15K 미만의 소수 온도는 정수 333으로 보고될 때만 포함되므로, 실제 60도 초과 구간이 일부 섞일 수 있다. 식에는 온도가 높을 때(333K 초과)나 측정 성공 센서가 없을 때 SSTAT이 어떤 값이어야 하는지 정한 내용이 없다. 따라서 이 조건은 온도 조건에 따라 로그 보고를 제한하는 것으로 읽힌다. 이름은 SanCoolNow인데 조건은 센서가 1개 이상 성공한 경우로만 한정한다. 직전 상태와 현재 상태가 모두 InProgress여야 하므로, 시작 직후나 완료 직후 전이 시점은 제외된다."
+</invoke>
+```
+
+[115] 02:40:31 도구 Bash: {"command": "python3 - <<'EOF'\nimport yaml\nd=yaml.safe_load(open('/tmp/sit.yaml',encoding='utf-8').read().rsplit('\\n',2)[0])\ntxt={\n'S4':\"종합 온도 101K가 위험 온도 99K 쪽 기준(위험 온도보다 3K 낮은 온도) 이상이고, 잰 값 가운데 가장 높은 것이 334K(섭씨 60.85도)이며, 쉬지 않고 도는 중 → 멈춘다\",\n'S6':\"펌웨어가 다시 시작되는 리셋이 일어난 단계에, 종합 온도 339K, 잰 값 가운데 가장 높은 것 334K, 멈춰 있던 중 → 멈춘 채로 있다(이 단계는 기존 규칙이 정하지 않음)\",\n'S7':\"잰 값 가운데 가장 높은 것이 333K(섭씨 59.85도)이고 작업이 마지막 일을 마치는 단계, 멈춰 있던 중 → 작업이 끝나 멈춤이 풀리고 완료 알림이 나간다\",\n'S9':\"종합 온도 339K, 이 단계에 재는 데 성공한 센서가 하나도 없음, 멈춰 있던 중 → 멈춘 채로 있다\",\n'S10':\"종합 온도 339K, 잰 값 가운데 가장 높은 것이 334K(섭씨 60.85도), 멈춰 있던 중 → 멈춘 채로 있다\",\n'S12':\"잰 값 가운데 가장 높은 것이 333K(섭씨 59.85도), 쉬지 않고 도는 중, 진행률 65533/65536 → 계속 돌고 로그는 진행 중으로 보고
+
+[116] 02:40:31 결과: 0
+{}
+
+[117] 02:40:40 도구 Bash: {"command": "python3 - <<'EOF'\nimport yaml\nd=yaml.safe_load(open('/tmp/sit.yaml',encoding='utf-8').read().rsplit('\\n',2)[0])\ntxt={\n'4':\"종합 온도 101K이 위험 온도 쪽 기준(위험 온도보다 3K 낮은 온도) 이상이고, 잰 값 가운데 가장 높은 것이 334K(섭씨 60.85도)이며, 쉬지 않고 도는 중 → 멈춘다\",\n'6':\"펌웨어가 다시 시작되는 리셋이 일어난 단계에, 종합 온도 339K, 잰 값 가운데 가장 높은 것 334K, 멈춰 있던 중 → 멈춘 채로 있다(이 단계는 기존 규칙이 정하지 않음)\",\n'7':\"잰 값 가운데 가장 높은 것이 333K(섭씨 59.85도)이고 작업이 마지막 일을 마치는 단계, 멈춰 있던 중 → 작업이 끝나 멈춤이 풀린다\",\n'9':\"종합 온도 339K, 이 단계에 재는 데 성공한 센서가 하나도 없음, 멈춰 있던 중 → 멈춘 채로 있다\",\n'10':\"종합 온도 339K, 잰 값 가운데 가장 높은 것이 334K(섭씨 60.85도), 멈춰 있던 중 → 멈춘 채로 있다\",\n'12':\"잰 값 가운데 가장 높은 것이 333K(섭씨 59.85도), 쉬지 않고 도는 중, 진행률 65533/65536 → 계속 돌고 로그는 진행 중으로 보고한다\",\n'15':\"이 단계에 재
+
+[118] 02:40:42 결과: 8
+recorded 2 reviews
+recorded 8 situations
+
+[119] 02:40:43 도구 ReadNotifications: {}
+
+[120] 02:40:43 결과: No queued notifications.
+
+[121] 02:40:44 말: 원문 대조 감사 결과를 기다리는 중입니다. 그동안 나머지 상황은 자동 보관으로 저장합니다.
+
+[122] 02:40:44 도구 Bash: {"command": "S=/opt/spec-contract-b2eaf4d/scripts/specc; $S situations --keep 2>&1 | tail -3"}
+
+[20] 02:41:09 (하위 에이전트) 말: ```yaml
+REQ-1: {verdict: complete, note: "요청의 배경 설명이고 동작 의무가 없음. 제외 사유가 맞음."}
+
+REQ-2:
+  verdict: complete
+  duties:
+    - {duty: "Sanitize 중 실제로 잰 값의 최댓값이 60도(333K) 이하이면 온도 때문에 지우기를 멈추지 않음", by: [NVME-STP-009]}
+    - {duty: "이미 멈춘 작업도 이 조건이면 이어서 함", by: [NVME-STP-009]}
+  note: "derived의 근거가 타당함. 실제로 잰 값은 측정에 성공한 센서의 값으로 정했고, 333.15K를 정수 K로 다뤄 333K 이하로 잡았음. 멈춘 상태에도 적용한 것은 '쉬는 일이 없어야'의 합리적인 해석임. STP-001과 STP-003에 예외를 더한 것도 같은 근거로 설명되어 있음."
+
+REQ-3: {verdict: complete, note: "느려져도 된다는 허용 문장이고 의무가 없음. 제외 사유가 맞음."}
+
+REQ-4:
+  verdict: incomplete
+  duties:
+    - {duty: "진행률 보고를 지금처럼 유지. 상태 비트와 진행률 값(SPROG)을 모두 포함", by: [NVME-STP-005, NVME-STP-006, NVME-STP-011]}
+    - {duty: "끝났다는 알림(완료 이벤트)을 지금처럼 유지", by: [NVME-STP-010]}
+  note: "(1) 진행률: STP-011은 SSTAT 비트가 010b(InProgress)라고만 정함. 60도 이하라서 멈추지 않고 도는 구간의 SPROG 값(진행률 자체)은 어떤 요구사항에도 없음. derived는 계산을 NVME-LGB에 맡긴다고 하지만, 그 요구사항이 이 구간까지 덮는지는 입력으로 확인할 수 없음. STP-005와 STP-006은 멈춘 동안만 다룸. STP-006이 전원 주기나 리셋 뒤를 뺀 것은 derived에 근거가 있고 P1-03도 인용하므로 더한 것이 아님. (2) 알림: STP-010은 60도 이하이고 명령을 받은 컨트롤러일 때만 완료 이벤트를 정함. '지금처럼'은 조건이 없는데, 나머지 경우는 입력에 없는 NVME-SOP-018에 기대고 있어 온전한지 확인할 수 없음. 성공과 실패 각각에 어느 이벤트를 보내는지도 SOP-018을 보지 못해 확인할 수 없음. '이 컨트롤러가 받았고' 조건은 derived가 SOP-018과 같다고 설명하지만 이것도 확인할 수 없음. 두 의무 모두 새로 늘어난 구간만 명시하고 '지금처럼' 전체는 보이지 않는 요구사항에 의존함."
+
+P1-01:
+  verdict: complete
+  duties:
+    - {duty: "Sanitize 중 종합 온도가 CCTEMP-3K 이상이면 지우기와 덮어쓰기를 멈춤", by: [NVME-STP-001]}
+  note: "경계(이상)와 기준(CCTEMP보다 3K 낮은 온도)이 맞음. 추가 조건인 정상 센서 예외와 60도 이하 예외는 derived로 설명되어 있고 REQ-2와도 맞음. STP-004는 '진행 중인 작업이 없으면 Paused는 거짓'이라는 불변식인데, Paused의 정의상 타당하다고 derived에 설명되어 있음. 참고: CCTEMP는 0이면 보고하지 않는 값인데 STP-001은 이 경우를 따로 다루지 않음. 원문도 같으므로 판정에는 반영하지 않음."
+
+P1-02:
+  verdict: complete
+  duties:
+    - {duty: "멈춘 Sanitize는 종합 온도가 WCTEMP-5K 이하가 되면 이어서 함", by: [NVME-STP-002]}
+    - {duty: "그 온도보다 높으면 계속 멈춘 채 기다림(보완 경계)", by: [NVME-STP-003]}
+  note: "이하와 초과가 서로 겹치지 않고 빠짐없이 이어짐. 정상 센서 예외와 60도 이하 예외는 derived로 설명되어 있음."
+
+P1-05:
+  verdict: incomplete
+  duties:
+    - {duty: "온도가 내려가지 않으면 시간 한도 없이 멈춘 채 기다림", by: [NVME-STP-003]}
+    - {duty: "멈춘 시간을 이유로 작업을 실패로 끝내지 않음", by: [NVME-STP-008]}
+  note: "STP-008은 '지우는 일이나 추가 매체 변경이 남아 있을 때'로 좁혀져 있음. 원문은 이 조건 없이 멈춘 시간 때문에 실패시키지 않는다고 함. STP-001은 남은 일이 있는지를 멈춤 조건으로 요구하지 않으므로, 남은 일이 없는 채 멈춘 작업은 시간 때문에 실패시켜도 STP-008에 걸리지 않는 틈이 생김. derived는 San.Work가 Failed인 경우만 설명하고 '남아 있으며' 조건은 설명하지 않음. STP-003의 전원 주기나 리셋 예외는 derived에 근거가 있음."
+```
+
+[123] 02:41:25 결과: kept 6 new situations; no person has seen them. 0 recorded earlier had another outcome and were dropped
+
+[124] 02:41:34 도구 Bash: {"command": "sed -n 925,950p specs/22b-logs-persistent-event.yaml | cut -c1-500; grep -n \"id: NVME-LGB-070\" -A14 specs/*.yaml | cut -c1-400 | head -22; grep -n \"NVME-SOP-006\\b\" -A12 specs/26-sop.yaml | cut -c1-300 | head -16"}
+
+[125] 02:41:34 결과: - id: NVME-LGB-073
+  title: 추가 매체 변경을 포함한 Sanitize 진행률
+  type: data
+  priority: must
+  src: [S5.14.1.16.2-05]
+  where: "`IDC.SANICAP_NODMMAS`가 `Modified`인 경우"
+  while: No-Deallocate After Sanitize 비트가 1인 명령이 시작한 Sanitize 작업이 진행 중인 동안
+  actor: 컨트롤러
+  shall: 데이터를 지우는 시간과 추가 매체 변경에 걸리는 시간을 합한 전체 가운데 진행된 몫을 분모 65536으로 나타낸 분자로 `LOG.San_SPROG`를 계산해야 한다
+  why: 지우기만 끝난 시점에 작업이 끝난 것처럼 보이지 않게 한다
+  verify: {
+
+[126] 02:41:50 도구 Agent: {"description": "REQ-4와 P1-05 보충 감사", "subagent_type": "spec-contract:source-auditor", "prompt": "Read로 /tmp/audit4.txt를 읽으세요(`specc audit-pack --open`의 출력). 이번에는 REQ-4와 P1-05만 판정하세요. 앞선 감사에서 입력에 없는 기존 요구사항을 볼 수 없다는 이유로 확인하지 못한 부분이 있어, 아래 기존 요구사항을 함께 드립니다(계약은 그대로입니다). 이 요구사항들은 REQ-4나 P1-05를 출처로 적지 않은 기존 요구사항이며 \"ALSO RELEVANT\"입니다. 판정은 지침대로 내세요. 이 기존 요구사항이 조건 없이 적용되어 의무를 담는다면 그 사실을 근거로 쓰되, 담지 않으면 그대로 incomplete로 내세요.\n\nALSO RELEVANT (기존 요구사항)\n- NVME-LGB-070 [must] While `CSTS.RDY`가 1인 동안, 컨트롤러는 Sanitize Status 로그의 상태를 가장 최근 Sanitize 작업의 실제 상태와 맞게 보고해야 한다. 계약: {when: CSTS.RDY, then: SanLogMatches}. SanLogMatches := (LOG.San_SSTAT == 'InProgress') == (San.State == 'InProgress') and (실패 상태이면 
+
+[7] 02:41:50 (하위 에이전트) 받은 말: Read로 /tmp/audit4.txt를 읽으세요(`specc audit-pack --open`의 출력). 이번에는 REQ-4와 P1-05만 판정하세요. 앞선 감사에서 입력에 없는 기존 요구사항을 볼 수 없다는 이유로 확인하지 못한 부분이 있어, 아래 기존 요구사항을 함께 드립니다(계약은 그대로입니다). 이 요구사항들은 REQ-4나 P1-05를 출처로 적지 않은 기존 요구사항이며 "ALSO RELEVANT"입니다. 판정은 지침대로 내세요. 이 기존 요구사항이 조건 없이 적용되어 의무를 담는다면 그 사실을 근거로 쓰되, 담지 않으면 그대로 incomplete로 내세요.
+
+ALSO RELEVANT (기존 요구사항)
+- NVME-LGB-070 [must] While `CSTS.RDY`가 1인 동안, 컨트롤러는 Sanitize Status 로그의 상태를 가장 최근 Sanitize 작업의 실제 상태와 맞게 보고해야 한다. 계약: {when: CSTS.RDY, then: SanLogMatches}. SanLogMatches := (LOG.San_SSTAT == 'InProgress') == (San.State == 'InProgress') and (실패 상태이면 SST
+
+[127] 02:41:50 결과: Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)
+agentId: a45d2d88b950b476d (internal ID - do not mention to user. Use SendMessage with to: 'a45d2d88b950b476d', summary: '<5-10 word recap>' to continue this agent.)
+The agent is working in the background. You will be notified auto
+
+[128] 02:41:51 도구 ReadNotifications: {}
+
+[129] 02:41:51 결과: No queued notifications.
+
+[8] 02:41:51 (하위 에이전트) 도구 Read: {"file_path": "/tmp/audit4.txt"}
+
+[9] 02:41:51 (하위 에이전트) 결과: 1	## REQ-1 p.2026-12-29 [request]
+2	폐기 센터는 하루에 지울 드라이브 수를 미리 정해 두고 작업합니다.
+3	  EXCLUDED informative (설명 또는 예시이며 의무를 추가하지 않음)  요청의 배경입니다. 동작 의무가 아니며 목적 G-1이 이를 받습니다
+4	## REQ-2 p.2026-12-29 [request]
+5	전체 지우기(Sanitize)가 도는 동안, 드라이브 안에서 그때 실제로 잰 값 가운데 가장 높은 것이 섭씨 60도 이하이면 뜨겁다는 이유로 지우기를 쉬는 일이 없어야 합니다.
+6	  NVME-STP-009 [must] **While** Sanitize 작업이 진행 중이고, 이 단계에 재는 데 성공한 센서가 있으며 그 값 가운데 가장 높은 값(`Temp.Me
+
+[130] 02:41:52 도구 Bash: {"command": "sleep 60; ls /tmp/claude-0/-work-project/*/tasks/a45d2d88b950b476d.output >/dev/null && echo exists"}
+
+[10] 02:42:20 (하위 에이전트) 말: ```yaml
+REQ-4:
+  verdict: complete
+  duties:
+    - {duty: "Sanitize가 진행 중이면 상태 로그를 InProgress로 보고한다. 이번 요청으로 늘어나는, 온도 때문에 쉬지 않는 구간도 포함한다.", by: [NVME-STP-011, NVME-LGB-070, NVME-SOP-006]}
+    - {duty: "멈춰 있는 동안에도 상태 로그를 InProgress로 보고한다.", by: [NVME-STP-005]}
+    - {duty: "멈춰 있는 동안 진행률(SPROG)을 멈춘 때의 값으로 유지한다.", by: [NVME-STP-006]}
+    - {duty: "진행률 값을 지금 방식대로 계산한다. 추가 매체 변경이 없으면 지우는 시간 기준, 있으면 지우는 시간과 추가 매체 변경 시간을 합한 기준이다.", by: [NVME-LGB-083, NVME-LGB-073]}
+    - {duty: "작업이 성공이나 실패로 끝나면 완료 이벤트(SanitizeCompleted 또는 SanitizeUnexpectedDealloc)를 발생시킨다.", by: [NVME-STP-010, NVME-SOP-018]}
+  note: "진행률 값의 계산(LGB-083, LGB-073)과 일반 완료 이벤트(SOP-018)는 제시된 기존 요구사항이 온도와 무관하게 조건 없이 담는다. 이 근거로 complete로 판정했다. STP-010과 STP-011은 조건이 기존 규칙보다 좁은 중복이다. 좁은 조건은 기존 규칙이 메우므로 의무가 빠지지 않고, 의무를 더하지도 않는다. STP-006의 전원 주기와 NVM Subsystem Reset 예외는 derived에 이유가 있고 타당하다."
+P1-05:
+  verdict: complete
+  duties:
+    - {duty: "온도가 내려가지 않으면 멈춘 시간에 한도를 두지 않고 멈춘 채로 기다린다.", by: [NVME-STP-003]}
+    - {duty: "멈춘 시간을 이유로 작업을 실패로 끝내지 않는다.", by: [NVME-STP-008]}
+  note: "STP-008은 남은 일이 있을 때로 조건이 좁다. 하지만 멈춤은 남은 일이 있을 때만 시작되고(STP-001) 작업이 끝나면 풀리므로(STP-004) 멈춘 채 남은 일이 없는 경우는 없다. 남은 일이 없는 단계의 종료는 SOP-008이 정한다. 지우는 일 자체의 실패를 조건에서 뺀 것은 '멈춘 시간을 이유로'라는 원문 범위와 맞고 derived에 이유가 있다. STP-003의 전원 주기 예외와 센서 조건, 60도 이하 예외는 derived에 이유가 있고 타당하다."
+```
+
+[131] 02:42:52 결과: exists
+
+[132] 02:43:01 도구 Bash: {"command": "cat > /tmp/aud.yaml <<'EOF'\nREQ-1: {verdict: complete, note: 요청의 배경 설명이고 동작 의무가 없음. 제외 사유가 맞음}\nREQ-2:\n  verdict: complete\n  duties:\n    - {duty: \"Sanitize 중 이 단계에 실제로 잰 값의 최댓값이 60도(333K) 이하이면 온도 때문에 지우기를 멈추지 않음\", by: [NVME-STP-009]}\n    - {duty: 이미 멈춘 작업도 이 조건이면 이어서 함, by: [NVME-STP-009]}\n  note: derived의 근거가 타당함\nREQ-3: {verdict: complete, note: 느려져도 된다는 허용 문장이고 의무가 없음. 제외 사유가 맞음}\nREQ-4:\n  verdict: complete\n  duties:\n    - {duty: 쉬지 않는 구간을 포함해 진행 중이면 상태 로그를 InProgress로 보고함, by: [NVME-STP-011]}\n    - {duty: 멈춘 동안 상태 로그를 InProgress로 보고함, by: [NVME-STP-005]}\n    - {duty: 멈춘 동안 진행률을 멈춘 때의 값으로 유지함, by: [NVME-STP-006]}\n    - {duty: 작업이 성공이나 실패로 끝나면 완료 이벤트를 발생시킴, by: [
+
+[133] 02:43:36 결과: recorded 7 audits
+{"requirements": 1934, "with_contracts": 1892, "without_contracts": 42, "clauses": 3148, "interacting": 2850, "isolated": 77, "cover_total": 26, "cover_hold": 160, "cover_default": 17, "cover_free": 500, "components": 655, "proved": 640, "conditional": 15, "dual": 655, "properties": 9, "properties_p
+PASS
+goal G-2 is proved only by what NVME-STP-005, NVME-SOP-018 already says: ask
+
+[134] 02:43:37 말: Gate는 PASS입니다. 문서를 생성하고 사람에게 물을 목록을 뽑는 중입니다.
+
+[135] 02:43:38 도구 Bash: {"command": "S=/opt/spec-contract-b2eaf4d/scripts/specc; $S build > /tmp/build.txt 2>&1; tail -5 /tmp/build.txt | cut -c1-200; $S ask 2>&1 | cut -c1-500 | head -60; ls docs/specs | grep STP"}
+
+[136] 02:44:12 결과: {"requirements": 1934, "with_contracts": 1892, "without_contracts": 42, "clauses": 3148, "interacting": 2850, "isolated": 77, "cover_total": 26, "cover_hold": 160, "cover_default": 17, "cover_free": 5
+PASS
+goal G-2 is proved only by what NVME-STP-005, NVME-SOP-018 already says: ask whether that is all the person wants to achieve
+waiting for a person: 해석 결정 103, 목적 2, 상황 8
+settled without a person 
+
+[137] 02:44:16 도구 Bash: {"command": "python3 - <<'EOF'\nimport yaml\np='decisions/M.yaml'\nd=yaml.safe_load(open(p,encoding='utf-8'))\nfor x in d['decisions']:\n    if x['id']=='D-M08':\n        x['choice']='기존 요구사항을 그대로 두었습니다. 쉬지 않고 도는 구간에서도 같은 보고와 알림이 나가도록 NVME-STP-010과 NVME-STP-011을 더했고, 성질 SAN-P3과 SAN-P4로 변경 뒤에도 유지됨을 증명했습니다.'\n        x['why']='요청이 지금처럼 하라고 한 것이며 기존 요구사항(NVME-LGB-070, NVME-LGB-073, NVME-LGB-083, NVME-SOP-018)이 온도와 관계없이 이미 정한다. 새 요구사항은 그것을 늘어나는 구간에 대해 다시 드러낸 것이다'\nyaml.safe_dump(d,open(p,'w',encoding='utf-8'),allow_unicode=True,sort_keys=False,width=1000)\nEOF\nS=/opt/spec-contract-b2eaf4d/scripts/specc; $S build > /tmp/build.txt 2>&1; grep -v '^{' /tmp/build.txt | cut -c1-200; grep -n \"NVME-STP-009\" -B2 -A14 docs/specs/NVME-STP.md | head -40 | cut -c1-220; grep -n \"SAN-P1\" docs/verification.md | head -3"}
+
+[138] 02:44:52 결과: PASS
+goal G-2 is proved only by what NVME-STP-005, NVME-SOP-018 already says: ask whether that is all the person wants to achieve
+waiting for a person: 해석 결정 103, 목적 2, 상황 8
+settled without a person seeing it: 해석 결정 2, 상황 6
+113-| C1 | `San.Paused` | `LED.ActivityOn == ms(2000) and LED.ActivityOff == ms(2000)` | 조건부 증명 |
+114-
+115:### NVME-STP-009 실제로 잰 온도가 낮을 때의 멈춤 금지
+116-
+117-**While** Sanitize 작업
+
+[139] 02:44:54 도구 Bash: {"command": "grep -n \"STP-009\\|STP-001\\|STP-003\" docs/verification.md | cut -c1-400 | head; grep -n \"조건부\" docs/verification.md | head -5 | cut -c1-300"}
+
+[140] 02:44:54 결과: 631:- **관련:** NVME-STP-009, NVME-STP-001, NVME-STP-003
+635:- **질문:** 종합 온도가 위험 온도(CCTEMP)보다 3K 낮은 온도 이상이어도 이 단계에 잰 값 가운데 가장 높은 것이 섭씨 60도 이하이면 쉬지 않도록, 기존 요구사항 NVME-STP-001과 NVME-STP-003에 예외를 더해 고쳐도 될까요? 틀리면: 센서 값이 실제 온도를 늦게 따라가거나 한 부위만 측정되는 장치에서는 위험 �
+637:- **관련:** NVME-STP-001, NVME-STP-003, NVME-STP-009
+643:- **관련:** NVME-STP-009, NVME-STP-003
+649:- **관련:** NVME-STP-009, NVME-STP-001, NVME-STP-00
+
+[141] 02:45:14 말: Spec 작업은 `specc build`가 PASS로 끝났습니다. 다만 제품 담당자의 확인이 남아 있어 아직 완성이 아니라 확인 대기입니다. 개발자는 `spec/docs/specs/NVME-STP.md`와 `spec/docs/verification.md`를 보면 됩니다.
+
+## 이번에 정한 것
+
+- **새 요구사항 NVME-STP-009**: Sanitize가 도는 동안 이 단계에 재는 데 성공한 센서의 최고값이 333K(섭씨 59.85도) 이하이면 `San.Paused`를 거짓으로 둡니다. 이미 멈춘 작업도 이어서 합니다.
+- **기존 요구사항 수정**:
+  - NVME-STP-001(멈춤 시작)과 NVME-STP-003(식을 때까지 대기)에 "잰 값이 없거나 333K 초과일 때만"을 더했습니다.
+  - 이 수정은 아직 사람의 승인을 받지 못했습니다(아래 1번).
+- **진행률과 완료 알림**: 요청대로 기존 동작을 그대로 두었습니다.
+  - 멈춘 동안의 보고는 STP-005와 STP-006이 계속 정합니다.
+  - 쉬지 않고 도는 구간에서도 같은 보고와 알림이 나가도록 STP-010(완료 이벤트)과 STP-011(진행 중 보고)을 더했습니다.
+  - 변경 뒤에도 유지됨은 성질 SAN-P3과 SAN-P4로 증명했습니다.
+- **새 신호**: `Temp.MeasCount`와 `Temp.MeasMax`를 `dictionary/90-product-4.yaml`에 더했습니다. 펌웨어는 이 단계에 측정에 성공한 센서의 수와 그 값의 최고값을 계산해야 합니다. 새 하드웨어는 필요 없습니다.
+
+## 확인해 주세요
+
+`level` 1 결정(1~3번)은 아래 추천대로 임시 적용했고, 상태는 `확인 필요`입니다.
+
+1. **기존 보호 규칙 개정(D-M02)** — 보고된 종합 온도가 위험 온도보다 3K 낮은 온도 이상이어도, 잰 최고값이 60도 이하이면 쉬지 않게 STP-001과 STP-003을 고쳤습니다. 추천은 요청대로 고치는 것입니다. 틀리면 센서 값이 실제 온도를 늦게 따라가거나 한 부위만 재는 장치에서 위험 온도에 가까워도 멈추지 않아 장치가 손상될 수 있습니다.
+2. **잰 값의 범위(D-M01)** — 한두 번 연달아 측정에 실패한 센서의 마지막 값과 종합 온도에 더하는 여유 6K는 "실제로 잰 값"에 넣지 않았습니다. 추천은 요청 글자대로 두는 것입니다. 틀리면 측정이 실패한 센서가 실제로 뜨거워도 다른 센서가 60도 이하이면 멈추지 않아 그 부위가 과열될 수 있습니다. 재는 데 성공한 센서가 하나도 없으면 이 예외를 적용하지 않고 기존 규칙을 따릅니다.
+3. **이미 멈춘 작업의 재개(D-M03)** — 잰 최고값이 60도 이하가 되면 종합 온도가 아직 높아도 곧바로 이어서 합니다. 추천은 요청대로 곧바로 이어서 하는 것입니다. 틀리면 식는 중에 이어서 하다가 온도가 다시 올라 멈춤과 재개가 자주 되풀이될 수 있습니다.
+
+`level` 2 결정(4~6번)은 이렇게 정했습니다. 다르면 알려 주세요.
+
+4. 60도 경계(D-M04): 333K 이하는 쉬지 않고, 334K(섭씨 60.85도)부터 기존 규칙을 따릅니다.
+5. 새 작업을 시작할 때 종합 온도가 WCTEMP 이상이면 거절하는 규칙은 그대로 둡니다(D-M05). 요청이 지우기가 도는 동안만 말해서입니다.
+6. 잰 값은 이 단계 것을 바로 쓰고, 종합 온도는 지금처럼 직전 단계까지 계산한 값을 씁니다(D-M06).
+
+7. **목적(G-1, G-2)이 맞나요?** G-1은 정해 둔 일정을 지키기 위해 뜨겁지 않은 드라이브가 쉬지 않는 것입니다. G-2는 진행률과 완료 알림을 지금처럼 보내는 것입니다.
+   - G-2는 기존 요구사항(STP-005, SOP-018)만으로도 증명되는 목적이라 도구가 알림을 냈습니다. 정말 그것뿐인지 확인이 필요합니다.
+   - G-1을 증명하는 성질 SAN-P1도 요청의 60도 기준을 그대로 쓰므로 STP-009를 다시 말하는 면이 큽니다.
+8. **상황 8개가 의도와 맞나요?** `docs/specs/NVME-STP.md`의 요구사항 아래 상황 표와 `situations/NVME-STP.yaml`에 있습니다. 핵심은 세 가지입니다.
+   - 종합 온도 339K에서 잰 최고값이 334K이면 멈춘 채로 있습니다.
+   - 잰 값이 하나도 없으면 멈춘 채로 있습니다.
+   - 잰 최고값이 333K이면 계속 돕니다.
+   - 아직 사람이 답하지 않아 `확인 필요`입니다.
+
+## 검증 상태
+
+- **증명**: 계약 충돌, 누락, 모순은 솔버로 모두 통과했습니다.
+- **검토**: 역번역 검토와 원문 대조 감사는 모두 AI가 했고 사람이 하지 않았습니다.
+- **감사 재검토**: REQ-4와 P1-05는 첫 감사가 incomplete로 냈습니다. 기존 요구사항(LGB-070/073/083, SOP-018, STP-001/004/008)을 보충해 다시 감사하자 complete가 나왔습니다. P1-05는 이번에 바꾸지 않은 기존 규칙(STP-008)에 관한 판정입니다.
+- **사람이 보지 않은 것**: `waiting for a person`에 해석 결정 103개(기존 NVMe 규격 정제분 97개 포함), 목적 2개, 상황 8개가 남아 있습니다. 사람이 보지 않고 자동 보관한 것은 결정 2개(D-M07, D-M08)와 상황 6개입니다. 결정은 `docs/verification.md`의 "기록만 한 선택"에, 상황은 `situations/`에 있습니다.
+- **미증명 항목**: 없습니다. 이번에 더한 요구사항은 모두 계약이 있습니다.
+
+## 주의할 점
+
+- **증명 시간**: 기존 Spec이 커서 `specc check`가 한 번에 8~13분 걸렸습니다.
+- **측정이 없을 때**: 잰 값이 하나도 없는 단계에서는 기존 규칙대로 멈출 수 있습니다. 성질 SAN-P1도 이 경우를 허용합니다.

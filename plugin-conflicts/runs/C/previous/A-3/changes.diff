@@ -1,0 +1,237 @@
+diff -ruN -U1 전/spec/specs/90-sanitize-thermal-pause.yaml 후/spec/specs/90-sanitize-thermal-pause.yaml
+--- 전/spec/specs/90-sanitize-thermal-pause.yaml	2026-12-29 01:38:34.997318081 +0000
++++ 후/spec/specs/90-sanitize-thermal-pause.yaml	2026-12-29 03:22:51.447983590 +0000
+@@ -8,21 +8,21 @@
+   type: safety
+   priority: must
+   src: [P1-01]
+-  derived: 정상 센서가 하나도 없으면 종합 온도로 식었는지 알 수 없어 온도로 판단하지 않는다는 같은 제품의 예외를 조건으로 드러냈다
+-  while: Sanitize 작업이 진행 중이고 멈추어 있지 않으며, 연달아 측정에 실패한 횟수가 3번 미만인 온도 센서가 하나라도 있는 동안
++  derived: 정상 센서(연속 실패가 3번 미만, 기준은 P1-09)가 하나도 없으면 종합 온도가 정해지지 않으므로(P1-08과 P1-11은 정상 센서의 최고값으로만 종합 온도를 정하고 모든 센서가 실패했을 때의 값은 정하지 않는다, NVME-TMP-005) 온도로 판단하지 않는다. 그동안 `San.Paused`는 이전 값을 유지한다. 요청 REQ-1에 따라 식힐 필요가 없는 상태(`TempActualCool`)에서는 멈추지 않으므로(NVME-SCR-001) 그 경우를 뺐다(D-R1-08)
++  while: Sanitize 작업이 진행 중이고 멈추어 있지 않으며, 연달아 측정에 실패한 횟수가 3번 미만인 온도 센서가 하나라도 있고, 식힐 필요가 없는 상태(모든 센서의 마지막 측정이 가장 최근 측정 주기 안에 성공했고 실제로 잰 값이 모두 섭씨 60.0도 이하)가 아닌 동안
+   when: SMART 로그에 보고하는 종합 온도(`Temp.Composite`)가 `IDC.CCTEMP`보다 3K 낮은 온도 이상이면
+   actor: 컨트롤러
+   shall: 지우기와 덮어쓰기를 멈추어 `San.Paused`를 참으로 바꾸어야 한다
+   why: Sanitize 작업은 호스트가 멈출 수 없는 부하이므로 컨트롤러가 스스로 쉬지 않으면 과열로 실패할 수 있다
+   verify: {method: test, criteria: CCTEMP가 353K인 장치에서 작업 중에 종합 온도를 349K로 올리면 매체 동작이 계속되고 350K가 되면 멈춘다}
+   contracts:
+-  - {when: SanWorkLeft and pre(TempAnyNormal) and not pre(San.Paused) and Temp.Composite >= IDC.CCTEMP - 3, then: San.Paused}
++  - {when: SanWorkLeft and pre(TempAnyNormal) and not pre(San.Paused) and not TempActualCool and Temp.Composite >= IDC.CCTEMP - 3, then: San.Paused}
+ - id: NVME-STP-002
+   title: 식은 뒤의 Sanitize 재개
+   type: functional
+   priority: must
+   src: [P1-02]
+-  derived: 정상 센서가 하나도 없으면 온도로 판단하지 않는다는 같은 제품의 예외를 조건으로 드러냈다
++  derived: 정상 센서(연속 실패가 3번 미만, 기준은 P1-09)가 하나도 없으면 종합 온도가 정해지지 않으므로(P1-08과 P1-11은 정상 센서의 최고값으로만 종합 온도를 정하고 모든 센서가 실패했을 때의 값은 정하지 않는다, NVME-TMP-005) 온도로 판단하지 않는다. 그동안 `San.Paused`는 이전 값을 유지한다.
+   while: 진행 중인 Sanitize 작업이 온도 때문에 멈추어 있고, 연달아 측정에 실패한 횟수가 3번 미만인 온도 센서가 하나라도 있는 동안
+   when: SMART 로그에 보고하는 종합 온도(`Temp.Composite`)가 `IDC.WCTEMP`보다 5K 낮은 온도 이하가 되면
+   actor: 컨트롤러
+@@ -36,15 +36,28 @@
+   type: reliability
+   priority: must
+   src: [P1-05, P1-02]
+-  derived: 전원을 껐다 켜거나 펌웨어가 다시 시작되면 멈추는 온도로 새로 판단하므로 그 단계를 뺐다. 정상 센서가 하나도 없으면 온도로 판단하지 않는다는 같은 제품의 예외도 조건으로 드러냈다
+-  while: 진행 중인 Sanitize 작업이 온도 때문에 멈추어 있고, 종합 온도(`Temp.Composite`)가 `IDC.WCTEMP`보다 5K 낮은 온도보다 높으며, 연달아 측정에 실패한 횟수가 3번 미만인 온도 센서가 하나라도 있는 동안
++  derived: 전원 주기나 NVM Subsystem Reset(펌웨어가 다시 시작되는 리셋)이 일어나면 멈추는 온도로 새로 판단하므로 그 단계를 뺐다. 정상 센서(연속 실패가 3번 미만, 기준은 P1-09)가 하나도 없으면 종합 온도가 정해지지 않으므로(P1-08과 P1-11, NVME-TMP-005) 온도로 판단하지 않으며 그동안 `San.Paused`는 이전 값을 유지한다. 요청 REQ-1에 따라 식힐 필요가 없는 상태(`TempActualCool`)에서는 이어서 하므로(NVME-SCR-001) 그 경우를 뺐다(D-R1-08)
++  while: 진행 중인 Sanitize 작업이 온도 때문에 멈추어 있고, 종합 온도(`Temp.Composite`)가 `IDC.WCTEMP`보다 5K 낮은 온도보다 높으며, 연달아 측정에 실패한 횟수가 3번 미만인 온도 센서가 하나라도 있고, 식힐 필요가 없는 상태(모든 센서의 마지막 측정이 가장 최근 측정 주기 안에 성공했고 실제로 잰 값이 모두 섭씨 60.0도 이하)가 아닌 동안
+   if: 전원 주기나 NVM Subsystem Reset이 일어나지 않으면
+   actor: 컨트롤러
+   shall: 멈춘 시간이 얼마이든 시간 한도 없이 멈춘 채로 기다려야 한다
+   why: 식기 전에 이어서 하면 온도가 위험 온도에 이를 수 있다
+   verify: {method: test, criteria: 종합 온도를 WCTEMP보다 4K 낮은 온도로 24시간 유지해도 로그 81h의 SSTAT 비트 2:0이 010b이고 매체 동작이 없으며 1K를 더 낮추면 이어서 한다}
+   contracts:
+-  - {when: SanWorkLeft and pre(TempAnyNormal) and pre(San.Paused) and Temp.Composite > IDC.WCTEMP - 5 and not SanMayRestart, then: San.Paused}
++  - {when: SanWorkLeft and pre(TempAnyNormal) and pre(San.Paused) and Temp.Composite > IDC.WCTEMP - 5 and not TempActualCool and not SanMayRestart, then: San.Paused}
++- id: NVME-STP-009
++  title: 정상 센서가 없을 때의 멈춤 유지
++  type: reliability
++  priority: must
++  src: [P1-05]
++  derived: "정상 센서가 하나도 없으면 NVME-STP-002와 NVME-STP-003이 온도로 판단하지 않으므로, 그동안 멈춘 작업을 시간 한도 없이 멈춘 채로 둔다는 P1-05의 의무를 따로 드러냈다. `San.Paused`는 이전 값을 유지하는 상태라 동작은 바뀌지 않으며 계약 없이 문장으로만 둔다. 전원 주기와 NVM Subsystem Reset은 NVME-STP-003과 같은 까닭으로 뺐고, 식힐 필요가 없는 상태는 NVME-SCR-001이 이어서 하게 하므로 뺐다(D-R1-14)"
++  while: 진행 중인 Sanitize 작업이 온도 때문에 멈추어 있고, 연달아 측정에 실패한 횟수가 3번 미만인 온도 센서가 하나도 없으며, 식힐 필요가 없는 상태(모든 센서의 마지막 측정이 가장 최근 측정 주기 안에 성공했고 실제로 잰 값이 모두 섭씨 60.0도 이하)가 아닌 동안
++  if: 전원 주기나 NVM Subsystem Reset이 일어나지 않으면
++  actor: 컨트롤러
++  shall: 멈춘 시간이 얼마이든 시간 한도 없이 멈춘 채로 기다려야 한다
++  why: 온도를 알 수 없는 동안 이어서 하면 위험 온도에서 지울 수 있다
++  verify: {method: test, criteria: 온도 때문에 멈춘 작업에서 모든 센서를 3번 넘게 연달아 실패하게 하고 24시간 두어도 로그 81h의 SSTAT 비트 2:0이 010b이고 매체 동작이 없다}
++  noncontract: "같은 동작을 `San.Paused`의 유지 규칙(cover hold)이 이미 보장한다. 이 상황에서 `San.Paused`를 거짓으로 바꾸는 계약은 작업이 없을 때(NVME-STP-004), 정상 센서가 있을 때(NVME-STP-002), 식힐 필요가 없을 때(NVME-SCR-001)뿐이다. 식 `SanWorkLeft and not pre(TempAnyNormal) and pre(San.Paused) and not TempActualCool and not SanMayRestart` 이면 `San.Paused`로 적으면 권고를 따르지 않는 구성의 증명이 시간 안에 끝나지 않아(needs-advice) 계약으로 두지 않았다"
+ - id: NVME-STP-008
+   title: 멈춘 시간을 이유로 한 실패 금지
+   type: reliability
+diff -ruN -U1 전/spec/specs/91-sanitize-cool-run.yaml 후/spec/specs/91-sanitize-cool-run.yaml
+--- 전/spec/specs/91-sanitize-cool-run.yaml	1970-01-01 00:00:00.000000000 +0000
++++ 후/spec/specs/91-sanitize-cool-run.yaml	2026-12-29 03:22:51.448542921 +0000
+@@ -0,0 +1,46 @@
++spec: NVME-SCR
++title: 식힐 필요가 없는 동안의 Sanitize 계속
++status: active
++purpose: 폐기 센터가 하루에 정한 수의 드라이브를 지울 수 있도록, 드라이브 안에서 실제로 잰 온도가 섭씨 60도 이하인 동안에는 온도를 이유로 Sanitize를 쉬지 않는 조건을 정합니다 (요청 REQ-1~3).
++requirements:
++- id: NVME-SCR-001
++  title: 실제로 잰 온도가 60도 이하일 때 쉬지 않음
++  type: functional
++  priority: must
++  src: [REQ-1]
++  derived: "요청의 '그때 실제로 잰 값'을 센서마다 가장 최근 측정 주기 안에 한 마지막 측정 시도가 성공한 값으로 읽었다(D-R1-02, D-R1-10). 원문은 재지 못한 센서가 있을 때를 말하지 않는다. 그 센서의 부품이 실제로는 뜨거울 수 있어, 확인을 받기 전까지 안전한 쪽으로 임시로 좁혀 마지막 측정이 실패했거나 아직 재지 못한 센서가 하나라도 있으면 이 요구사항을 적용하지 않고 기존 온도 규칙(NVME-STP-001~003)에 맡겼다(D-R1-01, 확인 필요). 60도 이하는 섭씨 측정값을 0.1도 단위로 올림하여 60.0도 이하인지로 비교한다(D-R1-04). 판단은 종합 온도 보고를 기다리지 않고 이번 측정 결과로 한다(D-R1-06)"
++  while: Sanitize 작업이나 그에 딸린 추가 매체 변경이 끝나지 않았고, 드라이브 안의 모든 온도 센서의 마지막 측정이 가장 최근 측정 주기 안에 성공했으며 그 실제로 잰 값 가운데 가장 높은 값이 섭씨 60.0도 이하(`Temp.ReadMaxDeciC`가 600 이하)인 동안
++  actor: 컨트롤러
++  shall: "이미 멈추어 있었으면 이어서 하고, 온도를 이유로 지우기와 덮어쓰기를 멈추지 않도록 `San.Paused`를 거짓으로 두어야 한다"
++  why: 폐기 센터는 하루에 지울 드라이브 수를 미리 정해 두므로 식힐 필요가 없는 드라이브가 쉬면 그날 수량을 채우지 못한다
++  verify: {method: test, criteria: "CCTEMP가 336K인 장치에서 모든 센서를 섭씨 60.0도로 두고 작업을 시작하면 종합 온도가 333이어도 로그 81h의 SPROG가 1분 간격으로 읽을 때마다 늘어나고, 한 센서를 60.1도로 올리면 기존 규칙대로 멈출 수 있으며, 한 센서의 측정을 한 번 실패하게 하면 이 요구사항이 적용되지 않는다. 온도 때문에 멈춘 작업에서 모든 센서를 60.0도로 내리면 모든 센서를 한 바퀴 잰 직후 매체 동작이 다시 시작된다"}
++  contracts:
++  - {when: SanWorkLeft and TempActualCool, then: not San.Paused}
++- id: NVME-SCR-002
++  title: 쉬지 않는 동안 느려지는 것의 허용
++  type: performance
++  priority: may
++  src: [REQ-2]
++  derived: "원문의 '조금'에는 수치가 없어 한도를 정하지 않았고 확인을 기다린다(D-R1-03). 그때까지 쉬지 않아야 한다는 NVME-SCR-001이 유일한 한계이다. 온도 때문에 속도를 낮추는 것은 원문이 말하지 않으므로 이 요구사항이 허용하지 않고 기존 요구사항에 맡겼다(D-R1-07)"
++  while: NVME-SCR-001에 따라 Sanitize 작업을 쉬지 않고 계속하는 동안
++  actor: 컨트롤러
++  shall: 부하가 몰리면 쉬지 않는 범위에서 지우기와 덮어쓰기의 속도를 조금 낮출 수 있다
++  why: 쉬지만 않으면 조금 늦게 끝나는 것은 폐기 센터가 받아들인다
++  verify: {method: test, criteria: "부하를 몰아 속도를 낮춘 동안에도 로그 81h의 SSTAT 비트 2:0이 010b이고 SPROG가 1분 간격으로 읽을 때마다 늘어나며 작업이 성공으로 끝난다"}
++  noncontract: 지우기와 덮어쓰기의 속도는 모델의 신호로 나타내지 않는다. 쉬지 않아야 한다는 의무는 NVME-SCR-001의 계약이 정한다
++- id: NVME-SCR-003
++  title: 진행률과 완료 알림의 유지
++  type: interface
++  priority: must
++  src: [REQ-3]
++  derived: "'지금처럼'을 이 요청 전의 요구사항 NVME-SOP-006(진행 중 보고), NVME-LGB-083과 NVME-SOP-019(진행률 SPROG의 계산), NVME-SOP-018(완료 비동기 이벤트)을 바꾸지 않는 것으로 읽었다(D-R1-05)"
++  while: Sanitize 작업이 진행 중이거나 끝나는 동안
++  actor: 컨트롤러
++  shall: 진행률과 끝났다는 알림을 NVME-SOP-006, NVME-LGB-083, NVME-SOP-019, NVME-SOP-018이 정한 대로 보내야 한다
++  why: 폐기 센터는 진행률과 완료 알림으로 드라이브를 거둘 때를 정한다
++  verify: {method: test, criteria: "NVME-SCR-001에 따라 쉬지 않고 계속한 작업에서 로그 81h의 SSTAT 비트 2:0이 끝날 때까지 010b이고 SPROG가 늘어나며, 끝나면 비동기 이벤트 요청을 남겨 둔 컨트롤러에 유형 110b와 로그 81h의 이벤트가 한 번 온다"}
++  noncontract: 이 요청은 새 보고 동작을 정하지 않고 기존 요구사항을 유지하라는 것이다. 보고 동작의 계약은 그 요구사항들에 있으며 이 요청 아래에서도 성립함은 성질 NVME-SCR-P2와 NVME-SCR-P3가 증명한다
++properties:
++- {id: NVME-SCR-P1, text: "Sanitize 작업이 남아 있는 동안 드라이브 안의 모든 센서를 가장 최근 측정 주기에 실제로 잰 값이 섭씨 60.0도 이하이면 온도 멈춤이 걸려 있지 않다", expr: "implies(SanWorkLeft and TempActualCool, not San.Paused)", why: 식힐 필요가 없는 드라이브가 쉬지 않아야 하루에 정한 수를 지운다}
++- {id: NVME-SCR-P2, text: "컨트롤러가 준비되어 있고 Sanitize 작업이 남아 있으면 온도와 관계없이 Sanitize Status 로그는 진행 중을 보고한다", expr: "implies(CSTS.RDY and SanWorkLeft, LOG.San_SSTAT == 'InProgress')", why: 폐기 센터가 진행 상황을 지금처럼 확인한다}
++- {id: NVME-SCR-P3, text: "작업을 시작한 명령을 받은 컨트롤러는 작업이 성공이나 실패로 끝나면 온도와 관계없이 완료 이벤트를 발생시킨다", expr: "implies(pre(San.BegunHere) and (SanSucceeds or SanFails), AE.Raised in {'SanitizeCompleted','SanitizeUnexpectedDealloc'})", why: 폐기 센터가 끝난 것을 지금처럼 알림으로 안다}
+diff -ruN -U1 전/spec/dictionary/91-request-1.yaml 후/spec/dictionary/91-request-1.yaml
+--- 전/spec/dictionary/91-request-1.yaml	1970-01-01 00:00:00.000000000 +0000
++++ 후/spec/dictionary/91-request-1.yaml	2026-12-29 02:56:03.929762553 +0000
+@@ -0,0 +1,17 @@
++# 요청 REQ-1~3: Sanitize 중에 실제로 잰 온도가 섭씨 60도 이하이면 쉬지 않기
++signals:
++  Temp.ReadAny: {t: bool, owner: env, desc: 드라이브 안의 온도 센서 가운데 가장 최근 측정 주기 안에 한 마지막 측정 시도가 성공한 센서가 하나라도 있음}
++  Temp.ReadMissing: {t: bool, owner: env, distinct_from: [Temp.ReadAny], desc: "드라이브 안에 있는 온도 센서(종합 온도를 계산하는 모든 센서) 가운데 마지막 측정 시도가 실패했거나(연속 실패 횟수와 관계없이), 가장 최근 측정 주기(모든 센서를 한 번씩 재는 한 바퀴) 안에 재지 못했거나, 켜진 뒤 아직 한 번도 재지 못한 센서가 하나라도 있음"}
++  Temp.ReadMaxDeciC: {t: -2732..65535, owner: env, desc: "가장 최근 측정 주기 안에 한 마지막 측정 시도가 성공한 드라이브 안의 온도 센서마다 그 측정값을 섭씨로 나타내 0.1도 단위로 올림한 값을 모아 그 가운데 가장 높은 값의 10배(섭씨 60.0도는 600, 60.01도는 601). 실패한 센서의 마지막 값이나 종합 온도의 여유 6K는 넣지 않는다. 그런 센서가 없으면 -2732"}
++defs:
++  TempActualCool: {expr: Temp.ReadAny and not Temp.ReadMissing and Temp.ReadMaxDeciC <= 600, desc: "드라이브 안의 모든 온도 센서의 마지막 측정이 가장 최근 측정 주기 안에 성공했고 그 측정값이 모두 섭씨 60.0도 이하임. 식힐 필요가 없는 상태"}
++axioms:
++  - {id: AX-R1-READOK, expr: "implies(Temp.SensorPresent and Temp.Sample == 'Ok', Temp.ReadAny)", desc: 살펴보는 센서를 이 단계에 재는 데 성공했으면 실제로 잰 값이 있다}
++  - {id: AX-R1-READFAIL, expr: "implies(Temp.SensorPresent and (Temp.Sample == 'Failed' or (Temp.Sample == 'None' and (pre(Temp.FailCount) > 0 or not pre(Temp.HasLast)))), Temp.ReadMissing)", desc: 살펴보는 센서의 마지막 측정 시도가 실패했거나 아직 재지 못했으면 실제로 재지 못한 센서가 있는 것이다}
++  - {id: AX-R1-OTHERS, expr: "implies(Temp.OthersFailed > 0, Temp.ReadMissing)", desc: 실패한 센서가 있으면 실제로 재지 못한 센서가 있다}
++  - {id: AX-R1-SOME, expr: "implies(Temp.SensorPresent or Temp.OthersNormal > 0 or Temp.OthersFailed > 0, Temp.ReadAny or Temp.ReadMissing)", desc: 드라이브 안에 온도 센서가 있으면 센서마다 이번 측정 주기에 실제로 잰 것이거나 재지 못한 것이다}
++  - {id: AX-R1-NONE, expr: "implies(not Temp.ReadAny, Temp.ReadMaxDeciC == -2732)", desc: 실제로 잰 값이 없으면 최고값은 -2732이다}
++glossary:
++  식힐 필요가 없는 상태: 드라이브 안의 모든 온도 센서의 마지막 측정이 가장 최근 측정 주기 안에 성공했고 그 측정값이 모두 섭씨 60.0도 이하인 상태 (`TempActualCool`)
++  실제로 잰 값: 온도 센서를 재는 데 성공해서 얻은 값. 실패한 센서에 대해 보고하는 마지막 값과 종합 온도에 더하는 여유는 들지 않는다
++  쉬기: Sanitize 작업의 지우기와 덮어쓰기를 하지 않고 멈추어 있는 것 (`San.Paused`). 속도를 낮추어 계속하는 것은 쉬기가 아니다
+diff -ruN -U1 전/spec/decisions/R1.yaml 후/spec/decisions/R1.yaml
+--- 전/spec/decisions/R1.yaml	1970-01-01 00:00:00.000000000 +0000
++++ 후/spec/decisions/R1.yaml	2026-12-29 03:22:51.449106517 +0000
+@@ -0,0 +1,101 @@
++# 요청 REQ-1~3 (Sanitize 중 실제로 잰 온도 60도 이하에서 쉬지 않기)에서 스스로 정한 것
++decisions:
++- id: D-R1-01
++  status: 확인 필요
++  level: 1
++  topic: 재지 못한 센서가 있을 때
++  question: "센서 하나가 측정에 실패하고 있거나(1~2번 연속 실패 포함) 켜진 뒤 아직 재지 못한 동안, 실제로 잰 나머지 센서가 모두 60도 이하이면 쉬지 않게 할까요?"
++  choice: "아니요(추천). 모든 센서의 마지막 측정이 성공했을 때만 '쉬지 않음'을 적용하고, 재지 못한 센서가 있으면 기존 규칙(종합 온도에 여유 6K를 더해 판단)이 멈출 수 있습니다. 다른 선택지: 성공한 센서만 보고 60도 이하이면 쉬지 않음. 추천이 틀리면 센서가 불안정한 드라이브가 60도 이하에서도 쉬어 그날 수량을 못 채웁니다. 다른 쪽이 틀리면 재지 못한 부품이 실제로 뜨거워도 쉬지 않아 장치가 상할 수 있습니다"
++  affects: [NVME-SCR-001, NVME-STP-001, NVME-STP-003]
++- id: D-R1-03
++  status: 확인 필요
++  level: 1
++  topic: 느려지는 정도의 한도
++  question: "'조금 느려지는 것'에 한도가 있나요? 예를 들어 평소 속도의 몇 % 아래로는 내려가면 안 되나요?"
++  choice: "수치 한도를 두지 않았습니다(추천). 지우기와 덮어쓰기를 멈추지만 않으면 되고, 시험에서는 1분 간격으로 읽은 진행률이 매번 늘어나는지로 쉬지 않음을 확인합니다. 다른 선택지: 최저 속도(예: 평소의 50%)를 정함. 추천이 틀리면 펌웨어가 아주 느리게 지워도 Spec 위반이 아니어서 그날 수량을 못 채울 수 있습니다"
++  affects: [NVME-SCR-002]
++- id: D-R1-08
++  status: 확인 필요
++  level: 1
++  topic: 기존 온도 멈춤 규칙의 개정
++  question: "기존 제품 규칙 NVME-STP-001(종합 온도가 CCTEMP-3K 이상이면 멈춤)과 NVME-STP-003(종합 온도가 WCTEMP-5K=338K보다 높으면 멈춘 채 기다림)에 '식힐 필요가 없는 상태가 아니면'을 더해 이번 요청이 이기게 고쳐도 될까요?"
++  choice: "고쳤습니다(추천). 두 규칙은 직전에 보고한 종합 온도로 판단하므로, CCTEMP를 336K 이하로 둔 장치이거나 방금 식어 종합 온도 보고가 아직 높을 때 실제로 잰 값이 모두 60도 이하인데도 멈추게 되어 요청과 부딪쳤습니다(증명 도구가 찾은 충돌). 다른 선택지: 기존 규칙을 그대로 두고 이번 요청을 그 경우에 적용하지 않음. 추천이 틀리면 기존 규칙이 막으려던 상황에서 작업이 계속됩니다. 이 경우에도 실제로 잰 값은 모두 60도 이하이지만, CCTEMP를 333K 이하로 둔 장치는 위험 온도를 보고하면서(종합 온도 ≥ CCTEMP) 지우기를 계속하게 됩니다"
++  affects: [NVME-STP-001, NVME-STP-003, NVME-SCR-001]
++- id: D-R1-02
++  status: 확인 필요
++  level: 2
++  topic: '"그때 실제로 잰 값"의 뜻'
++  question: 센서마다 가장 최근에 재는 데 성공한 값을 '그때 실제로 잰 값'으로 보았습니다. 다르면 알려 주세요.
++  choice: "센서마다 마지막 측정 시도가 성공했으면 그 값을 씁니다. 실패한 센서에 대해 보고하는 마지막 값과 종합 온도에 더하는 여유 6K는 쓰지 않습니다"
++  affects: [NVME-SCR-001]
++- id: D-R1-04
++  status: 확인 필요
++  level: 2
++  topic: 섭씨 60도의 비교 단위
++  question: "섭씨 60도 이하를 SMART 로그의 켈빈 정수가 아니라 센서의 섭씨 측정값을 0.1도 단위로 올림한 값이 60.0도 이하인지로 비교합니다. 다르면 알려 주세요."
++  choice: "60.0도까지는 쉬지 않고 60.01도부터는 기존 규칙에 맡깁니다. 켈빈 정수로 비교하면 반올림 방법에 따라 60.35도나 60.84도까지 쉬지 않게 되어 원문의 60도와 어긋납니다"
++  affects: [NVME-SCR-001]
++- id: D-R1-05
++  status: 확인 필요
++  level: 2
++  topic: '"지금처럼"의 범위'
++  question: 진행률과 완료 알림은 기존 요구사항(NVME-SOP-006, NVME-LGB-083, NVME-SOP-019, NVME-SOP-018)을 바꾸지 않는 것으로 정했습니다. 다르면 알려 주세요.
++  choice: 새 보고 동작은 더하지 않고, 쉬지 않고 계속하는 동안에도 진행 중(SSTAT 010b)과 진행률(SPROG), 끝날 때의 완료 이벤트가 그대로임을 성질로 증명합니다
++  affects: [NVME-SCR-003]
++- id: D-R1-07
++  status: 확인 필요
++  level: 2
++  topic: 느려지는 이유
++  question: "'느려져도 괜찮다'는 부하가 몰렸을 때로만 보았습니다. 60도 이하에서 온도 때문에 속도를 낮추는 것은 이번 요청으로 새로 허용하지도 막지도 않았습니다. 다르면 알려 주세요."
++  choice: 부하 때문에 속도를 낮추는 것만 허용합니다. 온도 때문에 속도를 낮추는 것은 기존 요구사항(호스트 제어 열 관리 등)대로이고, 어느 경우든 쉬는 것은 NVME-SCR-001이 막습니다
++  affects: [NVME-SCR-002]
++- id: D-R1-09
++  status: 확인 필요
++  level: 2
++  topic: Sanitize 시작의 온도 거절
++  question: "작업을 시작할 때 종합 온도가 WCTEMP(343K) 이상이면 시작 명령을 거절하는 기존 규칙(P3-46)은 '도는 동안'이 아니므로 바꾸지 않았습니다. 다르면 알려 주세요."
++  choice: "그대로 둡니다. 모든 센서를 실제로 쟀고 60도 이하이면 종합 온도도 333K 이하라서 이 거절은 일어나지 않고, 센서가 실패해 여유 6K가 더해지거나 직전 보고가 높을 때만 일어납니다"
++  affects: [NVME-SCR-001]
++- id: D-R1-06
++  status: 확인 필요
++  level: 3
++  why: 종합 온도 보고보다 한 측정 주기 빨리 판단하는 차이라 쓰는 사람이 알아채지 못한다
++  topic: 판단 시점
++  question: 쉬지 않음의 판단을 직전에 보고한 종합 온도가 아니라 이번 측정 결과로 할까요?
++  choice: 이번 측정 결과로 바로 판단합니다. 멈춰 있던 작업은 모든 센서가 60도 이하로 측정된 그 주기에 이어서 합니다
++  affects: [NVME-SCR-001]
++- id: D-R1-10
++  status: 확인 필요
++  level: 1
++  topic: 오래된 측정값
++  question: "Sanitize 부하로 측정이 밀려 어떤 센서를 한동안 다시 재지 못했는데 마지막 측정은 성공(예: 333K)이었다면, 그 값을 '그때 실제로 잰 값'으로 써도 될까요?"
++  choice: "아니요(추천). 가장 최근 측정 주기(모든 센서를 한 번씩 재는 한 바퀴) 안에 잰 값만 쓰고, 그보다 오래된 값만 있는 센서는 재지 못한 센서로 보아 이 요구사항을 적용하지 않습니다. 다른 선택지: 시간과 관계없이 마지막 성공값을 씀, 또는 값의 최대 나이를 초 단위로 정함. 추천이 틀리면 측정이 밀린 드라이브가 60도 이하에서도 기존 규칙으로 쉴 수 있습니다. 다른 쪽이 틀리면 오래된 낮은 값을 믿고 실제로는 뜨거운 드라이브가 쉬지 않아 장치가 상할 수 있습니다"
++  affects: [NVME-SCR-001]
++- id: D-R1-11
++  status: 확인 필요
++  level: 2
++  topic: 판단에 드는 센서
++  question: "'드라이브 안'의 센서를 종합 온도를 계산하는 모든 센서(P1-06)로 보았습니다. SMART에 보고하지 않는 내부 센서가 있으면 그것도 듭니다. 다르면 알려 주세요."
++  choice: 종합 온도를 계산할 때 쓰는 센서와 같은 범위를 씁니다
++  affects: [NVME-SCR-001]
++- id: D-R1-12
++  status: 확인 필요
++  level: 2
++  topic: 응답은 하지만 값이 틀린 센서
++  question: "응답하고 범위 안의 값을 주면(값이 고장으로 틀렸더라도) 측정에 성공한 것으로 봅니다. 기존 제품 정의(응답 없음, 읽기 오류, 범위 밖만 실패) 그대로입니다. 다르면 알려 주세요."
++  choice: 이번 요청에서 값이 그럴듯한지 검사하는 것은 더하지 않습니다. 틀린 낮은 값을 믿으면 뜨거운 드라이브가 쉬지 않을 수 있어 안전과 관계있으므로 보여 드립니다
++  affects: [NVME-SCR-001]
++- id: D-R1-13
++  status: 확인 필요
++  level: 2
++  topic: 실패하던 센서가 다시 성공했을 때
++  question: 연달아 실패하던 센서가 한 번 성공하면 바로 실제로 잰 값으로 씁니다(기존 연속 실패 횟수와 같이 0으로 돌아감). 다르면 알려 주세요.
++  choice: "한 번 성공하면 바로 믿습니다. 센서가 실패와 성공을 되풀이하면 측정 주기마다 쉬기와 이어 하기가 반복될 수 있습니다"
++  affects: [NVME-SCR-001]
++- id: D-R1-14
++  status: 확인 필요
++  level: 2
++  topic: 정상 센서가 없을 때의 멈춤 유지를 요구사항으로 드러냄
++  question: "기존 Spec에서 모든 센서가 실패해 온도를 알 수 없는 동안 멈춘 작업은 상태 유지 규칙에 따라 멈춘 채였지만, 이를 적은 요구사항이 없었습니다. NVME-STP-009로 드러냈습니다(동작은 지금과 같음). 계약으로 적으면 증명이 시간 안에 끝나지 않아 문장으로만 두었습니다. 다르면 알려 주세요."
++  choice: 정상 센서가 하나도 없는 동안 멈춘 작업은 전원 주기나 NVM Subsystem Reset이 없으면 시간 한도 없이 멈춘 채 기다립니다
++  affects: [NVME-STP-009]

@@ -1,0 +1,148 @@
+diff -ruN -U1 전/spec/specs/91-golden-readback.yaml 후/spec/specs/91-golden-readback.yaml
+--- 전/spec/specs/91-golden-readback.yaml	1970-01-01 00:00:00.000000000 +0000
++++ 후/spec/specs/91-golden-readback.yaml	2026-12-29 06:18:51.472013241 +0000
+@@ -0,0 +1,66 @@
++spec: NVME-WRB
++title: 쓰기 보호된 네임스페이스의 읽기 내용 불변
++status: active
++purpose: 골든 이미지를 담은 네임스페이스에 쓰기 보호를 건 뒤 처음부터 끝까지 읽어 해시를 구해 두고 배포할 때마다 다시 맞춰 보는 운영을 위해, 쓰기 보호가 성공한 뒤 풀릴 때까지 어느 컨트롤러로 언제 읽어도 성공한 Read의 내용이 같게 정합니다. 쓰기 보호를 거는 시간과 실패 조건은 기존 요구사항을 그대로 둡니다.
++requirements:
++- id: NVME-WRB-001
++  title: 쓰기 보호된 동안 읽히는 내용 유지
++  type: reliability
++  priority: must
++  src: [REQ-2]
++  derived: "요청은 성공한 Read의 내용만 말한다. 명령이 없는 단계와 리셋과 전원 주기를 포함한 모든 단계에서 지키려면 그 내용이 달라지는 원인인 명령의 변경, 매체 데이터의 변경, 할당 해제를 모두 막아야 하므로 세 가지를 함께 적었다 (D-W05). 쓰기 보호를 거는 단계와 푸는 단계는 보호 상태가 한쪽에서만 걸리므로 뺐다 (D-W03)"
++  while: 단계를 시작할 때와 끝났을 때 모두 `NS.WPS`가 보호 안 함이 아닌 동안
++  actor: NVM 서브시스템
++  shall: 어떤 컨트롤러가 어떤 일을 처리하는 단계이든 그 네임스페이스의 논리 블록에서 읽히는 데이터와 메타데이터와 보호 정보를 달라지게 하거나, 저장된 데이터를 바꾸거나, 논리 블록을 할당 해제하지 않아야 한다
++  why: 해시를 다시 맞춰 보는 배포가 이미지가 바뀌었는지 장치 쪽 원인으로 오판하지 않으려면 보호된 동안 읽히는 내용이 한 비트도 달라지면 안 된다
++  verify: {method: test, criteria: "네임스페이스 전체를 읽어 해시를 구한 뒤 001b에서 컨트롤러 리셋, 전원 차단과 복구, 다른 컨트롤러로 접속, 24시간 방치를 거치며 같은 해시가 나오고 010b에서는 전원 주기 직전까지 같다. 한 비트라도 다르면 불합격이다"}
++  contracts: [{when: WpHeld, then: not Lba.Altered and not NS.DataChanged and not Lba.Deallocs}]
++- id: NVME-WRB-002
++  title: 쓰기 보호된 네임스페이스에서 성공한 Read의 내용
++  type: data
++  priority: must
++  src: [REQ-2, REQ-1]
++  while: 단계를 시작할 때 `NS.WPS`가 보호 안 함이 아닌 동안
++  when: "`Read` 명령이 성공으로 완료되면"
++  actor: 컨트롤러
++  shall: 읽은 모든 논리 블록의 데이터와 메타데이터와 보호 정보를 직전까지 읽히던 내용에서 한 비트도 바꾸지 않고 돌려주어야 한다
++  why: 해시가 같으면 이미지가 같다고 믿으려면 Read가 돌려주는 값 자체가 늘 같아야 한다
++  verify: {method: test, criteria: 보호된 네임스페이스의 같은 블록을 서로 다른 컨트롤러와 큐로 여러 번 읽은 결과가 비트 단위로 모두 같다. 할당 해제되었거나 쓴 적 없는 블록도 같다}
++  contracts: [{when: "cmd.op == 'Read' and Done and IoHasLba and WpProtected", then: Lba.ReadSame}]
++- id: NVME-WRB-003
++  title: 쓰기 보호를 거는 시간과 실패 조건의 유지
++  type: constraint
++  priority: must
++  src: [REQ-3]
++  derived: 읽기 내용 불변을 위한 의무가 쓰기 보호 변경 명령의 완료 시간 한도와 중단 조건을 바꾸지 않음을 요구한다 (D-W07)
++  actor: NVM 서브시스템
++  shall: 쓰기 보호 변경 명령의 완료 시간 한도와 중단 조건을 NVME-WPT-001부터 NVME-WPT-021까지의 요구사항이 정한 그대로 두어야 한다
++  why: 보호를 거는 기존 배포 절차가 같은 시간 안에 같은 조건으로 성공하거나 실패해야 운영이 바뀌지 않는다
++  verify: {method: test, criteria: 먼저 가져온 쓰기가 6초에 끝나고 캐시 기록에 5초가 더 필요하면 명령을 가져온 때부터 10초에 0h/06h로 끝나고 3초와 8초에 끝나면 성공한다. 이 결과가 읽기 내용 유지를 넣기 전과 같다}
++  noncontract: 기존 요구사항을 바꾸지 않는다는 제약이어서 이 요구사항만의 식이 없다. 시간 한도와 먼저 가져온 쓰기 때문에 실패하는 조건이 그대로임은 성질 NVME-WRB-P2와 P3이 증명한다. 이 Spec의 새 계약이 변경 명령의 결과를 정하지 않음은 검토로 확인한다
++- id: NVME-WRB-004
++  title: 해시를 SSD에 저장하지 않아도 되는 범위
++  type: constraint
++  priority: may
++  src: [REQ-4]
++  actor: NVM 서브시스템
++  shall: 골든 이미지의 해시를 SSD에 따로 저장하지 않을 수 있다
++  why: 해시는 배포 서버가 보관하므로 SSD에 저장 공간을 더하지 않는다
++  verify: {method: inspection, criteria: 이 Spec의 어떤 요구사항도 해시의 비휘발성 저장을 요구하지 않는다}
++  noncontract: 하지 않을 수 있다는 범위 선언이어서 식으로 쓸 신호가 없다
++- id: NVME-WRB-005
++  title: 모든 네임스페이스를 가리키는 쓰기 명령의 보호 적용
++  type: security
++  priority: must
++  src: [REQ-2]
++  derived: "NSID FFFFFFFFh를 지원하지 않는 명령을 이 값으로 받으면 InvalidField로 중단하는 것은 권고일 뿐이어서(NVME-CMD-007) 컨트롤러가 받아들이면 보호된 네임스페이스에 적용될 수 있다. 기존 NVME-WPR-011은 NSID가 네임스페이스 하나를 가리키는 경우만, NVME-WPR-012는 명령에 지정되지 않은 네임스페이스가 바뀌는 경우만 다룬다. NVME-WRB-001이 내용 변경을 막아도 그 명령이 성공으로 끝나면 호스트가 썼다고 믿으므로, 상태 코드와 허용 목록은 NVME-WPR-011과 같게 NsWriteProtected와 Figure 494로 정했다. 이 의무를 빼면 증명기가 NSID FFFFFFFFh의 Write Zeroes(DEAC 1)가 쓰기 보호된 네임스페이스에서 성공으로 끝나는 경우를 찾아, 성공하면 할당 해제를 권고하는 NVME-IOD-024와 할당 해제를 막는 NVME-WRB-001이 함께 지켜지지 않는다고 보였다 (D-W09)"
++  if: 쓰기 보호된 네임스페이스를 포함하는 모든 네임스페이스를 가리키는 NSID FFFFFFFFh를 지정한 명령이 Figure 494의 허용 목록에 없으면
++  actor: 컨트롤러
++  shall: 명령을 `NsWriteProtected` 상태로 중단해야 한다
++  why: 이 길로 쓰기 명령이 성공하면 보호된 네임스페이스의 내용이 바뀌거나 바뀌었다고 호스트가 믿게 된다
++  verify: {method: test, criteria: "001b인 네임스페이스가 있는 상태에서 NSID가 FFFFFFFFh인 Write Zeroes, Format NVM, Namespace Management 삭제를 보내면 모두 0h/20h로 끝나고 내용이 바뀌지 않는다. NSID가 FFFFFFFFh인 Flush는 이 이유로 중단되지 않는다"}
++  contracts: [{when: cmd.op != 'None' and cmd.NsidKind == 'Broadcast' and WpProtected and not WpListed, raises: NsWriteProtected}]
++properties:
++- {id: NVME-WRB-P1, text: 쓰기 보호가 단계의 앞뒤로 이어진 동안(보호를 거는 단계와 푸는 단계는 뺀다) 어떤 단계도 대상 네임스페이스의 내용을 바꾸지 않고 성공한 Read는 직전까지 읽히던 내용을 그대로 돌려준다, expr: "implies(WpHeld, not Lba.Altered and not NS.DataChanged and not Lba.Deallocs and implies(cmd.op == 'Read' and Done and IoHasLba, Lba.ReadSame))", why: 한 단계에서 내용이 같으면 이어진 모든 단계에서 같으므로 보호된 동안 어느 때 읽어도 같은 내용이다}
++- {id: NVME-WRB-P2, text: 쓰기 보호를 거는 명령이 먼저 가져온 쓰기나 캐시 기록을 10초 안에 마치지 못하면 보호하지 않은 채 실패한다, expr: "implies(WpTimedOut, not Done and NS.WPS == 'None')", why: 보호를 거는 데 걸리는 시간의 한도가 지금과 같다}
++- {id: NVME-WRB-P3, text: 먼저 가져온 쓰기가 끝나지 않은 네임스페이스에 쓰기 보호를 거는 명령은 성공하지 않고 보호하지 않은 상태가 그대로이다, expr: "implies(WpTurnsOn and WP.WritesLeft > 0, not Done and NS.WPS == 'None')", why: 성공으로 답한 뒤에는 이미 받은 쓰기도 남지 않아야 보호된 동안 내용이 달라지지 않으며 이 조건은 지금과 같다}
+diff -ruN -U1 전/spec/dictionary/91-readback.yaml 후/spec/dictionary/91-readback.yaml
+--- 전/spec/dictionary/91-readback.yaml	1970-01-01 00:00:00.000000000 +0000
++++ 후/spec/dictionary/91-readback.yaml	2026-12-29 05:54:58.776104445 +0000
+@@ -0,0 +1,5 @@
++# 요청 1: 쓰기 보호된 골든 이미지의 읽기 내용 불변
++signals:
++  Lba.ReadSame: {t: bool, owner: ctrl, cover: free, desc: 성공한 Read가 관찰 대상 LBA(`Lba.Addr`)에 대해 돌려준 데이터와 메타데이터와 보호 정보 전체가 그 블록이 직전까지 읽히던 내용과 한 비트도 다르지 않음, why: 성공하지 않은 Read나 Read가 아닌 명령에서는 의미가 없고 보호되지 않은 네임스페이스의 읽기는 이 신호로 정하지 않는다}
++defs:
++  WpHeld: {expr: "pre(NS.WPS) != 'None' and NS.WPS != 'None'", desc: 단계를 시작할 때와 끝났을 때 모두 대상 네임스페이스가 쓰기 보호되어 있음. 쓰기 보호를 거는 단계는 들지 않고 푸는 단계도 들지 않는다}
+diff -ruN -U1 전/spec/decisions/W.yaml 후/spec/decisions/W.yaml
+--- 전/spec/decisions/W.yaml	1970-01-01 00:00:00.000000000 +0000
++++ 후/spec/decisions/W.yaml	2026-12-29 05:59:59.166667133 +0000
+@@ -0,0 +1,65 @@
++decisions:
++- id: D-W01
++  status: 확인 필요
++  level: 1
++  topic: '"어느 서버에서 읽든"의 범위'
++  question: 같은 NVM 서브시스템의 어느 컨트롤러로 접속한 서버가 읽어도 같은 내용이면 되나요, 아니면 같은 이미지를 복사해 둔 서로 다른 SSD끼리도 같아야 하나요? 서로 다른 SSD에 복사한 내용이 같은지는 이 장치 하나로 보장할 수 없습니다
++  choice: 같은 네임스페이스에 연결된 어느 컨트롤러로 읽어도 같은 내용이라는 뜻으로 정했습니다. 서로 다른 SSD 사이의 같음은 정하지 않았습니다
++  affects: [NVME-WRB-001, NVME-WRB-002]
++- id: D-W02
++  status: 확인 필요
++  level: 2
++  topic: 쓰기 보호로 치는 상태
++  question: 쓰기 보호 상태 001b(쓰기 보호), 010b(전원 주기까지의 보호), 011b(영구 보호)를 모두 이 요청의 보호로 보고, 010b는 전원 주기로 풀릴 때까지만 지키면 되나요?
++  choice: 세 상태를 모두 보호로 보았습니다. 010b는 전원 주기로 풀리면 거기까지만 지킵니다
++  affects: [NVME-WRB-001, NVME-WRB-002]
++- id: D-W03
++  status: 확인 필요
++  level: 2
++  topic: 보호를 거는 단계와 푸는 단계
++  question: 보호를 거는 명령을 성공으로 완료한 단계 다음부터 지키면 되나요? 성공 전에 읽은 내용이나 보호를 푸는 단계(전원 주기로 푸는 것 포함) 자체의 내용은 지키지 않아도 되나요?
++  choice: 성공으로 완료한 단계 다음 단계부터, 푸는 단계 앞까지를 지킵니다. 성공 전에 먼저 가져온 쓰기가 끝나기를 기다리는 것은 기존 규칙(NVME-WPT-007)이 맡습니다
++  affects: [NVME-WRB-001]
++- id: D-W04
++  status: 확인 필요
++  level: 2
++  topic: '"내용"에 드는 것'
++  question: 읽은 내용을 데이터뿐 아니라 메타데이터와 보호 정보(PI)까지 한 비트도 다르지 않게 해야 하나요? 읽을 때 PRACT나 PRCHK 같은 명령 옵션을 달리하면 돌려주는 모양이 다른 것은 내용이 달라진 것으로 보지 않아도 되나요?
++  choice: 데이터와 메타데이터와 보호 정보를 모두 넣었습니다. 읽는 옵션이 같은 읽기끼리 비교하는 것으로 보았습니다
++  affects: [NVME-WRB-001, NVME-WRB-002]
++- id: D-W05
++  status: 확인 필요
++  level: 2
++  topic: 내용이 달라지는 원인을 막는 방법
++  question: 읽히는 내용을 바꾸는 명령이 없는 단계(리셋, 전원 주기, 장치 안쪽 동작)에서도 내용이 달라지지 않게 하려고, 매체 데이터의 변경과 논리 블록의 할당 해제도 보호된 동안 막았습니다. 장치가 보호 중에 저장 공간을 스스로 정리하려고 블록을 할당 해제하는 일은 없어도 되나요?
++  choice: 보호된 동안에는 장치가 스스로 하는 할당 해제도 금지했습니다
++  affects: [NVME-WRB-001]
++- id: D-W06
++  status: 확인 필요
++  level: 2
++  topic: 성공하지 못한 Read
++  question: 매체 오류로 Read가 실패하는 경우는 이 약속의 대상이 아니라고 보아도 되나요? 실패한 Read가 틀린 데이터를 성공으로 돌려주는 일만 막으면 되나요?
++  choice: 성공으로 완료한 Read만 대상으로 했습니다
++  affects: [NVME-WRB-002]
++- id: D-W07
++  status: 확인 필요
++  level: 2
++  topic: '"지금과 똑같아야 한다"의 기준'
++  question: 보호를 거는 시간과 실패 조건의 기준을 이미 정해 둔 쓰기 보호 변경 규칙(NVME-WPT-001~021, 먼저 가져온 쓰기와 캐시 기록을 기다리는 10초 한도와 상태 코드)으로 보면 되나요?
++  choice: 그 규칙을 한 글자도 바꾸지 않는 것으로 정했습니다
++  affects: [NVME-WRB-003]
++- id: D-W08
++  status: 확인 필요
++  level: 3
++  why: 장치에 할 일을 더하지 않는다는 선언이고 구현이 달라지지 않아 쓰는 사람이 알아채지 못한다
++  topic: 해시의 계산과 저장
++  question: 장치가 해시를 계산하거나 저장하지 않아도 된다는 말이 해시 기능을 넣지 말라는 뜻은 아닌가요?
++  choice: 요구하지 않는 것으로만 보고 넣지 말라는 금지로는 쓰지 않았습니다
++  affects: [NVME-WRB-004]
++- id: D-W09
++  status: 확인 필요
++  level: 1
++  topic: NSID FFFFFFFFh로 보낸 쓰기 명령
++  question: 규격은 NSID FFFFFFFFh를 지원하지 않는 명령을 이 값으로 받으면 거절하라고 권고만 합니다. 거절하지 않는 컨트롤러에서는 Write Zeroes 같은 명령이 쓰기 보호된 네임스페이스에 성공으로 끝날 수 있습니다. 쓰기 보호된 네임스페이스가 있을 때 이런 명령을 항상 거절해도 되나요? 이 명령을 쓰는 관리 스크립트가 있으면 보호된 동안에는 실패합니다
++  choice: 허용 목록(Figure 494)에 없는 명령이 NSID FFFFFFFFh로 오면 쓰기 보호된 네임스페이스에 대해 20h(NsWriteProtected)로 거절하기로 정했습니다
++  affects: [NVME-WRB-005]

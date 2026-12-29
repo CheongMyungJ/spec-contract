@@ -1,0 +1,153 @@
+spec: NVME-PET
+title: 제품의 Persistent Event 기록 조건과 데이터
+status: active
+purpose: Persistent Event Log에 남기는 이벤트 가운데 Change Namespace와 Power-on or Reset과 Sanitize Completion의 기록 조건과 데이터, 그리고 명령을 완료할 때 남기는 이벤트의 기록 시점을 제품에 맞게 정합니다.
+requirements:
+- id: NVME-PET-001
+  title: 네임스페이스 생성과 삭제의 이벤트 기록
+  type: functional
+  priority: must
+  src: [P2-01]
+  derived: 삭제는 완료 큐 항목 없이 끝까지 마친 것도 성공한 삭제이므로 확정한 삭제가 리셋 뒤에 완료되는 경우를 넣었다. 로그는 NVM 서브시스템의 컨트롤러들이 함께 쓰므로 주체를 NVM 서브시스템으로 적었다
+  when: 네임스페이스를 생성하거나 삭제하는 Namespace Management 명령이 성공으로 완료되거나, 확정한 삭제가 완료 큐 항목을 올릴 명령 없이 완료되면
+  actor: NVM 서브시스템
+  shall: Persistent Event Log에 Change Namespace 이벤트(이벤트 유형 06h)를 하나 이상 기록해야 한다
+  why: 네임스페이스가 언제 생기고 없어졌는지를 나중에 확인할 수 있다
+  verify: {method: test, criteria: "생성과 NSID 하나의 삭제와 전체 삭제가 성공할 때마다 유형 06h인 이벤트가 새로 나타나고, 실패한 생성과 삭제와 연결과 분리 뒤에는 나타나지 않는다"}
+  contracts:
+  - {when: "CreatesNs and Done and PEL.Kind == 'ChangeNs'", then: "LOG.PEL_NewEntries >= 1"}
+  - {when: "DeletesNs and PEL.Kind == 'ChangeNs'", then: "LOG.PEL_NewEntries >= 1"}
+  - {when: "NsDelFinishes", then: "NsDel.EvMade >= 1"}
+- id: NVME-PET-002
+  title: Change Namespace 이벤트의 데이터 크기
+  type: data
+  priority: must
+  src: [P2-01]
+  when: Change Namespace 이벤트(이벤트 유형 06h)를 기록하면
+  actor: 컨트롤러
+  shall: 이벤트 데이터의 크기를 48바이트로 해야 한다
+  why: 호스트가 정해진 바이트 위치에서 네임스페이스의 크기와 번호를 읽는다
+  verify: {method: test, criteria: 유형 06h인 이벤트의 길이에서 머리글 나머지와 공급사 고유 정보의 길이를 뺀 값이 48이다}
+  contracts: [{when: "PEL.Kind == 'ChangeNs'", then: "LOG.PEL_DataBytes == 48"}]
+- id: NVME-PET-003
+  title: 전체 삭제의 단일 이벤트
+  type: functional
+  priority: must
+  src: [P2-04]
+  when: NSID가 FFFFFFFFh인 삭제 동작의 Namespace Management 명령이 성공으로 완료되거나, 확정한 전체 삭제가 완료 큐 항목을 올릴 명령 없이 완료되면
+  actor: 컨트롤러
+  shall: 지운 네임스페이스의 수와 관계없이 Change Namespace 이벤트를 하나만 기록해야 한다
+  why: 전체 삭제 한 번이 여러 이벤트로 나뉘면 명령 하나의 결과로 읽기 어렵다
+  verify: {method: test, criteria: 네임스페이스가 0개와 1개와 8개일 때의 전체 삭제가 저마다 유형 06h인 이벤트를 정확히 하나 남긴다}
+  contracts:
+  - {when: "DeletesNs and cmd.NsidKind == 'Broadcast' and PEL.Kind == 'ChangeNs'", then: "LOG.PEL_NewEntries == 1"}
+  - {when: "NsDelFinishes and pre(NsDel.All)", then: "NsDel.EvMade == 1"}
+- id: NVME-PET-004
+  title: 완료 큐 항목보다 앞서는 이벤트 기록
+  type: functional
+  priority: must
+  src: [P2-02]
+  when: 완료할 때 Persistent Event Log에 이벤트를 남기는 명령의 완료 큐 항목을 게시하면
+  actor: 컨트롤러
+  shall: 게시하는 순간에 그 명령의 완료로 남겨야 하는 이벤트를 하나도 남김없이 이미 기록해 두어야 한다
+  why: 완료를 본 호스트가 로그를 읽었는데 그 명령의 이벤트가 없으면 기록이 빠진 것으로 오해한다
+  verify: {method: test, criteria: Firmware Commit과 네임스페이스 생성의 완료 큐 항목을 본 직후 새 보고 맥락으로 읽은 로그에 그 명령의 이벤트가 100번 모두 있다}
+  contracts: [{when: "cmd.op != 'None' and cqe.status != 'None'", then: "LOG.PEL_CmdEvLeft == 0"}]
+- id: NVME-PET-005
+  title: 완료를 본 뒤의 로그에 보이는 이벤트
+  type: functional
+  priority: must
+  src: [P2-02]
+  derived: UUID Index로 다른 공급사의 이벤트를 고르는 경우는 NVME-LGB-046이 정하므로 규격이 정한 이벤트와 NVM 서브시스템 제조사의 이벤트로 적었다
+  when: 이미 완료 큐 항목이 게시된 명령의 완료로 남긴 이벤트가 로그에 저장되어 있는 상태에서 보고 맥락을 새로 만드는 Persistent Event Log 요청(Action 01b)이 성공하면
+  actor: 컨트롤러
+  shall: 규격이 정한 이벤트이거나 NVM 서브시스템 제조사가 정의한 공급사 고유 이벤트인 그 이벤트를 로그 데이터에 넣어야 한다
+  why: 완료 큐 항목을 본 호스트가 로그를 읽으면 그 명령의 이벤트가 보여야 한다
+  verify: {method: test, criteria: 네임스페이스 생성의 완료를 받은 뒤 제출한 Action 01b 읽기의 로그 데이터에 그 생성의 Change Namespace 이벤트가 들어 있다}
+  contracts: [{when: "ReadsPel and cmd.PelAct == 'Establish' and Done and PEL.EvByDoneCmd and pre(LOG.PEL_EvStored) and PEL.EvVendor in {'None','Manufacturer'}", then: "LOG.PEL_EvReported"}]
+- id: NVME-PET-006
+  title: 보조 전원 값의 바이트 순서
+  type: data
+  priority: must
+  src: [P2-03]
+  derived: 값이 놓이는 바이트 위치는 같은 절의 표에서 왔다. 전원이 유지된 리셋의 이벤트에는 이 값이 없으므로 전원 인가로 적었다
+  when: 전원 인가로 Power-on or Reset 이벤트(이벤트 유형 04h)를 기록하면
+  actor: 컨트롤러
+  shall: 공급사 고유 정보의 바이트 03~00에 보조 전원으로 쓴 양을, 바이트 07~04에 걸린 시간을 가장 낮은 바이트부터 little endian으로 넣어야 한다
+  why: 바이트 순서가 정해져 있지 않으면 분석 도구가 값을 잘못 읽는다
+  verify: {method: test, criteria: 쓴 양이 00000102h인 이벤트의 바이트 00은 02h이고 바이트 01은 01h이며 바이트 02와 03은 00h이다}
+  contracts:
+  - {when: "Power.Cycle and PEL.Kind == 'PowerOnReset' and PEL.AuxByteIdx == 0", then: "LOG.PEL_AuxUsedByte == LOG.PEL_AuxUsed % 256"}
+  - {when: "Power.Cycle and PEL.Kind == 'PowerOnReset' and PEL.AuxByteIdx == 1", then: "LOG.PEL_AuxUsedByte == LOG.PEL_AuxUsed // 256 % 256"}
+  - {when: "Power.Cycle and PEL.Kind == 'PowerOnReset' and PEL.AuxByteIdx == 2", then: "LOG.PEL_AuxUsedByte == LOG.PEL_AuxUsed // 65536 % 256"}
+  - {when: "Power.Cycle and PEL.Kind == 'PowerOnReset' and PEL.AuxByteIdx == 3", then: "LOG.PEL_AuxUsedByte == LOG.PEL_AuxUsed // 16777216"}
+  - {when: "Power.Cycle and PEL.Kind == 'PowerOnReset' and PEL.AuxByteIdx == 0", then: "LOG.PEL_AuxTimeByte == LOG.PEL_AuxTime % 256"}
+  - {when: "Power.Cycle and PEL.Kind == 'PowerOnReset' and PEL.AuxByteIdx == 1", then: "LOG.PEL_AuxTimeByte == LOG.PEL_AuxTime // 256 % 256"}
+  - {when: "Power.Cycle and PEL.Kind == 'PowerOnReset' and PEL.AuxByteIdx == 2", then: "LOG.PEL_AuxTimeByte == LOG.PEL_AuxTime // 65536 % 256"}
+  - {when: "Power.Cycle and PEL.Kind == 'PowerOnReset' and PEL.AuxByteIdx == 3", then: "LOG.PEL_AuxTimeByte == LOG.PEL_AuxTime // 16777216"}
+- id: NVME-PET-007
+  title: 보조 전원으로 쓴 양의 올림
+  type: data
+  priority: must
+  src: [P2-03]
+  when: 전원 인가로 기록하는 Power-on or Reset 이벤트에 직전 전원 차단 때 보조 전원으로 쓴 양의 측정값을 넣고, 4 KiB 단위로 올림한 그 개수가 FFFFFFFDh 이하이면
+  actor: 컨트롤러
+  shall: 4 KiB보다 작은 나머지를 한 개로 올림한 개수를 쓴 양으로 적어야 한다
+  why: 버림하면 4 KiB보다 적게 쓴 일이 0으로 보여 아무 일도 하지 않은 것과 구별되지 않는다
+  verify: {method: test, criteria: "쓴 양이 0바이트이면 0, 1바이트와 4096바이트이면 1, 4097바이트이면 2로 적힌다"}
+  contracts: [{when: "Power.Cycle and PEL.Kind == 'PowerOnReset' and Aux.Measured and (Aux.Bytes + 4095) // 4096 <= 0xFFFFFFFD", then: "LOG.PEL_AuxUsed == (Aux.Bytes + 4095) // 4096"}]
+- id: NVME-PET-008
+  title: 보조 전원 측정값의 최댓값
+  type: data
+  priority: must
+  src: [P2-03]
+  derived: 걸린 시간의 단위가 마이크로초이고 쓴 양의 단위가 4 KiB라는 것은 같은 절의 표에서 왔다
+  when: 전원 인가로 기록하는 Power-on or Reset 이벤트에 넣을 측정값이 4 KiB 단위로 올림한 쓴 양이나 마이크로초 단위의 걸린 시간에서 FFFFFFFDh를 넘으면
+  actor: 컨트롤러
+  shall: 넘은 값을 FFFFFFFDh로 적어야 한다
+  why: FFFFFFFEh와 FFFFFFFFh는 측정값이 없는 경우와 정상 셧다운을 뜻하므로 측정값으로 쓰면 구별되지 않는다
+  verify: {method: test, criteria: "걸린 시간의 측정값이 FFFFFFFDh와 FFFFFFFEh와 1FFFFFFFFh인 세 경우 모두 FFFFFFFDh로 적힌다"}
+  contracts:
+  - {when: "Power.Cycle and PEL.Kind == 'PowerOnReset' and Aux.Measured and (Aux.Bytes + 4095) // 4096 > 0xFFFFFFFD", then: "LOG.PEL_AuxUsed == 0xFFFFFFFD"}
+  - {when: "Power.Cycle and PEL.Kind == 'PowerOnReset' and Aux.Measured and Aux.Time > us(0xFFFFFFFD)", then: "LOG.PEL_AuxTime == 0xFFFFFFFD"}
+- id: NVME-PET-009
+  title: 성공한 Sanitize의 완료 정보
+  type: data
+  priority: must
+  src: [P2-05]
+  derived: 3번 지워도 지워지지 않은 블록을 센다는 것은 규칙이 가리키는 Sanitize의 지워지지 않는 블록 문서에서 왔다
+  when: Sanitize 작업이 추가 매체 변경까지 모두 성공으로 끝나 Sanitize Completion 이벤트를 기록하면
+  actor: 컨트롤러
+  shall: 바이트 05~04의 Completion Information에 덮어쓰기 방식이면 0h를, 덮어쓰기가 아닌 방식이면 이번 작업에서 3번 지워도 지워지지 않아 센 블록의 수(0~64)를 넣어야 한다
+  why: 성공으로 끝났어도 물리적으로 지우지 못한 블록이 있었음을 나중에 확인할 수 있다
+  verify: {method: test, criteria: "지워지지 않는 블록을 0개와 1개와 64개로 만든 Block Erase가 성공하면 각각 0과 1과 64가 적히고, 성공한 덮어쓰기는 0이 적힌다"}
+  contracts:
+  - {when: "SanEndsOk and PEL.Kind == 'SanitizeDone' and San.IsOverwrite", then: "LOG.PEL_San_Info == 0"}
+  - {when: "SanEndsOk and PEL.Kind == 'SanitizeDone' and not San.IsOverwrite", then: "LOG.PEL_San_Info == San.BadBlocks and LOG.PEL_San_Info <= 64"}
+- id: NVME-PET-010
+  title: 실패한 Sanitize의 원인 코드
+  type: data
+  priority: must
+  src: [P2-05]
+  derived: 3번 지워도 지워지지 않은 블록을 센다는 것은 규칙이 가리키는 Sanitize의 지워지지 않는 블록 문서에서 왔다
+  when: Sanitize 작업이 실패로 끝나 Sanitize Completion 이벤트를 기록하면
+  actor: 컨트롤러
+  shall: Completion Information에 비트 15가 1인 원인 코드를 넣되 이번 작업에서 3번 지워도 지워지지 않아 센 블록이 64개를 넘은 것이 원인이면 8001h를, 64개 이하이면 8001h가 아닌 펌웨어가 정한 코드를 넣어야 한다
+  why: 비트 15로 성공한 작업의 블록 수와 구별하고 폐기한 장치의 실패 원인을 알 수 있다
+  verify: {method: test, criteria: 지워지지 않는 블록 65개로 실패하면 8001h이고 다른 원인으로 실패하면 8000h 이상이면서 8001h가 아닌 값이다}
+  contracts:
+  - {when: "SanEndsBad and PEL.Kind == 'SanitizeDone' and San.BadBlocks > 64", then: "LOG.PEL_San_Info == 0x8001"}
+  - {when: "SanEndsBad and PEL.Kind == 'SanitizeDone' and San.BadBlocks <= 64", then: "LOG.PEL_San_Info >= 0x8000 and LOG.PEL_San_Info != 0x8001"}
+- id: NVME-PET-011
+  title: 완료하지 않은 삭제의 이벤트 기록 금지
+  type: functional
+  priority: must
+  src: [P2-01]
+  derived: 이벤트를 삭제가 성공할 때 기록한다는 규칙에서, 확정했으나 아직 성공하지 않은 동안은 기록할 때가 아니라는 것을 드러냈다
+  while: 네임스페이스의 삭제가 확정되었으나 아직 완료되지 않은 동안
+  actor: NVM 서브시스템
+  shall: Persistent Event Log에 그 삭제의 Change Namespace 이벤트(이벤트 유형 06h)를 기록하지 않아야 한다
+  why: 이벤트의 시각은 삭제가 성공한 때를 나타낸다
+  verify: {method: test, criteria: "완료까지 9초 걸리는 전체 삭제가 확정된 뒤 5초에 읽은 로그에는 그 삭제의 이벤트가 없고 완료된 뒤에 읽은 로그에는 있다"}
+  contracts:
+  - {when: "NsDel.Committed", then: "NsDel.EvMade == 0"}

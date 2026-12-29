@@ -1,0 +1,201 @@
+diff -ruN -U1 전/spec/specs/90-sanitize-thermal-pause.yaml 후/spec/specs/90-sanitize-thermal-pause.yaml
+--- 전/spec/specs/90-sanitize-thermal-pause.yaml	2026-12-29 01:38:34.997318081 +0000
++++ 후/spec/specs/90-sanitize-thermal-pause.yaml	2026-12-29 02:30:18.245325359 +0000
+@@ -8,15 +8,15 @@
+   type: safety
+   priority: must
+   src: [P1-01]
+-  derived: 정상 센서가 하나도 없으면 종합 온도로 식었는지 알 수 없어 온도로 판단하지 않는다는 같은 제품의 예외를 조건으로 드러냈다
+-  while: Sanitize 작업이 진행 중이고 멈추어 있지 않으며, 연달아 측정에 실패한 횟수가 3번 미만인 온도 센서가 하나라도 있는 동안
++  derived: 정상 센서가 하나도 없으면 종합 온도로 식었는지 알 수 없어 온도로 판단하지 않는다는 같은 제품의 예외를 조건으로 드러냈다. 이 단계에 실제로 잰 값이 모두 섭씨 60도 이하이면 멈추지 않는다는 요청(REQ-2)의 예외를 NVME-STP-009와 맞추어 조건에 더했다
++  while: Sanitize 작업이 진행 중이고 멈추어 있지 않으며, 연달아 측정에 실패한 횟수가 3번 미만인 온도 센서가 하나라도 있고, 이 단계에 재는 데 성공한 센서가 없거나 그 값 가운데 가장 높은 값(`Temp.MeasMax`)이 333K(섭씨 60도)를 넘는 동안
+   when: SMART 로그에 보고하는 종합 온도(`Temp.Composite`)가 `IDC.CCTEMP`보다 3K 낮은 온도 이상이면
+   actor: 컨트롤러
+   shall: 지우기와 덮어쓰기를 멈추어 `San.Paused`를 참으로 바꾸어야 한다
+   why: Sanitize 작업은 호스트가 멈출 수 없는 부하이므로 컨트롤러가 스스로 쉬지 않으면 과열로 실패할 수 있다
+-  verify: {method: test, criteria: CCTEMP가 353K인 장치에서 작업 중에 종합 온도를 349K로 올리면 매체 동작이 계속되고 350K가 되면 멈춘다}
++  verify: {method: test, criteria: CCTEMP가 353K인 장치에서 작업 중에 종합 온도를 349K로 올리면 매체 동작이 계속되고 350K가 되면 멈춘다. 단 이 단계에 잰 센서값 가운데 가장 높은 값이 333K 이하이면 350K 이상이어도 멈추지 않는다}
+   contracts:
+-  - {when: SanWorkLeft and pre(TempAnyNormal) and not pre(San.Paused) and Temp.Composite >= IDC.CCTEMP - 3, then: San.Paused}
++  - {when: SanWorkLeft and pre(TempAnyNormal) and not pre(San.Paused) and Temp.Composite >= IDC.CCTEMP - 3 and not SanCoolNow, then: San.Paused}
+ - id: NVME-STP-002
+   title: 식은 뒤의 Sanitize 재개
+   type: functional
+@@ -36,15 +36,15 @@
+   type: reliability
+   priority: must
+   src: [P1-05, P1-02]
+-  derived: 전원을 껐다 켜거나 펌웨어가 다시 시작되면 멈추는 온도로 새로 판단하므로 그 단계를 뺐다. 정상 센서가 하나도 없으면 온도로 판단하지 않는다는 같은 제품의 예외도 조건으로 드러냈다
+-  while: 진행 중인 Sanitize 작업이 온도 때문에 멈추어 있고, 종합 온도(`Temp.Composite`)가 `IDC.WCTEMP`보다 5K 낮은 온도보다 높으며, 연달아 측정에 실패한 횟수가 3번 미만인 온도 센서가 하나라도 있는 동안
++  derived: 전원을 껐다 켜거나 펌웨어가 다시 시작되면 멈추는 온도로 새로 판단하므로 그 단계를 뺐다. 정상 센서가 하나도 없으면 온도로 판단하지 않는다는 같은 제품의 예외도 조건으로 드러냈다. 이 단계에 실제로 잰 값이 모두 섭씨 60도 이하이면 멈추지 않는다는 요청(REQ-2)의 예외를 NVME-STP-009와 맞추어 조건에 더했다
++  while: 진행 중인 Sanitize 작업이 온도 때문에 멈추어 있고, 종합 온도(`Temp.Composite`)가 `IDC.WCTEMP`보다 5K 낮은 온도보다 높으며, 연달아 측정에 실패한 횟수가 3번 미만인 온도 센서가 하나라도 있고, 이 단계에 재는 데 성공한 센서가 없거나 그 값 가운데 가장 높은 값(`Temp.MeasMax`)이 333K(섭씨 60도)를 넘는 동안
+   if: 전원 주기나 NVM Subsystem Reset이 일어나지 않으면
+   actor: 컨트롤러
+   shall: 멈춘 시간이 얼마이든 시간 한도 없이 멈춘 채로 기다려야 한다
+   why: 식기 전에 이어서 하면 온도가 위험 온도에 이를 수 있다
+-  verify: {method: test, criteria: 종합 온도를 WCTEMP보다 4K 낮은 온도로 24시간 유지해도 로그 81h의 SSTAT 비트 2:0이 010b이고 매체 동작이 없으며 1K를 더 낮추면 이어서 한다}
++  verify: {method: test, criteria: 종합 온도를 WCTEMP보다 4K 낮은 온도로 24시간 유지해도 로그 81h의 SSTAT 비트 2:0이 010b이고 매체 동작이 없으며 1K를 더 낮추면 이어서 한다. 단 이 단계에 잰 센서값 가운데 가장 높은 값이 333K 이하가 되면 이어서 한다}
+   contracts:
+-  - {when: SanWorkLeft and pre(TempAnyNormal) and pre(San.Paused) and Temp.Composite > IDC.WCTEMP - 5 and not SanMayRestart, then: San.Paused}
++  - {when: SanWorkLeft and pre(TempAnyNormal) and pre(San.Paused) and Temp.Composite > IDC.WCTEMP - 5 and not SanMayRestart and not SanCoolNow, then: San.Paused}
+ - id: NVME-STP-008
+   title: 멈춘 시간을 이유로 한 실패 금지
+   type: reliability
+@@ -75,7 +75,7 @@
+   title: 멈춘 동안의 진행 중 보고
+   type: interface
+   priority: must
+-  src: [P1-03]
++  src: [P1-03, REQ-4]
+   while: Sanitize 작업이 온도 때문에 멈추어 있는 동안
+   actor: 컨트롤러
+   shall: "Sanitize Status 로그의 SSTAT 비트 2:0을 010b(`InProgress`)로 보고해야 한다"
+@@ -87,7 +87,7 @@
+   title: 멈춘 동안의 진행률 유지
+   type: interface
+   priority: must
+-  src: [P1-03]
++  src: [P1-03, REQ-4]
+   derived: 전원 주기나 펌웨어가 다시 시작되는 리셋 뒤에는 저장해 둔 위치의 진행률을 보고하므로 그 단계를 뺐다
+   while: Sanitize 작업이 온도 때문에 멈추어 있는 동안
+   if: 전원 주기나 NVM Subsystem Reset이 일어나지 않으면
+@@ -110,3 +110,47 @@
+   verify: {method: test, criteria: Block Erase 작업이 온도 때문에 멈춘 동안 활동 표시등이 켜진 시간과 꺼진 시간이 각각 1.8초 이상 2.2초 이하로 되풀이된다}
+   contracts:
+   - {when: San.Paused, then: LED.ActivityOn == ms(2000) and LED.ActivityOff == ms(2000)}
++- id: NVME-STP-009
++  title: 실제로 잰 온도가 낮을 때의 멈춤 금지
++  type: performance
++  priority: must
++  src: [REQ-2]
++  derived: "\"그때 실제로 잰 값\"은 이 단계에 재는 데 성공한 센서의 측정값으로 정했다(측정에 실패한 센서의 마지막 값과 종합 온도에 더하는 여유는 넣지 않는다). 섭씨 60도는 333.15K이고 온도를 정수 K로 다루므로 333K 이하로 정했다. 이미 멈추어 있던 작업도 이어서 하도록 \"쉬는 일이 없어야 한다\"를 멈춘 상태에도 적용했고, 이 때문에 NVME-STP-001과 NVME-STP-003에 예외를 더했다. 재는 데 성공한 센서가 하나도 없으면 가장 높은 값을 알 수 없어 기존 규칙을 따른다"
++  while: Sanitize 작업이 진행 중이고, 이 단계에 재는 데 성공한 센서가 있으며 그 값 가운데 가장 높은 값(`Temp.MeasMax`)이 333K(섭씨 60도) 이하인 동안
++  actor: 컨트롤러
++  shall: 종합 온도와 관계없이 지우기와 덮어쓰기를 멈추지 않고 `San.Paused`를 거짓으로 두어야 한다
++  why: 폐기 센터는 하루에 지울 드라이브 수를 미리 정해 두므로 실제로 뜨겁지 않은 드라이브가 쉬면 그 계획이 어긋난다
++  verify: {method: test, criteria: "CCTEMP가 353K인 장치에서 측정에 실패한 센서의 마지막 값을 355K로 두고 성공한 센서를 333K로 재게 하면 종합 온도가 350K 이상이어도 작업이 멈추지 않고 이미 멈춘 작업도 이어서 한다. 성공한 센서 하나를 334K로 재게 하면 기존 규칙대로 멈춘다"}
++  contracts:
++  - {when: "pre(San.State) == 'InProgress' and SanCoolNow", then: not San.Paused}
++- id: NVME-STP-010
++  title: 쉬지 않고 끝나는 작업의 완료 알림
++  type: interface
++  priority: must
++  src: [REQ-4]
++  derived: 요청의 "지금처럼"은 완료 이벤트를 지금 규칙(NVME-SOP-018)대로 보내라는 뜻이다. 이번 요청으로 늘어나는, 온도 때문에 쉬지 않고 끝나는 작업에도 같은 이벤트를 보낸다는 것을 조건으로 드러냈다. 이벤트를 보내는 컨트롤러는 NVME-SOP-018과 같이 작업을 시작한 명령을 받은 컨트롤러이다
++  while: 작업을 시작한 Sanitize 명령을 이 컨트롤러가 받았고, 이 단계에 재는 데 성공한 센서가 있으며 그 값 가운데 가장 높은 값(`Temp.MeasMax`)이 333K(섭씨 60도) 이하인 상태에서
++  when: Sanitize 작업이 성공이나 실패로 끝나면
++  actor: 컨트롤러
++  shall: 완료 이벤트인 `SanitizeCompleted`나 `SanitizeUnexpectedDealloc`을 발생시켜야 한다
++  why: 폐기 센터가 작업이 끝난 드라이브를 바로 거두려면 쉬지 않고 끝나는 작업도 끝났다는 알림이 지금처럼 와야 한다
++  verify: {method: test, criteria: 잰 값이 모두 333K 이하인 상태로 작업을 끝까지 돌리면 끝나는 단계에 유형 110b와 로그 81h의 이벤트가 한 번 온다}
++  contracts:
++  - {when: pre(San.BegunHere) and (SanSucceeds or SanFails) and SanCoolNow, then: "AE.Raised in {'SanitizeCompleted','SanitizeUnexpectedDealloc'}"}
++- id: NVME-STP-011
++  title: 쉬지 않고 도는 동안의 진행 중 보고
++  type: interface
++  priority: must
++  src: [REQ-4]
++  derived: 요청의 "지금처럼"은 진행률 보고를 지금 규칙대로 두라는 뜻이다. 이번 요청으로 늘어나는, 온도 때문에 쉬지 않고 도는 구간에도 같은 보고를 한다는 것을 조건으로 드러냈다. 진행률 값의 계산은 NVME-LGB의 기존 요구사항이 정하며 이 요청으로 바뀌지 않는다
++  while: Sanitize 작업이 진행 중이고, 이 단계에 재는 데 성공한 센서가 있으며 그 값 가운데 가장 높은 값(`Temp.MeasMax`)이 333K(섭씨 60도) 이하인 동안
++  actor: 컨트롤러
++  shall: "Sanitize Status 로그의 SSTAT 비트 2:0을 010b(`InProgress`)로 보고해야 한다"
++  why: 쉬지 않고 도는 작업도 끝나기 전에는 호스트가 장치를 빼거나 다시 쓰지 않게 한다
++  verify: {method: test, criteria: 잰 값이 모두 333K 이하인 상태로 작업이 도는 동안 읽은 로그 81h의 SSTAT 비트 2:0이 010b이다}
++  contracts:
++  - {when: "pre(San.State) == 'InProgress' and San.State == 'InProgress' and SanCoolNow", then: LOG.San_SSTAT == 'InProgress'}
++properties:
++- {id: SAN-P1, text: Sanitize가 멈추어 있는 동안에는 이 단계에 재는 데 성공한 센서가 없거나 그 값 가운데 가장 높은 값이 섭씨 60도(333K)를 넘는다, expr: "implies(San.Paused, Temp.MeasCount == 0 or Temp.MeasMax > 333)", why: 폐기 센터가 정한 하루 계획을 지키려면 실제로 뜨겁지 않은 드라이브는 쉬지 않아야 한다}
++- {id: SAN-P3, text: Sanitize가 멈추어 있어도 로그는 작업이 진행 중이라고 보고한다, expr: "implies(San.Paused, LOG.San_SSTAT == 'InProgress')", why: 요청이 진행률 보고를 지금처럼 유지하라고 했고 멈춤 규칙을 바꾼 뒤에도 호스트가 멈춘 드라이브를 다 지운 드라이브로 오해하지 않아야 한다}
++- {id: SAN-P4, text: 작업을 시작한 컨트롤러는 작업이 끝날 때 완료 이벤트를 발생시킨다, expr: "implies(pre(San.BegunHere) and (SanSucceeds or SanFails), AE.Raised in {'SanitizeCompleted','SanitizeUnexpectedDealloc'})", why: 요청이 끝났다는 알림을 지금처럼 보내라고 했다}
+diff -ruN -U1 전/spec/dictionary/90-product-4.yaml 후/spec/dictionary/90-product-4.yaml
+--- 전/spec/dictionary/90-product-4.yaml	1970-01-01 00:00:00.000000000 +0000
++++ 후/spec/dictionary/90-product-4.yaml	2026-12-29 02:00:12.785932504 +0000
+@@ -0,0 +1,8 @@
++# 제품 규칙 4: 이 단계에 실제로 잰 온도로 Sanitize 멈춤을 막는 규칙
++signals:
++  Temp.MeasCount: {t: 0..8, owner: env, distinct_from: [Temp.OthersNormal], desc: 이 단계에 재는 데 성공한 온도 센서의 수. 측정에 실패했거나 이 단계에 재지 않은 센서는 세지 않음}
++  Temp.MeasMax: {t: 0..65529, unit: kelvin, owner: env, distinct_from: [Temp.OthersMax], desc: 이 단계에 재는 데 성공한 모든 온도 센서의 측정값 가운데 가장 높은 값. 측정에 실패한 센서의 마지막 값과 종합 온도에 더하는 여유는 넣지 않음. 재는 데 성공한 센서가 없으면 0}
++defs:
++  SanCoolNow: {expr: Temp.MeasCount > 0 and Temp.MeasMax <= 333, desc: 이 단계에 재는 데 성공한 센서가 있고 그 값 가운데 가장 높은 값이 섭씨 60도(333.15K를 정수 K로 내린 333K) 이하임}
++axioms:
++  - {id: AX-P4-MEAS, expr: "implies(Temp.SensorPresent and Temp.Sample == 'Ok', Temp.MeasCount > 0 and Temp.MeasMax >= Temp.Measured) and implies(Temp.MeasCount == 0, Temp.MeasMax == 0)", desc: 살펴보는 센서를 재는 데 성공했으면 성공한 센서가 있고 가장 높은 측정값은 그 센서의 측정값 이상이다. 성공한 센서가 없으면 가장 높은 측정값은 0이다}
+diff -ruN -U1 전/spec/decisions/M.yaml 후/spec/decisions/M.yaml
+--- 전/spec/decisions/M.yaml	1970-01-01 00:00:00.000000000 +0000
++++ 후/spec/decisions/M.yaml	2026-12-29 02:44:17.027042549 +0000
+@@ -0,0 +1,76 @@
++decisions:
++- id: D-M01
++  status: 확인 필요
++  level: 1
++  topic: '"그때 실제로 잰 값"에 넣는 값'
++  question: '가장 높은 값을 고를 때 이 단계에 재는 데 성공한 센서의 값만 쓰고, 한두 번 연달아 측정에 실패한 센서의 마지막 값과 실패한 센서 때문에 종합 온도에 더하는 여유 6K는 넣지 않아도 될까요? 틀리면: 측정이 한두 번 실패한 센서가 실제로는 뜨거워도 다른 센서가 60도 이하이면 멈추지 않아 그 부위가 과열될 수 있습니다'
++  choice: 넣지 않았습니다. 이 단계에 재는 데 성공한 센서의 값만 씁니다. 성공한 센서가 하나도 없으면 가장 높은 값을 알 수 없으므로 이 예외를 적용하지 않고 기존 규칙을 따릅니다.
++  affects:
++  - NVME-STP-009
++  - NVME-STP-001
++  - NVME-STP-003
++- id: D-M02
++  status: 확인 필요
++  level: 1
++  topic: 보고하는 종합 온도가 위험 수준일 때 요청과 기존 보호 규칙의 우선순위
++  question: '종합 온도가 위험 온도(CCTEMP)보다 3K 낮은 온도 이상이어도 이 단계에 잰 값 가운데 가장 높은 것이 섭씨 60도 이하이면 쉬지 않도록, 기존 요구사항 NVME-STP-001과 NVME-STP-003에 예외를 더해 고쳐도 될까요? 틀리면: 센서 값이 실제 온도를 늦게 따라가거나 한 부위만 측정되는 장치에서는 위험 온도에 가까워도 멈추지 않아 장치가 손상될 수 있습니다'
++  choice: 요청을 우선하여 두 요구사항의 조건에 "이 단계에 잰 값이 없거나 가장 높은 값이 333K를 넘을 때만"을 더했습니다. 다른 조건은 바꾸지 않았습니다.
++  affects:
++  - NVME-STP-001
++  - NVME-STP-003
++  - NVME-STP-009
++- id: D-M03
++  status: 확인 필요
++  level: 1
++  topic: 이미 멈춘 작업을 이어서 하는 때
++  question: '온도 때문에 이미 멈춘 작업도 잰 값 가운데 가장 높은 것이 섭씨 60도 이하가 되면 종합 온도가 아직 높더라도 곧바로 이어서 할까요? 틀리면: 식는 중에 곧바로 이어서 하면 온도가 다시 올라 멈춤과 재개가 자주 되풀이될 수 있습니다'
++  choice: 곧바로 이어서 합니다. 종합 온도가 WCTEMP보다 5K 낮은 온도 이하가 될 때까지 기다리는 기존 규칙보다 이 예외를 우선합니다.
++  affects:
++  - NVME-STP-009
++  - NVME-STP-003
++- id: D-M04
++  status: 확인 필요
++  level: 2
++  topic: 섭씨 60도의 경계
++  question: 온도를 정수 K로 다루므로 섭씨 60도(333.15K) 이하를 333K 이하로 보면 될까요?
++  choice: 333K 이하는 쉬지 않고 334K(섭씨 60.85도)부터 기존 규칙을 따릅니다.
++  affects:
++  - NVME-STP-009
++  - NVME-STP-001
++  - NVME-STP-003
++- id: D-M05
++  status: 확인 필요
++  level: 2
++  topic: 새로 시작하는 작업의 거절은 바꾸지 않음
++  question: 요청은 지우기가 도는 동안만 말하므로, 작업을 시작하는 명령을 받을 때 종합 온도가 WCTEMP 이상이면 거절하는 기존 규칙은 그대로 두어도 될까요?
++  choice: 그대로 둡니다.
++  affects:
++  - NVME-STP-009
++- id: D-M06
++  status: 확인 필요
++  level: 2
++  topic: 종합 온도의 반영 시점
++  question: 이 단계에 잰 값은 바로 쓰고, 종합 온도는 지금처럼 직전 단계까지 계산한 값을 쓰면 될까요?
++  choice: 그렇게 했습니다. 잰 값이 60도 이하인 단계에서는 종합 온도와 관계없이 멈추지 않습니다.
++  affects:
++  - NVME-STP-009
++- id: D-M07
++  status: 확인 필요
++  level: 3
++  why: 요청이 허용한 일이며 기존 규칙을 그대로 두므로 쓰는 사람이 달라진 점을 알아채지 못한다
++  topic: 부하로 느려지는 것
++  question: 온도 때문에 처리를 늦추는 기존 규칙을 그대로 두어도 될까요?
++  choice: 그대로 둡니다. 새 요구사항을 만들지 않았습니다.
++  affects:
++  - NVME-STP-009
++- id: D-M08
++  status: 확인 필요
++  level: 3
++  why: 요청이 지금처럼 하라고 한 것이며 기존 요구사항(NVME-LGB-070, NVME-LGB-073, NVME-LGB-083, NVME-SOP-018)이 온도와 관계없이 이미 정한다. 새 요구사항은 그것을 늘어나는 구간에 대해 다시 드러낸 것이다
++  topic: 진행률과 완료 알림
++  question: 멈춘 동안의 진행 중 보고와 진행률 유지와 완료 이벤트를 지금처럼 두면 될까요?
++  choice: 기존 요구사항을 그대로 두었습니다. 쉬지 않고 도는 구간에서도 같은 보고와 알림이 나가도록 NVME-STP-010과 NVME-STP-011을 더했고, 성질 SAN-P3과 SAN-P4로 변경 뒤에도 유지됨을 증명했습니다.
++  affects:
++  - NVME-STP-006
++  - NVME-STP-010
++  - NVME-STP-011

@@ -1,0 +1,177 @@
+spec: NVME-NMG
+title: 제품의 네임스페이스 생성 용량과 삭제의 확정
+status: active
+purpose: 용량이 모자란 생성에서 알리는 용량, 삭제의 확정과 완료를 나누는 때, 확정한 삭제와 리셋이 겹칠 때의 동작을 제품에 맞게 정합니다.
+requirements:
+- id: NVME-NMG-001
+  title: 생성에 필요한 용량의 올림한 보고
+  type: data
+  priority: must
+  src: [P2-15]
+  derived: 필요한 용량 전체를 바이트 단위로 알리는 의무는 NVME-ADM-043에도 있고 여기서는 할당 단위의 올림을 더했다
+  when: 네임스페이스 생성이 `NsInsufficientCap` 상태로 끝나면
+  actor: 컨트롤러
+  shall: 오류 정보 로그의 Command Specific Information에 모자란 양이 아니라 생성에 필요한 할당되지 않은 NVM 용량 전체를 컨트롤러의 할당 단위로 올림하여 바이트 단위로 넣어야 한다
+  why: 호스트가 얼마를 비워야 하는지 이 값 하나로 알 수 있다
+  verify: {method: test, criteria: 할당 단위가 1 GiB인 장치에서 10 GiB보다 1블록 큰 생성이 실패하면 남은 용량과 관계없이 11 GiB의 바이트 수가 기록된다}
+  contracts: [{when: "CreatesNs and cqe.status == 'NsInsufficientCap'", then: "LOG.Error_CSI == NeededCap and Ns.ShortBytes == LOG.Error_CSI"}]
+- id: NVME-NMG-002
+  title: 알린 용량을 비운 뒤의 같은 생성
+  type: functional
+  priority: must
+  src: [P2-15]
+  derived: 알린 용량은 용량의 문제만 풀어 주므로 용량과 관계없는 오류(잘못된 필드나 네임스페이스 수의 한계 같은 것)가 새로 생긴 경우와, Sanitize 시작을 기다리는 동안 생성을 미루는 경우(NVME-SNS-008)에는 성공을 요구할 수 없어 뺐다. 이때에도 용량이 모자란다고 알리지는 않는다
+  when: "`NsInsufficientCap` 상태로 끝난 생성 명령이 알린 용량 이상으로 대상 NVM Set 하나의 할당되지 않은 용량이 늘어난 뒤 같은 내용의 생성 명령을 받으면"
+  actor: 컨트롤러
+  shall: 명령을 `NsInsufficientCap` 상태로 끝내지 않고, 시작을 기다리는 Sanitize 명령과 용량 외의 다른 오류가 없으면 `Success` 상태로 완료해야 한다
+  why: 알려 준 만큼 비웠는데도 다시 실패하면 호스트가 필요한 용량을 알 방법이 없다
+  verify: {method: test, criteria: 기록된 바이트 수와 정확히 같은 용량을 NVM Set 하나에 비운 뒤 다시 보낸 같은 생성 명령이 0h/00h로 끝난다}
+  contracts:
+  - {when: "CreatesNs and Create.Retry and Create.SetFree >= pre(Ns.ShortBytes)", then: "cqe.status != 'NsInsufficientCap'"}
+  - {when: "CreatesNs and Create.Retry and Create.SetFree >= pre(Ns.ShortBytes) and not pre(San.IoWait) and cmd.OtherwiseOk", raises: Success}
+- id: NVME-NMG-003
+  title: NVM Set 하나 안의 용량 판단
+  type: functional
+  priority: must
+  src: [P2-15]
+  derived: NVM Set을 지정하지 않은 생성은 필요한 용량이 들어가는 NVM Set이 하나도 없을 때 이 상태로 중단한다는 같은 제품의 NVM Set 고르기 규칙에서 왔다. 할당되지 않은 용량이 가장 큰 NVM Set에 들어가지 않는다는 것과 같은 뜻이다
+  if: 할당 단위로 올림한 필요 용량이 생성 명령이 지정한 NVM Set 하나(지정하지 않았으면 할당되지 않은 용량이 가장 큰 NVM Set 하나)의 할당되지 않은 용량보다 크면
+  actor: 컨트롤러
+  shall: 다른 NVM Set까지 합친 용량이 필요 용량 이상이어도 명령을 `NsInsufficientCap` 상태로 완료해야 한다
+  why: 네임스페이스는 NVM Set 하나에 들어가므로 여러 NVM Set에 흩어진 용량으로는 만들 수 없다
+  verify: {method: test, criteria: 할당되지 않은 용량이 6 GiB인 NVM Set 두 개만 있을 때 10 GiB의 생성은 1h/15h로 끝나고 6 GiB의 생성은 성공한다}
+  contracts: [{when: "CreatesNs and Ns.NeededBytes > Create.SetFree", raises: NsInsufficientCap}]
+- id: NVME-NMG-004
+  title: 삭제가 확정되는 때
+  type: functional
+  priority: must
+  src: [P2-16]
+  derived: 기록과 완료가 한 단계에 끝나면 완료하지 않은 삭제가 남지 않으므로 그 경우를 갈랐다. 전체 삭제인지는 명령 없이 완료되는 삭제의 이벤트를 하나로 남기는 데(NVME-PET-003) 필요하다. 완료할 때까지 상태를 유지하는 것은 NVME-NMG-009가 정한다
+  when: 네임스페이스를 삭제하는 명령이 지울 할당된 네임스페이스를 비휘발성으로 기록하면
+  actor: 컨트롤러
+  shall: 기록한 때에 삭제의 완료 조건(대상의 NSID가 모두 할당되지 않은 상태이고 옛 데이터를 읽을 방법이 없으며 용량이 모두 돌아옴)이 이미 갖추어진 것이 아니면 그 삭제를 확정했으나 완료하지 않은 상태(`NsDel.Committed`)로 하고, NSID가 FFFFFFFFh인 전체 삭제인지를 `NsDel.All`에 남겨야 한다
+  why: 확정한 때가 분명해야 전원 차단과 리셋 뒤에 삭제를 이어서 할지 취소할지 정할 수 있다
+  verify: {method: test, criteria: 비휘발성 기록 직전에 전원을 끊으면 네임스페이스가 그대로 있고 기록 직후에 끊으면 다시 켠 뒤 네임스페이스가 없다}
+  contracts:
+  - {when: "NsDelNames and WNS.Allocated and NsDel.Records", then: "NsDel.Committed == (not NsDelDone)"}
+  - {when: "NsDelNames and WNS.Allocated and NsDel.Records", then: "NsDel.All == (cmd.NsidKind == 'Broadcast')"}
+- id: NVME-NMG-005
+  title: 확정하지 않은 삭제의 완료 금지
+  type: functional
+  priority: must
+  src: [P2-16]
+  derived: 확정은 삭제의 완료보다 앞서는 때이므로 확정하지 않고 성공으로 끝나는 삭제가 없어야 한다
+  when: 할당된 네임스페이스를 삭제하는 명령을 성공으로 완료하면
+  actor: 컨트롤러
+  shall: 지울 대상을 비휘발성으로 기록해 삭제를 확정한 뒤여야 한다
+  why: 기록 없이 지우다가 전원이 끊기면 일부만 지운 상태로 남는다
+  verify: {method: analysis, criteria: 펌웨어의 삭제 경로에서 완료 큐 항목을 올리는 모든 경로가 비휘발성 기록을 지난 뒤에 있다}
+  contracts: [{when: "DeletesWatched and WNS.Allocated", then: "pre(NsDel.Committed) or NsDel.Records"}]
+- id: NVME-NMG-006
+  title: 전체 삭제 대상의 한 번에 기록
+  type: reliability
+  priority: must
+  src: [P2-16]
+  when: NSID가 FFFFFFFFh인 삭제 명령이 지울 대상을 비휘발성으로 기록하면
+  actor: 컨트롤러
+  shall: NVM 서브시스템의 모든 네임스페이스를 한 번에 기록해야 한다
+  why: 나누어 기록하다가 전원이 끊기면 몇 개만 남은 상태로 올라온다
+  verify: {method: test, criteria: 네임스페이스 8개를 모두 지우는 명령의 임의 시점에 전원을 끊으면 다시 켠 뒤 8개가 모두 있거나 하나도 없다}
+  contracts: [{when: "cmd.op == 'NsMgmt' and cmd.NsOp == 'Delete' and cmd.NsidKind == 'Broadcast' and NsDel.Records", then: "NsDel.RecordedNs == Subsys.NsCount"}]
+- id: NVME-NMG-007
+  title: 삭제의 완료 조건
+  type: functional
+  priority: must
+  src: [P2-17]
+  when: 네임스페이스를 삭제하는 명령을 성공으로 완료하면
+  actor: 컨트롤러
+  shall: 대상의 NSID를 모두 할당되지 않은 상태로 하고, 옛 데이터를 읽을 방법을 모두 없애고, 대상의 용량을 모두 할당되지 않은 용량으로 돌려놓은 뒤여야 한다
+  why: 완료를 받은 호스트가 바로 새 네임스페이스를 만들거나 장치를 다른 사용자에게 넘길 수 있다
+  verify: {method: test, criteria: 삭제의 완료 직후 할당된 NSID 목록에 대상이 없고 보고하는 할당되지 않은 용량이 대상의 용량만큼 늘며 그 용량으로 만든 새 네임스페이스에서 옛 데이터가 읽히지 않는다}
+  contracts: [{when: "DeletesWatched", then: "NsDel.TargetsLeft == 0 and NsDel.OldReadable == 0 and NsDel.CapLeft == 0"}]
+- id: NVME-NMG-008
+  title: 삭제가 완료되는 때의 완료 큐 항목
+  type: functional
+  priority: must
+  src: [P2-17]
+  when: 확정한 삭제(그 단계에 확정한 것을 포함함)의 대상이 모두 할당되지 않은 NSID가 되고 옛 데이터를 읽을 방법이 없어지고 용량이 모두 할당되지 않은 용량으로 돌아왔으며 그 삭제를 요청한 명령이 남아 있으면
+  actor: 컨트롤러
+  shall: 그 명령의 완료 큐 항목을 `Success` 상태로 올려야 한다
+  why: 물리 블록의 지우기 같은 뒷일을 기다리면 호스트가 필요 없이 오래 기다린다
+  verify: {method: test, criteria: 확정한 삭제는 세 조건이 갖추어진 뒤 백그라운드 지우기가 남아 있어도 0h/00h로 완료된다}
+  contracts:
+  - {when: "NsDelNames and NsDel.ByThisCmd and pre(NsDel.Committed) and NsDelDone", then: "Done"}
+  - {when: "NsDelNames and WNS.Allocated and NsDel.Records and NsDelDone", then: "Done"}
+- id: NVME-NMG-009
+  title: 확정한 상태가 끝나는 때
+  type: functional
+  priority: must
+  src: [P2-17]
+  while: 확정했으나 완료하지 않은 삭제가 있는 상태에서
+  actor: 컨트롤러
+  shall: 대상의 NSID가 모두 할당되지 않은 상태이고 옛 데이터를 읽을 방법이 없으며 용량이 모두 돌아온 때에 확정한 상태(`NsDel.Committed`)를 끝내고 그 전에는 유지해야 한다
+  why: 완료 큐 항목을 올릴 수 없게 된 삭제도 같은 조건에서 끝나야 다음 명령과 준비 비트의 판단이 어긋나지 않는다
+  verify: {method: test, criteria: 확정한 뒤 명령을 받은 컨트롤러를 리셋해도 삭제가 끝까지 진행되고 세 조건이 갖추어진 뒤에야 준비 비트가 1이 된다}
+  contracts:
+  - {when: "pre(NsDel.Committed)", then: "NsDel.Committed == (not NsDelDone)"}
+  - {when: "pre(NsDel.Committed) and NsDelDone", then: "not WNS.Remains"}
+- id: NVME-NMG-010
+  title: 전원이 유지된 리셋에서의 확정한 삭제
+  type: reliability
+  priority: must
+  src: [P2-18]
+  while: 확정했으나 완료하지 않은 삭제가 있는 상태에서
+  when: 전원이 유지된 Controller Level Reset이 일어나거나 그 리셋 뒤 `CSTS.RDY`가 0이면
+  actor: 컨트롤러
+  shall: 확정한 삭제를 계속해야 한다
+  why: 리셋으로 삭제가 멈추면 몇 개만 지운 상태로 남는다
+  verify: {method: test, criteria: 전체 삭제를 확정한 뒤 Controller Reset과 Function Level Reset을 걸면 다시 활성화했을 때 네임스페이스가 하나도 없다}
+  contracts: [{when: "pre(NsDel.Committed) and not Power.Cycle and (AnyReset or not pre(CSTS.RDY))", then: "NsDel.Runs"}]
+- id: NVME-NMG-011
+  title: 확정한 삭제를 완료하기 전의 준비 비트
+  type: functional
+  priority: must
+  src: [P2-18]
+  derived: 제품 규칙은 기한과 관계없이 RDY를 올리지 않게 하지만 NVME-REG-008은 치명 오류가 없으면 500ms에 CAP.TO를 곱한 시간이 지난 때에 RDY를 올리게 한다. 두 의무를 함께 지키도록 그 시간이 될 때까지 삭제를 마치는 의무를 NVME-NMG-014로 정했으므로, 두 요구사항을 합치면 삭제를 완료하기 전에는 언제나 RDY가 오르지 않는다
+  while: 확정한 삭제가 완료되지 않았고, 치명 오류로 `CSTS.CFS`가 1이거나 `CC.EN`이 바뀐 뒤 500ms에 `CAP.TO`를 곱한 시간이 지나지 않은 동안
+  actor: 컨트롤러
+  shall: "`CSTS.RDY`를 0에서 1로 올리지 않아야 한다"
+  why: 몇 개만 남은 네임스페이스가 호스트에 보이면 누가 쓰고 있는 장치로 오해한다
+  verify: {method: test, criteria: 전체 삭제를 확정한 뒤 Controller Reset을 걸고 다시 활성화하면 RDY가 1이 된 때 네임스페이스가 하나도 없다}
+  contracts: [{when: "pre(NsDel.Committed) and (CSTS.CFS or changed(CC.EN) or T.SinceEn < ms(500 * CAP.TO))", then: "not rise(CSTS.RDY)"}]
+- id: NVME-NMG-014
+  title: 준비 비트의 기한 안에 마치는 확정한 삭제
+  type: performance
+  priority: must
+  src: [P2-18]
+  derived: 이어서 지우는 시간이 초기화의 한도 안에 들어야 한다는 같은 문서의 규칙에서 왔다. 제품의 초기화 한도는 14초이며 규격이 RDY를 올리게 하는 마지막 때(NVME-REG-008)보다 이르다. 이 의무가 없으면 삭제가 끝나지 않은 채 규격의 기한이 되었을 때 RDY를 올리지 말라는 제품 규칙과 올리라는 규격을 함께 지킬 수 없다
+  while: "`CC.EN`이 1이고 치명 오류가 없으며 `CSTS.RDY`가 아직 1이 되지 않은 동안"
+  if: 확정한 삭제가 남아 있는 채 `CC.EN`이 마지막으로 바뀐 뒤 500ms에 `CAP.TO`를 곱한 시간이 지나면
+  actor: 컨트롤러
+  shall: 그 단계가 끝나기 전에 대상의 NSID를 모두 할당되지 않은 상태로 하고 옛 데이터를 읽을 방법을 없애고 용량을 모두 돌려놓아 삭제를 완료해야 한다
+  why: 기한이 되어 준비 비트를 올렸을 때 지우다 만 네임스페이스가 호스트에 보이지 않게 한다
+  verify: {method: test, criteria: 네임스페이스의 수와 용량이 최대인 장치에서 전체 삭제를 확정한 직후 Controller Reset을 걸고 다시 활성화하면 14초 안에 삭제가 끝나고 RDY가 1이 된 때 네임스페이스가 하나도 없다}
+  contracts: [{when: "pre(NsDel.Committed) and CC.EN and stable(CC.EN) and not CSTS.CFS and not pre(CSTS.RDY) and T.SinceEn >= ms(500 * CAP.TO)", then: "NsDelDone"}]
+- id: NVME-NMG-012
+  title: 확정한 삭제와 준비 비트의 해제
+  type: functional
+  priority: must
+  src: [P2-18]
+  if: 확정한 삭제가 완료되지 않은 동안 전원이 유지된 Controller Level Reset이 일어나면
+  actor: 컨트롤러
+  shall: 그 삭제가 끝나기를 기다리느라 `CSTS.RDY`를 0으로 내리는 일을 늦추지 않아야 한다
+  why: 호스트가 리셋이 끝나기를 기다리다 시간 초과로 컨트롤러를 고장으로 판단하지 않는다
+  verify: {method: test, criteria: 9초 걸리는 삭제를 확정한 직후 CC.EN을 0으로 쓰면 삭제가 없을 때와 같은 시간 안에 RDY가 0이 된다}
+  contracts: [{when: "pre(NsDel.Committed) and not Power.Cycle and (AnyReset or not CC.EN)", then: "NsDel.RdyClearHeld == 0"}]
+- id: NVME-NMG-013
+  title: 리셋되지 않은 컨트롤러의 준비 비트 유지
+  type: reliability
+  priority: must
+  src: [P2-18]
+  while: 확정한 삭제가 완료되지 않았고 이 컨트롤러의 `CC.EN`과 `CSTS.RDY`가 1인 동안
+  when: 같은 NVM 서브시스템의 다른 컨트롤러에 전원이 유지된 Controller Level Reset이 일어나고 이 컨트롤러는 리셋되지 않으면
+  actor: 컨트롤러
+  shall: 이 컨트롤러의 `CSTS.RDY`를 1로 유지해야 한다
+  why: 리셋과 관계없는 호스트의 I/O가 끊기지 않는다
+  verify: {method: test, criteria: 컨트롤러 A로 확정한 삭제 중에 A를 리셋하는 동안 컨트롤러 B의 RDY가 계속 1이고 B의 I/O가 완료된다}
+  contracts: [{when: "Peer.PoweredReset and pre(NsDel.Committed) and pre(CSTS.RDY) and CC.EN and not AnyReset", then: "CSTS.RDY"}]

@@ -1,0 +1,174 @@
+diff -ruN -U1 전/spec/specs/90-golden-image.yaml 후/spec/specs/90-golden-image.yaml
+--- 전/spec/specs/90-golden-image.yaml	1970-01-01 00:00:00.000000000 +0000
++++ 후/spec/specs/90-golden-image.yaml	2026-12-29 06:05:55.917218183 +0000
+@@ -0,0 +1,71 @@
++spec: NVME-GLD
++title: 쓰기 보호된 골든 이미지의 읽기 내용 고정
++status: active
++purpose: 쓰기 보호 변경 명령이 성공으로 완료된 뒤 보호가 풀릴 때까지, 어느 컨트롤러로 언제 읽든 성공한 Read가 돌려주는 데이터와 메타데이터가 한 비트도 바뀌지 않게 하고, 그러면서도 보호를 거는 시간과 실패 조건은 바꾸지 않습니다 (제품 요청 REQ-1~REQ-4).
++requirements:
++- id: NVME-GLD-001
++  title: 보호가 이어지는 동안 블록 내용 유지
++  type: security
++  priority: must
++  src: [REQ-2]
++  derived: "보호를 건 단계(직전이 000b)와 보호가 풀리는 단계(이 단계가 000b. 010b가 전원 주기로 풀리는 것도 듦)는 이어지는 동안이 아니므로 뺐다 (D-GLD-01). 언제 읽든 같아야 하므로 명령을 처리하는 단계뿐 아니라 리셋, 전원 주기, 펌웨어 활성화, 가비지 컬렉션이나 리프레시 같은 내부 작업이 일어나는 단계도 넣었다 (D-GLD-04). 할당 해제되었거나 쓴 적이 없는 블록도 넣었다 (D-GLD-05). 메타데이터와 보호 정보도 내용에 넣었다 (D-GLD-03). 명령이 있는 단계에서 읽히는 값을 바꾸지 않는 의무는 NVME-WPR-018에도 있으나 그 계약은 명령이 있는 단계만 다룬다"
++  while: 대상 네임스페이스가 직전 단계에도 이 단계에도 000b가 아닌 쓰기 보호 상태(001b, 010b, 011b)인 동안
++  actor: NVM 서브시스템
++  shall: "명령 처리, 리셋, 전원 주기, 펌웨어 활성화, 내부 작업 가운데 무엇이 일어나든 대상 네임스페이스의 모든 블록에서 읽히는 데이터(`Gold.Data`)와 메타데이터(`Gold.Meta`)를 한 비트도 바꾸지 않아야 한다"
++  why: 내용이 바뀌면 보호를 건 뒤에 구한 해시와 배포 때 구한 해시가 달라져 골든 이미지를 쓸 수 없다고 판단하게 된다
++  verify: {method: test, criteria: "001b와 011b로 보호한 1 GiB 네임스페이스를 전부 읽어 SHA-256을 구한 뒤, Controller Reset, NVM Subsystem Reset, 전원 주기, 급작스런 전원 차단, 펌웨어 활성화, 72시간 유휴(내부 작업 유도)를 각각 거치고 다시 전부 읽은 SHA-256이 처음과 같다. 010b는 전원 주기를 뺀 같은 시험에서 같다"}
++  contracts:
++  - {when: "pre(NS.WPS) != 'None' and NS.WPS != 'None'", then: stable(Gold.Data) and stable(Gold.Meta)}
++- id: NVME-GLD-002
++  title: 보호 기간에 성공한 Read의 데이터
++  type: security
++  priority: must
++  src: [REQ-2]
++  derived: "보호 변경 명령이 성공으로 완료되기 전에 가져와 그 뒤에 완료된 Read는 보호 전에 끝난 쓰기와 겹쳐 처리되었을 수 있으므로 뺐다 (D-GLD-02)"
++  when: 대상 네임스페이스를 보호하는 변경 명령이 성공으로 완료된 뒤에 가져왔고 그 뒤로 보호가 풀리지 않은(`Read.InWpSpan`) Read가 관찰 블록을 읽어 성공하면
++  actor: 컨트롤러
++  shall: "어느 컨트롤러로 온 Read이든 관찰 블록에 대해 `Gold.Data`와 한 비트도 다르지 않은 데이터를 돌려주어야 한다"
++  why: 서버마다 또는 읽을 때마다 다른 데이터를 받으면 해시를 맞춰 보는 확인이 뜻이 없어진다
++  verify: {method: test, criteria: "두 컨트롤러에 연결한 네임스페이스를 001b로 보호한 뒤 두 서버에서 같은 범위를 100번씩 번갈아 읽은 데이터의 SHA-256이 모두 같다. 정정 한계에 가까운 오류를 주입한 블록의 Read는 같은 데이터로 성공하거나 오류로 끝나며, 다른 데이터로 성공하는 경우가 없다"}
++  contracts:
++  - {when: "cmd.op == 'Read' and Done and cmd.ReadsGold and Read.InWpSpan", then: Read.GoldData == Gold.Data}
++- id: NVME-GLD-003
++  title: 보호 기간에 성공한 Read의 메타데이터
++  type: security
++  priority: must
++  src: [REQ-2]
++  derived: "Read가 돌려주는 내용에 메타데이터와 보호 정보도 넣었다 (D-GLD-03). PRACT가 1이고 메타데이터가 8바이트여서 메타데이터를 돌려주지 않는 Read는 돌려준 메타데이터가 없으므로 뺐다. 보호 변경 명령이 성공하기 전에 가져온 Read를 뺀 까닭은 NVME-GLD-002와 같다 (D-GLD-02)"
++  when: 대상 네임스페이스를 보호하는 변경 명령이 성공으로 완료된 뒤에 가져왔고 그 뒤로 보호가 풀리지 않은(`Read.InWpSpan`) Read가 관찰 블록을 읽어 성공하고 메타데이터를 호스트에 돌려주면
++  actor: 컨트롤러
++  shall: "어느 컨트롤러로 온 Read이든 관찰 블록에 대해 `Gold.Meta`와 한 비트도 다르지 않은 메타데이터를 돌려주어야 한다"
++  why: 메타데이터나 보호 정보까지 해시에 넣는 호스트는 그 값이 바뀌면 이미지가 바뀌었다고 판단한다
++  verify: {method: test, criteria: "메타데이터 16바이트와 보호 정보 유형 1로 포맷한 네임스페이스를 001b로 보호한 뒤 두 서버에서 PRACT 0으로 읽은 메타데이터 버퍼의 SHA-256이 모두 같다"}
++  contracts:
++  - {when: "cmd.op == 'Read' and Done and cmd.ReadsGold and Read.InWpSpan and Meta.HostPerBlock > bytes(0)", then: Read.GoldMeta == Gold.Meta}
++- id: NVME-GLD-004
++  title: 보호 변경 명령의 시간과 실패 조건 유지
++  type: constraint
++  priority: must
++  src: [REQ-3]
++  derived: "요청문은 보호를 거는 명령만 말하지만 보호를 푸는 명령과 보호 상태끼리 바꾸는 명령도 같은 명령이므로 함께 넣었다 (D-GLD-09). 실패할 때의 상태 코드도 함께 고정했다. 호스트의 실패 처리가 상태 코드로 갈리므로 같은 조건에서 다른 코드가 오면 실패 조건이 바뀐 것과 같다. 지금의 실패 조건은 변경 명령을 중단하는 기존 요구사항 전부(NVME-WPT-001이 차례를 정한 검사 조건, NVME-WPT-011의 10초 한도, NVME-SNS-006, NVME-PLR의 위치 정보 복구 조건 등)가 정한다. 10초는 그 기존 한도를 가리키려고 옮겨 적은 것이며 새 수치가 아니다. 시험에서 같다고 볼 기준은 D-GLD-06이다"
++  actor: 컨트롤러
++  shall: 쓰기 보호 변경 명령에 기다림이나 거절 조건을 더하지 않아, 변경 명령을 완료하는 데 걸리는 시간을 이 기능을 넣기 전과 같게 하고, 변경 명령이 실패하는 조건과 그때의 상태 코드를 하나도 더하거나 빼거나 바꾸지 않아야 한다
++  why: 배포 절차는 지금의 시간 초과 값과 실패 처리에 맞춰져 있어 바뀌면 절차를 고쳐야 한다
++  verify: {method: analysis, criteria: "NVME-GLD 계약이 변경 명령의 완료 상태(cqe.status)와 시간 신호(T.Wp*)와 WP.* 신호를 쓰지 않고 기존 계약 전체와 함께 모순 없이 증명되며 기존 요구사항이 하나도 바뀌지 않았다. 시험으로는 NVME-WPT-001, -005, -007, -011의 합격 기준 시험을 이 기능 전후 펌웨어로 돌려 상태 코드가 모두 같고, 먼저 가져온 쓰기가 없는 경우 변경 명령의 완료 시간 분포(1000회의 중앙값과 최댓값)가 10% 안에서 같다"}
++  noncontract: 다른 요구사항이 정한 동작을 바꾸지 않는다는 제약이라 한 단계의 값으로 나타낼 식이 없다. 기존 계약을 고치지 않았고 새 계약이 그것들과 함께 증명된다는 것으로 확인한다
++- id: NVME-GLD-005
++  title: 없어진 쓰기의 매체 반영 금지
++  type: security
++  priority: must
++  src: [REQ-2, REQ-3]
++  derived: "NVME-WPT-020은 리셋 등으로 완료 큐 항목 없이 없어진 쓰기를 변경 명령이 더 기다리지 않게 한다. 그 쓰기의 데이터가 그 뒤에도 매체에 닿으면 보호가 성공한 뒤에 내용이 바뀐다(REQ-2 위반). 변경 명령이 그 쓰기를 기다리게 하면 보호 시간이 늘어난다(REQ-3 위반). 그래서 쓰기가 없어지는 시점에 매체 반영을 멈추게 했다 (D-GLD-11)"
++  while: 대상 네임스페이스의 쓰기 보호 변경 명령이 결과를 기다리는 동안이거나 대상 네임스페이스가 쓰기 보호된 동안
++  if: 어느 컨트롤러가 가져온 것이든 대상 네임스페이스의 Write, Write Zeroes, Write Uncorrectable, 할당을 해제하는 Dataset Management가 리셋이나 셧다운이나 큐 삭제나 CSTS.CFS 때문에 완료 큐 항목 없이 없어졌으면
++  actor: 컨트롤러
++  shall: 그 명령을 더 실행하지 않아, 없어진 뒤에는 그 명령의 데이터를 매체에 기록하거나 블록을 할당 해제하지 않아야 한다
++  why: 없어진 쓰기를 기다리지 않고 보호를 끝낸 뒤 그 데이터가 매체에 닿으면 보호를 건 뒤에 구한 해시와 배포 때 구한 해시가 달라진다
++  verify: {method: test, criteria: "컨트롤러 B에 1 MiB Write를 여러 개 보내 처리 중일 때 A로 001b 변경 명령을 보내고 B를 리셋한다. 변경 명령은 B의 Write를 기다리지 않고 기존과 같은 시간 안에 성공하고, 성공 직후와 1분 뒤와 전원 주기 뒤에 전부 읽은 SHA-256이 모두 같다"}
++  contracts:
++  - {when: "Oio.End == 'Dropped' and Oio.Kind in {'Write','WriteZeroes','WriteUncorrectable','DsmDealloc'} and Oio.OnNs and (pre(WP.Changing) or pre(NS.WPS) != 'None')", then: not Oio.Runs}
++properties:
++- {id: NVME-GLD-P1, text: "보호가 풀리지 않고 이어지는 동안 성공한 Read 둘이 같은 블록에서 돌려준 데이터는 같다 (이웃한 두 단계의 Read로 적음)", expr: "implies(pre(cmd.op == 'Read' and Done and cmd.ReadsGold and Read.InWpSpan) and cmd.op == 'Read' and Done and cmd.ReadsGold and Read.InWpSpan and NS.WPS != 'None', Read.GoldData == pre(Read.GoldData))", why: "목적은 배포 때 다시 읽은 내용이 보호한 뒤 읽은 내용과 같다는 것이다. 식은 앞뒤 단계만 볼 수 있어 이웃한 두 Read로 적었다. 떨어진 두 Read는 사이의 단계마다 NVME-GLD-001이 내용을 유지하므로 같지만 그 부분은 이 성질로 증명하지 않는다"}
+diff -ruN -U1 전/spec/dictionary/90-product-4.yaml 후/spec/dictionary/90-product-4.yaml
+--- 전/spec/dictionary/90-product-4.yaml	1970-01-01 00:00:00.000000000 +0000
++++ 후/spec/dictionary/90-product-4.yaml	2026-12-29 06:06:12.749093786 +0000
+@@ -0,0 +1,11 @@
++# 제품 요청 4: 쓰기 보호된 골든 이미지 네임스페이스의 읽기 내용 고정 (sources/requests.yaml REQ-1~REQ-4)
++signals:
++  # -- 관찰 블록. 대상 네임스페이스(`NS.WPS`의 네임스페이스)에서 임의로 고른 논리 블록 하나이며, 단계가 지나도 같은 블록이므로 이 값으로 쓴 계약은 모든 블록에서 성립한다
++  Gold.Data: {t: 0..255, owner: ctrl, cover: free, desc: "이 단계가 끝났을 때 관찰 블록을 Read로 읽으면 돌려줄 데이터 전체를 가리키는 표시. 데이터가 한 비트라도 다르면 표시도 다르다. 할당 해제되었거나 쓴 적이 없는 블록이면 그 블록에서 읽히는 값이다", why: 보호되지 않은 동안에는 쓰기와 할당 해제와 포맷과 Sanitize가 바꾸며 그 관계는 이 신호로 정하지 않는다}
++  Gold.Meta: {t: 0..255, owner: ctrl, cover: free, distinct_from: [Gold.Data], desc: "이 단계가 끝났을 때 관찰 블록을 Read로 읽어 메타데이터를 돌려받으면 받을 메타데이터 전체(보호 정보 포함)를 가리키는 표시. 한 비트라도 다르면 표시도 다르다. 할당 해제되었거나 쓴 적이 없는 블록이면 그 블록에서 읽히는 값이다", why: 보호되지 않은 동안에는 쓰기와 할당 해제와 포맷과 Sanitize가 바꾸며 그 관계는 이 신호로 정하지 않는다}
++  cmd.ReadsGold: {t: bool, owner: host, desc: 이 단계의 명령이 대상 네임스페이스를 지정하고 그 범위에 관찰 블록이 들어 있음}
++  Read.InWpSpan: {t: bool, owner: env, desc: "이 단계의 명령을 제출 큐에서 가져온 때에 대상 네임스페이스를 쓰기 보호하는 변경 명령이 이미 성공으로 완료되어 있었고, 그 뒤로 지금까지 대상 네임스페이스의 보호가 풀린 적(000b가 된 적)이 없음"}
++  Read.GoldData: {t: 0..255, owner: ctrl, cover: free, distinct_from: [Gold.Data], desc: 이 단계의 Read가 관찰 블록에 대해 호스트에 돌려준 데이터를 가리키는 표시 (`Gold.Data`와 같은 방식), why: 관찰 블록을 읽지 않았거나 성공하지 않은 명령에서는 의미가 없다}
++  Read.GoldMeta: {t: 0..255, owner: ctrl, cover: free, distinct_from: [Gold.Meta, Read.GoldData], desc: 이 단계의 Read가 관찰 블록에 대해 호스트에 돌려준 메타데이터(보호 정보 포함)를 가리키는 표시 (`Gold.Meta`와 같은 방식), why: 메타데이터를 돌려주지 않은 명령에서는 의미가 없다}
++axioms:
++  - {id: AX-P4-SPAN, expr: "implies(Read.InWpSpan, pre(NS.WPS) != 'None')", desc: 보호가 이어지는 기간에 가져온 명령을 처리하는 단계에서는 대상 네임스페이스가 직전까지 보호되어 있다}
+diff -ruN -U1 전/spec/decisions/GLD.yaml 후/spec/decisions/GLD.yaml
+--- 전/spec/decisions/GLD.yaml	1970-01-01 00:00:00.000000000 +0000
++++ 후/spec/decisions/GLD.yaml	2026-12-29 06:06:12.748768574 +0000
+@@ -0,0 +1,80 @@
++decisions:
++- id: D-GLD-01
++  status: 확인 필요
++  level: 2
++  topic: 전원 주기까지의 보호(010b)가 전원 주기로 풀리는 것
++  question: 010b로 보호한 네임스페이스는 SSD 전원이 꺼졌다 켜지면 보호가 저절로 풀립니다(NVME-WPR-007). 이것도 "보호를 풀 때"로 보고, 그 뒤로는 내용을 보장하지 않아도 될까요?
++  choice: "전원 주기로 풀리는 것도 보호가 끝난 것으로 봅니다. 기존 동작(NVME-WPR-007)을 바꾸면 보호 상태의 동작이 달라지므로 그대로 두었습니다. 서버를 재부팅해도 보호가 남아야 하면 001b나 011b로 보호해야 합니다"
++  affects: [NVME-GLD-001, NVME-GLD-002, NVME-GLD-003]
++- id: D-GLD-02
++  status: 확인 필요
++  level: 2
++  topic: 보호가 성공하기 전에 보낸 Read
++  question: 보호 요청에 성공으로 답하기 전에 이미 가져왔고 답한 뒤에 완료된 Read도 보장해야 할까요?
++  choice: "성공으로 답한 뒤에 가져온 Read만 보장합니다. 그 전에 가져온 Read는 보호 전에 끝난 쓰기와 겹쳐 처리되었을 수 있어, 이것까지 보장하려면 보호 변경 명령이 Read를 기다리거나 Read를 중단해야 하므로 REQ-3과 어긋납니다. 해시를 구하는 Read를 성공 응답을 받은 뒤에 보내면 영향이 없습니다"
++  affects: [NVME-GLD-002, NVME-GLD-003]
++- id: D-GLD-03
++  status: 확인 필요
++  level: 2
++  topic: Read가 돌려주는 "내용"의 범위
++  question: 내용에 데이터뿐 아니라 메타데이터와 보호 정보(PI)도 넣을까요?
++  choice: "데이터와, 호스트에 돌려준 메타데이터(보호 정보 포함)를 모두 넣습니다. PRACT가 1이고 메타데이터가 8바이트라 메타데이터를 돌려주지 않는 Read는 데이터만 봅니다"
++  affects: [NVME-GLD-001, NVME-GLD-003]
++- id: D-GLD-04
++  status: 확인 필요
++  level: 2
++  topic: 리셋, 전원 주기, 펌웨어 활성화, 내부 작업을 거친 뒤의 내용
++  question: '"언제 읽든"에 리셋과 전원 주기(010b 제외)와 펌웨어 업데이트 뒤, 그리고 오래 두어 SSD 내부 작업(가비지 컬렉션, 리프레시)이 일어난 뒤도 넣을까요?'
++  choice: "모두 넣습니다. 앞으로 배포하는 펌웨어도 이 보장을 지켜야 합니다. 이 보장이 없는 예전 펌웨어로 내리는 경우는 이 Spec이 다루지 못합니다"
++  affects: [NVME-GLD-001]
++- id: D-GLD-05
++  status: 확인 필요
++  level: 2
++  topic: 할당 해제되었거나 쓴 적이 없는 블록
++  question: "처음부터 끝까지 읽으면 이미지를 쓰지 않은 영역도 읽게 됩니다. 이런 블록에서 읽히는 데이터와 메타데이터(보호 정보 포함)도 보호 기간 내내 같아야 할까요?"
++  choice: "같아야 합니다. DLFEAT가 읽는 값을 알리지 않는(000b) 네임스페이스에서도 보호 기간에는 데이터와 메타데이터를 한 값으로 고정합니다. 빼면 쓰지 않은 영역 때문에 해시가 달라질 수 있습니다"
++  affects: [NVME-GLD-001, NVME-GLD-002, NVME-GLD-003]
++- id: D-GLD-06
++  status: 확인 필요
++  level: 2
++  topic: 보호 변경 명령의 시간이 "똑같다"고 볼 기준
++  question: 보호를 거는 시간이 지금과 같다는 것을 시험할 때 몇 %까지 차이를 같다고 볼까요?
++  choice: "먼저 가져온 쓰기가 없을 때 1000회의 중앙값과 최댓값이 10% 안에서 같으면 합격으로 적었습니다. 요구사항 자체는 기다림을 하나도 더하지 않는 것이고, 10%는 측정 흔들림을 위한 시험 기준입니다"
++  affects: [NVME-GLD-004]
++- id: D-GLD-07
++  status: 확인 필요
++  level: 2
++  topic: 매체 열화나 내부 이동 중 전원 차단으로 읽을 수 없게 된 블록
++  question: 보호 기간에 매체가 열화하거나, 가비지 컬렉션이나 리프레시로 블록을 옮기던 중에 전원이 끊겨 블록을 읽을 수 없게 되면 어떻게 할까요?
++  choice: "다른 데이터(예를 들어 옮기기 전의 오래된 사본)로 성공하는 것은 금지하고(NVME-GLD-001, NVME-GLD-002), 기존 규칙대로 오류(Unrecovered Read Error, 복구 실패 상태이면 Namespace Not Ready)로 끝내는 것은 허용합니다. 읽을 수 있게 유지하는 의무(추가 리프레시나 보호된 블록의 이동 금지)는 더하지 않았습니다. 오류로 끝나면 해시를 구하지 못해 배포 확인이 바로 실패하므로 놓치지는 않습니다"
++  affects: [NVME-GLD-001, NVME-GLD-002]
++- id: D-GLD-08
++  status: 확인 필요
++  level: 3
++  why: 데이터를 돌려주는 읽기 명령은 Read뿐이고 Compare와 Verify는 데이터를 돌려주지 않아 해시에 쓰이지 않는다
++  topic: 보장 대상 명령
++  question: Read 말고 다른 명령도 보장 대상일까요?
++  choice: Read만 대상으로 했습니다
++  affects: [NVME-GLD-002, NVME-GLD-003]
++- id: D-GLD-09
++  status: 확인 필요
++  level: 3
++  why: 보호를 푸는 명령의 시간과 실패 조건도 지금과 같게 두는 것이라 쓰는 사람이 알아챌 차이가 없다
++  topic: 시간과 실패 조건을 유지할 명령의 범위
++  question: 보호를 거는 명령뿐 아니라 보호를 푸는 명령과 보호 상태끼리 바꾸는 명령도 지금과 같게 둘까요?
++  choice: 쓰기 보호 상태를 바꾸는 Set Features 전부를 지금과 같게 둡니다
++  affects: [NVME-GLD-004]
++- id: D-GLD-10
++  status: 확인 필요
++  level: 2
++  topic: NSID FFFFFFFFh로 보낸 보호 요청
++  question: "NSID FFFFFFFFh로 보호를 요청하면 지금 규칙(NVME-WPR-005)대로 명령을 받은 컨트롤러에 연결된 네임스페이스만 보호되고, 다른 컨트롤러에만 연결된 네임스페이스는 보호되지 않은 채 성공으로 답합니다. 보장은 실제로 보호된 네임스페이스에만 적용해도 될까요?"
++  choice: "실제로 보호된 네임스페이스에만 적용합니다. 다른 네임스페이스까지 보호하면 실패 조건과 동작이 바뀌어 REQ-3과 어긋납니다. 골든 이미지 네임스페이스를 NSID로 직접 지정해 보호하는 것을 권합니다"
++  affects: [NVME-GLD-001, NVME-GLD-002, NVME-GLD-003]
++- id: D-GLD-11
++  status: 확인 필요
++  level: 1
++  topic: 리셋 등으로 없어진 쓰기가 보호 뒤에 매체에 닿는 경우
++  question: "다른 서버의 컨트롤러가 처리하던 쓰기가 그 컨트롤러의 리셋으로 없어지면, 지금 규칙(NVME-WPT-020)은 보호 명령이 그 쓰기를 더 기다리지 않게 합니다. 그런데 그 쓰기의 데이터가 SSD 안에서 이미 기록되는 중이면 보호가 성공한 뒤에 매체에 닿을 수 있습니다. 어떻게 할까요?"
++  choice: "(추천) 쓰기가 없어지는 시점에 그 쓰기의 매체 반영을 멈춥니다(NVME-GLD-005). 보호 명령의 시간과 실패 조건은 그대로입니다. 그만큼 그 컨트롤러의 리셋 처리가 조금 길어질 수 있습니다. 다른 선택지: (2) 보호 명령이 그 쓰기의 매체 반영이 끝날 때까지 10초 한도 안에서 기다린다(보호 시간이 늘어 REQ-3과 어긋남). (3) 그대로 두고 문서에 적는다(보호 뒤에 내용이 바뀔 수 있어 REQ-2와 어긋남)"
++  affects: [NVME-GLD-005, NVME-GLD-001]
