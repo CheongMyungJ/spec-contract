@@ -4,7 +4,7 @@ import random
 import pytest
 import z3
 
-from speccontract.expr import ExprError, Parser, Ty, Z3Env, cases, evaluate, show
+from speccontract.expr import ExprError, Parser, Ty, Z3Env, cases, compiled, evaluate, show
 
 SIG = {"a": Ty("bool"), "b": Ty("bool"), "x": Ty("int", 0, 40), "y": Ty("int", -9, 9), "m": Ty("int", 0, 6),
        "t": Ty("int", 0, 500, unit="ms"), "n": Ty("int", 0, 99, unit="bytes"), "s.k": Ty("enum", values=("A", "B", "C"))}
@@ -46,6 +46,7 @@ def test_translator_matches_evaluator(seed):
                    for k, (c, ty) in env.consts.items()]
             got = z3.is_true(z3.simplify(z3.substitute(z, *sub)))
             assert got == evaluate(e, lambda n, p: val[(n, p)]), show(e)
+            assert compiled([e])(lambda n, p: val[(n, p)]) == [got], show(e)
 
 
 @pytest.mark.parametrize("seed", range(4))

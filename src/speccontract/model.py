@@ -47,7 +47,7 @@ class Signal:
     action: bool = False            # chosen freely by its owner: obligations are proved for every legal choice
 
 
-@dataclass
+@dataclass(eq=False)
 class Clause:
     """One conjunct of one contract: in every step, guard => then."""
     id: str
@@ -98,8 +98,8 @@ FIELDS = {k: set(v.split()) for k, v in {
     "type": "values desc ref", "spec": "spec title status purpose requirements properties supersedes",
     "requirement": "id title type priority src derived where while when if actor shall why verify contracts noncontract needs status rationale",
     "contract": "when then raises may on invariant", "verify": "method criteria", "property": "id text expr why",
-    "decision": "id topic question choice status affects by date level why note", "source": "section page note", "exclusion": "reason of note",
-    "request": "text date by", "goal": "id text src proved_by noproof status by date note",
+    "decision": "id topic question choice status affects settles by date level why note", "source": "section page note", "exclusion": "reason of note",
+    "request": "text date by light", "goal": "id text src proved_by noproof status by date note",
     "situation": "text given expect open status by date note"}.items()}
 
 
@@ -474,6 +474,17 @@ class Project:
                                       "lead": x.get("note", "")})
         self._read["inventory"] = inv
         return inv
+
+    def light(self) -> set[str]:
+        """Requests, with their answers, that were settled by reading and asking: no goal, audit or situations are demanded for them."""
+        q = self.root / "sources" / "requests.yaml"
+        rows = (self._yaml(q) if q.exists() else None) or {}
+        return {i for i in rows if (rows.get(str(i).split("-A")[0]) or {}).get("light") is True}
+
+    def lightly(self, req: "Requirement") -> bool:
+        """Does the requirement come from such requests only?"""
+        src = _tuple(req.raw.get("src"))
+        return bool(src) and set(src) <= self.light()
 
     def _merged(self, rel: str) -> dict:
         """One file (`rel.yaml`) or several (`rel/*.yaml`) with the same mapping format."""

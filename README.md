@@ -1,15 +1,20 @@
 # spec-contract
 
-사람이 쓴 요청문을 **증명된 Spec**으로 바꾸는 Claude Code 플러그인과 검증 도구(`specc`)입니다.
+새 요청이 **쌓여 있는 요구사항과 부딪치는 곳을 찾아 묻고**, 답을 요구사항으로 정리하는 Claude Code 플러그인입니다. 꼭 지켜야 할 규칙은 골라서 검증 도구(`specc`)로 증명할 수 있습니다.
 
-1. 무엇을 이루거나 막으려는 요청인지 먼저 묻고, 그 목적을 증명할 성질로 적습니다.
-2. 요청문을 SWE.1 수준의 요구사항으로 나누고 EARS 문형으로 정리합니다.
-3. 각 요구사항을 조건과 보장으로 된 계약 식으로 옮깁니다.
-4. 저장소에 쌓인 모든 Spec을 합쳐 충돌, 누락, 헛된 조건이 없고 목적이 지켜짐을 두 솔버(Z3, cvc5)로 증명합니다.
-5. 솔버가 고른 경계 상황을 보여 주고 결과가 의도와 맞는지 확인받습니다. 확인한 결과는 이후 빌드마다 다시 증명합니다.
-6. 요구사항, 계약, 증명 결과, 추적표를 담은 문서를 만듭니다.
+**기본: 읽고 묻기**
 
-충돌이나 빈틈을 찾으면 추측하지 않고 구체적인 반례를 들어 사람에게 묻습니다.
+1. 기존 요구사항의 제목을 모두 훑고 관련된 규칙을 찾아 읽습니다.
+2. 부딪치는 곳, 모호한 점, 빠진 상황을 추천과 함께 묻습니다.
+3. 답을 받아 요구사항을 고칩니다. 증명은 하지 않았다고 문서에 밝힙니다.
+
+Spec 프로젝트가 없어도 마크다운 같은 기존 요구사항 문서로 쓸 수 있습니다.
+
+**선택: 꼭 지켜야 할 규칙 증명하기**
+
+깨지면 다치거나, 데이터를 잃거나, 되돌릴 수 없는 규칙은 계약 식으로 옮겨 두 솔버(Z3, cvc5)로 증명합니다. 나중에 들어온 요청이 그 규칙을 깨면 CI에서도 잡힙니다. 계약으로 쓰지 않은 규칙과의 모순은 솔버가 알 수 없습니다.
+
+**왜 이렇게 나누었나:** 요구사항 1,931개가 쌓인 문서로 문제 3개를 시험했을 때, 요청 전체를 계약으로 쓰고 증명한 방식은 숨긴 모순을 3번 중 2번, 읽고 묻는 방식은 6번 중 4번 찾았습니다. 시간은 평균 26분과 2분 남짓이었습니다. 작은 시험이라 작은 차이는 알 수 없습니다.
 
 단계마다 누가 무엇을 하는지, 솔버가 어떻게 증명하는지는 **[플러그인은 어떻게 동작하나](docs/how-it-works.md)** 에서 예시와 함께 설명합니다.
 
@@ -21,6 +26,7 @@ Claude Code에서 설치합니다. 비공개 저장소이므로 GitHub 로그인
 /plugin marketplace add CheongMyungJ/spec-contract
 /plugin install spec-contract@spec-contract
 /spec-contract:spec 온도가 한계를 넘으면 팬을 켜고 배터리가 10% 미만이면 꺼 줘
+/spec-contract:spec 배터리 보호 규칙을 증명해 줘
 ```
 
 명령줄에서 직접 쓸 수도 있습니다.
@@ -29,12 +35,17 @@ Claude Code에서 설치합니다. 비공개 저장소이므로 GitHub 로그인
 scripts/specc -C examples/fan check             # 바뀐 부분만 증명
 scripts/specc -C examples/fan build             # 전체 검사와 문서 생성
 scripts/specc -C examples/fan gate --fresh      # CI용: 저장된 결과 없이 모두 다시 증명
-scripts/specc -C examples/fan explain FAN-001   # 같은 출력을 다루는 계약 보기
+scripts/specc -C examples/fan index             # 요구사항마다 한 줄로 전체 훑어보기
+scripts/specc -C examples/fan read FAN-001        # 문장과 근거만 읽기
+scripts/specc -C examples/fan when "not SensorOk"  # 어떤 상황에서 적용될 수 있는 기존 규칙
+scripts/specc -C examples/fan explain FAN-001 FAN-002  # 문장, 계약, 쓰는 신호의 뜻
 scripts/specc -C examples/fan situations --all  # 사람에게 보여 줄 상황 고르기
 scripts/specc -C examples/fan ask               # 지금 사람이 정하거나 볼 것
 ```
 
 ## 무엇을 증명하나
+
+증명하기로 고른 규칙에 적용됩니다. 목적, 원문 감사, 상황은 요청 전체를 정제할 때만 확인합니다.
 
 | 검사 | 뜻 |
 |---|---|
@@ -45,6 +56,7 @@ scripts/specc -C examples/fan ask               # 지금 사람이 정하거나 
 | 주체와 순서 | 자기가 제어하지 못하는 값이나 아직 모르는 값에 의무를 지지 않는가 |
 | 시작 | 계약을 이미 지키는 첫 상태가 있는가. 초깃값(`init`)을 적은 신호는 그 값으로, 적지 않은 신호는 제품을 만드는 쪽이 고를 수 있는 값으로 본다 |
 | 조건부 증명 | 다른 주체의 의무에 기대어야만 성립한다면 어떤 의무인가 |
+| 검사의 범위 | 모순 검사를 받지 않은 요구사항(문장만 있거나, 기존 규칙과 같은 출력을 말하지 않음)이 어느 것인가. 솔버가 모순을 보고한 뒤 계약의 요구를 줄여서 없앤 것이 있는가. 있으면 `PASS` 옆과 보고서에 적는다 |
 | 성질 | 여러 단계를 거쳐도 핵심 의도가 깨지지 않는가 (귀납법) |
 | 목적 | 요청마다 목적이 있고, 목적에 연결한 성질이 증명되며, 그 성질이 헛된 말이 아닌가 |
 | 기록한 상황 | 기록한 상황에서 계약이 지금도 같은 결과를 내는가. 요청문에서 나온 요구사항의 모든 조건이 경계 안팎에서 기록되었는가. 사람이 답한 것과 아무도 보지 않고 보관한 것을 구별해 적는다 |
@@ -57,7 +69,7 @@ scripts/specc -C examples/fan ask               # 지금 사람이 정하거나 
 
 ## 구성
 
-- [skills/spec](skills/spec/SKILL.md): 대화 흐름 · [파일 형식과 계약 언어](skills/spec/references/format.md)
+- [skills/spec](skills/spec/SKILL.md): 읽고 묻는 기본 흐름 · [계약과 증명 절차](skills/spec/references/proof.md) · [파일 형식과 계약 언어](skills/spec/references/format.md)
 - [agents](agents): 역번역 검토자, 원문 대조 감사자, 누락 탐색자
 - [src/speccontract](src/speccontract): 검증 엔진과 문서 생성기
 - [projects/nvme-1.4c](projects/nvme-1.4c/docs/README.md): NVMe Base Specification 1.4c의 규범 문장 전체를 요청문으로 보고 정제한 Spec

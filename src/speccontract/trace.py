@@ -138,13 +138,15 @@ def audits(p: Project, fwd: dict) -> tuple[dict, list[Issue]]:
     d = p.root / "audits"
     for f in sorted(d.glob("*.yaml")) if d.exists() else []:
         rec.update(p._yaml(f) or {})
-    exc, out, ok = p.exclusions(), [], 0
+    exc, out, ok, light = p.exclusions(), [], 0, p.light()
     inv = p.inventory().get("statements", [])
     for s in inv:
         sid, v = s["id"], rec.get(s["id"])
         cites = fwd.get(sid, [])
         if not cites and sid not in exc:
             continue                                        # already reported as trace-missing
+        if not v and sid in light:
+            continue
         if not v:
             out.append(Issue("error", "audit-missing", sid, "nobody checked that every duty of this statement was carried over"))
             continue

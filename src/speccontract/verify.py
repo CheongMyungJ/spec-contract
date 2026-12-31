@@ -12,24 +12,28 @@ independent and are proved separately, which also gives incremental checking.
 """
 from __future__ import annotations
 
+import functools
+import gzip
 import hashlib
 import json
 import multiprocessing as mp
 import os
 import time
-from collections import defaultdict
+from collections import defaultdict, deque
+from dataclasses import dataclass
 from pathlib import Path
 
 import z3
 
 from . import __version__
 from . import second
-from .expr import BOOL, FALSE, TRUE, E, Ty, ExprError, Z3Env, conj, evaluate, neg, shift_pre, show
+from .expr import BOOL, FALSE, TRUE, E, Ty, ExprError, Z3Env, compiled, conj, neg, shift_pre, show
 from .model import Clause, Issue, Project
 
-ENGINE = f"specc-{__version__}/17"
+ENGINE = f"specc-{__version__}/18"
 TIMEOUT_MS = 30_000
 MAX_CONFLICTS = 25
+HINTS = "hints.json.gz"
 
 
 # -- second solver ----------------------------------------------------------
@@ -70,13 +74,28 @@ def _names(e: E):
     return {n for n, _ in e.vars()}
 
 
+@functools.cache
+def _of(c: Clause) -> frozenset:
+    """The signals of a clause."""
+    return frozenset(_names(c.guard) | _names(c.then))
+
+
 class Model:
     def __init__(self, p: Project):
         self.p = p
         self.first = set(p.constants)
         self._assume: dict[str, list] = {}
-        self.recorded: dict[str, list] = {}         # assumptions that an earlier proof of the same component used
+        # What earlier proofs found. Suggestions only: every proof is checked whatever they say.
+        self.recorded: dict[str, set] = {}          # by output: the assumptions used
+        self.joined: dict[str, list] = {}           # by output: which had to be settled together
+        self.terms: dict[str, list] = {}            # by group: its witness
+        self.allowing: dict = {}                    # by party: a solver that knows all its obligations
+        self.uses: dict[str, list] = {}             # by property: the contracts that its proof used
+        self.groups: dict[str, list] = {}           # earlier proofs of groups: question -> (facts used, identity)
         self._shifted: dict = {}
+        self._config: dict = {}
+        self.env = Z3Env()
+        self.free = Free(p, self.env)
         self.by_party = defaultdict(list)
         for c in p.clauses:
             if c.kind != "may":
@@ -85,6 +104,14 @@ class Model:
         self.axioms = [c for c in p.clauses if c.kind == "axiom" and c.party not in self.first]
         self.rules = defaultdict(list)
         self.components = [k for o in p.order for k in self._components(o)]
+
+    def remember(self, res: dict):
+        for n in res.get("outputs", ()):
+            self.recorded.setdefault(n, set()).update(res.get("assumes", ()))
+            self.joined[n] = res.get("joined", ())
+        for g, used, h in res.get("groups", ()):
+            self.groups.setdefault(g, []).append((used, h))
+        self.terms.update(res.get("terms", {}))
 
     def own(self, e: E, party: str):
         return {n for n, pre in e.vars() if not pre and self.p.signals[n].owner == party}
@@ -135,22 +162,34 @@ class Model:
         """Clauses of `pool` that can influence the seed variables."""
         seen, picked, rest = set(seed), [], list(pool)
         for _ in range(rounds):
-            hit = [c for c in rest if (_names(c.guard) | _names(c.then)) & seen]
+            hit, left = [], []
+            for c in rest:
+                (left if _of(c).isdisjoint(seen) else hit).append(c)
             if not hit:
                 break
-            picked += hit
-            ids = {id(c) for c in hit}
-            rest = [c for c in rest if id(c) not in ids]
-            for c in hit:
-                seen |= _names(c.guard) | _names(c.then)
+            picked, rest = picked + hit, left
+            seen.update(*map(_of, hit))
         return picked
 
-    def constants_for(self, k: Component) -> list[Clause]:
-        """Clauses about constants that the component depends on. Always assumed; proved satisfiable on their own."""
+    def constants_for(self, k: Component, every=False) -> list[Clause]:
+        """Clauses about constants that the component depends on. Always assumed; proved satisfiable on their own.
+
+        Those that say nothing about the component are left out, unless `every` is asked for: assumptions may speak
+        about more signals than the component does.
+        """
         if k.party in self.first:
             return []
-        rank = self.p.order.index(k.party)
-        return self.cone(self._seed(k), self.config + [c for c in self.axioms if self.p.order.index(c.party) < rank])
+        if k.name not in self._config:
+            rank, same = self.p.order.index(k.party), defaultdict(list)
+            pool = self.config + [c for c in self.axioms if self.p.order.index(c.party) < rank]
+            for x in (x for x in self.components if x.party == k.party):
+                cs = self.cone(self._seed(x), pool)
+                same[frozenset(map(id, cs))].append((x.name, cs, self._seed(x).union(*map(_of, self.legal_for(x)))))
+            for xs in same.values():                # what none of them speaks about is left out once for all
+                few = self.free.reduce(set().union(*[seed for _, _, seed in xs]), xs[0][1])
+                for name, cs, seed in xs:
+                    self._config[name] = cs, self.cone(seed, self.free.reduce(seed, few))
+        return self._config[k.name][0 if every else 1]
 
     def legal_for(self, k: Component) -> list[Clause]:
         """Rules that say which actions of this party are legal."""
@@ -161,7 +200,7 @@ class Model:
 
     @staticmethod
     def _seed(k):
-        return set().union(*[_names(c.guard) | _names(c.then) for c in k.clauses])
+        return set().union(*map(_of, k.clauses))
 
     def assumptions(self, k: Component) -> list[tuple[str, E]]:
         """Obligations of the parties that act earlier, and what already held one step before."""
@@ -185,13 +224,12 @@ class Model:
 
     def key(self, k: Component, full=False) -> str:
         """Identity of a proof. The assumptions matter only to proofs that used them (`full`)."""
-        cfg, extra = self.constants_for(k) + self.legal_for(k), self.assumptions(k) if full else []
+        cfg, extra = self.constants_for(k, full) + self.legal_for(k), self.assumptions(k) if full else []
         h = hashlib.sha256(ENGINE.encode())
         names = set()
         for c in sorted(k.clauses + cfg, key=lambda c: c.id):
-            names |= _names(c.guard) | _names(c.then)
-            # `then` of a raise is derived from the whole group; its own code identifies it.
-            h.update(f"{c.id}|{c.strength}|{c.kind}|{show(c.guard)}|{show(getattr(c, 'code', c.then))}\n".encode())
+            names |= _of(c)
+            h.update(_line(c))
         for i, e in sorted(extra, key=lambda t: t[0]):
             names |= _names(e)
             h.update(f"{i}|{show(e)}\n".encode())
@@ -201,12 +239,147 @@ class Model:
         return h.hexdigest()[:24]
 
 
+class Free:
+    """Finds rules about the configuration and the surroundings that say nothing about a given set of signals.
+
+    A signal that nothing else mentions can be set last. If some value of it satisfies all rules that mention it, whatever
+    the other signals are, these rules exclude nothing, and leaving them out changes no verdict. That gives smaller
+    questions, and a new setting does not touch proofs that have nothing to do with it.
+    """
+
+    def __init__(self, p: Project, env: Z3Env):
+        self.p, self.env, self.known, self.vars = p, env, {}, {}
+        self.saved: dict[str, bool] = {}            # answers of earlier runs
+
+    def of(self, c: Clause) -> list:
+        if id(c) not in self.vars:
+            self.vars[id(c)] = sorted(_imp(c).vars())
+        return self.vars[id(c)]
+
+    def reduce(self, seed: set, cs: list[Clause]) -> list[Clause]:
+        of: dict = defaultdict(dict)
+        for c in cs:
+            for v in self.of(c):
+                of[v][id(c)] = c
+        left = {id(c) for c in cs}
+        todo = deque(sorted((v for v in of if v[0] not in seed), key=lambda v: (len(of[v]), v)))
+        waits = set(todo)
+        while todo:
+            v = todo.popleft()
+            waits.discard(v)
+            mine = list(of[v].values())
+            if mine and len(mine) <= 30 and self.excludes_nothing(v, mine):
+                for c in mine:
+                    left.discard(id(c))
+                    for x in self.of(c):
+                        of[x].pop(id(c), None)
+                        if x != v and x[0] not in seed and x not in waits:
+                            todo.append(x)
+                            waits.add(x)
+        return [c for c in cs if id(c) in left]
+
+    def excludes_nothing(self, v, cs: list[Clause]) -> bool:
+        """Is there a value of `v` for these rules, whatever the other signals are?"""
+        key = v, frozenset(map(id, cs))
+        if key not in self.known:
+            names = sorted({x for c in cs for x in self.of(c)})
+            text = hashlib.sha256(f"{ENGINE}|{v}|{sorted(map(_line, cs))}|{[(n, pre, self.p.signals[n].ty) for n, pre in names]}".encode()).hexdigest()[:24]
+            if text in self.saved:
+                self.known[key] = self.saved[text]
+                return self.known[key]
+            env, ty = self.env, self.p.signals[v[0]].ty
+            body = z3.And(*[env(_imp(c)) for c in cs])
+            x = env.consts[v][0]
+            inside = (lambda t: [t >= ty.lo, t <= ty.hi]) if ty.kind == "int" else lambda t: []
+            fits = [z3.And(z3.substitute(body, (x, t)), *inside(t)) for t in self._values(v, ty, cs)]
+            s = z3.Solver()
+            s.set("rlimit", 1_000_000)              # not a time limit: the same rules must be left out on every machine
+            s.add(*env.domain({x for c in cs for x in self.of(c)}), z3.Not(z3.Or(*fits)))
+            self.known[key] = self.saved[text] = s.check() == z3.unsat
+        return self.known[key]
+
+    def _values(self, v, ty, cs):
+        if ty.kind == "bool":
+            return [z3.BoolVal(False), z3.BoolVal(True)]
+        if ty.kind == "enum" or ty.hi - ty.lo < 8:
+            return [z3.IntVal(i) for i in (range(len(ty.values)) if ty.kind == "enum" else range(ty.lo, ty.hi + 1))]
+        out, seen = [z3.IntVal(ty.lo), z3.IntVal(ty.hi)], set()
+
+        def walk(e):
+            if e in seen or not isinstance(e, E):
+                return
+            seen.add(e)
+            if e.op in ("eq", "le", "lt"):
+                for a, b in (e.args, e.args[::-1]):
+                    if a.op == "var" and tuple(a.args) == v and v not in b.vars() and (t := self.env(b)).sort() == z3.IntSort():
+                        out.extend([t, t + 1, t - 1])
+            for a in e.args:
+                walk(a)
+        for c in cs:
+            walk(_imp(c))
+        return out
+
+
+class View(Z3Env):
+    """An environment of its own signals whose formulas are translated once for all components."""
+
+    def __init__(self, whole: Z3Env):
+        super().__init__()
+        self.whole = whole
+
+    def var(self, name, is_pre, ty):
+        self.consts.setdefault((name, is_pre), (self.whole.var(name, is_pre, ty), ty))
+        return self.consts[name, is_pre][0]
+
+    def _go(self, e):
+        z = self.whole(e)
+        for v in sorted(e.vars()):
+            self.consts.setdefault(v, self.whole.consts[v])
+        return z
+
+
+@functools.cache
+def _line(c: Clause) -> bytes:
+    """`then` of a raise is derived from the whole group; its own code identifies it."""
+    return f"{c.id}|{c.strength}|{c.kind}|{show(c.guard)}|{show(getattr(c, 'code', c.then))}\n".encode()
+
+
+@functools.cache
 def _imp(c: Clause) -> E:
     return E("or", (E("not", (c.guard,), BOOL), c.then), BOOL) if c.guard != TRUE else c.then
 
 
 def _label(k):
     return f"pre({k[0]})" if k[1] else k[0]
+
+
+@dataclass(eq=False)
+class Fact:
+    """Something a proof may assume, with the names it speaks about."""
+    id: str
+    e: E
+    z: object
+
+    @property
+    def names(self):
+        return self.e.vars()
+
+    @property
+    def text(self):
+        return f"{self.id}|{show(self.e)}"
+
+
+@dataclass
+class Proof:
+    """A refuted question: which facts the refutation used, and what the second solver says about it."""
+    used: list
+    smt: str | None                 # None: an earlier run asked the second solver, and it agreed
+    answer: str = ""
+
+    def second(self) -> str:
+        if not self.answer:
+            self.answer = "unsat" if self.smt is None else second.check(self.smt)
+        return self.answer
 
 
 class Pure(Z3Env):
@@ -255,11 +428,18 @@ class Witness:
     terms where an input defeats them. When no input is left that defeats them, the claim is proved, whatever the way
     they were found. When an input admits no output at all, it is a counterexample.
     """
-    ROUNDS, SECONDS = 400, 300.0             # only a limit: the slowest question needs 75 s, on a slower machine more
+    ROUNDS, SECONDS = 400, 300.0             # only a limit
 
     def __init__(self, env: Z3Env, outs: list, clauses: list[Clause], signals: dict, zc: dict):
-        self.env, self.outs, self.clauses = env, outs, clauses
-        self.cs = [env.consts[o][0] for o in outs]
+        self.env, self.outs, self.clauses, self.signals, self.zc = env, outs, clauses, signals, zc
+        self.start, self.built = {}, False
+        self.active, self.proof = [], None       # facts that mattered so far
+
+    def build(self):
+        """The formulas. A group whose proof is known does not need them."""
+        self.built = True
+        env, outs, clauses, signals, zc = self.env, self.outs, self.clauses, self.signals, self.zc
+        self.cs, self.open = [env.consts[o][0] for o in outs], list(outs)      # the outputs that need a witness
         self.parts = [(_all(d), {i}) for i, o in enumerate(outs) if (d := env.domain([o]))]
         used = set()
         for c in clauses:                       # what must hold, and which outputs each part speaks about
@@ -267,17 +447,76 @@ class Witness:
             used |= names
             self.parts.append((z3.Implies(*zc[c.id]), {i for i, o in enumerate(outs) if o in names}))
         self.ins = {x: env.consts[x][0] for x in sorted(used - set(outs))}
-        self.about = [set()] * (len(self.parts) - len(clauses)) + [c.guard.vars() | c.then.vars() for c in clauses]
         self.body = _all([z for z, _ in self.parts])
         self.pool = {o: self._pool(o, signals) for o in outs}
         self._share()
         self.best = self._compose()             # kept between all queries about this component
-        self.whole = []
-        if len(outs) == 1 and signals[outs[0][0]].ty.kind != "int":     # few values: simply ask whether one of them fits
-            ty = signals[outs[0][0]].ty
-            for v in [z3.BoolVal(False), z3.BoolVal(True)] if ty.kind == "bool" else [z3.IntVal(i) for i in range(len(ty.values))]:
-                self.whole.append(z3.simplify(z3.substitute(self.body, (self.cs[0], v))))
-                self.best = [z3.If(self.whole[-1], v, self.best[0])]
+        if self.start.keys() >= set(outs):          # what smaller groups learnt
+            self.best = [self.start[o] for o in outs]
+        self._start = self.parts, self.cs, self.open, self.best
+        self.guessed = self._expand(signals, True)
+
+    def resume(self, found):
+        """Starts from the witness of an earlier run, if it still speaks about the same names."""
+        exact, names, text = found
+        if exact and self.guessed:
+            self.exact()
+        if names != [n for n, _ in self.open]:
+            return
+        aims, ours = [f"__witness{i}" for i in range(len(self.cs))], {c.decl().name() for c, _ in self.env.consts.values()}
+        try:
+            read = list(z3.parse_smt2_string(text))
+        except z3.Z3Exception:
+            return
+        rows = {x.arg(0).decl().name(): x.arg(1) for x in read}
+        terms = [rows.get(a) for a in aims]
+        if all(t is not None and t.sort() == c.sort() for t, c in zip(terms, self.cs)) and _symbols(read) <= ours | set(aims):
+            self.best = terms
+
+    def text(self) -> list:
+        s = z3.Solver()
+        s.add(*[z3.Const(f"__witness{i}", t.sort()) == t for i, t in enumerate(self.best)])
+        return [not self.guessed, [n for n, _ in self.open], s.sexpr()]
+
+    def exact(self):
+        """The guessed values were not enough: back to a witness for the outputs with many values."""
+        self.parts, self.cs, self.open, self.best = self._start
+        self.guessed = self._expand(self.signals, False)
+
+    def _expand(self, signals, guess, limit=15_000) -> bool:
+        """Settles outputs by trying values, which needs no witness: "v1 fits, or v2 fits, ...".
+
+        Outputs with few values are tried completely. For the others the terms that the contracts mention are a guess that
+        can only fail to prove, never prove too much. This goes on while the formula stays small; a witness is kept for the rest. Returns whether anything was guessed.
+        """
+        guessed = False
+        while True:
+            found = []
+            for i, c in enumerate(self.cs):
+                ty = signals[self.open[i][0]].ty
+                if ty.kind == "bool":
+                    values = [z3.BoolVal(False), z3.BoolVal(True)]
+                elif ty.kind == "enum" or ty.hi - ty.lo < 8:
+                    values = [z3.IntVal(v) for v in (range(len(ty.values)) if ty.kind == "enum" else range(ty.lo, ty.hi + 1))]
+                elif guess:
+                    gone = [self.env.consts[o][0] for o in self.outs if o not in self.open or o == self.open[i]]
+                    values = [t for t in {t.get_id(): t for t in self.pool[self.open[i]]}.values() if not _mentions(t, gone)]
+                else:
+                    continue
+                found.append((ty.kind != "int" or ty.hi - ty.lo < 8, len(values) * _size([z for z, o in self.parts if i in o]), i, values))
+            found = [x for x in found if x[1] <= limit or len(self.outs) == 1]
+            if not found:
+                return guessed
+            all_of_them, _, i, values = min(found, key=lambda x: x[:3])         # guesses first: their terms speak about the others
+            guessed |= not all_of_them
+            at = {c.get_id(): j for j, c in enumerate(self.cs)}
+            mine = [(z, o) for z, o in self.parts if i in o]
+            every = _all([z for z, _ in mine])
+            fits = z3.simplify(z3.Or(*[z3.substitute(every, (self.cs[i], v)) for v in values]))
+            about = _consts([fits]) & at.keys() if len(at) > 1 else ()             # a guessed term may speak about other outputs
+            keep = [j for j in range(len(self.cs)) if j != i]
+            self.parts = [(z, {keep.index(j) for j in o}) for z, o in [(z, o) for z, o in self.parts if i not in o] + [(fits, {at[x] for x in about})]]
+            self.cs, self.open, self.best = [self.cs[j] for j in keep], [self.open[j] for j in keep], [self.best[j] for j in keep]
 
     def _pool(self, o, signals):
         name, sig = o[0], signals[o[0]]
@@ -289,7 +528,10 @@ class Witness:
         else:
             terms = [z3.IntVal(ty.lo), z3.IntVal(ty.hi)]
         if (name, True) in self.env.consts:
-            terms.insert(0, self.env.consts[(name, True)][0])
+            before = self.env.consts[(name, True)][0]
+            terms.insert(0, before)
+            if ty.kind == "int":                    # any other value, for "it changes"
+                terms.append(z3.If(before == ty.hi, z3.IntVal(ty.lo), before + 1))
         seen = set()
 
         def walk(e):
@@ -301,6 +543,8 @@ class Witness:
                     for x, y in _solved(a, b) if e.op == "eq" else [(tuple(a.args), b)] if a.op == "var" else []:
                         if x == o and o not in y.vars():
                             terms.insert(1, self.env(y))
+                            if e.op == "lt":
+                                terms.insert(2, self.env(y) + (-1 if a is e.args[0] else 1))
             for a in e.args:
                 if isinstance(a, E):
                     walk(a)
@@ -398,9 +642,7 @@ class Witness:
         return [term[o] for o in self.outs]
 
     def fails(self):
-        if self.whole:
-            return z3.Not(z3.Or(*self.whole))
-        return z3.Not(z3.substitute(self.body, *zip(self.cs, self.best)))
+        return z3.Not(z3.substitute(_all([z for z, _ in self.parts]), *zip(self.cs, self.best)))
 
     def _repair(self, w, model, f):
         """`w` fails for the input in `model`; `f` knows what would do there. Mends only the outputs that must differ.
@@ -409,7 +651,7 @@ class Witness:
         worse, and unrelated outputs are mended one after another, not in every combination.
         """
         wrong, picks = [], {}
-        pool = {i: [z3.substitute(t, *zip(self.cs, w)) for t in self.pool[o]] for i, o in enumerate(self.outs)}
+        pool = {i: [z3.substitute(t, *zip(self.cs, w)) for t in self.pool[o]] for i, o in enumerate(self.open)}
         for i, (c, t) in enumerate(zip(self.cs, w)):
             f.push()
             f.add(c == model.eval(t, model_completion=True))
@@ -427,7 +669,7 @@ class Witness:
         there = f.model()
         for i in wrong:
             value = there.eval(self.cs[i], model_completion=True)
-            before = self.env.consts.get((self.outs[i][0], True), (None,))[0]
+            before = self.env.consts.get((self.open[i][0], True), (None,))[0]
             # The value itself, the previous value, or a term: which of them is the rule and which a coincidence is unknown, so all are tried.
             picks[i] = {"value": value}
             for t in pool[i]:
@@ -454,38 +696,49 @@ class Witness:
                     new[i] = z3.If(fits, pick[i], new[i])
         return new
 
-    def search(self, s, marks, end):
-        """unsat: `best` works for every input that `s` allows. sat: `s` holds an input without any output."""
-        for _ in range(self.ROUNDS):
-            s.push()
-            s.add(self.fails())
-            q, r = s, str(s.check(*marks))
-            if r == "unknown":                  # a solver that starts afresh may simplify more
-                q = _solver(list(s.assertions()), 30_000)
-                r = str(q.check(*marks))
-            if r == "unsat":
-                s.pop()
-                return r, q
-            if r != "sat" or time.time() > end:
-                return "unknown", q
-            model = q.model()
-            f = _solver([self.body] + [c == model.eval(c, model_completion=True) for c in self.ins.values()], 5_000)
-            r = str(f.check())
-            if r != "sat":
-                return "sat" if r == "unsat" else "unknown", q
-            self.best = self._repair(self.best, model, f)
-            s.pop()
-        return "unknown", s
-
-    def blamed(self, model):
-        """The inputs that the parts contradicting each other speak about."""
-        s = z3.Solver()
+    def blamed(self, model, chosen) -> set:
+        """Which earlier choices, all among `chosen`, leave no way out for these inputs? None: the inputs alone do."""
+        s, on = z3.Solver(), {}
         s.set("core.minimize", True)
-        s.add(*[c == model.eval(c, model_completion=True) for c in self.ins.values()])
-        for i, (z, _) in enumerate(self.parts):
-            s.assert_and_track(z, f"part{i}")
-        s.check()
-        return set().union(set(), *[self.about[int(str(b)[4:])] for b in s.unsat_core()]) - set(self.outs)
+        s.set("timeout", 20_000)
+        s.add(self.body)
+        for x, c in self.ins.items():
+            pin = c == model.eval(c, model_completion=True)
+            if x in chosen:
+                on[f"__pin{len(on)}"] = x
+                s.assert_and_track(pin, f"__pin{len(on) - 1}")
+            else:
+                s.add(pin)
+        if s.check() != z3.unsat:
+            return set(on.values())
+        return {on[str(b)] for b in s.unsat_core()}
+
+
+def _consts(terms) -> set:
+    """Identities of all terms inside these terms, the constants among them."""
+    seen, todo = set(), list(terms)
+    while todo:
+        t = todo.pop()
+        if t.get_id() not in seen:
+            seen.add(t.get_id())
+            todo += t.children()
+    return seen
+
+
+def _symbols(terms) -> set[str]:
+    seen, out, todo = set(), set(), list(terms)
+    while todo:
+        t = todo.pop()
+        if t.get_id() not in seen:
+            seen.add(t.get_id())
+            todo += t.children()
+            if z3.is_const(t) and t.decl().kind() == z3.Z3_OP_UNINTERPRETED:
+                out.add(t.decl().name())
+    return out
+
+
+def _size(terms) -> int:
+    return len(_consts(terms))
 
 
 def _mentions(term, consts):
@@ -506,10 +759,17 @@ class Steps:
     A condition is settled before what it demands ("when the state changes then report"). Later groups see the earlier
     outputs as inputs that obey their own contracts. When an earlier choice leaves a later group without a way out, the
     two are settled together from then on; so in the worst case this is the undivided question.
+
+    Each group has a proof of its own: "whatever the inputs and the earlier outputs are, as long as they obey these facts,
+    there are values for this group". Taken one after another these proofs settle all outputs. A proof names the facts it
+    used and stays valid as long as they do, so a changed contract costs only the groups that it touches.
     """
 
-    def __init__(self, env: Z3Env, k: Component, signals: dict, zc: dict):
-        self.env, self.k, self.signals, self.zc = env, k, signals, zc
+    def __init__(self, env: Z3Env, k: Component, signals: dict, zc: dict, known: dict | None = None, found: dict | None = None):
+        self.env, self.k, self.signals, self.zc, self.known, self.found = env, k, signals, zc, known or {}, found or {}
+        self.body = {c.id: Fact(c.id, _imp(c), z3.Implies(*zc[c.id])) for c in k.clauses}
+        self.full, self.on, self.ranged, self.joined = z3.Solver(), {}, set(), []
+        self.full.set("timeout", 20_000)
         self.outs, self.done, self.last = [(n, False) for n in k.outs], {}, []
         self.needs = {o: set() for o in self.outs}
         for c in k.clauses:
@@ -540,6 +800,18 @@ class Steps:
         for o in later:
             self.needs[o] |= set(earlier) - {o}
 
+    def _join(self, later, earlier):
+        """These must be settled together. Remembered, so that the next run does not have to find it out again."""
+        self._link(later, earlier)
+        self.joined.append([sorted(n for n, _ in later), sorted(n for n, _ in earlier)])
+
+    def suggest(self, joined):
+        """What earlier runs found. Several outputs name the same pair, which is taken once."""
+        for later, earlier in {str(x): x for xs in joined for x in xs}.values():
+            pair = [[(n, False) for n in ns if (n, False) in self.needs] for ns in (later, earlier)]
+            if all(pair):
+                self._join(*pair)
+
     def _groups(self):
         """Strongly connected groups, the ones that are needed first come first (Tarjan)."""
         num, low, stack, out = {}, {}, [], []
@@ -566,8 +838,8 @@ class Steps:
         left, steps = list(self.k.clauses), []
         settled, known = set(), {}
         for w in self.last:                         # what the groups learnt so far, as a start for a larger group
-            known.update(zip(w.outs, w.best))
-        order = [o for w in self.last for o in w.outs]
+            known.update(zip(w.open, w.best) if w.built else ())
+        order = [o for w in self.last if w.built for o in w.open]
         for g in self._groups():
             settled |= set(g)
             now = [c for c in left if (c.guard.vars() | c.then.vars()) & self.needs.keys() <= settled]
@@ -580,50 +852,226 @@ class Steps:
                     for o in sorted(g, key=order.index):
                         terms[o] = z3.substitute(known[o], *[(self.env.consts[x][0], y) for x, y in terms.items()])
                     if not any(_mentions(y, later) for y in terms.values()):    # or two choices could wait for each other
-                        w.best = [terms[o] for o in g]
+                        w.start = terms
             steps.append(self.done[key])
         assert not left, "a contract belongs to no group"
         self.last = steps
         return steps
 
-    def decide(self, asserts, marks=()):
-        """unsat: proved. sat: `solver.model()` holds an input without any output. unknown: gave up."""
+    def decide(self, facts: list[Fact]):
+        """unsat: proved. sat: with a model that holds an input without any output. unknown: gave up."""
         end, again = time.time() + Witness.SECONDS, True
         while again:
-            again, s = False, _solver(asserts, 2_000)
-            for w in (steps := self._steps()):
-                r, q = w.search(s, marks, end)
+            again, have = False, {f.id: f for f in facts}
+            for w in self._steps():
+                r, model = ("unsat", None) if self._holds(w, have) else self._settle(w, have, end)
                 if r == "sat":
-                    earlier = w.blamed(q.model()) & self.needs.keys()
+                    earlier = w.blamed(model, self.needs.keys())
                     if not earlier:
-                        return r, q
-                    self._link(earlier, w.outs)
+                        return r, model
+                    self._join(earlier, w.outs)
                     again = True
                     break
                 if r == "unknown":
-                    return r, q
-                s.add(w.body)
-        later = []                                  # the argument needs values that depend on nothing chosen later
-        for w in reversed(steps):
-            later += w.cs
-            if any(_mentions(y, later) for y in w.best):
-                return "unknown", s
-        fails = z3.BoolVal(False)                   # one question for all groups; the second solver gets the same one
-        for w in reversed(steps):
-            fails = z3.Or(w.fails(), z3.And(w.body, fails))
-        s = _solver(list(asserts) + [fails])
-        return str(s.check(*marks)), s
+                    return r, None
+                have.update((c.id, self.body[c.id]) for c in w.clauses)
+        return "unsat", None
+
+    def used(self) -> set[str]:
+        """What the proofs of all groups assume."""
+        return {f.id for w in self.last for f in w.proof.used}
+
+    def key(self, w: Witness, used=()) -> str:
+        """Identity of a group's question, or with `used` of its proof."""
+        facts = sorted([self.body[c.id].text for c in w.clauses]) + ["given"] + sorted(f.text for f in used)
+        names = set(w.outs).union(*[self.body[c.id].names for c in w.clauses], *[f.names for f in used])
+        ranges = [f"{n}|{pre}|{self.env.consts[n, pre][1]}" for n, pre in sorted(names)]
+        return hashlib.sha256("\n".join([ENGINE, str(w.outs), *facts, *ranges]).encode()).hexdigest()[:24]
+
+    def settled(self) -> list:
+        """The proofs of all groups on which both solvers agree, to be found again by the next run."""
+        try:
+            return [[self.key(w), [f.id for f in w.proof.used], self.key(w, w.proof.used)] for w in self.done.values() if w.proof and w.proof.second() == "unsat"]
+        except Exception:                           # the second solver does not run: nothing is worth keeping
+            return []
+
+    def terms(self) -> dict:
+        """The witnesses that took some search, and the facts that each proof used."""
+        name = lambda w: " ".join(n for n, _ in w.outs)
+        return {**{name(w): w.text() for w in self.last if w.built and w.proof and w.open and len(w.outs) > 1},
+                **{"facts:" + name(w): [f.id for f in w.active] for w in self.last if w.built and w.proof}}
+
+    def _holds(self, w: Witness, have: dict) -> bool:
+        if w.proof and all(have.get(f.id) is f for f in w.proof.used):
+            return True
+        for used, key in self.known.get(self.key(w), ()) if self.known else ():
+            if all(i in have for i in used) and self.key(w, fs := [have[i] for i in used]) == key:
+                w.proof = Proof(fs, None)
+                return True
+        return False
+
+    def _settle(self, w: Witness, have: dict, end: float):
+        """Asks with few facts and adds one only when a counterexample breaks it: most have nothing to do with the group."""
+        if not w.built:
+            w.build()
+            if found := self.found.get(" ".join(n for n, _ in w.outs)):
+                w.resume(found)
+        keys, active = set(w.ins) | self._inside(w.best), []
+        s = _solver([], 2_000)
+
+        def learn(fs):
+            nonlocal keys
+            new = keys.union(*[f.names for f in fs])
+            s.add(*self.env.domain(new if not active else new - keys), *[f.z for f in fs])
+            active.extend(fs)
+            keys = new
+        s.add(*self.env.domain(keys))
+        old = {i for used, _ in self.known.get(self.key(w), ()) for i in used} if self.known else set()
+        old = old or set(self.found.get("facts:" + " ".join(n for n, _ in w.outs), ()))
+        learn([f for f in have.values() if f in w.active or f.id in old])
+        for i in range(w.ROUNDS):
+            s.push()
+            s.add(w.fails())
+            q, r = s, str(s.check())
+            if r == "unknown":                      # a solver that starts afresh may simplify more
+                q = _solver(list(s.assertions()), 30_000)
+                r = str(q.check())
+            model = q.model() if r == "sat" else None
+            s.pop()
+            if r == "unsat":
+                w.active = active
+                w.proof = self._prove(w, keys, active)
+                return r, None
+            if r != "sat" or time.time() > end:
+                break
+            known = set(map(id, active))
+            broken = [f for f in have.values() if id(f) not in known and f.names <= keys and z3.is_false(model.eval(f.z, model_completion=True))]
+            if broken:
+                learn(broken)
+                continue
+            f = _solver([w.body] + [c == model.eval(c, model_completion=True) for c in w.ins.values()], 5_000)
+            r = str(f.check())
+            if r == "unknown":
+                break
+            if r == "unsat" or i % 8 == 7:          # an input without an output, or a long search: can this input occur at all?
+                can, more = self._extend(have, keys, model)
+                if can == "unsat":
+                    learn([x for x in more if id(x) not in known])
+                    continue
+                if r == "unsat":
+                    w.active = active
+                    return can, more
+            if w.open:
+                w.best = w._repair(w.best, model, f)
+            if w.guessed and not z3.is_false(model.eval(w.fails(), model_completion=True)):
+                w.exact()                           # this input needs a value that was not among the guesses
+                extra = self._inside(w.best) - keys
+                s.add(*self.env.domain(extra))
+                keys |= extra
+        w.active = active
+        return "unknown", None
+
+    def _inside(self, terms) -> set:
+        """The signals in these terms."""
+        inside = _consts(terms)
+        return {k for k, (c, _) in self.env.consts.items() if c.get_id() in inside}
+
+    def _extend(self, have: dict, keys: set, model):
+        """sat: these values occur together with all facts, in a model of everything. unsat: the facts that exclude them."""
+        for f in have.values():
+            if id(f) not in self.on:
+                self.on[id(f)] = z3.Bool(f"__fact{len(self.on)}"), f
+                self.full.add(z3.Implies(self.on[id(f)][0], f.z))
+        self.full.add(*self.env.domain(self.env.consts.keys() - self.ranged))
+        self.ranged |= self.env.consts.keys()
+        self.full.push()
+        self.full.add(*[(c := self.env.consts[k][0]) == model.eval(c, model_completion=True) for k in sorted(keys)])
+        r = str(self.full.check(*[self.on[id(f)][0] for f in have.values()]))
+        out = self.full.model() if r == "sat" else None
+        if r == "unsat":
+            core = {b.get_id() for b in self.full.unsat_core()}
+            out = [f for f in have.values() if self.on[id(f)][0].get_id() in core]
+            r = r if out else "unknown"
+        self.full.pop()
+        return r, out
+
+    def _prove(self, w: Witness, keys: set, active: list) -> Proof:
+        """Leaves out the facts that the refutation did not need. What is impossible under fewer facts is impossible under all."""
+        ranges, fails = self.env.domain(keys), w.fails()
+        s = _solver(ranges + [fails])
+        on = {f"__fact{i}": f for i, f in enumerate(active)}
+        s.add(*[z3.Implies(z3.Bool(b), f.z) for b, f in on.items()])
+        if s.check(*[z3.Bool(b) for b in on]) == z3.unsat:
+            active = [on[b] for b in sorted((str(b) for b in s.unsat_core()), key=lambda b: int(b[6:]))]
+        need = (set(w.ins) | self._inside(w.best)).union(*[f.names for f in active])
+        return Proof(active, _solver(self.env.domain(need) + [f.z for f in active] + [fails]).to_smt2())
+
+
+def _refute(envs, fixed: list, facts: dict, start=()):
+    """Is `fixed` impossible under `facts` (by name)? Returns the verdict, a model, and the proof with the names that it used.
+
+    Begins with the facts named in `start` and adds those that a counterexample breaks: most have nothing to do with it.
+    After a few rounds without an answer it takes all of them.
+    """
+    ranges = {}
+    for v in envs:
+        for key, (c, _) in v.consts.items():
+            ranges.setdefault(c.get_id(), []).extend(v.domain([key]))
+    active, seen, s = {}, set(), _solver([])
+
+    def learn(zs):
+        new = [i for i in _consts(zs) if i in ranges and i not in seen]
+        seen.update(new)
+        s.add(*zs, *[d for i in new for d in ranges[i]])
+
+    def add(names):
+        active.update((n, facts[n]) for n in names)
+        learn([facts[n] for n in names])
+    learn(fixed)
+    add([n for n in start if n in facts])
+    holds = lambda model, z: not z3.is_false(model.eval(z, model_completion=True))
+    for _ in range(8):
+        if (r := str(s.check())) != "sat":
+            break
+        model = s.model()
+        near, broken = [], [n for n, z in facts.items() if n not in active and not holds(model, z)]
+        near = [n for n in broken if not (_consts([facts[n]]) & ranges.keys()) - seen]
+        if broken:
+            add(near or broken)
+        elif wide := [i for i, ds in ranges.items() if i not in seen and not all(holds(model, d) for d in ds)]:
+            seen.update(wide)
+            s.add(*[d for i in wide for d in ranges[i]])
+        else:
+            return r, model, None
+    if r != "unsat":
+        s = _solver(fixed + list(facts.values()) + [d for ds in ranges.values() for d in ds])
+        if (r := str(s.check())) != "unsat":
+            return r, s.model() if r == "sat" else None, None
+        active = facts
+    on = {f"__fact{i}": n for i, n in enumerate(active)}
+    mine = lambda zs: [d for i in _consts(zs) if i in ranges for d in ranges[i]]
+    s = _solver(fixed + mine(fixed + list(active.values())) + [z3.Implies(z3.Bool(b), facts[n]) for b, n in on.items()])
+    used = list(active)
+    if s.check(*[z3.Bool(b) for b in on]) == z3.unsat:
+        used = sorted(on[str(b)] for b in s.unsat_core())
+    zs = fixed + [facts[n] for n in used]
+    return "unsat", None, Proof(used, _solver(zs + mine(zs)).to_smt2())
+
+
+def _second(proofs) -> str:
+    """The second solver's verdict about several refutations: `unsat` only when it agrees with them all."""
+    return next((r for x in proofs if (r := x.second()) != "unsat"), "unsat")
 
 
 # -- component proof --------------------------------------------------------
 def prove_component(m: Model, k: Component) -> dict:
     """Proves `k` for every configuration that obeys the duties, and only if that fails for those that also follow the recommendations."""
     cfg = m.constants_for(k)
-    advice = [c for c in cfg if c.strength != "must"]
+    advice = [c for c in m.constants_for(k, True) if c.strength != "must"]
     first = _prove(m, k, [c for c in cfg if c.strength == "must"], advice)
     if not advice or first["verdict"] in ("proved", "conditional"):
         return first
-    res = _prove(m, k, cfg)
+    res = _prove(m, k, cfg, follow=True)
     if res["verdict"] in ("proved", "conditional"):
         for c in first["conflicts"]:
             res["findings"].append({"level": "warn", "code": "needs-advice", "clause": " + ".join(c["clauses"]), "msg": "cannot all be met by "
@@ -635,145 +1083,137 @@ def prove_component(m: Model, k: Component) -> dict:
     return res
 
 
-def _prove(m: Model, k: Component, cfg: list[Clause], advice=()) -> dict:
+def _prove(m: Model, k: Component, cfg: list[Clause], advice=(), follow=False) -> dict:
     t0 = time.time()
     p = m.p
-    env = Z3Env()
+    env = View(m.env)
     outs = {(n, False) for n in k.outs}
     zc = {c.id: (env(c.guard), env(c.then)) for c in k.clauses}
-    zcfg, legal = [env(_imp(c)) for c in cfg], m.legal_for(k)
+    fact = lambda i, e: Fact(i, e, env(e))
+    config, legal = [fact(c.id, _imp(c)) for c in cfg], [fact(c.id, _imp(c)) for c in m.legal_for(k)]
     for n in k.outs:
         env.var(n, False, p.signals[n].ty)
-    ins = [x for x in env.consts if x not in outs]
-    dom_in, dom_out = env.domain(ins), env.domain(outs)
-    out_consts = [env.consts[o][0] for o in sorted(outs)]
-    pure = Pure(env, outs)
-    body = z3.And(*dom_out, *[pure(_imp(c)) for c in k.clauses])
-    nobody = z3.ForAll(out_consts, z3.Not(body)) if out_consts else z3.Not(body)
+    dom_out = env.domain(outs)
     res = {"key": m.key(k), "name": k.name, "party": k.party, "outputs": k.outs,
            "clauses": [c.id for c in k.clauses], "conflicts": [], "assumes": [], "solvers": {}, "findings": []}
+    domain = lambda: env.domain([x for x in env.consts if x not in outs])
+    steps, whole = Steps(env, k, p.signals, zc, m.groups, m.terms), []
+    steps.suggest(m.joined.get(n, ()) for n in k.outs)
 
-    def domain():
-        return env.domain([x for x in env.consts if x not in outs])
+    def decide(facts):
+        """Is there an input, allowed by `facts`, for which no output satisfies the clauses?"""
+        whole.clear()
+        r, model = steps.decide(facts)
+        if r == "unknown":                          # the undivided question, with a quantifier
+            pure = Pure(env, outs)
+            body = z3.And(*dom_out, *[pure(_imp(c)) for c in k.clauses])
+            out = [env.consts[o][0] for o in sorted(outs)]
+            asserts = domain() + [f.z for f in facts]
+            s = _solver(asserts + pure.defs + [z3.ForAll(out, z3.Not(body)) if out else z3.Not(body)], 30_000)
+            r = str(s.check())
+            model = s.model() if r == "sat" else None
+            whole.extend([Proof([], _needed(s))] if r == "unsat" else [])
+        return r, model
 
-    base = dom_in + zcfg
-    used_extra: list[str] = []
+    def proofs():
+        return list(whole) or [w.proof for w in steps.last]
 
-    steps = Steps(env, k, p.signals, zc)
+    def assumed(facts):
+        """Those of `facts` that the proof relies on. The undivided proof does not tell, so it counts as relying on all."""
+        used = steps.used() if not whole else None
+        return [f for f in facts if used is None or f.id in used]
 
-    def decide(asserts, marks=()):
-        """Is there an input, allowed by `asserts`, for which no output satisfies the clauses?"""
-        r, s = steps.decide(asserts, marks)
-        if r == "unknown":
-            s = _solver(asserts + pure.defs + [nobody], 30_000)
-            r = str(s.check(*marks))
-        return r, s
-
-    verdict = "proved"
-    r, s = decide(base)
-    if legal:
-        # First for every action; if that fails, for every legal one. The checks below always use the legal ones.
-        zlegal = [env(_imp(c)) for c in legal]
-        base = dom_in = domain()
-        base = base + zcfg + zlegal
-        if r != "unsat":
-            r, s = decide(base)
-            res["given"] = sorted(c.id for c in legal)
-        zcfg = zcfg + zlegal
-    zextra, everything, first_smt = [], [], None
-    if r == "sat":
-        zextra = [(i, env(e)) for i, e in m.assumptions(k)]
-        base = dom_in = domain()
-        base = base + zcfg
-    if zextra:
-        # Retry under the other parties' obligations and what already held one step earlier.
-        # Add only what a counterexample breaks: most assumptions have nothing to do with the question.
-        active, r2, s2 = [], r, s
-        # Several sets may do, and which one a solver finds differs between machines. The recorded one comes first, so that
-        # a proof from scratch confirms the assumptions that the documents name. It is only a suggestion: it must prove the claim.
-        known = set(m.recorded.get(res["key"], ()))
-        noted = [x for x in zextra if x[0] in known]
-        if noted and {i for i, _ in noted} == known:
-            r3, s3 = decide(base + [z for _, z in noted])
-            if r3 == "unsat":
-                active, r2, s2 = noted, r3, s3
-        while r2 == "sat":
-            model = s2.model()
-            broken = [x for x in zextra if x not in active and not z3.is_true(model.eval(x[1], model_completion=True))]
-            if not broken:
-                break
-            active += broken
-            r2, s2 = decide(base + [z for _, z in active])
-        if r2 == "unsat" and active is not noted:
-            marks = {f"__assume{i}": x for i, x in enumerate(active)}
-            rc, sc = decide(base + [z3.Implies(z3.Bool(b), z) for b, (_, z) in marks.items()], [z3.Bool(b) for b in marks])
-            if rc == "unsat":                       # otherwise keep them all; that is only less informative
-                active = [marks[str(b)] for b in sc.unsat_core()]
-        everything = [z for _, z in zextra]
-        if r2 == "unsat":
-            verdict = "conditional"
-            res["full_key"] = m.key(k, True)
-            used_extra = sorted(cid for cid, _ in active)
-            pick = [z for cid, z in zextra if cid in set(used_extra)]
-            r, s = decide(base + pick)
-            # Assuming that rules held one step earlier is an induction, so the first step must hold on its own,
-            # and an assumption that nothing can satisfy would prove anything.
-            if any(c.endswith("@pre") for c in used_extra):
-                first = [env(E("eq", (E("var", (n, True), p.signals[n].ty), E("const", (p.signals[n].init,), p.signals[n].ty)), BOOL))
-                         for n, pre in list(env.consts) if pre and p.signals[n].init is not None]
-                now = [z for cid, z in zextra if cid in set(used_extra) and not cid.endswith("@pre")]
-                r0, s0 = decide(base + now + first)
-                if r0 == "unsat":
-                    first_smt = _needed(s0)
-                elif (st := prove_start(m, held := [c[:-4] for c in used_extra if c.endswith("@pre")]))["verdict"] == "proved":
-                    res["start"], first_smt = held, st["smt"]
-                else:
-                    r, s, everything = r0, s0, now + first
-            elif _solver(base + pick).check() != z3.sat:
-                r = "unknown"
-                res["error"] = "the assumptions of this proof contradict each other"
-        elif r2 == "sat":
-            r, s = decide(base + everything)
-        else:                                       # the counterexample without assumptions says nothing
-            r, res["error"] = "unknown", "not decided under the assumptions"
+    named = {f.id for f in config}
+    every = lambda: [fact(c.id, _imp(c)) for c in m.constants_for(k, True) if c.id not in named and (follow or c.strength == "must")]
+    # In this order: for every action, then for every legal one, then with the obligations of the other parties and what
+    # already held one step earlier. A proof that needed assumptions before starts from those, so that it is quick and the
+    # documents keep naming the same ones. They are only a suggestion: the proof must succeed with them.
+    base, extra, taken, r = config, [], [], "sat"
+    hint = {i for n in k.outs for i in m.recorded.get(n, ())}
+    if hint:
+        extra = [fact(i, e) for i, e in m.assumptions(k)]
+        noted = [f for f in extra if f.id in hint]
+        rest = every()
+        r, model = decide(config + rest + legal + noted)
+        if r == "unsat":
+            base, taken = config + rest + legal, assumed(noted)
+    if r != "unsat":
+        r, model = decide(config)
+        if legal:
+            base = config + legal
+            if r != "unsat":
+                r, model = decide(base)
+        if r == "sat":
+            extra = extra or [fact(i, e) for i, e in m.assumptions(k)]
+            if extra:
+                base = base + (rest if hint else every())
+                r, model = decide(base + extra)
+                if r == "unsat":
+                    taken = assumed(extra)
+                elif r == "unknown":
+                    res["error"] = "not decided under the assumptions"
+    verdict, done = "proved", proofs() if r == "unsat" else []
+    if r == "unsat" and taken:
+        verdict = "conditional"
+        res["full_key"] = m.key(k, True)
+        # Assuming that rules held one step earlier is an induction, so the first step must hold on its own,
+        # and an assumption that nothing can satisfy would prove anything.
+        if any(f.id.endswith("@pre") for f in taken):
+            first = [fact(f"init:{n}", E("eq", (E("var", (n, True), p.signals[n].ty), E("const", (p.signals[n].init,), p.signals[n].ty)), BOOL))
+                     for n, pre in list(env.consts) if pre and p.signals[n].init is not None]
+            now = [f for f in taken if not f.id.endswith("@pre")]
+            r0, model0 = decide(base + now + first)
+            if r0 == "unsat":
+                done += proofs()
+            elif (st := prove_start(m, held := [f.id[:-4] for f in taken if f.id.endswith("@pre")]))["verdict"] == "proved":
+                res["start"] = held
+                done += st["proofs"]
+            else:
+                r, model, extra = r0, model0, now + first
+        elif _solver(domain() + [f.z for f in base + taken]).check() != z3.sat:
+            r, res["error"] = "unknown", "the assumptions of this proof contradict each other"
+    dom_in, zbase = domain(), [f.z for f in base]
     if r == "unsat":
         res["solvers"]["z3"] = "unsat"
-        smt = _needed(s)
-        if os.environ.get("SPECC_DUMP"):            # lets a third party re-run the decisive query
+        if os.environ.get("SPECC_DUMP"):            # lets a third party re-run the decisive queries
             d = Path(os.environ["SPECC_DUMP"])
             d.mkdir(parents=True, exist_ok=True)
-            (d / f"{res['key']}.smt2").write_text(smt, encoding="utf-8")
+            for i, smt in enumerate(dict.fromkeys(x.smt for x in done if x.smt)):
+                (d / f"{res['key']}-{i}.smt2").write_text(smt, encoding="utf-8")
         try:
-            res["solvers"]["cvc5"] = second.check(smt)
-            if first_smt and res["solvers"]["cvc5"] == "unsat":
-                res["solvers"]["cvc5"] = second.check(first_smt)
+            res["solvers"]["cvc5"] = _second(done)
         except Exception as x:                      # reported, never treated as agreement
             res["solvers"]["cvc5"] = f"error: {str(x)[:120]}"
         if res["solvers"]["cvc5"] == "sat":
             verdict = "solver-disagreement"
-        res["assumes"] = used_extra
-        _replay(m, k, env, zc, dom_in + zcfg + [z for c, z in zextra if c in set(used_extra)] + dom_out, res)
+        res["assumes"] = sorted(f.id for f in taken)
     elif r == "sat":
-        verdict = "conflict"
-        block = []
-        ctx = base + everything
-        while r == "sat" and len(res["conflicts"]) < MAX_CONFLICTS:
-            model = s.model()
+        verdict, block, again = "conflict", [], 0
+        while r == "sat" and len(res["conflicts"]) < MAX_CONFLICTS and again < 5:
             core, wit = _explain(k, env, zc, dom_out, model, [x for x in env.consts if x not in outs])
-            res["conflicts"].append({"clauses": core, "witness": wit})
+            found = {"clauses": core, "witness": wit}
+            if any(x["clauses"] == core for x in res["conflicts"]):
+                again += 1                          # the same contradiction for other inputs says nothing new
+            else:
+                res["conflicts"].append(found)
             if advice:
                 off = Z3Env()
                 off.consts = dict(env.consts)
-                res["conflicts"][-1]["ignores"] = sorted({c.req for c in advice if z3.is_false(model.eval(off(_imp(c)), model_completion=True))})
-            real = [zc[c][0] for c in core if c in zc]
+                found["ignores"] = sorted({c.req for c in advice if z3.is_false(model.eval(off(_imp(c)), model_completion=True))})
+            # Another one, for other inputs. What the conditions say about outputs cannot be asked for: outputs are not given.
+            parts = [x for c in k.clauses if c.id in core for x in (c.guard.args if c.guard.op == "and" else [c.guard])]
+            real = [x for x in parts if x != TRUE and not x.vars() & outs]
             if not real:
                 break
-            block.append(z3.Not(z3.And(*real)))
-            r, s = decide(ctx + block)
+            block.append(fact(f"other than {len(block)}", neg(conj(real))))
+            r, model = decide(base + extra + block)
     else:
         verdict = "unknown"
     res["verdict"] = verdict
-    _clause_checks(m, k, env, zc, base, dom_out, res)
+    res["groups"], res["joined"] = steps.settled(), steps.joined
+    res["terms"] = steps.terms()
+    m.remember(res)
+    _clause_checks(m, k, env, zc, base, dom_in + dom_out, res)
     res["seconds"] = round(time.time() - t0, 2)
     return res
 
@@ -795,17 +1235,18 @@ def prove_start(m: Model, ids) -> dict:
     k = Component("start", [n for n in names if p.signals[n].owner not in given], todo)
     env, outs = Z3Env(), {(n, False) for n in k.outs}
     zc = {c.id: (env(c.guard), env(c.then)) for c in todo}
-    known = [env(_imp(c)) for c in [c for c in held + fixed if c.party in given]
+    known = [Fact(c.id, _imp(c), env(_imp(c))) for c in [c for c in held + fixed if c.party in given]
              + m.cone(names, [c for c in m.config if c.strength == "must"])]
     for n in k.outs:
         env.var(n, False, p.signals[n].ty)
     dom = env.domain([x for x in env.consts if x not in outs])
-    r, s = "unknown", _solver(dom + known)
-    if s.check() == z3.sat:                         # facts about the surroundings that exclude each other prove nothing
-        r, s = Steps(env, k, p.signals, zc).decide(dom + known) if outs else ("unsat", _solver([z3.BoolVal(False)]))
-    res = {"verdict": {"unsat": "proved", "sat": "conflict"}.get(r, "unknown"), "contracts": sorted(ids), "smt": s.to_smt2()}
+    r, steps = "unknown", Steps(env, k, p.signals, zc)
+    if _solver(dom + [f.z for f in known]).check() == z3.sat:       # facts about the surroundings that exclude each other prove nothing
+        r, model = steps.decide(known) if outs else ("unsat", None)
+    res = {"verdict": {"unsat": "proved", "sat": "conflict"}.get(r, "unknown"), "contracts": sorted(ids),
+           "proofs": [w.proof for w in steps.last] if r == "unsat" else []}
     if r == "sat":
-        core, wit = _explain(k, env, zc, env.domain(outs), s.model(), [x for x in env.consts if x not in outs])
+        core, wit = _explain(k, env, zc, env.domain(outs), model, [x for x in env.consts if x not in outs])
         res["conflicts"] = [{"clauses": core, "witness": wit}]
     return {**res, "seconds": round(time.time() - t0, 2)}
 
@@ -827,64 +1268,136 @@ def _explain(k, env, zc, dom_out, model, ins):
     return core, {_label(x): v for x, v in sorted(fixed.items()) if x in rel}
 
 
-def _replay(m, k, env, zc, asserts, res, samples=3):
-    """Checks solver-chosen behaviours with the independent concrete evaluator."""
-    s = _solver(asserts + [z3.Implies(g, t) for g, t in zc.values()], 20_000)
-    bad = 0
-    for i in range(samples):
-        c = k.clauses[(i * 7919) % len(k.clauses)]
-        s.push()
-        s.add(zc[c.id][0])
-        if s.check() == z3.sat:
-            model = s.model()
-            look = lambda n, pre: env.value(model, (n, pre))
-            bad += sum(not evaluate(_imp(x), look) for x in k.clauses)
-        s.pop()
-    res["replay"] = {"samples": samples, "mismatches": bad}
-    if bad:
-        res["findings"].append({"level": "error", "code": "translator-mismatch", "clause": k.name,
-                                "msg": "a solver model violates a contract when evaluated directly"})
+class Examples:
+    """Behaviours that show what a component allows, judged by the concrete evaluator and not by a solver.
+
+    One behaviour shows many things at once, and it stays an example as long as it keeps the rules of today. So the
+    examples of the last run answer most questions of the next one without a solver.
+    """
+
+    def __init__(self, m: Model, k: Component, env: Z3Env, base: list[Fact]):
+        self.k, self.env, self.base, self.signals = k, env, base, m.p.signals
+        self.met, self.fine, self.free = set(), set(), set()    # shown to occur; to be violable on its own; to be violable
+        self.rows, self.wrong = [], 0
+        self.judge = compiled([f.e for f in base] + [e for c in k.clauses for e in (c.guard, _imp(c))])
+        self.extra, tries = {}, 8                               # values for signals that the examples do not know yet
+        known, *rows = m.terms.get(self.name) or [[]]
+        for row in rows:
+            row = {(n[:-4], True) if n.endswith("@pre") else (n, False): v for n, v in row.items()}
+            if self.show(row) is None and tries:
+                tries -= 1
+                try:
+                    if self._complete(row, set(known)):
+                        self.show(row)
+                except (ValueError, z3.Z3Exception):            # a signal has another type now
+                    pass
+
+    @property
+    def name(self):
+        return "examples:" + " ".join(self.k.outs)
+
+    def usual(self, n):
+        ty = self.signals[n].ty
+        return False if ty.kind == "bool" else ty.values[0] if ty.kind == "enum" else min(max(0, ty.lo), ty.hi)
+
+    def add(self, model, all_hold=False):
+        """An answer of the solver. If the evaluator disagrees with it, the translation is wrong."""
+        broken = self.show({x: v for x, v in self.env.values(model).items() if v != self.usual(x[0])})
+        self.wrong += broken is None or all_hold and bool(broken)
+
+    def _complete(self, row, known) -> bool:
+        """A new rule may need other than the usual values of the new signals that it speaks about."""
+        new = {x for f in self.base for x in f.names if (f"{x[0]}@pre" if x[1] else x[0]) not in known}
+        about = [f for f in self.base if f.names & new]
+        if not new or not all(x in self.env.consts for f in about for x in f.names):
+            return False
+        pins = [self.env(E("eq", (E("var", x, self.signals[x[0]].ty), E("const", (row.get(x, self.usual(x[0])),), self.signals[x[0]].ty)), BOOL))
+                for x in set().union(*[f.names for f in about]) - new if x[0] in self.signals]
+        s = _solver([f.z for f in about] + pins + self.env.domain(new), 5_000)
+        if s.check() != z3.sat:
+            return False
+        self.extra = {x: v for x, v in self.env.values(s.model()).items() if x in new}
+        return True
+
+    def stored(self) -> list:
+        return [sorted(f"{n}@pre" if pre else n for n, pre in self.env.consts), *self.rows]
+
+    def show(self, vals: dict):
+        """Which contracts does this behaviour break? None: it breaks a rule that it has to obey."""
+        if self.extra:
+            vals = {**self.extra, **vals}
+        try:
+            values = self.judge(lambda n, pre: vals[n, pre] if (n, pre) in vals else self.usual(n))
+        except (TypeError, ZeroDivisionError):                  # a signal has another type now
+            return None
+        at = len(self.base)
+        if not all(values[:at]):
+            return None
+        applies = {c.id for c, x in zip(self.k.clauses, values[at::2]) if x}
+        broken = [c.id for c, x in zip(self.k.clauses, values[at + 1::2]) if not x]
+        new = (set() if broken else applies) - self.met, (set(broken) if len(broken) == 1 else set()) - self.fine, set(broken) - self.free
+        self.met, self.fine, self.free = self.met | new[0], self.fine | new[1], self.free | new[2]
+        if any(new):
+            self.rows.append({f"{n}@pre" if pre else n: v for (n, pre), v in vals.items() if n in self.signals})
+        return broken
 
 
-def _clause_checks(m, k, env, zc, base, dom_out, res):
+def _clause_checks(m, k, env, zc, base, ranges, res):
     def add(level, code, clause, msg):
         res["findings"].append({"level": level, "code": code, "clause": clause, "msg": msg})
-    ctx = base + dom_out
-    s = _solver(ctx, 20_000)
+    ctx = [f.z for f in base] + ranges
     real = [c for c in k.clauses if c.kind not in ("frame", "axiom")]
+    clean = res["verdict"] in ("proved", "conditional")
+    shown, implied = Examples(m, k, env, base), {}
+    s = None
+    # Redundancy: is a contract already implied by the rest of its component? One that is not can be violated on its own.
+    for c in real if len(real) > 1 and clean else ():
+        if c.kind == "raise" or c.id in shown.fine:
+            continue
+        if s is None:
+            s = _solver(ctx, 20_000)
+            on = {x.id: z3.Bool(f"__on:{x.id}") for x in k.clauses}
+            s.add(*[z3.Implies(b, z3.Implies(*zc[i])) for i, b in on.items()])
+        r = s.check(zc[c.id][0], z3.Not(zc[c.id][1]), *[b for i, b in on.items() if i != c.id])
+        if r == z3.sat:
+            shown.add(s.model())
+            shown.fine.add(c.id)
+        elif r == z3.unsat:
+            implied[c.id] = sorted(str(x)[5:].strip("|") for x in s.unsat_core() if str(x).strip("|").startswith("__on:"))
+    # A situation that the other contracts rule out is a hidden contradiction, even though a legal behaviour exists.
+    blocked, s = set(), None
+    for c in real if clean else ():
+        if c.id not in shown.met:
+            s = s or _solver(ctx + [z3.Implies(*x) for x in zc.values()], 20_000)
+            r = s.check(zc[c.id][0])
+            if r == z3.sat:
+                shown.add(s.model(), True)
+                shown.met.add(c.id)
+            elif r == z3.unsat and len(real) > 1:
+                blocked.add(c.id)
+    if clean:
+        res["terms"][shown.name] = shown.stored()
+        res["replay"] = {"samples": len(shown.rows), "mismatches": shown.wrong}
+        if shown.wrong:
+            add("error", "translator-mismatch", k.name, "a solver model violates a contract when evaluated directly")
+    s, dead = None, set()
     for c in real:
         g, t = zc[c.id]
-        r = s.check(g)
+        if c.id in shown.fine | shown.free:
+            continue
+        s = s or _solver(ctx, 20_000)
+        r = z3.sat if c.id in shown.met else s.check(g)
         if r != z3.sat:
             add("error", "vacuous" if r == z3.unsat else "vacuity-unknown", c.id, "the condition can never hold")
-            continue
-        if c.kind == "raise":
-            continue
-        r = s.check(g, z3.Not(t))
-        if r == z3.unsat:
+            dead.add(c.id)
+        elif c.kind != "raise" and s.check(g, z3.Not(t)) == z3.unsat:
             add("error", "tautology", c.id, "the obligation can never be violated, so it requires nothing")
-    # A situation that the other contracts rule out is a hidden contradiction, even though a legal behaviour exists.
-    if len(real) > 1 and res["verdict"] in ("proved", "conditional"):
-        s = _solver(ctx + [z3.Implies(*x) for x in zc.values()], 20_000)
-        dead = {x["clause"] for x in res["findings"]}
-        for c in real:
-            if c.id not in dead and s.check(zc[c.id][0]) == z3.unsat:
-                add("error", "blocked", c.id, "the other contracts never let this condition occur")
-    # Redundancy: is a contract already implied by the rest of its component?
-    if len(real) > 1 and res["verdict"] in ("proved", "conditional"):
-        s = _solver(ctx, 20_000)
-        lits = {}
-        for c in k.clauses:
-            b = z3.Bool(f"__on:{c.id}")
-            lits[c.id] = b
-            s.add(z3.Implies(b, z3.Implies(*zc[c.id])))
-        for c in real:
-            if c.kind == "raise":
-                continue
-            g, t = zc[c.id]
-            if s.check(g, z3.Not(t), *[b for i, b in lits.items() if i != c.id]) == z3.unsat:
-                by = sorted(str(x)[5:].strip("|") for x in s.unsat_core() if str(x).strip("|").startswith("__on:"))
-                add("info", "implied", c.id, "already follows from " + (", ".join(by) or "the domains"))
+            dead.add(c.id)
+    for c in real:
+        if c.id in blocked - dead:
+            add("error", "blocked", c.id, "the other contracts never let this condition occur")
+    for i, by in implied.items():
+        add("info", "implied", i, "already follows from " + (", ".join(by) or "the domains"))
     seen: dict = {}
     for c in real:
         sig = (show(c.guard), show(getattr(c, "code", c.then)))
@@ -916,6 +1429,13 @@ def _fmt(w: dict) -> str:
 def prove_permission(m: Model, c: Clause) -> dict:
     """A permission is honoured when no obligation of its party rules it out everywhere."""
     pool = [x for x in m.p.clauses if x.kind != "may" and x.party in (c.party, *m.first)]
+    if c.party not in m.allowing:                   # one behaviour that obeys everything answers for most of them quickly
+        env = Z3Env()
+        zs = [env(z) for x in m.p.clauses if x.kind == "may" and x.party == c.party for z in (x.guard, x.then)] + [env(_imp(x)) for x in pool]
+        m.allowing[c.party] = env, _solver(env.domain() + zs[-len(pool):] if pool else env.domain(), 5_000)
+    env, s = m.allowing[c.party]
+    if s.check(env(c.guard), env(c.then)) == z3.sat:
+        return {"id": c.id, "verdict": "proved"}
     cone = m.cone(_names(c.guard) | _names(c.then), pool, rounds=3)
     env = Z3Env()
     zs = [env(c.guard), env(c.then)] + [env(_imp(x)) for x in cone]
@@ -934,7 +1454,7 @@ def property_key(m: Model, prop: dict) -> str:
     h = hashlib.sha256(f"{ENGINE}|{p.order[-1]}|{sorted(m.first)}|{prop['id'] in p.aims()}|{show(prop['e'])}\n".encode())
     names = _names(prop["e"])
     for c in sorted(cone, key=lambda c: c.id):
-        names = names | _names(c.guard) | _names(c.then)
+        names |= _of(c)
         h.update(f"{c.id}|{c.req}|{c.party}|{c.kind}|{show(c.guard)}|{show(c.then)}\n".encode())
     for n in sorted(names):
         s = p.signals[n]
@@ -946,6 +1466,7 @@ def prove_property(m: Model, prop: dict, kmax=4) -> dict:
     p, e = m.p, prop["e"]
     cone = property_cone(m, prop)
     has_pre = any(pre for _, pre in e.vars())
+    names, hint = _names(e).union(*[_names(c.guard) | _names(c.then) for c in cone]), m.uses.get(prop["id"], ())
     out = {"id": prop["id"], "spec": prop["spec"], "key": property_key(m, prop), "contracts": len(cone), "solvers": {}}
 
     def step(i):
@@ -953,45 +1474,30 @@ def prove_property(m: Model, prop: dict, kmax=4) -> dict:
 
     def unroll(k, first_free):
         envs = [Z3Env(rename=step(i)) for i in range(k + 1)]
-        asserts = []
-        for i in range(1, k + 1):
-            asserts += [envs[i](_imp(c)) for c in cone]
-        for c in cone:
-            if c.party in m.first:
-                asserts.append(envs[0](_imp(c)))
+        facts = {f"{c.id}#{i}": envs[i](_imp(c)) for i in range(1, k + 1) for c in cone}
+        facts.update((f"{c.id}#0", envs[0](_imp(c))) for c in cone if c.party in m.first)
         if not first_free:
-            for n, s in p.signals.items():
-                if s.init is not None and any(n in _names(c.guard) | _names(c.then) for c in cone) or \
-                        (s.init is not None and n in _names(e)):
-                    v = E("const", (s.init,), s.ty)
-                    asserts.append(envs[0](E("eq", (E("var", (n, False), s.ty), v), BOOL)))
-        return envs, asserts
-
-    def close(envs):
-        return [d for v in envs for d in v.domain()]
+            for n in sorted(names):
+                if (s := p.signals[n]).init is not None:
+                    facts[f"init:{n}"] = envs[0](E("eq", (E("var", (n, False), s.ty), E("const", (s.init,), s.ty)), BOOL))
+        return envs, facts
 
     # Step 0 is what is stored before anything happens. A property about a reaction to inputs starts with the first step.
     lo = 1 if has_pre or m.reacts(e) else 0
     for k in range(1, kmax + 1):
-        envs, a = unroll(k, False)
-        bad = z3.Or(*[z3.Not(envs[i](e)) for i in range(lo, k + 1)])
-        s = _solver(a + [bad] + close(envs))
-        r = str(s.check())
+        envs, facts = unroll(k, False)
+        r, model, base = _refute(envs, [z3.Or(*[z3.Not(envs[i](e)) for i in range(lo, k + 1)])], facts, hint)
         if r != "unsat":
             out["verdict"] = "violated" if r == "sat" else "unknown"
             if r == "sat":
-                out["trace"] = _trace(p, envs, s.model(), e)
+                out["trace"] = _trace(p, envs, model, e)
             return out
-        base = s.to_smt2()
-        envs, a = unroll(k, True)
-        hyp = [envs[i](e) for i in range(lo, k)]
-        goal = z3.Not(envs[k](e))
-        s = _solver(a + hyp + [goal] + close(envs))
-        r = str(s.check())
+        envs, facts = unroll(k, True)
+        r, model, ind = _refute(envs, [envs[i](e) for i in range(lo, k)] + [z3.Not(envs[k](e))], facts, hint)
         if r == "unsat":
-            out.update(verdict="proved", k=k)
+            out.update(verdict="proved", k=k, uses=sorted({*base.used, *ind.used}))
             out["solvers"] = {"z3": "unsat"}
-            rs = {second.check(base), second.check(s.to_smt2())}
+            rs = {base.second(), ind.second()}
             out["solvers"]["cvc5"] = "unsat" if rs == {"unsat"} else "/".join(sorted(rs))
             if "sat" in rs:
                 out["verdict"] = "solver-disagreement"
@@ -1001,7 +1507,7 @@ def prove_property(m: Model, prop: dict, kmax=4) -> dict:
                 out["repeats"] = same
             return out
         if r == "sat":
-            out["induction_gap"] = _trace(p, envs, s.model(), e)
+            out["induction_gap"] = _trace(p, envs, model, e)
     out["verdict"] = "not-inductive"
     return out
 
@@ -1082,6 +1588,14 @@ def workers(jobs=None) -> int:
     return jobs or max(1, (os.cpu_count() or 2) - 1)
 
 
+def _hints(p: Project) -> dict:
+    """What earlier runs found and only saves time."""
+    try:
+        return json.loads(gzip.decompress((p.root / "proof" / HINTS).read_bytes()))
+    except (OSError, EOFError, ValueError):
+        return {}
+
+
 def verify(p: Project, jobs=None, fresh=False, only=None) -> dict:
     global _M
     _M = m = Model(p)
@@ -1089,8 +1603,14 @@ def verify(p: Project, jobs=None, fresh=False, only=None) -> dict:
     old, known = {}, {}
     if ledger.exists():
         prev = json.loads(ledger.read_text(encoding="utf-8"))
-        m.recorded = {c["key"]: c["assumes"] for c in prev.get("components", []) if c.get("assumes")}
-        if prev.get("engine") == ENGINE and not fresh:
+        same = prev.get("engine") == ENGINE and not fresh
+        terms = _hints(p) if same else {}
+        for c in prev.get("components", []):
+            m.remember({**c, "groups": c.get("groups", ()) if same else (), "terms": {}})
+        m.free.saved = terms.pop("free", {})
+        m.terms.update(terms)
+        m.uses = {c["id"]: c.get("uses", ()) for c in prev.get("properties", [])}
+        if same:
             old = {c["key"]: c for c in prev.get("components", []) if c["verdict"] in ("proved", "conditional")}
             known = {c["id"]: c for c in prev.get("properties", []) if c["verdict"] == "proved" and c.get("key")}
     comps: list = [None] * len(m.components)
@@ -1130,10 +1650,12 @@ def verify(p: Project, jobs=None, fresh=False, only=None) -> dict:
             put(_work(j))
     # Each proof found a start for the contracts it relies on. One start must do for all of them together.
     start = prove_start(m, set().union(set(), *[c.get("start", ()) for c in comps]))
-    smt = start.pop("smt")
+    proofs = start.pop("proofs")
     if start["verdict"] == "proved":
-        start["cvc5"] = second.check(smt)
-    return {"engine": ENGINE, "z3": z3.get_version_string(), "cvc5": _cvc5_version(), "components": comps, "start": start,
+        start["cvc5"] = _second(proofs)
+    outs = {n for k in m.components for n in k.outs}
+    terms = {g: t for c in [{"terms": m.terms}, *comps] for g, t in c.get("terms", {}).items() if set(g.rpartition(":")[2].split()) <= outs}
+    return {"terms": {**terms, "free": m.free.saved}, "engine": ENGINE, "z3": z3.get_version_string(), "cvc5": _cvc5_version(), "components": comps, "start": start,
             "permissions": perms, "properties": props, "reused": n_reused, "seconds": round(time.time() - t0, 1)}
 
 
@@ -1184,9 +1706,12 @@ def issues(res: dict) -> list[Issue]:
 def save(p: Project, res: dict):
     d = p.root / "proof"
     d.mkdir(exist_ok=True)
-    clean = {**res, "components": [{k: v for k, v in c.items() if k not in ("cached", "seconds")}
+    clean = {**res, "components": [{k: v for k, v in c.items() if k not in ("cached", "seconds", "terms")}
                                    for c in sorted(res["components"], key=lambda c: c.get("name", ""))]}
-    clean.pop("seconds"), clean.pop("reused")
+    clean.pop("seconds"), clean.pop("reused"), clean.pop("reach", None)
+    if terms := clean.pop("terms", None):           # only saves time; may be deleted
+        (d / ".gitignore").write_text(HINTS + "\n", encoding="utf-8")
+        (d / HINTS).write_bytes(gzip.compress(json.dumps(terms, ensure_ascii=False).encode(), 3))
     if (said := clean.pop("situations", {}).get("recorded")):
         clean["situations"] = said
     clean["start"] = {k: v for k, v in res["start"].items() if k != "seconds"}

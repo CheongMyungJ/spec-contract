@@ -11,8 +11,8 @@ from collections import Counter
 from difflib import SequenceMatcher, unified_diff
 from pathlib import Path
 
-from . import confirm, ears, render, trace, verify
-from .expr import show
+from . import confirm, ears, reach, render, trace, verify
+from .expr import ExprError, show
 from .model import Project
 
 
@@ -61,7 +61,25 @@ def gate(p: Project, a) -> tuple[dict, list, dict, dict]:
     iss += confirm.issues(p, st) + confirm.check_decisions(p)
     if asked:
         iss += ri + ai + confirm.check_goals(p)
+    iss += reached(p, res)
     return res, iss, tr, {**rv, **au}
+
+
+def reached(p: Project, res: dict) -> list:
+    """What the check for contradictions did not cover, kept in `res["reach"]` for the output and the documents."""
+    log = reach.Conflicts(p)
+    log.update(res)
+    weak = log.weakened()
+    res["reach"] = {"unchecked": reach.unchecked(p), "weakened": weak, "log": log}
+    return reach.issues(weak)
+
+
+def note_reach(p: Project, res: dict):
+    r = res["reach"]
+    for x in reach.summary(r["unchecked"], r["weakened"]):
+        print(x)
+    if ids := reach.read_only(p):
+        print(f"compared by reading only, not proved: {len(ids)} requirement(s) of light requests, {', '.join(ids[:20])}{' ...' if len(ids) > 20 else ''}")
 
 
 def situations(p: Project, res: dict, cases=True, jobs=None) -> dict:
@@ -96,8 +114,14 @@ def main(argv=None) -> int:
         s.add_argument("--limit", type=int, default=40)
         s.add_argument("--info", action="store_true")
         s.add_argument("--verify-docs", action="store_true", help="fail if committed documents are out of date")
-    s = sub.add_parser("explain", help="show a requirement, its contracts and everything sharing their outputs")
-    s.add_argument("id")
+    s = sub.add_parser("explain", help="show requirements: sentence, contracts, what is proved together with them, and their signals")
+    s.add_argument("id", nargs="+")
+    s = sub.add_parser("read", help="requirements as sentences only, without contracts: for finding rules that a request contradicts")
+    s.add_argument("ids", nargs="+", help="requirement ids, or spec ids for a whole chapter")
+    s = sub.add_parser("index", help="every requirement as one line: id and title")
+    s.add_argument("specs", nargs="*", help="only these Specs")
+    s = sub.add_parser("when", help="the existing rules that can apply in a situation, those that refuse the command, and what reacts to that")
+    s.add_argument("situation", help="a condition in the contract language, such as \"cmd == 'Write' and Temp > 80\"")
     sub.add_parser("similar", help="signals that may be the same thing")
     s = sub.add_parser("digest", help="print id, digest for review records")
     s.add_argument("ids", nargs="*")
@@ -182,6 +206,20 @@ def main(argv=None) -> int:
         return audit_record(p, Path(a.file), a.by)
     if a.cmd == "explain":
         return explain(p, a.id)
+    if a.cmd == "read":
+        return read(p, a.ids)
+    if a.cmd == "index":
+        for x in p.specs:
+            if x.status != "superseded" and (not a.specs or x.id in a.specs):
+                print(f"## {x.id} {x.title}", *[f"{r.id} {r.get('title', '')}" for r in x.reqs], sep="\n")
+        return 0
+    if a.cmd == "when":
+        try:
+            print(reach.show_when(p, reach.when(p, a.situation)))
+        except ExprError as x:
+            print(x)
+            return 1
+        return 0
     if a.cmd == "lint":
         iss = list(p.issues) + ears.lint(p) + verify.structural(p) + confirm.check_decisions(p)
         report(iss, a.limit, not a.info)
@@ -193,10 +231,12 @@ def main(argv=None) -> int:
         return int(bool(iss))
     if a.cmd == "check":
         res = verify.verify(p, jobs=a.jobs, fresh=a.fresh)
-        iss = list(p.issues) + verify.structural(p) + verify.issues(res) + confirm.issues(p, situations(p, res, cases=False, jobs=a.jobs))
+        iss = list(p.issues) + verify.structural(p) + verify.issues(res) + confirm.issues(p, situations(p, res, cases=False, jobs=a.jobs)) + reached(p, res)
         report(iss, a.limit, not a.info)
         verify.save(p, res)
+        res["reach"]["log"].save()
         note_goals(p, res)
+        note_reach(p, res)
         print(f"{len(res['components'])} components, {res['reused']} reused, {res['seconds']}s")
         return int(any(i.level == "error" for i in iss))
     res, iss, tr, rv = gate(p, a)
@@ -206,6 +246,7 @@ def main(argv=None) -> int:
     docs = render.render(p, res, tr, rv, iss)
     if a.cmd == "build":
         verify.save(p, res)
+        res["reach"]["log"].save()
         out = root / "docs"
         (out / "specs").mkdir(parents=True, exist_ok=True)
         for f in (out / "specs").glob("*.md"):
@@ -226,6 +267,7 @@ def main(argv=None) -> int:
             return 1
     ok, wait = m["errors"] == 0, confirm.pending(p)
     print("PASS" if ok else f"FAIL ({m['errors']} errors)")
+    note_reach(p, res)
     note_goals(p, res)
     if wait:
         print("waiting for a person:", ", ".join(f"{k} {n}" for k, n in wait.items()))
@@ -239,19 +281,46 @@ def note_goals(p: Project, res: dict):
         print(f"goal {g} is proved only by what {', '.join(rs)} already says: ask whether that is all the person wants to achieve")
 
 
-def explain(p: Project, rid: str) -> int:
-    r = p.reqs.get(rid)
-    if not r:
-        print(f"unknown requirement {rid}")
+def read(p: Project, ids: list[str]) -> int:
+    """The sentences, reasons and choices behind them. No contracts and no signals: this is for a reader, not for a proof."""
+    chapters = {x.id: [r.id for r in x.reqs] for x in p.specs if x.status != "superseded"}
+    if unknown := [i for i in ids if i not in p.reqs and i not in chapters]:
+        print(f"unknown requirement or spec {', '.join(unknown)}")
         return 1
-    print(ears.sentence(r.raw), "\n")
+    for rid in dict.fromkeys(r for i in ids for r in chapters.get(i, [i])):
+        r = p.reqs[rid]
+        print(f"{rid} {r.get('title', '')} [{r.get('priority')}]\n  {ears.sentence(r.raw)}")
+        for k, name in (("why", "근거"), ("derived", "스스로 정한 것")):
+            if r.get(k):
+                print(f"  {name}: {r.get(k)}")
+    return 0
+
+
+def explain(p: Project, ids: list[str]) -> int:
+    """What the rules say, which others speak about the same outputs, and the meaning of every signal they use."""
+    if unknown := [i for i in ids if i not in p.reqs]:
+        print(f"unknown requirement {', '.join(unknown)}")
+        return 1
     m = verify.Model(p)
-    for c in r.clauses:
-        print(f"{c.id}: {show(c.guard)}  =>  {show(getattr(c, 'code', c.then))}")
-        for k in m.components:
-            if any(x.id == c.id for x in k.clauses):
-                near = [x.id for x in k.clauses if x.req != rid]
-                print(f"   shares outputs {k.outs[:8]} with {len(near)} other clauses: {', '.join(near[:20])}")
+    of = {c.id: k for k in m.components for c in k.clauses}
+    for rid in ids:
+        r = p.reqs[rid]
+        print(f"{rid} {r.get('title', '')}\n  {ears.sentence(r.raw)}")
+        if not r.clauses:
+            print("  (only a sentence: the solver does not know this rule)")
+        for i, c in enumerate(r.get("contracts") or [], 1):
+            say = c.get("then", c.get("may") and f"may {c['may']}") or f"{c.get('on', p.arbiter)} == {c.get('raises')!r}"
+            print(f"  {rid}/C{i}: {c.get('when', True)}  =>  {say}")
+        for c in r.clauses:
+            if (k := of.get(c.id)) and (near := [x.id for x in k.clauses if x.req != rid and not x.id.startswith("~")]):
+                print(f"  {c.id} is proved together with {len(near)} other contracts: {', '.join(near[:8])}{' ...' if len(near) > 8 else ''}")
+        print()
+    words = pack(p, ids).split("\n\nDEFINITIONS\n", 1)[1].split("\n\nWHEN NO CONTRACT")[0]
+    if len(values := words.split("\n\nVALUES\n")) == 2:     # a type with a hundred values would bury the rules
+        kinds, _, sigs = values[1].partition("\n\nSIGNALS\n")
+        small = [k for k in re.split(r"\n(?=  \S)", kinds) if k.count("\n") <= 12]
+        words = values[0] + ("\n\nVALUES\n" + "\n".join(small) if small else "") + "\n\nSIGNALS\n" + sigs
+    print("DEFINITIONS\n" + words)
     return 0
 
 
@@ -343,7 +412,6 @@ def show_situations(p: Project, a) -> int:
         idle = {i: {**x, "status": confirm.KEPT} for i, x in old.items() if a.waiting and x.get("status") == confirm.OPEN}
         store_situations(p, {**idle, **{i: {"given": x.given, "expect": x.expect, **({"open": x.open} if x.open else {}), "status": confirm.KEPT} for i, x in zip(names, chosen)}}, lost)
         print(f"kept {len(chosen)} new situations" + (f" and {len(idle)} that waited for an answer" if a.waiting else "") + f"; no person has seen them. {len(lost)} recorded earlier had another outcome and were dropped", file=sys.stderr)
-        return 0
     for i, x in zip(names, chosen):
         print(f"{i}:")
         for note in x.notes:
@@ -366,6 +434,12 @@ def ask(p: Project, spot: int, limit: int = 10) -> str:
         if rows := list(rows):
             more = max(len(rows) - limit, 0)                        # what was added last is what the person asked for last
             out.extend([f"## {title} ({len(rows)})", *([f"- … 먼저 적은 {more}개 더 있음 (`--limit {len(rows)}`이면 모두 나옴)"] if more else []), *rows[more:], ""])
+    log = reach.Conflicts(p)
+    part("모순이 사라진 까닭: 계약이 요구하는 것이 줄었습니다", (f"- {r['id']} {' + '.join(r['clauses'])}\n  - 부딪치던 상황: {r['when']}\n" + "\n".join(
+        f"  - {i}: `{' → '.join(r['said'][i])}` 였는데 지금은 " + (f"`{' → '.join(r['now'][i])}`" if r["now"][i] else "없음") for i in r["weaker"]) for r in log.weakened()))
+    gaps = reach.unchecked(p)
+    part("기존 규칙과 모순되는지 도구가 검사하지 못한 요구사항", [f"- {i} {p.reqs[i].get('title', '')} ({why})" for k, why in
+         (("sentence", "계약 없이 문장만 있음"), ("apart", "기존 규칙과 같은 출력을 말하지 않음")) for i in gaps[k]])
     part("꼭 결정할 것", (f"- {d['id']} {d['topic']}\n  - 질문: {d['question']}\n  - 지금 정한 것: {d['choice']}" for d in by[1]))
     part("이렇게 정했습니다. 다르면 알려 주세요", map(line, by[2]))
     if by[3] and spot > 0:
