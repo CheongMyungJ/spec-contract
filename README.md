@@ -37,7 +37,7 @@ scripts/specc -C examples/fan build             # 전체 검사와 문서 생성
 scripts/specc -C examples/fan gate --fresh      # CI용: 저장된 결과 없이 모두 다시 증명
 scripts/specc -C examples/fan index             # 요구사항마다 한 줄로 전체 훑어보기
 scripts/specc -C examples/fan read FAN-001        # 문장과 근거만 읽기
-scripts/specc -C examples/fan when "not SensorOk"  # 어떤 상황에서 적용될 수 있는 기존 규칙
+scripts/specc -C examples/fan when "not SensorOk"  # 그 상황이나 명령을 거절하거나 적용될 수 있는 기존 규칙
 scripts/specc -C examples/fan explain FAN-001 FAN-002  # 문장, 계약, 쓰는 신호의 뜻
 scripts/specc -C examples/fan situations --all  # 사람에게 보여 줄 상황 고르기
 scripts/specc -C examples/fan ask               # 지금 사람이 정하거나 볼 것

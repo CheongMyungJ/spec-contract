@@ -5,7 +5,9 @@ speaks about outputs of its own, passes whatever the existing rules say. That ha
 """
 from __future__ import annotations
 
+import difflib
 import json
+import re
 from collections import defaultdict
 
 import z3
@@ -27,6 +29,30 @@ def _literals(e: E, out: dict):
     for a in e.args:
         if isinstance(a, E):
             _literals(a, out)
+
+
+def situation(p: Project, text: str) -> str:
+    """An expression as it is. `SetFeatures` or `SetFeatures+AsyncEventCfg` name values: the signals that take them are looked up."""
+    words = [w.strip() for w in text.split("+")]
+    if not all(re.fullmatch(r"[A-Za-z][\w.]*", w) for w in words) or any(w in p.signals or w in p.defs for w in words):
+        return text
+    has = defaultdict(list)
+    for s in p.signals.values():
+        if s.ty.kind == "enum" and s.owner != p.order[-1]:
+            for v in s.ty.values:
+                has[str(v)].append(s)
+    out = []
+    for w in words:
+        if w not in has:
+            near = [v for v in has if w.lower() in v.lower()][:5] or difflib.get_close_matches(w, has, 5, .5)
+            raise ExprError(f"no input takes the value `{w}`" + (f"; did you mean {', '.join(near)}?" if near else ""))
+        mine = [s for s in has[w] if s.action] or has[w]
+        family = {s.name.split(".")[0] for x in words for s in has.get(x, []) if s.action}
+        mine = [s for s in mine if s.name.split(".")[0] in family] or mine      # `SetFeatures+VWC`: the field of that command
+        if len(mine) > 1:
+            raise ExprError(f"`{w}` is a value of several signals, write one out: " + ", ".join(f"{s.name} == '{w}'" for s in mine[:6]))
+        out.append(f"{mine[0].name} == '{w}'")
+    return " and ".join(out)
 
 
 def when(p: Project, situation: str) -> dict:
@@ -65,12 +91,13 @@ def when(p: Project, situation: str) -> dict:
     return {"refuse": dict(refuse), "apply": [r for r in apply if r not in refused], "react": {k: v for k, v in react.items() if v}}
 
 
-def show_when(p: Project, found: dict) -> str:
-    out, told = [], set()
+def show_when(p: Project, found: dict, everything=True, told: set | None = None) -> str:
+    """`told` holds the rules listed for an earlier situation: their titles are not printed twice."""
+    out, told = [], set() if told is None else told
 
     def rows(ids):
         for i in ids:
-            out.append(f"  {i} {p.reqs[i].get('title', '')}")
+            out.append(f"  {i} {p.reqs[i].get('title', '')}" if i not in told else f"  {i}")
             told.add(i)
     for code, ids in found["refuse"].items():
         out.append(f"can end with {code}:")
@@ -79,8 +106,11 @@ def show_when(p: Project, found: dict) -> str:
         out.append(f"reacts to {code}:")
         rows(ids)
     if rest := [i for i in found["apply"] if i not in told]:
-        out.append("can apply:")
-        rows(rest)
+        if everything or not out:
+            out.append("can apply:")
+            rows(rest)
+        else:
+            out.append(f"{len(rest)} more rules can apply without refusing: `--all` lists them")
     return "\n".join(out) or "no existing rule speaks about these signals"
 
 
