@@ -217,7 +217,7 @@ class Board:
         p, asked = self.p, requests(self.p)
         self.recorded = p.situations()
         self.reqs = [r for r in p.reqs.values() if r.clauses and set(_src(r.raw)) & asked]
-        self.facts, self.bad, self._sure = {}, {}, {}
+        self.facts, self.bad, self._sure, self._pins = {}, {}, {}, {}
         for i, x in self.recorded.items():
             try:
                 self.facts[i] = self._read(x)
@@ -413,17 +413,22 @@ class Board:
     # -- choosing examples --------------------------------------------------------
     def choose(self, cases: list[Case], jobs=1) -> list[Situation]:
         """Few examples that together show every case."""
-        self._cases, groups, rest = cases, [], list(range(len(cases)))
-        inputs = [{x for x in c.names if x[1] or not self._output(c, x[0])} for c in cases]
+        self._cases = cases
+        with Crew(self, jobs, len(cases)) as crew:
+            found = [(g, crew.ask("_example", g)) for g in self._groups(cases)]      # worked out while the next groups are looked for
+            return [Situation(given, expect, [cases[n] for n in g], *more) for g, answer in found for given, expect, *more in [answer()]]
+
+    def _groups(self, cases):
+        """Cases that one example can show together."""
+        rest, inputs = list(range(len(cases))), [{x for x in c.names if x[1] or not self._output(c, x[0])} for c in cases]
         while rest:
             first, *rest = rest
-            groups.append([first])
+            group = [first]
             if cases[first].kind == "do":
-                groups[-1] += self._along(first, [n for n in rest if cases[n].kind == "do" and inputs[n] & inputs[first]])
-                gone = set(groups[-1])
+                group += self._along(first, [n for n in rest if cases[n].kind == "do" and inputs[n] & inputs[first]])
+                gone = set(group)
                 rest = [n for n in rest if n not in gone]
-        with Crew(self, jobs, len(groups)) as crew:
-            return [Situation(given, expect, [cases[n] for n in g], *more) for g, (given, expect, *more) in zip(groups, crew.map("_example", groups, 1))]
+            yield group
 
     def _along(self, first: int, rest: list[int]) -> list[int]:
         """The cases that one example can show together with the first: each one that still fits, in this order."""
@@ -460,9 +465,14 @@ class Board:
             found, block = (k, shows), block[:k]        # is there an earlier one?
         return found
 
+    def _values(self, model) -> dict:
+        named = self.env.values(model)
+        return {k: named[k] if k in named else self.env.value(model, k) for k in self.env.consts}
+
     def _true(self, model):
         """Which cases does this one example show?"""
-        bits = self._bits([tuple(self.env.value(model, k) for k in self.keys)])
+        vals = self._values(model)
+        bits = self._bits([tuple(vals[k] for k in self.keys)])
         return lambda n: bits(self._cases[n].e)
 
     def _example(self, group: list[int]) -> tuple:
@@ -480,7 +490,7 @@ class Board:
                 model = s.model()
             s.add(soft)
         s.pop()
-        x = self._describe(shown, {k: self.env.value(model, k) for k in self.env.consts})
+        x = self._describe(shown, self._values(model))
         return x.given, x.expect, x.by, x.open, x.notes
 
     def _output(self, case: Case, name: str) -> bool:
@@ -504,15 +514,22 @@ class Board:
         c, ty = self.env.consts[k]
         return c == (z3.BoolVal(v) if ty.kind == "bool" else ty.values.index(v) if ty.kind == "enum" else v)
 
+    def _pin(self, k, v) -> tuple:
+        """A switch for "this signal has this value"."""
+        if (k, v) not in self._pins:
+            b = z3.Bool(f"__is:{_label(k)}={v}")
+            self._pins[k, v] = b, z3.Implies(b, self._is(k, v))
+        return self._pins[k, v]
+
     def _describe(self, shown: list[Case], vals: dict) -> Situation:
         kind, names = shown[0].kind, set().union(*[c.names for c in shown])
         order = {n: i for i, n in enumerate(self.p.signals)}
         tidy = lambda ks: {_label(k): vals[k] for k in sorted(ks, key=lambda k: (k[1], order[k[0]]))}
         look = lambda n, pre: vals[n, pre]
         notes = list(dict.fromkeys(x for c in shown for x in c.notes(look)))
-        s, on = self.s if kind == "do" else self._bare(), {k: z3.Bool(f"__is:{_label(k)}") for k in vals}
+        s, on = self.s if kind == "do" else self._bare(), {k: self._pin(k, v)[0] for k, v in vals.items()}
         s.push()
-        s.add(*[z3.Implies(b, self._is(k, vals[k])) for k, b in on.items()])
+        s.add(*[self._pin(k, v)[1] for k, v in vals.items()])
         if kind != "do":
             given = self._needed(s, [z3.Not(shown[0].z)], [k for k in vals if k in names], on) or names
             s.pop()
@@ -527,9 +544,9 @@ class Board:
         fixed += [k for k in outs - forced if k in told]    # the case itself depends on a value that is up to the implementation
         goal = z3.Or(*[z3.Not(self._is(k, vals[k])) for k in sorted(forced)], *[z3.Not(c.z) for c in shown])
         seen = [k for k in fixed if k[1] or self.p.signals[k[0]].owner not in {c.party for c in shown[0].clauses}]
-        given = self._needed(s, [goal], fixed, on) or fixed
+        given = self._needed(s, [goal], fixed, on, vals) or fixed
         if any(k not in seen for k in given):           # "the fan is off" is a riddle where "it is 60 degrees" would do
-            plain = self._needed(s, [goal], seen, on)
+            plain = self._needed(s, [goal], seen, on, vals)
             given = plain if plain and len(plain) <= len(given) + 3 else given
         s.pop()
         by = {}
@@ -539,8 +556,18 @@ class Board:
             by[k[0]] = ", ".join(dict.fromkeys(reqs)) or {"hold": "keeps its previous value", "default": "its default"}.get(self.p.signals[k[0]].cover, "")
         return Situation(tidy(given), tidy(forced), shown, by, sorted(n for n, _ in outs - forced if (n, False) not in told), notes)
 
-    def _needed(self, s, goal, fixed, on) -> list | None:
-        """The facts that matter: without any one of them the answer would no longer follow. None: it does not follow at all."""
+    def _needed(self, s, goal, fixed, on, vals=None) -> list | None:
+        """The facts that matter: without any one of them the answer would no longer follow. None: it does not follow at all.
+
+        With `vals`, first the rules that it follows from are picked out, so that the many questions after that are small.
+        """
+        if vals is not None:
+            pins = [self._pin(k, vals[k])[1] for k in fixed]
+            rules, core = self._premises(goal + pins, [on[k] for k in fixed])
+            if rules is None:
+                return None
+            fixed = [k for k in fixed if on[k].get_id() in core]
+            s = _solver(rules + goal + [self._pin(k, vals[k])[1] for k in fixed])
         if s.check(*goal, *[on[k] for k in fixed]) != z3.unsat:
             return None
         core = {b.get_id() for b in s.unsat_core()}
@@ -606,6 +633,15 @@ class Board:
 
         What is impossible under fewer premises is impossible under all of them.
         """
+        used, _ = self._premises(claim)
+        if used is not None:
+            v = second.check(_solver(used + claim).to_smt2())
+            if v != "unknown":
+                return v
+        return second.check(s.to_smt2())
+
+    def _premises(self, claim: list, marks=()) -> tuple[list | None, set]:
+        """The rules that exclude this claim, and which of the assumptions `marks` it takes. None: they do not exclude it."""
         if not hasattr(self, "_t"):
             always, later, first = self._past
             t, n = _solver([]), iter(range(1 << 30))
@@ -623,15 +659,13 @@ class Board:
         t, fixed, later, first = self._t
         t.push()
         t.add(*claim)
-        r = t.check()
-        core = {b.get_id() for b in t.unsat_core()} if r == z3.unsat else ()
+        r = t.check(*marks)
+        core = {b.get_id() for b in t.unsat_core()} if r == z3.unsat else set()
         t.pop()
-        if r == z3.unsat:
-            used = lambda xs: [z for b, z in xs if b.get_id() in core]
-            v = second.check(_solver(used(fixed) + ([z3.Or(_all(used(later)), _all(used(first)))] if first else []) + claim).to_smt2())
-            if v != "unknown":
-                return v
-        return second.check(s.to_smt2())
+        if r != z3.unsat:
+            return None, core
+        used = lambda xs: [z for b, z in xs if b.get_id() in core]
+        return used(fixed) + ([z3.Or(_all(used(later)), _all(used(first)))] if first else []), core
 
     def unseen(self, cases: list[Case], ids, jobs=1) -> list[Case]:
         """The cases that no recorded situation shows. A situation shows a case that holds in every example of it."""
@@ -704,6 +738,12 @@ class Crew:
         _BOARD = None
         if self.pool:
             self.pool.terminate()
+
+    def ask(self, name: str, item):
+        """A question to answer in the background; the answer comes from the function that is returned."""
+        if not self.pool:
+            return lambda: getattr(self.b, name)(item)
+        return self.pool.apply_async(_work, ((name, item),)).get
 
     def map(self, name: str, items, chunk: int) -> list:
         if not self.pool:

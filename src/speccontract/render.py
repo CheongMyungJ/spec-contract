@@ -5,7 +5,7 @@ import csv
 import io
 from collections import Counter, defaultdict
 
-from . import confirm, ears
+from . import confirm, ears, reach
 from .expr import TRUE, show
 from .model import Project
 from .trace import REASONS
@@ -140,7 +140,7 @@ def _goals(p, res) -> list[str]:
 
 def _index(p, live, res, tr, rv, issues) -> str:
     errs = sum(i.level == "error" for i in issues)
-    wait = confirm.pending(p)
+    wait = {**confirm.pending(p), **({"모순 검사를 못 한 요구사항": n} if (n := sum(map(len, reach.of(p, res)[0].values()))) else {})}
     o = [HEAD + f"# {p.cfg.get('title', p.cfg.get('id', ''))}\n", str(p.cfg.get("purpose", "")).strip() + "\n",
          f"**판정: {'합격' if errs == 0 else f'불합격 (오류 {errs}건)'}**{' · 사람 확인 필요: ' + ', '.join(f'{k} {n}건' for k, n in wait.items()) if wait else ''} · [검증 보고서](verification.md) · [신호 사전](dictionary.md) · [추적표](traceability.csv)\n",
          "| Spec | 제목 | 요구사항 | 계약 있음 | 상태 |\n|---|---|---:|---:|---|"]
@@ -269,6 +269,13 @@ def _verification(p, res, tr, rv, issues, st) -> str:
     if by:
         o.append("## 남은 오류\n\n| 종류 | 건수 |\n|---|---:|")
         o += [f"| {k} | {v} |" for k, v in by.most_common()] + [""]
+    gaps, weak = reach.of(p, res)
+    if rows := [(i, "계약 없이 문장만 있음") for i in gaps["sentence"]] + [(i, "기존 규칙과 같은 출력을 말하지 않음") for i in gaps["apart"]]:
+        o.append("## 기존 규칙과 모순되는지 검사하지 못한 요구사항\n\n`합격`이어도 아래 요구사항은 기존 규칙과 부딪칠 수 있습니다. 관련 규칙을 사람이 확인해야 합니다.\n\n| ID | 제목 | 까닭 |\n|---|---|---|")
+        o += [f"| {i} | {_cell(p.reqs[i].get('title'))} | {why} |" for i, why in rows] + [""]
+    if weak:
+        o.append("## 요구를 줄여서 사라진 모순\n\n솔버가 모순을 보고한 뒤 계약이 요구하는 것이 줄었습니다. 뜻이 바뀐 것이므로 사람이 확인해야 합니다.\n\n| ID | 부딪친 계약 | 상황 | 요구가 줄어든 계약 |\n|---|---|---|---|")
+        o += [f"| {r['id']} | {', '.join(r['clauses'])} | {_cell(r['when'])} | {', '.join(r['weaker'])} |" for r in weak] + [""]
     dec = p.decisions()
     if dec:
         o.append("## 해석 결정\n\n원문이 모호하거나 서로 부딪쳐 해석을 고른 항목입니다. `확인 필요`는 사람이 승인해야 합니다."

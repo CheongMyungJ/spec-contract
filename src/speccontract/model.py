@@ -47,7 +47,7 @@ class Signal:
     action: bool = False            # chosen freely by its owner: obligations are proved for every legal choice
 
 
-@dataclass
+@dataclass(eq=False)
 class Clause:
     """One conjunct of one contract: in every step, guard => then."""
     id: str
@@ -98,7 +98,7 @@ FIELDS = {k: set(v.split()) for k, v in {
     "type": "values desc ref", "spec": "spec title status purpose requirements properties supersedes",
     "requirement": "id title type priority src derived where while when if actor shall why verify contracts noncontract needs status rationale",
     "contract": "when then raises may on invariant", "verify": "method criteria", "property": "id text expr why",
-    "decision": "id topic question choice status affects by date level why note", "source": "section page note", "exclusion": "reason of note",
+    "decision": "id topic question choice status affects settles by date level why note", "source": "section page note", "exclusion": "reason of note",
     "request": "text date by", "goal": "id text src proved_by noproof status by date note",
     "situation": "text given expect open status by date note"}.items()}
 

@@ -437,6 +437,37 @@ def evaluate(e: E, env: Callable[[str, bool], object]):
             "sub": lambda: a - b, "mul": lambda: a * b, "mod": lambda: a % b, "div": lambda: a // b}[op]()
 
 
+def compiled(es: list[E]):
+    """`evaluate` for many formulas and many situations: a function from a lookup to the list of their values."""
+    names, lines, at = {}, [], {}
+
+    def go(e):
+        if id(e) in at:
+            return at[id(e)]
+        op, a = e.op, None
+        if op == "const":
+            out = repr(e.args[0])
+        elif op == "var":
+            out = names.setdefault(tuple(e.args), f"v{len(names)}")
+        else:
+            a = [go(x) for x in e.args]
+            if op == "cast":
+                out = a[0]
+            else:
+                out = f"t{len(lines)}"
+                lines.append(f"  {out} = " + (
+                    f" {op} ".join(a) if op in ("and", "or") else f"not {a[0]}" if op == "not" else " + ".join(f"bool({x})" for x in a) if op == "count" else
+                    f"{a[1]} if {a[0]} else {a[2]}" if op == "ite" else f"2 ** {a[0]}" if op == "pow2" else
+                    f"{a[0]} {dict(eq='==', lt='<', le='<=', add='+', sub='-', mul='*', mod='%', div='//')[op]} {a[1]}"))
+        at[id(e)] = out
+        return out
+    result = [go(e) for e in es]
+    head = [f"  {v} = look({n!r}, {pre!r})" for (n, pre), v in names.items()]
+    scope: dict = {}
+    exec("\n".join(["def run(look):", *head, *lines, f"  return [{', '.join(result)}]"]), scope)     # only operators, names and constants made above
+    return scope["run"]
+
+
 # -- Z3 translation -------------------------------------------------------
 class Z3Env:
     """Maps signals to Z3 constants. Enumerations are encoded as bounded ints."""
@@ -445,6 +476,7 @@ class Z3Env:
         self.rename = rename or (lambda n, p: f"{n}{'@pre' if p else ''}{tag}")
         self.consts: dict[tuple[str, bool], tuple[object, Ty]] = {}
         self._memo: dict[E, object] = {}
+        self._decls: dict = {}
 
     def var(self, name: str, is_pre: bool, ty: Ty):
         key = (name, is_pre)
@@ -515,6 +547,19 @@ class Z3Env:
     @staticmethod
     def _lin(op, x, y):
         return x * y if op == "mul" else x % y if op == "mod" else x / y
+
+    def values(self, model) -> dict:
+        """All values that the model names. Goes past the comfortable interface of Z3, which takes most of the time."""
+        core, ctx, out = z3.z3core, model.ctx.ref(), {}
+        for key, (c, ty) in self.consts.items():
+            if key not in self._decls:
+                self._decls[key] = c.decl()
+            v = core.Z3_model_get_const_interp(ctx, model.model, self._decls[key].ast)
+            if v:
+                out[key] = core.Z3_get_bool_value(ctx, v) == 1 if ty.kind == "bool" else int(core.Z3_get_numeral_string(ctx, v))
+                if ty.kind == "enum":
+                    out[key] = ty.values[out[key]] if 0 <= out[key] < len(ty.values) else ty.values[0]
+        return out
 
     def value(self, model, key):
         c, ty = self.consts[key]

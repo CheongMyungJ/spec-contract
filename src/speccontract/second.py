@@ -11,7 +11,7 @@ import select
 import subprocess
 import sys
 
-PLANS = ((1.0, {}), (3.0, {"cond-var-split-quant": "agg"}), (10.0, {"decision": "internal"}), (10.0, {}),
+PLANS = ((1.0, {}), (3.0, {"cond-var-split-quant": "agg"}), (15.0, {"decision": "internal"}), (10.0, {}),
          (45.0, {"decision": "internal", "simplification": "none"}),       # from here on only a few queries, or a busy computer
          (60.0, {"decision": "internal", "arith-rewrite-equalities": "true"}),
          (300.0, {"decision": "internal"}))                                  # the slowest known query needs 40 s when nothing else runs
@@ -20,6 +20,8 @@ _helper = None
 
 def check(smt2: str) -> str:
     for seconds, options in PLANS:
+        if "cond-var-split-quant" in options and "(forall" not in smt2:
+            continue
         r = _ask(smt2, options, seconds)
         if r != "unknown":
             return r

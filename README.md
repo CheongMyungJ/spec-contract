@@ -29,7 +29,9 @@ Claude Code에서 설치합니다. 비공개 저장소이므로 GitHub 로그인
 scripts/specc -C examples/fan check             # 바뀐 부분만 증명
 scripts/specc -C examples/fan build             # 전체 검사와 문서 생성
 scripts/specc -C examples/fan gate --fresh      # CI용: 저장된 결과 없이 모두 다시 증명
-scripts/specc -C examples/fan explain FAN-001   # 같은 출력을 다루는 계약 보기
+scripts/specc -C examples/fan index             # 요구사항마다 한 줄로 전체 훑어보기
+scripts/specc -C examples/fan when "not SensorOk"  # 어떤 상황에서 적용될 수 있는 기존 규칙
+scripts/specc -C examples/fan explain FAN-001 FAN-002  # 문장, 계약, 쓰는 신호의 뜻
 scripts/specc -C examples/fan situations --all  # 사람에게 보여 줄 상황 고르기
 scripts/specc -C examples/fan ask               # 지금 사람이 정하거나 볼 것
 ```
@@ -45,6 +47,7 @@ scripts/specc -C examples/fan ask               # 지금 사람이 정하거나 
 | 주체와 순서 | 자기가 제어하지 못하는 값이나 아직 모르는 값에 의무를 지지 않는가 |
 | 시작 | 계약을 이미 지키는 첫 상태가 있는가. 초깃값(`init`)을 적은 신호는 그 값으로, 적지 않은 신호는 제품을 만드는 쪽이 고를 수 있는 값으로 본다 |
 | 조건부 증명 | 다른 주체의 의무에 기대어야만 성립한다면 어떤 의무인가 |
+| 검사의 범위 | 모순 검사를 받지 않은 요구사항(문장만 있거나, 기존 규칙과 같은 출력을 말하지 않음)이 어느 것인가. 솔버가 모순을 보고한 뒤 계약의 요구를 줄여서 없앤 것이 있는가. 있으면 `PASS` 옆과 보고서에 적는다 |
 | 성질 | 여러 단계를 거쳐도 핵심 의도가 깨지지 않는가 (귀납법) |
 | 목적 | 요청마다 목적이 있고, 목적에 연결한 성질이 증명되며, 그 성질이 헛된 말이 아닌가 |
 | 기록한 상황 | 기록한 상황에서 계약이 지금도 같은 결과를 내는가. 요청문에서 나온 요구사항의 모든 조건이 경계 안팎에서 기록되었는가. 사람이 답한 것과 아무도 보지 않고 보관한 것을 구별해 적는다 |
