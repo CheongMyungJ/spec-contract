@@ -4,6 +4,8 @@
 
 예시와 수치는 [전기차 충전기 실험](https://github.com/CheongMyungJ/spec-contract/blob/experiments/ev-charger/REPORT.md)에서 가져왔습니다. 플러그인으로 요청 10개를 처리하는 과정을 네 번(C1~C4) 실행한 실험입니다. **이 실험에서는 사람(요청자) 역할도 AI가 맡았습니다.** 그래서 실험에서 가져온 예시와 수치에서 "요청자"는 AI입니다.
 
+> **지금은 선택 단계입니다.** 플러그인의 기본 동작은 관련 규칙을 찾아 읽고 묻는 것이며, 목적부터 문서 생성까지의 아래 과정은 요청 전체를 정제하기로 했을 때만 거칩니다. 꼭 지켜야 할 규칙만 골라 ③, ④, ⑤의 역번역만 할 수도 있습니다. 기본 흐름은 [SKILL.md](../skills/spec/SKILL.md)에 있습니다.
+>
 > **쓰기 전에 알아둘 점:** 이 실험에서 플러그인은 Claude에게 "질문하고 문서로 정리하라"고만 시킨 방식보다 의도와 다른 구현을 줄인다는 근거를 보이지 못했습니다. 비용은 4.8배, 시간은 6.1배가 들었습니다. 이 문서는 플러그인이 어떻게 동작하는지 설명하며, 쓸 만한지 판단하려면 실험 보고서의 요약을 먼저 보세요.
 
 **핵심은 역할을 나누는 것입니다.** 무엇을 원하는지는 사람이 정하고, 글과 식은 Claude가 쓰고, 규칙끼리 모순이 없는지는 솔버가 증명합니다.
@@ -214,7 +216,8 @@ CHG-001은 요청을 받으라고 하고 CHG-046은 지우라고 하므로 둘 �
 
 ## 더 자세히
 
-- [SKILL.md](../skills/spec/SKILL.md): Claude가 따르는 전체 지침
+- [SKILL.md](../skills/spec/SKILL.md): Claude가 따르는 기본 지침
+- [proof.md](../skills/spec/references/proof.md): 계약과 증명 절차
 - [파일 형식과 계약 언어](../skills/spec/references/format.md)
 - [검증 엔진](../src/speccontract/verify.py), [시나리오를 고르는 코드](../src/speccontract/confirm.py)
 - [독립 검토자의 지침](../agents)

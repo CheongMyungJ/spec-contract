@@ -78,6 +78,8 @@ def note_reach(p: Project, res: dict):
     r = res["reach"]
     for x in reach.summary(r["unchecked"], r["weakened"]):
         print(x)
+    if ids := reach.read_only(p):
+        print(f"compared by reading only, not proved: {len(ids)} requirement(s) of light requests, {', '.join(ids[:20])}{' ...' if len(ids) > 20 else ''}")
 
 
 def situations(p: Project, res: dict, cases=True, jobs=None) -> dict:
@@ -114,6 +116,8 @@ def main(argv=None) -> int:
         s.add_argument("--verify-docs", action="store_true", help="fail if committed documents are out of date")
     s = sub.add_parser("explain", help="show requirements: sentence, contracts, what is proved together with them, and their signals")
     s.add_argument("id", nargs="+")
+    s = sub.add_parser("read", help="requirements as sentences only, without contracts: for finding rules that a request contradicts")
+    s.add_argument("ids", nargs="+", help="requirement ids, or spec ids for a whole chapter")
     s = sub.add_parser("index", help="every requirement as one line: id and title")
     s.add_argument("specs", nargs="*", help="only these Specs")
     s = sub.add_parser("when", help="the existing rules that can apply in a situation, those that refuse the command, and what reacts to that")
@@ -202,6 +206,8 @@ def main(argv=None) -> int:
         return audit_record(p, Path(a.file), a.by)
     if a.cmd == "explain":
         return explain(p, a.id)
+    if a.cmd == "read":
+        return read(p, a.ids)
     if a.cmd == "index":
         for x in p.specs:
             if x.status != "superseded" and (not a.specs or x.id in a.specs):
@@ -273,6 +279,21 @@ def main(argv=None) -> int:
 def note_goals(p: Project, res: dict):
     for g, rs in confirm.repeated(p, res).items():
         print(f"goal {g} is proved only by what {', '.join(rs)} already says: ask whether that is all the person wants to achieve")
+
+
+def read(p: Project, ids: list[str]) -> int:
+    """The sentences, reasons and choices behind them. No contracts and no signals: this is for a reader, not for a proof."""
+    chapters = {x.id: [r.id for r in x.reqs] for x in p.specs if x.status != "superseded"}
+    if unknown := [i for i in ids if i not in p.reqs and i not in chapters]:
+        print(f"unknown requirement or spec {', '.join(unknown)}")
+        return 1
+    for rid in dict.fromkeys(r for i in ids for r in chapters.get(i, [i])):
+        r = p.reqs[rid]
+        print(f"{rid} {r.get('title', '')} [{r.get('priority')}]\n  {ears.sentence(r.raw)}")
+        for k, name in (("why", "근거"), ("derived", "스스로 정한 것")):
+            if r.get(k):
+                print(f"  {name}: {r.get(k)}")
+    return 0
 
 
 def explain(p: Project, ids: list[str]) -> int:

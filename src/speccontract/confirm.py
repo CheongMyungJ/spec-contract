@@ -103,7 +103,7 @@ def check_goals(p: Project) -> list[Issue]:
         if not g.get("proved_by") and not g.get("noproof"):
             out.append(Issue("error", "goal-unproved", i, "name the properties that prove it in `proved_by`, or say in `noproof` how else it is checked"))
     served = {s for g in p.goals() for s in _src(g)}
-    for r in sorted(asked - served):
+    for r in sorted(asked - served - p.light()):
         if not re.search(r"-A\d+$", r):                     # an answer belongs to the request it answers
             out.append(Issue("error", "goal-missing", r, "ask what this request should achieve or prevent, then record it in goals.yaml"))
     return out
@@ -214,7 +214,7 @@ class Board:
 
     def __init__(self, m: Model, proved=(), start=()):
         self.m, self.p = m, m.p
-        p, asked = self.p, requests(self.p)
+        p, asked = self.p, requests(self.p) - self.p.light()
         self.recorded = p.situations()
         self.reqs = [r for r in p.reqs.values() if r.clauses and set(_src(r.raw)) & asked]
         self.facts, self.bad, self._sure, self._pins = {}, {}, {}, {}

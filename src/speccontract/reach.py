@@ -112,10 +112,16 @@ def unchecked(p: Project, m: Model | None = None) -> dict[str, list[str]]:
             continue
         cs = p.reqs[i].clauses
         if not cs:
-            out["sentence"].append(i)
+            if not p.lightly(p.reqs[i]):                        # those are reported together, see `read_only`
+                out["sentence"].append(i)
         elif origin(i) != first and not any(origin(r) != origin(i) for c in cs for n in m.own(getattr(c, "code", c.then), c.party) | m.own(c.guard, c.party) for r in users[n] if r != i):
             out["apart"].append(i)
     return out
+
+
+def read_only(p: Project) -> list[str]:
+    """Requirements of light requests without a contract: compared with the existing rules by reading, never by the solver."""
+    return [i for i, r in p.reqs.items() if not r.raw.get("contracts") and p.lightly(r)]
 
 
 # -- contradictions that went away --------------------------------------------

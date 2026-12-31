@@ -64,7 +64,7 @@ def _req(p: Project, r, st, implied) -> str:
             o.append(f"| {cid.split('/')[1]} | {'항상' if when.lower() == 'true' else f'`{_cell(when)}`'} | {then} | {verdict} |")
         o.append("")
     else:
-        o.append(f"**계약 없음 (증명 대상 아님):** {raw.get('noncontract', '')}\n")
+        o.append(f"**계약 없음 (증명 대상 아님):** {raw.get('noncontract') or READ_ONLY}\n")
     return "\n".join(o)
 
 
@@ -219,6 +219,9 @@ def metrics(p, res, tr, rv, issues) -> dict:
         "errors": sum(i.level == "error" for i in issues), "warnings": sum(i.level == "warn" for i in issues)}
 
 
+READ_ONLY = "가볍게 다룬 요청이라 읽어서만 비교했음"
+
+
 def _verification(p, res, tr, rv, issues, st) -> str:
     m = metrics(p, res, tr, rv, issues)
     by = Counter(i.code for i in issues if i.level == "error")
@@ -226,6 +229,8 @@ def _verification(p, res, tr, rv, issues, st) -> str:
     agreed, wait = none("review-missing", "review-stale", "review-open", *[c for c in by if c.startswith(("goal", "situation"))]), confirm.pending(p)
     if agreed == "충족" and wait:
         agreed = f"사람 확인 대기 ({', '.join(f'{k} {n}' for k, n in wait.items())})"
+    if light := reach.read_only(p):
+        agreed += f". 가볍게 다룬 요청의 요구사항 {len(light)}개는 점검 대상이 아님"
     if unseen := confirm.unseen(p):
         agreed += f". 사람이 보지 않고 기록만 한 것: {', '.join(f'{k} {n}' for k, n in unseen.items())}"
     o = [HEAD + "# 검증 보고서\n",
@@ -234,6 +239,7 @@ def _verification(p, res, tr, rv, issues, st) -> str:
          "## 요약\n\n| 항목 | 값 |\n|---|---|",
          f"| 원문 규범 문장 | {m['statements']} (요구사항 연결 {m['covered']}, 사유 있는 제외 {m['excluded']}, 미처리 {m['missing']}) |",
          f"| 요구사항 | {m['requirements']} (계약 있음 {m['with_contracts']}, 다른 방법으로 검증 {m['without_contracts']}) |",
+         *([f"| 증명하지 않고 읽어서만 기존 규칙과 비교한 요구사항 | {len(light)} (가볍게 다룬 요청에서 나옴. 목적, 원문 감사, 상황도 확인하지 않음) |"] if light else []),
          f"| 계약 절 | {m['clauses']} (다른 계약과 출력을 공유해 실제로 충돌할 수 있는 것 {m['interacting']}) |",
          f"| 신호를 다른 요구사항과 공유하지 않는 요구사항 | {m['isolated']} (다른 요구사항과 어긋날 여지가 없어 증명의 의미가 작음) |",
          f"| 개발 대상의 출력 | 모든 상황에서 결정 {m['cover_total']}, 유지 규칙 {m['cover_hold']}, 기본값 규칙 {m['cover_default']}, 구현 재량 {m['cover_free']} |",
@@ -299,7 +305,7 @@ def _verification(p, res, tr, rv, issues, st) -> str:
     nc = [r for r in p.reqs.values() if not r.raw.get("contracts")]
     if nc:
         o.append("## 증명 없이 다른 방법으로 검증하는 요구사항\n\n| ID | 제목 | 이유 | 방법 |\n|---|---|---|---|")
-        o += [f"| {r.id} | {_cell(r.get('title'))} | {_cell(r.get('noncontract'))} | {METHOD.get((r.get('verify') or {}).get('method'), '')} |" for r in nc] + [""]
+        o += [f"| {r.id} | {_cell(r.get('title'))} | {_cell(r.get('noncontract') or READ_ONLY)} | {METHOD.get((r.get('verify') or {}).get('method'), '')} |" for r in nc] + [""]
     if tr["reasons"]:
         o.append("## 제외한 원문 문장\n\n| 사유 | 건수 | 뜻 |\n|---|---:|---|")
         o += [f"| {k} | {v} | {REASONS.get(k, '')} |" for k, v in sorted(tr["reasons"].items(), key=lambda t: -t[1])] + [""]
