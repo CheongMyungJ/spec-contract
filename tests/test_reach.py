@@ -93,8 +93,8 @@ def test_rewriting_without_demanding_less_is_not_reported(tmp_path):
 def test_commands(tmp_path, capsys):
     project(tmp_path, [None, ALWAYS])
     run = lambda *a: (cli.main(["-C", str(tmp_path), *a]), capsys.readouterr().out)
-    assert run("index")[1].splitlines()[:2] == ["## NEW NEW", "N-1 new"] or "O-1 locked writes are denied" in run("index")[1]
-    assert "N-1" not in run("index", "OLD")[1]
+    assert "## OLD  (ids: O-…)\n-1 locked writes are denied" in run("index")[1]         # the chapter is written once
+    assert "NEW" not in run("index", "OLD")[1]
     assert "O-1" in run("when", "cmd == 'Write'")[1]
     assert run("when", "cmd ==")[0] == 1
     code, out = run("explain", "O-1", "N-1")
@@ -102,3 +102,33 @@ def test_commands(tmp_path, capsys):
     assert run("explain", "X-1")[0] == 1
     code, out = run("check")
     assert code == 1 and "only a sentence: N-1" in out
+
+
+def test_a_situation_can_be_named_by_values(tmp_path, capsys):
+    p = project(tmp_path, [ALWAYS])
+    assert reach.situation(p, "Read") == "cmd == 'Read'" and reach.situation(p, "locked") == "locked"
+    assert reach.situation(p, "cmd == 'Read' and hot") == "cmd == 'Read' and hot"
+    with pytest.raises(ExprError, match="did you mean Read"):
+        reach.situation(p, "Rea")
+    with pytest.raises(ExprError):
+        reach.situation(p, "Denied")                                    # a result of the device is not a situation to ask about
+    assert cli.main(["-C", str(tmp_path), "when", "Read", "Read+Write"]) == 1          # one command cannot be both
+    assert cli.main(["-C", str(tmp_path), "when", "Read", "Write"]) == 0
+    out = capsys.readouterr().out
+    assert "can end with Denied:\n  O-4 locked reads are denied" in out and "# cmd == 'Write'\ncan apply:" in out
+
+
+def test_long_lists_come_in_pages_that_lose_nothing(tmp_path, capsys, monkeypatch):
+    project(tmp_path, [ALWAYS, None])
+    monkeypatch.setattr(cli, "PAGE", 120)
+    run = lambda *a: (cli.main(["-C", str(tmp_path), *a]), capsys.readouterr().out)[1]
+    first = run("index")
+    assert first.startswith("page 1 of 2: the rest is `specc index --page 2`")
+    assert "## NEW" in first + run("index", "--page", "2") and "## OLD" in first + run("index", "--page", "2")
+    assert cli.main(["-C", str(tmp_path), "index", "--page", "9"]) == 1
+    capsys.readouterr()
+    ids = ["O-1", "O-2", "O-3", "O-4"]
+    n = int(run("read", *ids).splitlines()[0].split(" of ")[1].split(":")[0])
+    assert n > 1
+    parts = "".join(run("read", *ids, "--page", str(i)) for i in range(1, n + 1))
+    assert [x for x in parts.splitlines() if not x.startswith("page ")] == run("read", *ids, "--all").splitlines()

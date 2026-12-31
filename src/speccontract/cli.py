@@ -118,10 +118,16 @@ def main(argv=None) -> int:
     s.add_argument("id", nargs="+")
     s = sub.add_parser("read", help="requirements as sentences only, without contracts: for finding rules that a request contradicts")
     s.add_argument("ids", nargs="+", help="requirement ids, or spec ids for a whole chapter")
+    s.add_argument("--derived", action="store_true", help="also what the author decided without a source")
+    s.add_argument("--page", type=int, help="a long text comes in pages that fit one output")
+    s.add_argument("--all", action="store_true", help="all pages at once, however long")
     s = sub.add_parser("index", help="every requirement as one line: id and title")
     s.add_argument("specs", nargs="*", help="only these Specs")
+    s.add_argument("--page", type=int, help="a long list comes in pages that fit one output")
+    s.add_argument("--all", action="store_true", help="all pages at once, however long")
     s = sub.add_parser("when", help="the existing rules that can apply in a situation, those that refuse the command, and what reacts to that")
-    s.add_argument("situation", help="a condition in the contract language, such as \"cmd == 'Write' and Temp > 80\"")
+    s.add_argument("situation", nargs="+", help="values of inputs such as `Write` or `SetFeatures+VWC`, or a condition such as \"cmd == 'Write' and Temp > 80\"")
+    s.add_argument("--all", action="store_true", help="also the rules that apply without refusing or reacting")
     sub.add_parser("similar", help="signals that may be the same thing")
     s = sub.add_parser("digest", help="print id, digest for review records")
     s.add_argument("ids", nargs="*")
@@ -207,19 +213,20 @@ def main(argv=None) -> int:
     if a.cmd == "explain":
         return explain(p, a.id)
     if a.cmd == "read":
-        return read(p, a.ids)
+        return read(p, a.ids, a.derived, a.page, a.all)
     if a.cmd == "index":
-        for x in p.specs:
-            if x.status != "superseded" and (not a.specs or x.id in a.specs):
-                print(f"## {x.id} {x.title}", *[f"{r.id} {r.get('title', '')}" for r in x.reqs], sep="\n")
-        return 0
+        return index(p, a.specs, a.page, a.all)
     if a.cmd == "when":
-        try:
-            print(reach.show_when(p, reach.when(p, a.situation)))
-        except ExprError as x:
-            print(x)
-            return 1
-        return 0
+        told, failed = set(), 0
+        for text in a.situation:
+            try:
+                e = reach.situation(p, text)
+                print(f"# {e}")
+                print(reach.show_when(p, reach.when(p, e), a.all, told) + "\n")
+            except ExprError as x:
+                print(f"{text}: {x}\n")                 # the others are still answered
+                failed = 1
+        return failed
     if a.cmd == "lint":
         iss = list(p.issues) + ears.lint(p) + verify.structural(p) + confirm.check_decisions(p)
         report(iss, a.limit, not a.info)
@@ -281,19 +288,58 @@ def note_goals(p: Project, res: dict):
         print(f"goal {g} is proved only by what {', '.join(rs)} already says: ask whether that is all the person wants to achieve")
 
 
-def read(p: Project, ids: list[str]) -> int:
-    """The sentences, reasons and choices behind them. No contracts and no signals: this is for a reader, not for a proof."""
+PAGE = 28_000       # bytes: an agent's shell cuts output off at 30,000, and what is cut off is not read
+
+
+def pages(blocks: list[str]) -> list[list[str]]:
+    """Fills one page after the other without splitting a block."""
+    out, size = [[]], 0
+    for b in blocks:
+        if out[-1] and size + len(b.encode()) + 1 > PAGE:
+            out.append([])
+            size = 0
+        out[-1].append(b)
+        size += len(b.encode()) + 1
+    return out
+
+
+def show_pages(blocks: list[str], again: str, page: int | None, everything: bool) -> int:
+    got = [blocks] if everything else pages(blocks)
+    n = page or 1
+    if not 1 <= n <= len(got):
+        print(f"there is no page {n}, only {len(got)}")
+        return 1
+    if len(got) > 1:                                        # said first: the end of a long output is what gets lost
+        print(f"page {n} of {len(got)}" + ("" if page else f": the rest is {again}--page 2`" + (f" to `--page {len(got)}`" if len(got) > 2 else "")))
+    print("\n".join(got[n - 1]))
+    return 0
+
+
+def index(p: Project, specs: list[str], page: int | None, everything: bool) -> int:
+    """One line for each requirement. The chapter is written once: `-007` below `## FAN-CTRL` is `FAN-CTRL-007`."""
+    def chapter(x):
+        heads = {r.id.rpartition("-")[0] for r in x.reqs}
+        head = heads.pop() if len(heads) == 1 else ""
+        name = f"## {x.id} {x.title}" + (f" (ids: {head}-…)" if head and head != x.id else "")
+        return "\n".join([name, *[f"{r.id[len(head):]} {r.get('title', '')}" for r in x.reqs]])
+    if unknown := set(specs) - {x.id for x in p.specs}:
+        print("unknown spec", ", ".join(sorted(unknown)))
+        return 1
+    return show_pages([chapter(x) for x in p.specs if x.status != "superseded" and (not specs or x.id in specs)], "`specc index ", page, everything)
+
+
+def read(p: Project, ids: list[str], derived=False, page=None, everything=False) -> int:
+    """The sentences and the reasons. No contracts and no signals: this is for a reader, not for a proof."""
     chapters = {x.id: [r.id for r in x.reqs] for x in p.specs if x.status != "superseded"}
     if unknown := [i for i in ids if i not in p.reqs and i not in chapters]:
         print(f"unknown requirement or spec {', '.join(unknown)}")
         return 1
-    for rid in dict.fromkeys(r for i in ids for r in chapters.get(i, [i])):
+    want, blocks = list(dict.fromkeys(r for i in ids for r in chapters.get(i, [i]))), []
+    for rid in want:
         r = p.reqs[rid]
-        print(f"{rid} {r.get('title', '')} [{r.get('priority')}]\n  {ears.sentence(r.raw)}")
-        for k, name in (("why", "근거"), ("derived", "스스로 정한 것")):
-            if r.get(k):
-                print(f"  {name}: {r.get(k)}")
-    return 0
+        blocks.append("\n".join([f"{rid} {r.get('title', '')} [{r.get('priority')}]", f"  {ears.sentence(r.raw)}",
+                                 *[f"  {name}: {r.get(k)}" for k, name in (("why", "근거"), *([("derived", "스스로 정한 것")] if derived else [])) if r.get(k)]]))
+    return show_pages(blocks, "the same command with `", page, everything)
 
 
 def explain(p: Project, ids: list[str]) -> int:
