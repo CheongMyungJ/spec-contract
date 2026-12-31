@@ -1188,15 +1188,21 @@ def _prove(m: Model, k: Component, cfg: list[Clause], advice=(), follow=False) -
             verdict = "solver-disagreement"
         res["assumes"] = sorted(f.id for f in taken)
     elif r == "sat":
-        verdict, block = "conflict", []
-        while r == "sat" and len(res["conflicts"]) < MAX_CONFLICTS:
+        verdict, block, again = "conflict", [], 0
+        while r == "sat" and len(res["conflicts"]) < MAX_CONFLICTS and again < 5:
             core, wit = _explain(k, env, zc, dom_out, model, [x for x in env.consts if x not in outs])
-            res["conflicts"].append({"clauses": core, "witness": wit})
+            found = {"clauses": core, "witness": wit}
+            if any(x["clauses"] == core for x in res["conflicts"]):
+                again += 1                          # the same contradiction for other inputs says nothing new
+            else:
+                res["conflicts"].append(found)
             if advice:
                 off = Z3Env()
                 off.consts = dict(env.consts)
-                res["conflicts"][-1]["ignores"] = sorted({c.req for c in advice if z3.is_false(model.eval(off(_imp(c)), model_completion=True))})
-            real = [c.guard for c in k.clauses if c.id in core]
+                found["ignores"] = sorted({c.req for c in advice if z3.is_false(model.eval(off(_imp(c)), model_completion=True))})
+            # Another one, for other inputs. What the conditions say about outputs cannot be asked for: outputs are not given.
+            parts = [x for c in k.clauses if c.id in core for x in (c.guard.args if c.guard.op == "and" else [c.guard])]
+            real = [x for x in parts if x != TRUE and not x.vars() & outs]
             if not real:
                 break
             block.append(fact(f"other than {len(block)}", neg(conj(real))))
