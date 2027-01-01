@@ -37,8 +37,8 @@ def _req(p: Project, r, st, implied) -> str:
     raw = r.raw
     o = [f"### {r.id} {raw.get('title', '')}\n", ears.sentence(raw) + "\n"]
     v = raw.get("verify") or {}
-    rows = [("분류", f"{KIND.get(raw.get('type'), raw.get('type'))} · {PRIO.get(raw.get('priority'), '')} · EARS {PAT[ears.pattern(raw)]}"),
-            ("근거", raw.get("why")), ("검증", f"{METHOD.get(v.get('method'), '')}: {v.get('criteria', '')}")]
+    rows = [("분류", f"{KIND.get(raw.get('type', ''), raw.get('type'))} · {PRIO.get(raw.get('priority'), '')} · EARS {PAT[ears.pattern(raw)]}"),
+            ("근거", raw.get("why")), ("검증", f"{METHOD.get(v.get('method', ''), '')}: {v.get('criteria', '')}")]
     if raw.get("impact"):
         rows.append(("운영 환경 영향", raw["impact"]))
     if raw.get("needs"):
@@ -305,7 +305,7 @@ def _verification(p, res, tr, rv, issues, st) -> str:
     nc = [r for r in p.reqs.values() if not r.raw.get("contracts")]
     if nc:
         o.append("## 증명 없이 다른 방법으로 검증하는 요구사항\n\n| ID | 제목 | 이유 | 방법 |\n|---|---|---|---|")
-        o += [f"| {r.id} | {_cell(r.get('title'))} | {_cell(r.get('noncontract') or READ_ONLY)} | {METHOD.get((r.get('verify') or {}).get('method'), '')} |" for r in nc] + [""]
+        o += [f"| {r.id} | {_cell(r.get('title'))} | {_cell(r.get('noncontract') or READ_ONLY)} | {METHOD.get((r.get('verify') or {}).get('method', ''), '')} |" for r in nc] + [""]
     if tr["reasons"]:
         o.append("## 제외한 원문 문장\n\n| 사유 | 건수 | 뜻 |\n|---|---:|---|")
         o += [f"| {k} | {v} | {REASONS.get(k, '')} |" for k, v in sorted(tr["reasons"].items(), key=lambda t: -t[1])] + [""]

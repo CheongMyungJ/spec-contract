@@ -82,7 +82,7 @@ def analyse(p: Project) -> tuple[dict, list[Issue]]:
         x = inv[s]
         out.append(Issue("error", "trace-missing", s, f"§{x.get('section', '?')} p.{x.get('page', '?')} "
                          f"[{x.get('kw', '')}] “{x.get('lead', '')}…” has no requirement and no exclusion"))
-    by_reason = defaultdict(int)
+    by_reason: dict = defaultdict(int)
     for x in exc.values():
         by_reason[x.get("reason")] += 1
     out += wording(p) + light.check(p)
@@ -97,7 +97,8 @@ def reviews(p: Project) -> tuple[dict, list[Issue]]:
     for f in sorted(d.glob("*.yaml")) if d.exists() else []:
         for rid, v in (p._yaml(f) or {}).items():
             rec[rid] = v
-    out, ok, stale, who = [], 0, 0, {}
+    out, ok, stale = [], 0, 0
+    who: dict = {}
     todo = [i for i, r in p.reqs.items() if r.raw.get("contracts")]        # without a formula there is nothing to compare
     for rid in [*todo, *p.aims()]:
         v = rec.get(rid)

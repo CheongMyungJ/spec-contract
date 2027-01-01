@@ -118,8 +118,8 @@ def lint(project) -> list[Issue]:
                 add("vague", f"not measurable: “{w}”")
         if PLACEHOLDER.search(body):
             add("placeholder", "contains a placeholder")
-        if PRONOUN.search(plain):
-            add("pronoun", f"ambiguous pronoun “{PRONOUN.search(plain)[2]}”")
+        if m := PRONOUN.search(plain):
+            add("pronoun", f"ambiguous pronoun “{m[2]}”")
         for name in TICK.findall(body):
             if name not in known:
                 add("term-unknown", f"`{name}` is neither a signal nor a glossary term")

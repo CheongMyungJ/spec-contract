@@ -6,7 +6,7 @@ import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 import yaml
 
@@ -15,7 +15,7 @@ from .words import Issue
 
 
 
-class Loader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
+class Loader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):      # type: ignore[misc]  # the quick one is not always there
     """Keeps the keys that a mapping holds twice: YAML would silently drop the first one."""
 
     def __init__(self, stream):
@@ -48,7 +48,7 @@ class Signal:
     default: Optional[E] = None
     why: str = ""
     ref: str = ""
-    init: object = None
+    init: Any = None
     distinct_from: tuple = ()
     action: bool = False            # chosen freely by its owner: obligations are proved for every legal choice
 
@@ -117,7 +117,7 @@ class Project:
     def __init__(self, root):
         self.root = Path(root)
         self.issues: list[Issue] = []
-        self._read: dict[str, dict] = {}
+        self._read: dict[str, Any] = {}
         self.cfg = self._yaml(self.root / "project.yaml") or {}
         self.order: list[str] = list(self.cfg.get("order", ["config", "input", "output"]))
         self.constants = set(self.cfg.get("constant_owners", self.order[:1]))
@@ -144,6 +144,8 @@ class Project:
         for kind, rel in (("source", "sources/extra"), ("exclusion", "sources/exclusions"), ("situation", "situations")):
             for i, x in self._merged(rel).items():
                 self.fields(kind, i, x)
+                if kind == "situation" and not re.fullmatch(r".+-S\d+", str(i)):
+                    self.err("situation-id", i, "must be <spec id>-S<number>")
         self._axioms()
         self._raise_groups()
         self._frames()
@@ -181,7 +183,8 @@ class Project:
 
     def aims(self) -> dict[str, list[dict]]:
         """The properties that stand for a goal, with these goals. A property that says something else would prove nothing."""
-        known, out = {q["id"] for q in self.properties}, {}
+        known = {q["id"] for q in self.properties}
+        out: dict[str, list[dict]] = {}
         for g in self.goals():
             for q in _tuple(g.get("proved_by")):
                 if q in known:
@@ -288,8 +291,19 @@ class Project:
                     s.get("cover", ""), None, s.get("why", ""), s.get("ref", ""), s.get("init"),
                     _tuple(s.get("distinct_from")), bool(s.get("action")))
 
+    def _init(self, s: Signal):
+        """The first step starts from `init`. A value that the signal cannot have makes every proof about that step worthless."""
+        v, ty = s.init, s.ty
+        if ty.kind == "enum" and v not in ty.values and str(v) in ty.values:
+            s.init = str(v)
+        elif not (isinstance(v, bool) if ty.kind == "bool" else v in ty.values if ty.kind == "enum" else type(v) is int and ty.lo <= v <= ty.hi):
+            self.err("signal-init", s.name, f"`init: {v}` is not a value of {'true / false' if ty.kind == 'bool' else ty.show()}")
+            s.init = None
+
     def _check_dictionary(self):
         for n, s in self.signals.items():
+            if s.init is not None:
+                self._init(s)
             if s.owner not in self.order:
                 self.err("signal-owner", n, f"owner `{s.owner}` is not one of {self.order}")
             if s.action and s.owner == self.order[-1]:

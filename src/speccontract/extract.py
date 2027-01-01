@@ -31,11 +31,12 @@ def _pages(pdf: Path, layout: bool) -> list[str]:
 
 def _chunks(pages, first, last, header):
     """Paragraphs as (page, text), joined across lines and page breaks."""
-    out = []
+    out: list[tuple[int, str]] = []
     for no in range(first, last + 1):
         lines = [l.rstrip() for l in pages[no - 1].split("\n")]
         lines = [l for l in lines if not re.search(header, l) and l.strip() != str(no)]
-        cur, page_first = [], True
+        cur: list[str] = []
+        page_first = True
         for l in lines + [""]:
             if l.strip() and not (cur and BULLET.match(l.strip())):
                 cur.append(l.strip())
@@ -44,9 +45,9 @@ def _chunks(pages, first, last, header):
                 text = " ".join(cur)
                 prev = out[-1] if out else None
                 if page_first and prev and not re.search(r"[.:!?”]$", prev[1]) and re.match(r"[a-z(‘“]", text) and len(prev[1]) > 40:
-                    prev[1] += " " + text
+                    out[-1] = prev[0], prev[1] + " " + text
                 else:
-                    out.append([no, text])
+                    out.append((no, text))
                 page_first = False
             cur = [l.strip()] if l.strip() else []
     return out
@@ -131,7 +132,9 @@ def extract(pdf: Path, first: int, last: int, header: str) -> list[dict]:
         return next((h for i, h in reversed(rows) if i <= after), prev)
 
     ch = _chunks(raw, first, last, header)
-    out, seen_n, leads = [], defaultdict(int), defaultdict(int)
+    out: list[dict] = []
+    seen_n: dict = defaultdict(int)
+    leads: dict = defaultdict(int)
     i = 0
     while i < len(ch):
         no, text = ch[i]

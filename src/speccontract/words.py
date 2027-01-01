@@ -38,7 +38,7 @@ CLOCK = re.compile(r"(\d\s*시)\s*\d+\s*분")
 
 def quantities(text: str) -> dict:
     """Numbers as (what is measured, amount), with the words they were read from. A number without a unit measures nothing in particular."""
-    out = {}
+    out: dict[tuple[str, float], str] = {}
     for m in QUANTITY.finditer(CLOCK.sub(r"\1", DATE.sub(" ", re.sub(r"`[^`]*`", " ", text)))):
         kind, size = UNITS.get(m[3], ("", 1))
         out.setdefault((kind, round(float(m[1].replace(",", "")) * {"만": 10_000, "천": 1000}.get(m[2], 1) * size, 6)), m[0].strip())
@@ -56,7 +56,7 @@ def unheard(text: str, heard: str, strict=False) -> list[str]:
     have = quantities(RANGE.sub(r"\1\3\2", heard))             # `1~7일` mentions one day, too
     bare = {n for kind, n in have if not kind and not strict}
     return [w for (kind, n), w in quantities(text).items()
-            if kind and n and (kind, n) not in have and (u := QUANTITY.fullmatch(w)[3]) != "번" and round(n / UNITS[u][1], 6) not in bare]
+            if kind and n and (kind, n) not in have and (m := QUANTITY.fullmatch(w)) and (u := m[3]) != "번" and round(n / UNITS[u][1], 6) not in bare]
 
 
 def wanted(text) -> str:

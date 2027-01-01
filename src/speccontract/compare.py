@@ -41,7 +41,9 @@ def statements(text: str) -> list[tuple[str, str]]:
 
     Line breaks inside a paragraph, markers and the numbers of an ordered list are layout, so changing them changes no statement.
     """
-    known, out, part, title, place, code = ids(text), [], [], "", "", False
+    known, title, place, code = ids(text), "", "", False
+    out: list[tuple[str, str]] = []
+    part: list[str] = []
 
     def close():
         if part:
@@ -63,7 +65,7 @@ def statements(text: str) -> list[tuple[str, str]]:
         if head:                                             # it stands for itself, whatever comes before it
             title = place = head[1].strip(" #*")
             out.append(("", " ".join(head[1].split())))
-        if named:
+        if m and named:
             place = m[1]
         if head:
             continue
@@ -84,7 +86,9 @@ def altered(before: str, after: str) -> tuple[list[tuple[str, str, str]], list[t
     old, new = statements(before), statements(after)
     left, come = Counter(s for _, s in new), Counter(s for _, s in old)
     gone, added, moved = [], [], []
-    at, was, still = defaultdict(Counter), defaultdict(Counter), {p for p, _ in new}
+    at: dict[str, Counter[str]] = defaultdict(Counter)
+    was: dict[str, Counter[str]] = defaultdict(Counter)
+    still = {p for p, _ in new}
     for p, s in new:
         at[s][p] += 1
     for p, s in old:
@@ -104,15 +108,15 @@ def altered(before: str, after: str) -> tuple[list[tuple[str, str, str]], list[t
             added.append((p, s))
     alike, words = [], [Counter(s) for _, s in added]
     for a, (p, s) in enumerate(gone):
-        mine, m = DEFINED.match(s), SequenceMatcher(None, autojunk=False)
-        m.set_seq2(s)
+        mine, pairing = DEFINED.match(s), SequenceMatcher(None, autojunk=False)
+        pairing.set_seq2(s)
         for b, (q, t) in enumerate(added):
             other = DEFINED.match(t)
             if mine and other and mine[1] == other[1]:
                 alike.append((2.0, -a, -b))
             elif 2 * sum((words[b] & Counter(s)).values()) >= .5 * (len(s) + len(t)):       # an upper bound, and quick
-                m.set_seq1(t)
-                if (r := m.ratio()) >= .5:
+                pairing.set_seq1(t)
+                if (r := pairing.ratio()) >= .5:
                     alike.append((r + .1 * (p == q), -a, -b))
     pair, used = {}, set()
     for _, a, b in sorted(alike, reverse=True):
@@ -198,8 +202,8 @@ def check(before: str, after: str, said: str, told: str, reply: str) -> tuple[li
         out.append(Issue("error", "answer-unwritten", "reply", f"{', '.join(lost)}: answered, but the document does not say so"))
     other, heads = named(reply), set(map(_head, known))
     for n, (topic, rec, why) in shown(told).items():
-        if gone := sorted({i for i in re.findall(rf"(?<![A-Za-z0-9.-])(?:{ID})(?![\d.]*\d)", why) if _head(i) in heads} - known.keys()):
-            out.append(Issue("error", "basis-unknown", f"{n} {topic}", f"the recommendation rested on {', '.join(gone)}, which does not exist: tell the person that it was a guess"))
+        if absent := sorted({i for i in re.findall(rf"(?<![A-Za-z0-9.-])(?:{ID})(?![\d.]*\d)", why) if _head(i) in heads} - known.keys()):
+            out.append(Issue("error", "basis-unknown", f"{n} {topic}", f"the recommendation rested on {', '.join(absent)}, which does not exist: tell the person that it was a guess"))
         if n not in other and (lost := unheard(wanted(_plain(rec, known)), all_of_it, strict=True)):
             out.append(Issue("error", "shown-unwritten", f"{n} {topic}", f"{', '.join(lost)}: recommended and not objected to, but the document does not say so"))
     rows = {n: r for n, r in shown(told).items() if n not in other and "답 필요" not in r[1]}

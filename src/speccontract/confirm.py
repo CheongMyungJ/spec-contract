@@ -11,6 +11,7 @@ from __future__ import annotations
 import multiprocessing as mp
 import re
 from dataclasses import dataclass, field
+from multiprocessing.pool import Pool
 
 import z3
 
@@ -167,7 +168,7 @@ class Case:
     """Something about a contract that a person should see once."""
     kind: str                       # do: what happens | forbidden, allowed: values beyond and at a limit
     e: E                            # when it is present
-    env: Z3Env = field(repr=False, default=None)
+    env: Z3Env = field(repr=False)
     why: list = field(default_factory=list)         # (requirement, condition shown, how it matters)
     clauses: list = field(default_factory=list)
     names: set = field(default_factory=set)
@@ -217,7 +218,11 @@ class Board:
         p, asked = self.p, requests(self.p) - self.p.light()
         self.recorded = p.situations()
         self.reqs = [r for r in p.reqs.values() if r.clauses and set(_src(r.raw)) & asked]
-        self.facts, self.bad, self._sure, self._pins = {}, {}, {}, {}
+        self.facts: dict[str, tuple] = {}
+        self.bad: dict[str, str] = {}
+        self._sure: dict[str, bool] = {}
+        self._pins: dict = {}
+        self._free: tuple = ("", None)              # the solver without one contract, for the last one asked about
         for i, x in self.recorded.items():
             try:
                 self.facts[i] = self._read(x)
@@ -309,10 +314,11 @@ class Board:
             if not when and not inside:
                 yield kind, [g], None, "always"
             return
-        for a in [a for a in atoms(then) if own(a)] or [None]:
-            if a is not None and a.op in ("lt", "le"):
-                yield "allowed", [_and(g, then)], a, "limit"
-            yield "forbidden", [_and(g, _not(then))], a, "limit"
+        limits: list[E | None] = [a for a in atoms(then) if own(a)]
+        for limit in limits or [None]:
+            if limit is not None and limit.op in ("lt", "le"):
+                yield "allowed", [_and(g, then)], limit, "limit"
+            yield "forbidden", [_and(g, _not(then))], limit, "limit"
 
     def _definite(self, n: str) -> bool:
         """Does every situation give this output one value? Told from the form of the contracts that speak about it."""
@@ -360,7 +366,7 @@ class Board:
                 return n, lost
             if kind != "forbidden":
                 s = self.s
-            elif getattr(self, "_free", ("",))[0] == c.id:
+            elif self._free[0] == c.id:
                 s = self._free[1]
             else:
                 _, s = self._free = c.id, self._with(c.id)
@@ -452,7 +458,7 @@ class Board:
 
     def _fits(self, s, block: list[int], true) -> tuple:
         """The first of these cases that can hold, with an example of it. Asked together, because most of them cannot."""
-        found = None, true
+        found: tuple = None, true
         while block:
             r = s.check(z3.Or(*[self._cases[n].z for n in block]))
             if r == z3.unsat:
@@ -598,7 +604,7 @@ class Board:
             model = s.model()
             sample = tuple(self.env.value(model, k) for k in self.keys)
         if said == "allowed":
-            out = {"verdict": {"sat": "proved", "unsat": "broken"}.get(str(r), "unknown"), "actual": "forbidden"}
+            out: dict = {"verdict": {"sat": "proved", "unsat": "broken"}.get(str(r), "unknown"), "actual": "forbidden"}
         elif said == "forbidden":
             out = {"verdict": {"unsat": "proved", "sat": "broken"}.get(str(r), "unknown"), "actual": "allowed"}
         elif r == z3.unsat:
@@ -724,7 +730,8 @@ class Crew:
     """Asks a board many questions at once. Every answer stands on its own, so the order of asking does not matter."""
 
     def __init__(self, b: Board, jobs: int | None, size: int):
-        self.b, self.jobs, self.pool = b, workers(jobs) if size > 32 else 1, None
+        self.b, self.jobs = b, workers(jobs) if size > 32 else 1
+        self.pool: Pool | None = None
 
     def __enter__(self):
         global _BOARD

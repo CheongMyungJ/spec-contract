@@ -654,3 +654,14 @@ def test_a_conditional_proof_outlives_assumptions_that_it_did_not_use(tmp_path):
     assert after(4, {"when": "n < 20"}).get("cached")
     changed = after(3, {"when": "n > 90"})                                              # the one it rests on
     assert not changed.get("cached") and changed["verdict"] == "conflict"
+
+
+@pytest.mark.parametrize("name, init", [("lvl", 99), ("lvl", "3"), ("lvl", True), ("out", "off"), ("st", "Okay")])
+def test_an_initial_value_that_the_signal_cannot_have_is_reported(tmp_path, name, init):
+    """Nothing can start there, so every statement about the first step would count as proved."""
+    contracts = [(D, {"when": "go", "then": {"lvl": "lvl == 5", "out": "out", "st": "st == 'Big'"}[name]})]
+    signal = {**SIGNALS[name], "cover": "hold"}
+    codes, iss, _ = build(tmp_path, contracts, signals={name: {**signal, "init": init}})
+    assert codes == {"signal-init"} and [i.where for i in iss if i.code == "signal-init"] == [name]
+    right = {"lvl": 20, "out": True, "st": "Odd"}[name]
+    assert not build(tmp_path, contracts, signals={name: {**signal, "init": right}})[0]
