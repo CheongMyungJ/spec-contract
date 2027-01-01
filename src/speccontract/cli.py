@@ -176,8 +176,10 @@ def main(argv=None) -> int:
         return init(root)
     if a.cmd == "compare":
         iss, changed = compare.run(a.docs, a.before, a.request, a.shown, a.reply)
-        report(iss, 60)
-        print("existing rules that changed: " + (", ".join(changed) or "none"))
+        report(iss, 200)
+        print(f"existing statements that changed: {len(changed) or 'none'}")
+        for where, old, new in changed:
+            print(f"  {where or 'document'}\n    - {old}\n    + {new}")
         print("numbers and ids were compared, not the meaning of the sentences")
         return int(any(i.level == "error" for i in iss))
     if a.cmd == "extract":

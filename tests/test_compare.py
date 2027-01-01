@@ -29,7 +29,7 @@ def codes(new=NEW, old=OLD, told=TOLD, reply=REPLY):
 
 
 def test_a_document_that_says_what_was_answered_is_clean():
-    assert codes() == [] and compare.check(OLD, NEW, ASK, TOLD, REPLY)[1] == []
+    assert codes() == [] and compare.check(OLD, NEW, ASK, TOLD, REPLY)[1] == []          # new rules are not changes
 
 
 @pytest.mark.parametrize("old, new, want", [
@@ -50,7 +50,64 @@ def test_each_way_to_depart_from_the_answer(old, new, want):
 
 
 def test_rules_that_changed_are_listed():
-    assert compare.check(OLD, NEW.replace("3번까지", "2번까지"), ASK, TOLD, REPLY)[1] == ["R3"]
+    assert compare.check(OLD, NEW.replace("3번까지", "2번까지"), ASK, TOLD, REPLY)[1] == [("R3", "R3. 재시도는 3번까지 한다 (R1).", "R3. 재시도는 2번까지 한다 (R1).")]
+
+
+PLAIN = """# 업데이트
+- 부팅은 30초 안에 끝난다.
+- 관리자는 로그를 지울 수 있다.
+  - 지운 시각은 남긴다.
+
+업데이트 중에는 쓰기를 허용하지 않는다. 읽기는
+허용한다.
+
+| 등급 | 보관 |
+|---|---|
+| 일반 | 7일 |
+
+```
+retry = 3
+
+limit = 5
+```
+"""
+
+
+def plain(new, old=PLAIN):
+    iss, changed = compare.check(old, new, "", "", "추천대로")
+    return [i.code for i in iss], [(o, n) for _, o, n in changed]
+
+
+@pytest.mark.parametrize("old, new, want", [
+    ("허용하지 않는다", "허용한다", ("업데이트 중에는 쓰기를 허용하지 않는다.", "업데이트 중에는 쓰기를 허용한다.")),
+    ("읽기는\n허용한다.", "읽기는\n허용하지 않는다.", ("읽기는 허용한다.", "읽기는 허용하지 않는다.")),
+    ("지울 수 있다", "지울 수 없다", ("관리자는 로그를 지울 수 있다.", "관리자는 로그를 지울 수 없다.")),
+    ("지운 시각은 남긴다", "지운 시각은 남기지 않는다", ("지운 시각은 남긴다.", "지운 시각은 남기지 않는다.")),
+    ("| 일반 | 7일 |", "| 일반 | 30일 |", ("| 일반 | 7일 |", "| 일반 | 30일 |")),
+    ("limit = 5", "limit = 9", ("limit = 5", "limit = 9"))])
+def test_a_rule_without_an_id_that_changed_is_shown(old, new, want):
+    assert old in PLAIN and plain(PLAIN.replace(old, new))[1] == [want]
+
+
+@pytest.mark.parametrize("line", ["- 관리자는 로그를 지울 수 있다.\n", "  - 지운 시각은 남긴다.\n", "업데이트 중에는 쓰기를 허용하지 않는다. ", "| 일반 | 7일 |\n"])
+def test_a_rule_without_an_id_that_is_gone_is_reported(line):
+    assert plain(PLAIN.replace(line, "")) == (["rule-removed"], [])
+
+
+def test_a_new_layout_changes_no_rule():
+    assert plain(PLAIN.replace("- ", "* ").replace("읽기는\n허용한다", "읽기는 허용한다").replace("# 업데이트\n", "# 업데이트\n\n")) == ([], [])
+    assert plain("1. 첫째 규칙이다.\n2. 새 규칙이다.\n3. 둘째 규칙이다.\n", "1. 첫째 규칙이다.\n2. 둘째 규칙이다.\n") == ([], [])
+    assert plain(OLD.replace("- R", "* R"), OLD) == ([], [])
+
+
+def test_a_line_below_a_requirement_is_named_after_it():
+    old = OLD.replace("보관한다.\n", "보관한다.\n  - 지운 기록은 남긴다.\n") + "\n로그는 암호화한다.\n"
+    new = old.replace("남긴다", "남기지 않는다").replace("암호화한다", "암호화하지 않는다")
+    assert [w for w, _, _ in compare.check(old, new, "", "", "")[1]] == ["R2", "펌웨어 요구사항"]
+
+
+def test_a_changed_rule_without_an_id_keeps_only_its_own_numbers():
+    assert plain(PLAIN.replace("30초", "7일"))[0] == ["number-unsourced"]
 
 
 def test_a_recommendation_cannot_rest_on_a_rule_that_does_not_exist():
