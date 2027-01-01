@@ -612,3 +612,45 @@ def test_signals_that_may_be_the_same_are_reported(tmp_path):
     assert names(A__x="the queue is full", B__y="the queue is full")
     assert not names(Cap__Log_Error="the error log is supported", Cap__Log_Health="the health log is supported")
     assert names(Cap__Log_Error="the log is supported", Cap__Log_Errors="the log is supported")
+
+
+def test_a_contradiction_needs_a_state_that_can_occur(tmp_path):
+    """Two counting rules and a third that contradicts them only above 5, where the counter never gets."""
+    def count(top, last):
+        return [(D, {"when": f"go and pre(lvl) < {top}", "then": "lvl == pre(lvl) + 1"}), (D, {"when": f"go and pre(lvl) >= {top}", "then": f"lvl == {last}"}),
+                (D, {"when": "go", "then": "lvl >= pre(lvl)"})]
+    codes, _, r = build(tmp_path, count(5, 5))
+    dev = [c for c in r["components"] if c["party"] == "dev"][0]
+    assert "conflict" not in codes and dev["past"] and dev["solvers"]["cvc5"] == "unsat"
+    assert "conflict" in build(tmp_path, count(5, 4))[0]                                # the same contradiction at 5, which is reached
+    sig = {"lvl": {k: v for k, v in SIGNALS["lvl"].items() if k != "init"}}
+    assert "conflict" in build(tmp_path, count(5, 5), signals=sig)[0]                   # no declared start: any state may come first
+
+
+def test_an_obligation_cannot_fall_on_a_fixed_setting(tmp_path):
+    """`if it was running, the capability is above 5` constrains nothing that the device does, and used to pass unseen."""
+    assert "contract-no-output" in build(tmp_path, [(D, {"when": "pre(out)", "then": "cap > 5"}), (D, {"when": "go", "then": "out"})])[0]
+
+
+def test_a_conditional_proof_outlives_assumptions_that_it_did_not_use(tmp_path):
+    def reused(last):
+        cs = [(D, {"when": "n > 80", "then": "out"}), (D, {"when": "go", "then": "not out"}), (H, {"when": "n > 80", "then": "not go"}), (H, last)]
+        build(tmp_path, cs)
+        p = Project(tmp_path / "p")
+        r = verify.verify(p, jobs=1)
+        return p, r, [c for c in r["components"] if c["party"] == "dev"][0]
+    p, r, dev = reused({"when": "n < 10", "then": "go"})
+    assert dev["verdict"] == "conditional" and dev["assumes"] == ["T-3/C1"]
+    verify.save(p, r)
+    kept = (tmp_path / "p/proof/ledger.json").read_text()
+
+    def after(n, then):
+        f = tmp_path / "p/specs/s.yaml"
+        d = yaml.safe_load(f.read_text())
+        d["requirements"][n - 1]["contracts"][0].update(then)
+        f.write_text(yaml.safe_dump(d))
+        (tmp_path / "p/proof/ledger.json").write_text(kept)
+        return [c for c in verify.verify(Project(tmp_path / "p"), jobs=1)["components"] if c["party"] == "dev"][0]
+    assert after(4, {"when": "n < 20"}).get("cached")
+    changed = after(3, {"when": "n > 90"})                                              # the one it rests on
+    assert not changed.get("cached") and changed["verdict"] == "conflict"

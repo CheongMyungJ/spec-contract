@@ -50,10 +50,16 @@ def quantities(text: str) -> dict:
     return out
 
 
-def unheard(text: str, heard: str) -> list[str]:
-    """Quantities of `text` that `heard` does not mention, as they are written. `3번` may be the name of a thing, so it is never missed."""
-    have = quantities(heard)
-    bare = {n for kind, n in have if not kind}
+RANGE = re.compile(r"(\d[\d,.]*)\s*([~∼–-])\s*(?=\d[\d,.]*\s*((?:만|천)?\s*(?:" + "|".join(sorted(UNITS, key=len, reverse=True)) + r")))")
+
+
+def unheard(text: str, heard: str, strict=False) -> list[str]:
+    """Quantities of `text` that `heard` does not mention, as they are written. `3번` may be the name of a thing, so it is never missed.
+
+    A number without a unit in `heard` counts for any unit, unless `strict`: a long document has all small numbers somewhere.
+    """
+    have = quantities(RANGE.sub(r"\1\3\2", heard))             # `1~7일` mentions one day, too
+    bare = {n for kind, n in have if not kind and not strict}
     return [w for (kind, n), w in quantities(text).items()
             if kind and n and (kind, n) not in have and (u := QUANTITY.fullmatch(w)[3]) != "번" and round(n / UNITS[u][1], 6) not in bare]
 
