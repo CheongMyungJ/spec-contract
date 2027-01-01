@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import ast
 from dataclasses import dataclass
-from typing import Callable, Iterable, Optional
+from typing import Any, Callable, Iterable, Optional
 
 import z3
 
@@ -23,8 +23,8 @@ class ExprError(ValueError):
 @dataclass(frozen=True)
 class Ty:
     kind: str                      # bool | int | enum
-    lo: Optional[int] = None
-    hi: Optional[int] = None
+    lo: int = None                 # type: ignore[assignment]  # an int always has both bounds, the others have none
+    hi: int = None                 # type: ignore[assignment]
     values: tuple = ()
     name: str = ""
     unit: Optional[str] = None     # None = plain number, "*" = literal (fits any unit)
@@ -44,6 +44,12 @@ BOOL = Ty("bool")
 class E:
     """Immutable expression node. Nodes are interned, so equal trees are the same object."""
     __slots__ = ("op", "args", "ty", "_h", "_v", "_s", "__weakref__")
+    op: str
+    args: tuple
+    ty: Ty
+    _h: int
+    _v: Optional[frozenset]
+    _s: Optional[tuple[int, str]]
     _pool: dict = {}
 
     def __new__(cls, op: str, args: tuple, ty: Ty):
@@ -439,7 +445,9 @@ def evaluate(e: E, env: Callable[[str, bool], object]):
 
 def compiled(es: list[E]):
     """`evaluate` for many formulas and many situations: a function from a lookup to the list of their values."""
-    names, lines, at = {}, [], {}
+    names: dict[tuple, str] = {}
+    lines: list[str] = []
+    at: dict[int, str] = {}
 
     def go(e):
         if id(e) in at:
@@ -474,8 +482,8 @@ class Z3Env:
 
     def __init__(self, tag: str = "", rename: Optional[Callable[[str, bool], str]] = None):
         self.rename = rename or (lambda n, p: f"{n}{'@pre' if p else ''}{tag}")
-        self.consts: dict[tuple[str, bool], tuple[object, Ty]] = {}
-        self._memo: dict[E, object] = {}
+        self.consts: dict[tuple[str, bool], tuple[Any, Ty]] = {}
+        self._memo: dict[E, Any] = {}
         self._decls: dict = {}
 
     def var(self, name: str, is_pre: bool, ty: Ty):

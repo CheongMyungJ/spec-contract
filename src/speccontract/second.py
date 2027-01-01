@@ -11,11 +11,12 @@ import select
 import subprocess
 import sys
 
-PLANS = ((1.0, {}), (3.0, {"cond-var-split-quant": "agg"}), (15.0, {"decision": "internal"}), (10.0, {}),
+PLANS: tuple[tuple[float, dict[str, str]], ...] = ((1.0, {}), (3.0, {"cond-var-split-quant": "agg"}), (15.0, {"decision": "internal"}), (10.0, {}),
          (45.0, {"decision": "internal", "simplification": "none"}),       # from here on only a few queries, or a busy computer
          (60.0, {"decision": "internal", "arith-rewrite-equalities": "true"}),
          (300.0, {"decision": "internal"}))                                  # the slowest known query needs 40 s when nothing else runs
-_helper = None
+_helper: subprocess.Popen | None = None
+_owner = 0           # the process that started it: a fork must not share the pipe
 
 
 def check(smt2: str) -> str:
@@ -29,16 +30,17 @@ def check(smt2: str) -> str:
 
 
 def _ask(smt2: str, options: dict, seconds: float, grace: float = 1.0) -> str:
-    global _helper
-    if _helper is None or _helper.poll() is not None or _helper.owner != os.getpid():
+    global _helper, _owner
+    if _helper is None or _helper.poll() is not None or _owner != os.getpid():
         _helper = subprocess.Popen([sys.executable, "-m", "speccontract.second"], stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        _helper.owner = os.getpid()
-        if not _read(20.0):
+        _owner = os.getpid()
+        if not _read(_helper, 20.0):
             raise RuntimeError("the cvc5 helper did not start")
+    assert _helper.stdin
     _helper.stdin.write(json.dumps([smt2, options, int(seconds * 1000)]).encode() + b"\n")
     _helper.stdin.flush()
-    line = _read(seconds + grace)
+    line = _read(_helper, seconds + grace)
     if not line:
         _helper.kill()
         _helper.wait()
@@ -50,9 +52,10 @@ def _ask(smt2: str, options: dict, seconds: float, grace: float = 1.0) -> str:
     return r
 
 
-def _read(seconds: float) -> bytes:
-    ready, _, _ = select.select([_helper.stdout], [], [], seconds)
-    return _helper.stdout.readline() if ready else b""
+def _read(helper: subprocess.Popen, seconds: float) -> bytes:
+    assert helper.stdout
+    ready, _, _ = select.select([helper.stdout], [], [], seconds)
+    return helper.stdout.readline() if ready else b""
 
 
 def _solve(smt2: str, options: dict, ms: int) -> str:

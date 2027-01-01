@@ -22,6 +22,7 @@ import time
 from collections import defaultdict, deque
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import z3
 
@@ -97,13 +98,13 @@ class Model:
         self._config: dict = {}
         self.env = Z3Env()
         self.free = Free(p, self.env)
-        self.by_party = defaultdict(list)
+        self.by_party: dict[str, list[Clause]] = defaultdict(list)
         for c in p.clauses:
             if c.kind != "may":
                 self.by_party[c.party].append(c)
         self.config = [c for o in p.order if o in self.first for c in self.by_party[o]]
         self.axioms = [c for c in p.clauses if c.kind == "axiom" and c.party not in self.first]
-        self.rules = defaultdict(list)
+        self.rules: dict[str, list[Clause]] = defaultdict(list)
         self.components = [k for o in p.order for k in self._components(o)]
 
     def remember(self, res: dict):
@@ -161,9 +162,11 @@ class Model:
 
     def cone(self, seed: set, pool: list[Clause], rounds=50) -> list[Clause]:
         """Clauses of `pool` that can influence the seed variables."""
-        seen, picked, rest = set(seed), [], list(pool)
+        seen, rest = set(seed), list(pool)
+        picked: list[Clause] = []
         for _ in range(rounds):
-            hit, left = [], []
+            hit: list[Clause] = []
+            left: list[Clause] = []
             for c in rest:
                 (left if _of(c).isdisjoint(seen) else hit).append(c)
             if not hit:
@@ -226,7 +229,8 @@ class Model:
     def _behind(self, k: Component, limit: int) -> list[Clause]:
         """Obligations of other components that determine the earlier values which `k` speaks about, directly or through others."""
         pool = [c for o in self.p.order if o not in self.first for c in self.by_party[o] if c.kind != "axiom" and c.strength == "must"]
-        names, got = {n for c in k.clauses for n, pre in c.guard.vars() | c.then.vars() if pre}, {}
+        names = {n for c in k.clauses for n, pre in c.guard.vars() | c.then.vars() if pre}
+        got: dict[str, Clause] = {}
         while True:
             new = {c.id: c for c in pool if c.id not in got and c not in k.clauses and self.own(getattr(c, "code", c.then), c.party) & names}
             if not new or len(got) + len(new) > limit:
@@ -257,9 +261,8 @@ class Model:
         while facts:
             s.push()
             s.add(*[was[e] for e in facts], z3.Not(z3.And([now[e] for e in facts])))
-            r, model = str(s.check()), None
-            if r == "sat":
-                model = s.model()
+            r = str(s.check())
+            model: Any = s.model() if r == "sat" else None
             smt = s.to_smt2() if r == "unsat" else None
             s.pop()
             if r == "unsat":
@@ -276,7 +279,7 @@ class Model:
         if past and (f := self.reachable(k)):
             extra.append((f.id, f.e))
         h = hashlib.sha256(ENGINE.encode())
-        names = set()
+        names: set[str] = set()
         for c in sorted(k.clauses + cfg, key=lambda c: c.id):
             names |= _of(c)
             h.update(_line(c))
@@ -298,7 +301,9 @@ class Free:
     """
 
     def __init__(self, p: Project, env: Z3Env):
-        self.p, self.env, self.known, self.vars = p, env, {}, {}
+        self.p, self.env = p, env
+        self.known: dict = {}
+        self.vars: dict[int, list] = {}
         self.saved: dict[str, bool] = {}            # answers of earlier runs
 
     def of(self, c: Clause) -> list:
@@ -411,8 +416,8 @@ def _simple(n: str, s, rules: list[Clause]) -> list[E]:
         if e.op == "const" and type(e.args[0]) is int:
             near |= {e.args[0] - 1, e.args[0], e.args[0] + 1}
         todo += [a for a in e.args if isinstance(a, E)]
-    near = sorted((v for v in near if s.ty.lo <= v <= s.ty.hi), key=lambda v: abs(v - s.init))[:24]
-    return [E("le", (x, const(v)) if v >= s.init else (const(v), x), BOOL) for v in near] + [E("le", (const(s.init), x), BOOL)]
+    close = sorted((v for v in near if s.ty.lo <= v <= s.ty.hi), key=lambda v: abs(v - s.init))[:24]
+    return [E("le", (x, const(v)) if v >= s.init else (const(v), x), BOOL) for v in close] + [E("le", (const(s.init), x), BOOL)]
 
 
 def _label(k):
@@ -439,7 +444,7 @@ class Fact:
 class Past(Fact):
     """What holds in every state that can come before a step; `others`: the contracts from outside the component that it rests on."""
     others: list
-    proof: object
+    proof: Proof
 
 
 @dataclass
@@ -463,7 +468,8 @@ class Pure(Z3Env):
 
     def __init__(self, base: Z3Env, outs: set):
         super().__init__()
-        self.base, self.outs, self.defs, self.consts = base, outs, [], base.consts
+        self.base, self.outs, self.consts = base, outs, base.consts
+        self.defs: list = []
 
     def _go(self, e: E):
         if e.op in ("var", "const") or e.vars() & self.outs:
@@ -505,8 +511,10 @@ class Witness:
 
     def __init__(self, env: Z3Env, outs: list, clauses: list[Clause], signals: dict, zc: dict):
         self.env, self.outs, self.clauses, self.signals, self.zc = env, outs, clauses, signals, zc
-        self.start, self.built = {}, False
-        self.active, self.proof = [], None       # facts that mattered so far
+        self.start: dict = {}
+        self.built = False
+        self.active: list[Fact] = []             # facts that mattered so far
+        self.proof: Proof | None = None
 
     def build(self):
         """The formulas. A group whose proof is known does not need them."""
@@ -514,7 +522,7 @@ class Witness:
         env, outs, clauses, signals, zc = self.env, self.outs, self.clauses, self.signals, self.zc
         self.cs, self.open = [env.consts[o][0] for o in outs], list(outs)      # the outputs that need a witness
         self.parts = [(_all(d), {i}) for i, o in enumerate(outs) if (d := env.domain([o]))]
-        used = set()
+        used: set[tuple[str, bool]] = set()
         for c in clauses:                       # what must hold, and which outputs each part speaks about
             names = c.guard.vars() | c.then.vars()
             used |= names
@@ -654,7 +662,9 @@ class Witness:
         Many independent outputs would otherwise need one witness for each combination of their guards.
         It is only a suggestion. Like any witness it counts only after the solver has checked it.
         """
-        exact, bound, fields = ({o: [] for o in self.outs} for _ in range(3))
+        exact: dict[tuple, list] = {o: [] for o in self.outs}
+        bound: dict[tuple, list] = {o: [] for o in self.outs}
+        fields: dict[tuple, list] = {o: [] for o in self.outs}
 
         def field(e):
             """`x // 256 % 16` is a bit field of x: its place in x."""
@@ -691,7 +701,8 @@ class Witness:
                         fields[field(a)[0]].append((g, b, field(a)[1]))
         for c in self.clauses:
             read(c.guard, c.then)
-        term, left = {}, list(self.outs)
+        term: dict = {}
+        left = list(self.outs)
         while left:
             def waits(o):
                 return sum(1 for g, b, *_ in exact[o] + bound[o] + fields[o] if any(v in left for v in g.vars() | b.vars()))
@@ -771,7 +782,8 @@ class Witness:
 
     def blamed(self, model, chosen) -> set:
         """Which earlier choices, all among `chosen`, leave no way out for these inputs? None: the inputs alone do."""
-        s, on = z3.Solver(), {}
+        s = z3.Solver()
+        on: dict[str, tuple] = {}
         s.set("core.minimize", True)
         s.set("timeout", 20_000)
         s.add(self.body)
@@ -841,10 +853,15 @@ class Steps:
     def __init__(self, env: Z3Env, k: Component, signals: dict, zc: dict, known: dict | None = None, found: dict | None = None):
         self.env, self.k, self.signals, self.zc, self.known, self.found = env, k, signals, zc, known or {}, found or {}
         self.body = {c.id: Fact(c.id, _imp(c), z3.Implies(*zc[c.id])) for c in k.clauses}
-        self.full, self.on, self.ranged, self.joined = z3.Solver(), {}, set(), []
+        self.full = z3.Solver()
+        self.on: dict[int, tuple] = {}
+        self.ranged: set = set()
+        self.joined: list = []
         self.full.set("timeout", 20_000)
-        self.outs, self.done, self.last = [(n, False) for n in k.outs], {}, []
-        self.needs = {o: set() for o in self.outs}
+        self.outs = [(n, False) for n in k.outs]
+        self.done: dict[tuple, Witness] = {}
+        self.last: list[Witness] = []
+        self.needs: dict[tuple, set] = {o: set() for o in self.outs}
         for c in k.clauses:
             head, mine = c.guard.vars() & self.needs.keys(), c.then.vars() & self.needs.keys()
             todo = [c.then]
@@ -887,7 +904,10 @@ class Steps:
 
     def _groups(self):
         """Strongly connected groups, the ones that are needed first come first (Tarjan)."""
-        num, low, stack, out = {}, {}, [], []
+        num: dict[tuple, int] = {}
+        low: dict[tuple, int] = {}
+        stack: list[tuple] = []
+        out: list[list[tuple]] = []
 
         def visit(o):
             num[o] = low[o] = len(num)
@@ -909,7 +929,8 @@ class Steps:
 
     def _steps(self):
         left, steps = list(self.k.clauses), []
-        settled, known = set(), {}
+        settled: set[tuple] = set()
+        known: dict = {}
         for w in self.last:                         # what the groups learnt so far, as a start for a larger group
             known.update(zip(w.open, w.best) if w.built else ())
         order = [o for w in self.last if w.built for o in w.open]
@@ -921,7 +942,8 @@ class Steps:
             if key not in self.done:
                 w = self.done[key] = Witness(self.env, g, now, self.signals, self.zc)
                 if len(g) > 1 and known.keys() >= set(g):
-                    terms, later = {}, [self.env.consts[o][0] for o in self.outs if o not in settled or o in g]
+                    terms: dict = {}
+                    later = [self.env.consts[o][0] for o in self.outs if o not in settled or o in g]
                     for o in sorted(g, key=order.index):
                         terms[o] = z3.substitute(known[o], *[(self.env.consts[x][0], y) for x, y in terms.items()])
                     if not any(_mentions(y, later) for y in terms.values()):    # or two choices could wait for each other
@@ -952,7 +974,9 @@ class Steps:
 
     def used(self) -> set[str]:
         """What the proofs of all groups assume."""
-        return {f.id for w in self.last for f in w.proof.used}
+        proofs = [w.proof for w in self.last if w.proof]
+        assert len(proofs) == len(self.last), "a group has no proof"
+        return {f.id for x in proofs for f in x.used}
 
     def key(self, w: Witness, used=()) -> str:
         """Identity of a group's question, or with `used` of its proof."""
@@ -989,7 +1013,8 @@ class Steps:
             w.build()
             if found := self.found.get(" ".join(n for n, _ in w.outs)):
                 w.resume(found)
-        keys, active = set(w.ins) | self._inside(w.best), []
+        keys = set(w.ins) | self._inside(w.best)
+        active: list[Fact] = []
         s = _solver([], 2_000)
 
         def learn(fs):
@@ -1009,7 +1034,7 @@ class Steps:
             if r == "unknown":                      # a solver that starts afresh may simplify more
                 q = _solver(list(s.assertions()), 30_000)
                 r = str(q.check())
-            model = q.model() if r == "sat" else None
+            model: Any = q.model() if r == "sat" else None
             s.pop()
             if r == "unsat":
                 w.active = active
@@ -1086,11 +1111,13 @@ def _refute(envs, fixed: list, facts: dict, start=()):
     Begins with the facts named in `start` and adds those that a counterexample breaks: most have nothing to do with it.
     After a few rounds without an answer it takes all of them.
     """
-    ranges = {}
+    ranges: dict[int, list] = {}
     for v in envs:
         for key, (c, _) in v.consts.items():
             ranges.setdefault(c.get_id(), []).extend(v.domain([key]))
-    active, seen, s = {}, set(), _solver([])
+    active: dict = {}
+    seen: set[int] = set()
+    s = _solver([])
 
     def learn(zs):
         new = [i for i in _consts(zs) if i in ranges and i not in seen]
@@ -1170,7 +1197,8 @@ def _prove(m: Model, k: Component, cfg: list[Clause], advice=(), follow=False) -
     res = {"key": m.key(k), "name": k.name, "party": k.party, "outputs": k.outs,
            "clauses": [c.id for c in k.clauses], "conflicts": [], "assumes": [], "solvers": {}, "findings": []}
     domain = lambda: env.domain([x for x in env.consts if x not in outs])
-    steps, whole = Steps(env, k, p.signals, zc, m.groups, m.terms), []
+    steps = Steps(env, k, p.signals, zc, m.groups, m.terms)
+    whole: list[Proof] = []
     steps.suggest(m.joined.get(n, ()) for n in k.outs)
 
     def decide(facts):
@@ -1202,6 +1230,7 @@ def _prove(m: Model, k: Component, cfg: list[Clause], advice=(), follow=False) -
     # already held one step earlier. A proof that needed assumptions before starts from those, so that it is quick and the
     # documents keep naming the same ones. They are only a suggestion: the proof must succeed with them.
     base, extra, taken, r = config, [], [], "sat"
+    past: Past | None = None
     hint = {i for n in k.outs for i in m.recorded.get(n, ())}
     if hint:
         extra = [fact(i, e) for i, e in m.assumptions(k)]
@@ -1233,7 +1262,7 @@ def _prove(m: Model, k: Component, cfg: list[Clause], advice=(), follow=False) -
             elif r1 == "sat":
                 model, extra = model1, extra + [past]
     verdict, done = "proved", proofs() if r == "unsat" else []
-    if r == "unsat" and (taken or res.get("past") and past.others):
+    if r == "unsat" and (taken or past and res.get("past") and past.others):
         verdict = "conditional"
         # Assuming that rules held one step earlier is an induction, so the first step must hold on its own,
         # and an assumption that nothing can satisfy would prove anything.
@@ -1254,7 +1283,7 @@ def _prove(m: Model, k: Component, cfg: list[Clause], advice=(), follow=False) -
     dom_in, zbase = domain(), [f.z for f in base]
     if r == "unsat":
         res["solvers"]["z3"] = "unsat"
-        if res.get("past"):
+        if past and res.get("past"):
             done.append(past.proof)
         if os.environ.get("SPECC_DUMP"):            # lets a third party re-run the decisive queries
             d = Path(os.environ["SPECC_DUMP"])
@@ -1268,12 +1297,13 @@ def _prove(m: Model, k: Component, cfg: list[Clause], advice=(), follow=False) -
         if res["solvers"]["cvc5"] == "sat":
             verdict = "solver-disagreement"
         res["assumes"] = sorted(f.id for f in taken)
-        if res.get("past"):                         # said for the reader; which of them the proof needed is not worked out
+        if past and res.get("past"):                # said for the reader; which of them the proof needed is not worked out
             res["assumes"] = sorted({*res["assumes"], *[f"{i}@pre" for i in past.others]})
         if verdict == "conditional":
             res["full_key"] = m.key(k, res["assumes"], res.get("past", False))
     elif r == "sat":
-        verdict, block, again = "conflict", [], 0
+        verdict, again = "conflict", 0
+        block: list = []
         while r == "sat" and len(res["conflicts"]) < MAX_CONFLICTS and again < 5:
             core, wit = _explain(k, env, zc, dom_out, model, [x for x in env.consts if x not in outs])
             found = {"clauses": core, "witness": wit}
@@ -1362,10 +1392,14 @@ class Examples:
 
     def __init__(self, m: Model, k: Component, env: Z3Env, base: list[Fact]):
         self.k, self.env, self.base, self.signals = k, env, base, m.p.signals
-        self.met, self.fine, self.free = set(), set(), set()    # shown to occur; to be violable on its own; to be violable
-        self.rows, self.wrong = [], 0
+        self.met: set[str] = set()              # shown to occur
+        self.fine: set[str] = set()             # to be violable on its own
+        self.free: set[str] = set()             # to be violable
+        self.rows: list[dict] = []
+        self.wrong = 0
         self.judge = compiled([f.e for f in base] + [e for c in k.clauses for e in (c.guard, _imp(c))])
-        self.extra, tries = {}, 8                               # values for signals that the examples do not know yet
+        self.extra: dict = {}                   # values for signals that the examples do not know yet
+        tries = 8
         known, *rows = m.terms.get(self.name) or [[]]
         for row in rows:
             row = {(n[:-4], True) if n.endswith("@pre") else (n, False): v for n, v in row.items()}
@@ -1632,7 +1666,7 @@ def _trace(p, envs, model, e):
 
 
 # -- whole project ------------------------------------------------------------
-_M: Model | None = None
+_M: Model                           # set by `verify`, before the workers are forked
 
 
 def _work(job):
@@ -1708,7 +1742,8 @@ def verify(p: Project, jobs=None, fresh=False, only=None) -> dict:
             todo.append(("c", i))
     n_reused = len(comps) - len(todo)
     mays = [c for c in p.clauses if c.kind == "may"]
-    perms, props = [None] * len(mays), [None] * len(p.properties)
+    perms: list = [None] * len(mays)
+    props: list = [None] * len(p.properties)
     for i, q in enumerate(p.properties):
         hit = known.get(q["id"])
         if hit and hit["key"] == property_key(m, q):

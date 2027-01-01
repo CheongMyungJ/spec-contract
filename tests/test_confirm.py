@@ -503,3 +503,12 @@ def test_a_goal_that_only_repeats_the_request_is_pointed_out(tmp_path, capsys):
     assert "goal G-1 is proved only by what T-1 already says" in capsys.readouterr().out
     both = {**COOLS, "expr": "implies(temp > lim, fan) and implies(temp <= lim and batt < 10, not fan)"}
     assert not confirm.repeated(*state(project(tmp_path, props=[both]))[:2])
+
+
+def test_a_situation_with_another_kind_of_id_is_reported(tmp_path, capsys):
+    """Its Spec is read from its id, so it could not be replaced or dropped."""
+    root = project(tmp_path)
+    (root / "situations").mkdir(exist_ok=True)
+    (root / "situations" / "S.yaml").write_text(yaml.safe_dump({"hot": {"given": {"temp": 90}, "expect": {"fan": False}, "status": "자동 보관"}}, allow_unicode=True))
+    assert ("situation-id", "hot") in codes(Project(root).issues)
+    assert cli.main(["-C", str(root), "--jobs", "1", "situations", "--keep"]) == 1 and "situation-id" in capsys.readouterr().out

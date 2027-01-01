@@ -10,7 +10,7 @@ requires-python = ">=3.10"
 dependencies = ["z3-solver>=4.13", "cvc5>=1.2", "PyYAML>=6"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "mypy==2.5.*", "types-PyYAML>=6"]
 
 [project.scripts]
 specc = "speccontract.cli:main"
@@ -20,3 +20,14 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.mypy]
+files = ["src", "hooks"]
+python_version = "3.10"
+check_untyped_defs = true
+warn_unused_ignores = true
+
+# The solvers publish no type information.
+[[tool.mypy.overrides]]
+module = ["z3.*", "cvc5.*"]
+ignore_missing_imports = true

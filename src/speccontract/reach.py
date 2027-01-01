@@ -70,7 +70,9 @@ def when(p: Project, situation: str) -> dict:
         raise ExprError("this situation can never occur")
     near = [c for c, _ in todo if {n for n, _ in c.guard.vars() | getattr(c, "code", c.then).vars()} & about]
     can = {id(c) for c, g in todo if c in near and s.check(g) != z3.unsat}
-    refuse, apply, codes = defaultdict(list), [], set()
+    refuse: dict[str, list[str]] = defaultdict(list)
+    apply: list[str] = []
+    codes: set[str] = set()
     for c in near:
         if id(c) not in can:
             continue
@@ -83,7 +85,7 @@ def when(p: Project, situation: str) -> dict:
         elif c.req not in apply:
             apply.append(c.req)
     refused = {r for rs in refuse.values() for r in rs}
-    react = defaultdict(list)
+    react: dict[str, list[str]] = defaultdict(list)
     for c in p.clauses:
         lits = {}
         _literals(c.guard, lits)

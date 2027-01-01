@@ -221,7 +221,8 @@ def main(argv=None) -> int:
     if a.cmd == "index":
         return index(p, a.specs, a.page, a.all)
     if a.cmd == "when":
-        told, failed = set(), 0
+        told: set = set()
+        failed = 0
         for text in a.situation:
             try:
                 for e in (several := reach.situations(p, text)):
@@ -302,7 +303,8 @@ PAGE = 28_000       # bytes: an agent's shell cuts output off at 30,000, and wha
 
 def pages(blocks: list[str]) -> list[list[str]]:
     """Fills one page after the other without splitting a block."""
-    out, size = [[]], 0
+    out: list[list[str]] = [[]]
+    size = 0
     for b in blocks:
         if out[-1] and size + len(b.encode()) + 1 > PAGE:
             out.append([])
@@ -381,7 +383,9 @@ def explain(p: Project, ids: list[str]) -> int:
 
 def pack(p: Project, ids) -> str:
     """What a blind reviewer sees: formulas and the dictionary, never the requirement sentence."""
-    out, used, names = [], set(), set()
+    out: list[str] = []
+    used: set[str] = set()
+    names: set[str] = set()
     aims = p.aims()
     unknown = [i for i in ids if i not in p.reqs and i not in aims]
     if unknown:
@@ -403,7 +407,7 @@ def pack(p: Project, ids) -> str:
     sigs = [f"  {n}: {p.signals[n].ty.show()} ({'fixed setting, never changes' if p.signals[n].owner == 'config' or p.signals[n].owner == 'cfg' else 'set by ' + p.signals[n].owner}) -- {p.signals[n].desc}" for n in sorted(names)]
     kinds = [f"  {t} ({p.types[t].get('desc', '')})\n" + "\n".join(f"    {v}: {d}" for v, d in vs.items()) for t, vs in p.meanings(names).items() if any(vs.values())]
     rule = {"hold": "keeps its previous value", "default": "takes its default", "free": "is up to the implementation"}
-    idle = [f"  {n} {rule[p.signals[n].cover]}" + (f": {show(p.signals[n].default)}" if p.signals[n].default else "")
+    idle = [f"  {n} {rule[p.signals[n].cover]}" + (f": {show(e)}" if (e := p.signals[n].default) else "")
             for n in sorted(names) if p.signals[n].cover in rule]
     sigs += ["", "WHEN NO CONTRACT THAT APPLIES IN A STEP CONSTRAINS THE SIGNAL (declared separately, not a defect)"] + idle
     return "CONTRACTS\n" + text + "\n\nDEFINITIONS\n" + "\n".join(defs) + ("\n\nVALUES\n" + "\n".join(kinds) if kinds else "") + "\n\nSIGNALS\n" + "\n".join(sigs)
@@ -442,7 +446,7 @@ def show_situations(p: Project, a) -> int:
     old = p.situations()
     free = {confirm.KEPT, *([confirm.OPEN] if a.waiting else [])} if a.keep else ()                     # what no person has answered
     lost = {x["id"]: x for x in st["recorded"] if x["verdict"] in ("broken", "impossible") and old[x["id"]].get("status") in free}
-    broken = [i for i in confirm.issues(p, st, missing=False) if i.level == "error" and i.where not in lost]
+    broken = [i for i in p.issues if i.code == "situation-id"] + [i for i in confirm.issues(p, st, missing=False) if i.level == "error" and i.where not in lost]
     if any(c["verdict"] not in ("proved", "conditional") for c in res["components"]) or broken:
         report(verify.issues(res) + broken)
         print("fix these first: examples from contradicting contracts, or next to answers that no longer hold, would mislead", file=sys.stderr)
@@ -453,7 +457,8 @@ def show_situations(p: Project, a) -> int:
         cases = [c for c in cases if set(c.reqs) & set(a.ids)]
     chosen = b.choose(cases, a.jobs) if cases else []
     flow = lambda v: json.dumps(v, ensure_ascii=False) if not isinstance(v, dict) else "{" + ", ".join(f"{k}: {json.dumps(x, ensure_ascii=False)}" for k, x in v.items()) + "}"
-    used, n, names = set(old), {}, []
+    used, names = set(old), []
+    n: dict[str, int] = {}
     for x in chosen:
         spec = p.reqs[x.cases[0].reqs[0]].spec
         n[spec] = n.get(spec, 0) + 1
@@ -510,7 +515,7 @@ def store_situations(p: Project, new: dict, drop=()):
     """Writes situations to the file of their Spec, and removes those in `drop`."""
     import yaml
     (p.root / "situations").mkdir(exist_ok=True)
-    spec = lambda i: re.fullmatch(r"(.+)-S\d+", str(i))[1]
+    spec = lambda i: str(i).rpartition("-S")[0]
     for s in dict.fromkeys(spec(i) for i in [*new, *drop]):
         f = p.root / "situations" / f"{s}.yaml"
         rows = {**((yaml.safe_load(f.read_text(encoding="utf-8")) if f.exists() else {}) or {}), **{i: x for i, x in new.items() if spec(i) == s}}
@@ -551,7 +556,9 @@ def audit_pack(p: Project, ids, only_open=False) -> str:
     tr, _ = trace.analyse(p)
     exc = p.exclusions()
     todo = {i.where for i in trace.audits(p, tr["forward"])[1]} if only_open else None
-    out, shown, told, also = [], {}, set(), []
+    out, also = [], []
+    shown: dict = {}
+    told: set = set()
     for s in p.inventory().get("statements", []):
         sid, sec = s["id"], str(s.get("section"))
         if ids and not any(sid == i or sec == i.lstrip("S") or sec.startswith(i.lstrip("S") + ".") for i in ids):
