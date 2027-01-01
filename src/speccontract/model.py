@@ -12,7 +12,23 @@ import yaml
 
 from .expr import BOOL, FALSE, TRUE, E, ExprError, Parser, Ty, cases, conj, conjuncts, disj, neg
 
-Loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
+class Loader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
+    """Keeps the keys that a mapping holds twice: YAML would silently drop the first one."""
+
+    def __init__(self, stream):
+        super().__init__(stream)
+        self.repeated: list[tuple[str, int]] = []
+
+    def construct_mapping(self, node, deep=False):
+        seen = set()
+        for k, _ in node.value if isinstance(node, yaml.MappingNode) else ():
+            if isinstance(k, yaml.ScalarNode) and k.value != "<<":
+                if k.value in seen:
+                    self.repeated.append((k.value, k.start_mark.line + 1))
+                seen.add(k.value)
+        return super().construct_mapping(node, deep)
 
 CLAUSES = ("where", "while", "when", "if")
 TYPES = {"functional", "interface", "data", "performance", "constraint", "safety", "security", "reliability"}
@@ -203,7 +219,14 @@ class Project:
 
     def _yaml(self, path: Path):
         try:
-            return yaml.load(path.read_text(encoding="utf-8"), Loader)
+            loader = Loader(path.read_text(encoding="utf-8"))
+            try:
+                data = loader.get_single_data()
+            finally:
+                loader.dispose()
+            for k, line in loader.repeated:
+                self.err("yaml-repeated", f"{path.name}:{line}", f"`{k}` is written twice in the same entry, and only the last one counts")
+            return data
         except FileNotFoundError:
             self.err("file-missing", path.name, "file not found")
         except yaml.YAMLError as x:
@@ -462,12 +485,10 @@ class Project:
             return self._read["inventory"]
         p = self.root / "sources" / "inventory.json"
         inv = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"statements": []}
-        q = self.root / "sources" / "requests.yaml"
-        if q.exists():
-            for i, x in (self._yaml(q) or {}).items():
-                self.fields("request", i, x)
-                inv["statements"].append({"id": i, "section": "request", "page": x.get("date", ""), "kw": "request",
-                                          "lead": x.get("text", "")})
+        for i, x in self.requests().items():
+            self.fields("request", i, x)
+            inv["statements"].append({"id": i, "section": "request", "page": x.get("date", ""), "kw": "request",
+                                      "lead": x.get("text", "")})
         # Sentences that fix behaviour without using a normative keyword.
         for i, x in self._merged("sources/extra").items():
             inv["statements"].append({"id": i, "section": str(x.get("section")), "page": x.get("page"), "kw": "description",
@@ -475,11 +496,16 @@ class Project:
         self._read["inventory"] = inv
         return inv
 
+    def requests(self) -> dict:
+        """What people wrote, as it is in the file: requests and the answers to our questions."""
+        return self._merged("sources/requests")
+
     def light(self) -> set[str]:
         """Requests, with their answers, that were settled by reading and asking: no goal, audit or situations are demanded for them."""
-        q = self.root / "sources" / "requests.yaml"
-        rows = (self._yaml(q) if q.exists() else None) or {}
-        return {i for i in rows if (rows.get(str(i).split("-A")[0]) or {}).get("light") is True}
+        if "light" not in self._read:                       # asked once for every requirement
+            rows = self.requests()
+            self._read["light"] = {i for i in rows if (rows.get(str(i).split("-A")[0]) or {}).get("light") is True}
+        return self._read["light"]
 
     def lightly(self, req: "Requirement") -> bool:
         """Does the requirement come from such requests only?"""
