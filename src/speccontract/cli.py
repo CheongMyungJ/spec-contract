@@ -11,7 +11,7 @@ from collections import Counter
 from difflib import SequenceMatcher, unified_diff
 from pathlib import Path
 
-from . import confirm, ears, reach, render, trace, verify
+from . import confirm, ears, light, reach, render, trace, verify
 from .expr import ExprError, show
 from .model import Project
 
@@ -228,7 +228,7 @@ def main(argv=None) -> int:
                 failed = 1
         return failed
     if a.cmd == "lint":
-        iss = list(p.issues) + ears.lint(p) + verify.structural(p) + confirm.check_decisions(p)
+        iss = list(p.issues) + ears.lint(p) + verify.structural(p) + confirm.check_decisions(p) + trace.wording(p) + light.check(p)
         report(iss, a.limit, not a.info)
         return int(any(i.level == "error" for i in iss))
     if a.cmd == "trace":
