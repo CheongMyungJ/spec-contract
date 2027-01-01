@@ -11,16 +11,12 @@ from collections import defaultdict
 
 from .ears import sentence
 from .model import Issue, Project
+from .words import unheard, wanted
 
 
 def family(i: str) -> str:
     """The request that an answer belongs to."""
     return str(i).split("-A")[0]
-
-
-def _wanted(text) -> str:
-    """Without what was turned down: `12시간 전 말고 아침 8시`."""
-    return re.sub(r"\d[\d,.]*\s*[가-힣A-Za-z%℃]{1,5}[^,.\d]{0,8}?(말고|아니라|아니고)", " ", str(text))
 
 
 def _written(r) -> str:
@@ -29,7 +25,7 @@ def _written(r) -> str:
 
 
 def check(p: Project) -> list[Issue]:
-    from .trace import sources, unheard
+    from .trace import sources
     marked, rows, out = p.light(), p.requests(), _names(p)
     if not marked:
         return out
@@ -47,7 +43,7 @@ def check(p: Project) -> list[Issue]:
         if not d.get("affects"):
             loose.append(str(d.get("choice")))
         if ids and all(p.lightly(p.reqs[i]) for i in ids):
-            if lost := unheard(_wanted(d.get("choice")), " / ".join(_written(p.reqs[i]) for i in ids)):
+            if lost := unheard(wanted(d.get("choice")), " / ".join(_written(p.reqs[i]) for i in ids)):
                 out.append(Issue("error", "decision-unwritten", str(d.get("id", "?")), f"{', '.join(lost)}: decided, but {', '.join(ids)} does not say so; correct one of them"))
     answered = {family(i) for i in rows if family(i) != i}
     for i in rows:
@@ -60,7 +56,7 @@ def check(p: Project) -> list[Issue]:
                     out.append(Issue("error", "approval-unheard", str(d.get("id", "?")), f"recorded as `{d['status']}`, but no answer to {f} is on record; add it as `{f}-A1`, or leave the decision open"))
             continue
         text = " / ".join([_written(p.reqs[r]) for r in of[f]] + [str(d.get("choice")) for d in about[f]] + loose)
-        if lost := unheard(_wanted((rows[i] or {}).get("text")), text):
+        if lost := unheard(wanted((rows[i] or {}).get("text")), text):
             out.append(Issue("error", "answer-unwritten", i, f"{', '.join(lost)}: answered, but no requirement or decision of {f} says so; write it down, "
                              "or record a decision without `affects` that says why it needs no requirement"))
     for rid, r in p.reqs.items():

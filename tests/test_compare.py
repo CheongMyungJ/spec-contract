@@ -1,5 +1,7 @@
 """A Markdown document has no contracts: numbers and ids are compared with what the person was shown and answered."""
+import os
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -136,3 +138,42 @@ def test_command(tmp_path, capsys):
     git("commit", "--no-gpg-sign", "-m", "old")
     put("req.md", NEW.replace("45초", "60초"))
     assert cli.main(["compare", doc, *rest]) == 1 and "answer-unwritten" in capsys.readouterr().out
+
+
+def test_a_rule_under_another_heading_says_something_else():
+    old = "## 관리자\n- 로그를 지울 수 있다.\n- 설정을 바꿀 수 있다.\n\n## 일반 사용자\n- 로그를 볼 수 있다.\n"
+    new = "## 관리자\n- 설정을 바꿀 수 있다.\n\n## 일반 사용자\n- 로그를 볼 수 있다.\n- 로그를 지울 수 있다.\n"
+    assert plain(new, old) == ([], [("로그를 지울 수 있다.", "(now under “일반 사용자”) 로그를 지울 수 있다.")])
+    assert plain(old.replace("## 관리자", "## 관리 담당"), old)[1] == [("관리자", "관리 담당")]           # a heading with a new name moves nothing
+
+
+ROWS = [("실패로 보는 때", "60초 안에 준비되지 않음", "새 버전이 60초 안에 준비되지 않으면 업데이트 실패로 본다."),
+        ("되돌린 기록", "90일 보관", "되돌린 기록은 90일 동안 보관한다."),
+        ("알림 대상", "관리자에게 바로", "되돌리면 관리자에게 바로 알린다."),
+        ("처음 설정", "모든 고객에게 켜짐", "이 기능은 처음에 모든 고객에게 켜져 있다."),
+        ("정전", "켜진 뒤 이어서 되돌림", "되돌리는 중에 정전이 되면 켜진 뒤 이어서 되돌린다.")]
+
+
+def rows(lines):
+    told = "| 번호 | 정할 것 | 추천 |\n|---|---|---|\n" + "".join(f"| {n} | {t} | {r} |\n" for n, (t, r, _) in enumerate(ROWS, 1))
+    new = OLD + "".join(f"- R{n}. {x}\n" for n, x in enumerate(lines, 4))
+    return [(i.code, i.where.split()[0]) for i in compare.check(OLD, new, told, told, "추천대로")[0]]
+
+
+def test_a_shown_decision_that_no_sentence_resembles_is_reported():
+    lines = [x for *_, x in ROWS]
+    assert rows(lines) == []
+    assert rows(lines[:3] + lines[4:]) == [("shown-unfound", "4")]                                     # it has no number to miss
+    assert ("shown-elsewhere", "1") in rows([lines[0].replace("60초", "30초"), *lines[1:], "목록은 60초마다 새로 읽는다."])
+
+
+def test_compare_needs_no_installation(tmp_path):
+    """A company network may not reach the package index."""
+    for n, t in (("old.md", OLD), ("new.md", NEW), ("reply.txt", "추천대로")):
+        (tmp_path / n).write_text(t, encoding="utf-8")
+    env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "SPECC_VENV": str(tmp_path / "venv"), "PYTHONUTF8": "1"}
+    script = Path(__file__).parent.parent / "scripts/specc"
+    r = subprocess.run([script, "compare", "new.md", "--before", "old.md", "--reply", "reply.txt"], cwd=tmp_path, env=env, capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode == 0 and "statements that changed: none" in r.stdout and not (tmp_path / "venv").exists(), r.stderr
+    code = "import sys, speccontract.compare; sys.exit(bool({'z3', 'yaml', 'cvc5'} & set(sys.modules)))"
+    assert subprocess.run(["python3", "-c", code], env={**env, "PYTHONPATH": str(script.parent.parent / "src")}).returncode == 0

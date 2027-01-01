@@ -162,11 +162,7 @@ def main(argv=None) -> int:
     s = sub.add_parser("statement", help="print source statements (needs private/)")
     s.add_argument("ids", nargs="+", help="ids or section prefixes such as S3.1.5")
     s = sub.add_parser("compare", help="a requirement document without a Spec project, such as Markdown: does it say what the person was shown and answered?")
-    s.add_argument("docs", nargs="+", help="the changed documents")
-    s.add_argument("--before", nargs="+", default=[], help="copies from before the change; default: the last commit")
-    s.add_argument("--request", nargs="+", default=[], help="files with the request")
-    s.add_argument("--shown", nargs="+", default=[], help="files with our messages to the person, with the table of recommendations")
-    s.add_argument("--reply", nargs="+", required=True, help="files with the person's answers")
+    compare.arguments(s)
     s = sub.add_parser("init", help="create an empty project")
     a = ap.parse_args(argv)
     root = Path(a.project)
@@ -175,13 +171,7 @@ def main(argv=None) -> int:
     if a.cmd == "init":
         return init(root)
     if a.cmd == "compare":
-        iss, changed = compare.run(a.docs, a.before, a.request, a.shown, a.reply)
-        report(iss, 200)
-        print(f"existing statements that changed: {len(changed) or 'none'}")
-        for where, old, new in changed:
-            print(f"  {where or 'document'}\n    - {old}\n    + {new}")
-        print("numbers and ids were compared, not the meaning of the sentences")
-        return int(any(i.level == "error" for i in iss))
+        return compare.main(a)
     if a.cmd == "extract":
         from . import extract
         print(extract.run(root, Path(a.pdf), a.first, a.last, a.header))
