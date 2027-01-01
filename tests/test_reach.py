@@ -106,16 +106,25 @@ def test_commands(tmp_path, capsys):
 
 def test_a_situation_can_be_named_by_values(tmp_path, capsys):
     p = project(tmp_path, [ALWAYS])
-    assert reach.situation(p, "Read") == "cmd == 'Read'" and reach.situation(p, "locked") == "locked"
-    assert reach.situation(p, "cmd == 'Read' and hot") == "cmd == 'Read' and hot"
+    assert reach.situations(p, "Read") == ["cmd == 'Read'"] and reach.situations(p, "locked") == ["locked"]
+    assert reach.situations(p, "cmd == 'Read' and hot") == ["cmd == 'Read' and hot"]
     with pytest.raises(ExprError, match="did you mean Read"):
-        reach.situation(p, "Rea")
+        reach.situations(p, "Rea")
     with pytest.raises(ExprError):
-        reach.situation(p, "Denied")                                    # a result of the device is not a situation to ask about
+        reach.situations(p, "Denied")                                    # a result of the device is not a situation to ask about
     assert cli.main(["-C", str(tmp_path), "when", "Read", "Read+Write"]) == 1          # one command cannot be both
     assert cli.main(["-C", str(tmp_path), "when", "Read", "Write"]) == 0
     out = capsys.readouterr().out
     assert "can end with Denied:\n  O-4 locked reads are denied" in out and "# cmd == 'Write'\ncan apply:" in out
+
+
+def test_a_name_that_two_signals_take_is_answered_for_both(tmp_path, capsys, monkeypatch):
+    monkeypatch.setitem(SIGNALS, "access", {"t": ["Read", "Write"], "owner": "host", "desc": "access of a register"})
+    p = project(tmp_path, [ALWAYS, {"when": "access == 'Write'", "then": "beep"}])
+    assert set(reach.situations(p, "Write")) == {"cmd == 'Write'", "access == 'Write'"}
+    assert cli.main(["-C", str(tmp_path), "when", "Write"]) == 0
+    out = capsys.readouterr().out
+    assert "# cmd == 'Write'" in out and "# access == 'Write'" in out and "N-2" in out.split("# access")[1].split("# cmd")[0]
 
 
 def test_long_lists_come_in_pages_that_lose_nothing(tmp_path, capsys, monkeypatch):

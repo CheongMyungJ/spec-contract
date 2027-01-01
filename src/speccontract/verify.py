@@ -34,6 +34,7 @@ ENGINE = f"specc-{__version__}/18"
 TIMEOUT_MS = 30_000
 MAX_CONFLICTS = 25
 HINTS = "hints.json.gz"
+PAST = "~reachable"
 
 
 # -- second solver ----------------------------------------------------------
@@ -222,9 +223,58 @@ class Model:
         self._assume[k.name] = extra
         return extra
 
-    def key(self, k: Component, full=False) -> str:
-        """Identity of a proof. The assumptions matter only to proofs that used them (`full`)."""
-        cfg, extra = self.constants_for(k, full) + self.legal_for(k), self.assumptions(k) if full else []
+    def _behind(self, k: Component, limit: int) -> list[Clause]:
+        """Obligations of other components that determine the earlier values which `k` speaks about, directly or through others."""
+        pool = [c for o in self.p.order if o not in self.first for c in self.by_party[o] if c.kind != "axiom" and c.strength == "must"]
+        names, got = {n for c in k.clauses for n, pre in c.guard.vars() | c.then.vars() if pre}, {}
+        while True:
+            new = {c.id: c for c in pool if c.id not in got and c not in k.clauses and self.own(getattr(c, "code", c.then), c.party) & names}
+            if not new or len(got) + len(new) > limit:
+                return list(got.values())
+            got |= new
+            names |= set().union(*[_names(c.guard) | _names(c.then) for c in new.values()])
+
+    def reachable(self, k: Component) -> "Past | None":
+        """What is true of every state that can occur before a step, as far as simple facts about one value go.
+
+        A contradiction that needs another state cannot occur. Each candidate (`this value never exceeds its start`, `this mode is
+        never entered`) holds at the declared start. Those that one step under the contracts can break are dropped until
+        the rest keeps itself true.
+        """
+        others = self._behind(k, 60)
+        rules = [*k.clauses, *others]
+        wanted = {n for c in rules for n, pre in c.guard.vars() | c.then.vars() if pre}
+        outs = {n for c in rules for n in self.own(c.guard, c.party) | self.own(getattr(c, "code", c.then), c.party)}
+        facts = [e for n in sorted(wanted & outs) if self.p.signals[n].init is not None for e in _simple(n, self.p.signals[n], rules)]
+        if not facts or len(facts) > 400:
+            return None
+        env = Z3Env()
+        step = [env(_imp(c)) for c in rules]
+        now = {e: env(e) for e in facts}
+        was = {e: env(shift_pre(e, self.p.is_constant, self._shifted)) for e in facts}
+        end = time.time() + 20
+        s = _solver(env.domain() + step, 5_000)
+        while facts:
+            s.push()
+            s.add(*[was[e] for e in facts], z3.Not(z3.And([now[e] for e in facts])))
+            r, model = str(s.check()), None
+            if r == "sat":
+                model = s.model()
+            smt = s.to_smt2() if r == "unsat" else None
+            s.pop()
+            if r == "unsat":
+                return Past(PAST, conj([shift_pre(e, self.p.is_constant, self._shifted) for e in facts]), None, [c.id for c in others], Proof([], smt))
+            if r != "sat" or time.time() > end:
+                return None
+            facts = [e for e in facts if z3.is_true(model.eval(now[e], model_completion=True))]
+        return None
+
+    def key(self, k: Component, used=None, past=False) -> str:
+        """Identity of a proof. Of the assumptions only those that it `used` matter: a change of the others leaves it valid."""
+        full = used is not None
+        cfg, extra = self.constants_for(k, full) + self.legal_for(k), [a for a in self.assumptions(k) if a[0] in used] if full else []
+        if past and (f := self.reachable(k)):
+            extra.append((f.id, f.e))
         h = hashlib.sha256(ENGINE.encode())
         names = set()
         for c in sorted(k.clauses + cfg, key=lambda c: c.id):
@@ -349,6 +399,22 @@ def _imp(c: Clause) -> E:
     return E("or", (E("not", (c.guard,), BOOL), c.then), BOOL) if c.guard != TRUE else c.then
 
 
+def _simple(n: str, s, rules: list[Clause]) -> list[E]:
+    """Statements about one value that are true at its start."""
+    x, const = E("var", (n, False), s.ty), lambda v: E("const", (v,), s.ty)
+    if s.ty.kind != "int":
+        values = (False, True) if s.ty.kind == "bool" else s.ty.values
+        return [neg(E("eq", (x, const(v)), BOOL)) for v in values if v != s.init] if len(values) <= 40 else []
+    near, todo = {s.init}, [e for c in rules if n in _names(c.guard) | _names(c.then) for e in (c.guard, c.then)]
+    while todo:
+        e = todo.pop()
+        if e.op == "const" and type(e.args[0]) is int:
+            near |= {e.args[0] - 1, e.args[0], e.args[0] + 1}
+        todo += [a for a in e.args if isinstance(a, E)]
+    near = sorted((v for v in near if s.ty.lo <= v <= s.ty.hi), key=lambda v: abs(v - s.init))[:24]
+    return [E("le", (x, const(v)) if v >= s.init else (const(v), x), BOOL) for v in near] + [E("le", (const(s.init), x), BOOL)]
+
+
 def _label(k):
     return f"pre({k[0]})" if k[1] else k[0]
 
@@ -367,6 +433,13 @@ class Fact:
     @property
     def text(self):
         return f"{self.id}|{show(self.e)}"
+
+
+@dataclass(eq=False)
+class Past(Fact):
+    """What holds in every state that can come before a step; `others`: the contracts from outside the component that it rests on."""
+    others: list
+    proof: object
 
 
 @dataclass
@@ -1152,10 +1225,16 @@ def _prove(m: Model, k: Component, cfg: list[Clause], advice=(), follow=False) -
                     taken = assumed(extra)
                 elif r == "unknown":
                     res["error"] = "not decided under the assumptions"
+        if r == "sat" and (past := m.reachable(k)):           # an input without an output: but can the state before it occur?
+            past.z = env(past.e)
+            r1, model1 = decide(base + extra + [past])
+            if r1 == "unsat":
+                r, taken, res["past"] = r1, [f for f in assumed(extra + [past]) if f is not past], True
+            elif r1 == "sat":
+                model, extra = model1, extra + [past]
     verdict, done = "proved", proofs() if r == "unsat" else []
-    if r == "unsat" and taken:
+    if r == "unsat" and (taken or res.get("past") and past.others):
         verdict = "conditional"
-        res["full_key"] = m.key(k, True)
         # Assuming that rules held one step earlier is an induction, so the first step must hold on its own,
         # and an assumption that nothing can satisfy would prove anything.
         if any(f.id.endswith("@pre") for f in taken):
@@ -1175,6 +1254,8 @@ def _prove(m: Model, k: Component, cfg: list[Clause], advice=(), follow=False) -
     dom_in, zbase = domain(), [f.z for f in base]
     if r == "unsat":
         res["solvers"]["z3"] = "unsat"
+        if res.get("past"):
+            done.append(past.proof)
         if os.environ.get("SPECC_DUMP"):            # lets a third party re-run the decisive queries
             d = Path(os.environ["SPECC_DUMP"])
             d.mkdir(parents=True, exist_ok=True)
@@ -1187,6 +1268,10 @@ def _prove(m: Model, k: Component, cfg: list[Clause], advice=(), follow=False) -
         if res["solvers"]["cvc5"] == "sat":
             verdict = "solver-disagreement"
         res["assumes"] = sorted(f.id for f in taken)
+        if res.get("past"):                         # said for the reader; which of them the proof needed is not worked out
+            res["assumes"] = sorted({*res["assumes"], *[f"{i}@pre" for i in past.others]})
+        if verdict == "conditional":
+            res["full_key"] = m.key(k, res["assumes"], res.get("past", False))
     elif r == "sat":
         verdict, block, again = "conflict", [], 0
         while r == "sat" and len(res["conflicts"]) < MAX_CONFLICTS and again < 5:
@@ -1617,7 +1702,7 @@ def verify(p: Project, jobs=None, fresh=False, only=None) -> dict:
     todo = []
     for i, k in enumerate(m.components):
         hit = old.get(m.key(k))
-        if hit and (hit["verdict"] == "proved" or hit["full_key"] == m.key(k, True)):
+        if hit and (hit["verdict"] == "proved" or hit["full_key"] == m.key(k, hit["assumes"], hit.get("past", False))):
             comps[i] = {**hit, "cached": True}
         else:
             todo.append(("c", i))

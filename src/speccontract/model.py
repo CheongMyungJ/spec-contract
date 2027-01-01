@@ -403,6 +403,9 @@ class Project:
                 if party is None:
                     self.err("contract-no-output", sid, "the obligation does not constrain any current value")
                     continue
+                if party in self.constants and (past := sorted(n for n, pre in guard.vars() | then.vars() if pre and not self.is_constant(n))):
+                    self.err("contract-no-output", sid, f"the obligation constrains no current value: a fixed setting cannot react to what happened before ({', '.join(past)})")
+                    continue
                 if owners and party not in owners:
                     self.err("contract-owner", sid,
                              f"obliges `{party}` signals, but the actor `{r.get('actor')}` controls {owners}")

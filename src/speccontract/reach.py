@@ -6,6 +6,7 @@ speaks about outputs of its own, passes whatever the existing rules say. That ha
 from __future__ import annotations
 
 import difflib
+import itertools
 import json
 import re
 from collections import defaultdict
@@ -31,17 +32,18 @@ def _literals(e: E, out: dict):
             _literals(a, out)
 
 
-def situation(p: Project, text: str) -> str:
-    """An expression as it is. `SetFeatures` or `SetFeatures+AsyncEventCfg` name values: the signals that take them are looked up."""
+def situations(p: Project, text: str) -> list[str]:
+    """An expression as it is. `SetFeatures` or `SetFeatures+AsyncEventCfg` name values: the signals that take them are looked up.
+    A name that several signals take is answered for each of them."""
     words = [w.strip() for w in text.split("+")]
     if not all(re.fullmatch(r"[A-Za-z][\w.]*", w) for w in words) or any(w in p.signals or w in p.defs for w in words):
-        return text
+        return [text]
     has = defaultdict(list)
     for s in p.signals.values():
         if s.ty.kind == "enum" and s.owner != p.order[-1]:
             for v in s.ty.values:
                 has[str(v)].append(s)
-    out = []
+    out: list[list[str]] = []
     for w in words:
         if w not in has:
             near = [v for v in has if w.lower() in v.lower()][:5] or difflib.get_close_matches(w, has, 5, .5)
@@ -49,10 +51,10 @@ def situation(p: Project, text: str) -> str:
         mine = [s for s in has[w] if s.action] or has[w]
         family = {s.name.split(".")[0] for x in words for s in has.get(x, []) if s.action}
         mine = [s for s in mine if s.name.split(".")[0] in family] or mine      # `SetFeatures+VWC`: the field of that command
-        if len(mine) > 1:
+        if len(mine) > 3:
             raise ExprError(f"`{w}` is a value of several signals, write one out: " + ", ".join(f"{s.name} == '{w}'" for s in mine[:6]))
-        out.append(f"{mine[0].name} == '{w}'")
-    return " and ".join(out)
+        out.append([f"{s.name} == '{w}'" for s in mine])
+    return [" and ".join(x) for x in itertools.product(*out)]
 
 
 def when(p: Project, situation: str) -> dict:
