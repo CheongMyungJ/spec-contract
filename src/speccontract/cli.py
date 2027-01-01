@@ -11,7 +11,7 @@ from collections import Counter
 from difflib import SequenceMatcher, unified_diff
 from pathlib import Path
 
-from . import compare, confirm, ears, light, reach, render, trace, verify
+from . import compare, confirm, cover, ears, light, reach, render, trace, verify
 from .expr import ExprError, show
 from .model import Project
 
@@ -163,6 +163,8 @@ def main(argv=None) -> int:
     s.add_argument("ids", nargs="+", help="ids or section prefixes such as S3.1.5")
     s = sub.add_parser("compare", help="a requirement document without a Spec project, such as Markdown: does it say what the person was shown and answered?")
     compare.arguments(s)
+    s = sub.add_parser("cover", help="which tests and code name each new or changed requirement of a document?")
+    cover.arguments(s)
     s = sub.add_parser("init", help="create an empty project")
     a = ap.parse_args(argv)
     root = Path(a.project)
@@ -172,6 +174,8 @@ def main(argv=None) -> int:
         return init(root)
     if a.cmd == "compare":
         return compare.main(a)
+    if a.cmd == "cover":
+        return cover.main(a)
     if a.cmd == "extract":
         from . import extract
         print(extract.run(root, Path(a.pdf), a.first, a.last, a.header))
