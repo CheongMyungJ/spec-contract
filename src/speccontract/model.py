@@ -11,6 +11,7 @@ from typing import Optional
 import yaml
 
 from .expr import BOOL, FALSE, TRUE, E, ExprError, Parser, Ty, cases, conj, conjuncts, disj, neg
+from .words import Issue
 
 
 
@@ -35,17 +36,6 @@ TYPES = {"functional", "interface", "data", "performance", "constraint", "safety
 PRIORITIES = {"must", "should", "may"}
 METHODS = {"test", "analysis", "inspection", "demonstration"}
 STATUSES = {"draft", "active", "superseded"}
-
-
-@dataclass
-class Issue:
-    level: str          # error | warn | info
-    code: str
-    where: str
-    msg: str
-
-    def __str__(self):
-        return f"{self.level.upper():5} {self.code:<18} {self.where}: {self.msg}"
 
 
 @dataclass

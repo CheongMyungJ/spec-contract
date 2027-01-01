@@ -2,12 +2,20 @@
 # Runs specc from the plugin folder, installing its solvers into a private environment on first use.
 set -euo pipefail
 root="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+if [ "${1:-}" = compare ]; then      # needs only Python: no installation, no network
+  shift
+  PYTHONPATH="$root/src" exec python3 -m speccontract.compare "$@"
+fi
 env="${SPECC_VENV:-${CLAUDE_PLUGIN_DATA:-${XDG_CACHE_HOME:-$HOME/.cache}/specc}/venv}"
 stamp="$env/.installed-$(cksum < "$root/pyproject.toml" | cut -d' ' -f1)"
 if [ ! -e "$stamp" ]; then
   echo "specc: installing solvers into $env (first run only)" >&2
   python3 -m venv "$env"
-  "$env/bin/pip" -q install 'z3-solver>=4.13' 'cvc5>=1.2' 'PyYAML>=6' >&2
+  "$env/bin/pip" -q install 'z3-solver>=4.13' 'cvc5>=1.2' 'PyYAML>=6' >&2 || {
+    echo "specc: cannot install z3-solver, cvc5 and PyYAML. Behind a company network, set PIP_INDEX_URL to the internal package index and run this again." >&2
+    echo "specc: 'specc compare' (Markdown documents) works without them." >&2
+    exit 1
+  }
   touch "$stamp"
 fi
 PYTHONPATH="$root/src" exec "$env/bin/python" -m speccontract "$@"

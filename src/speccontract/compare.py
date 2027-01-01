@@ -1,18 +1,18 @@
 """Does a requirement document in plain text, such as Markdown, still say what the person was shown and answered?
 
-For projects without a dictionary and contracts. Compares numbers and requirement ids, and never the meaning of a sentence.
+For projects without a dictionary and contracts. Compares numbers, requirement ids and which words occur, and never the meaning of a sentence.
 """
 from __future__ import annotations
 
+import argparse
+import math
 import re
 import subprocess
-from collections import Counter
+from collections import Counter, defaultdict
 from difflib import SequenceMatcher
 from pathlib import Path
 
-from .light import _wanted
-from .model import Issue
-from .trace import unheard
+from .words import Issue, unheard, wanted
 
 ID = r"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-?\d+|\d+(?:\.\d+)+"
 DEFINED = re.compile(rf"^\s*(?:[-*+]\s+|#+\s+|\|\s*)?\**({ID})\**(?=[.:)\s|]|$)")
@@ -60,15 +60,17 @@ def statements(text: str) -> list[tuple[str, str]]:
         named = m and m[1] in known
         if code or head or named or ITEM.match(x) or ROW.match(x):
             close()
-        if head:
+        if head:                                             # it stands for itself, whatever comes before it
             title = place = head[1].strip(" #*")
+            out.append(("", " ".join(head[1].split())))
         if named:
             place = m[1]
-        elif not head and not part and not x[:1].isspace():
+        if head:
+            continue
+        if not named and not part and not x[:1].isspace():
             place = title                                    # no longer inside the requirement above
-        body = head[1] if head else ITEM.sub("", x)
-        part.append(" ".join(body.split()))
-        if code or head or ROW.match(x):
+        part.append(" ".join(ITEM.sub("", x).split()))
+        if code or ROW.match(x):
             close()
     close()
     return out
@@ -77,11 +79,21 @@ def statements(text: str) -> list[tuple[str, str]]:
 def altered(before: str, after: str) -> tuple[list[tuple[str, str, str]], list[tuple[str, str]]]:
     """Statements of the old document that now say something else, as (where, old, new), and those that are gone, as (where, old).
 
-    A statement that only moved is neither. An old one is paired with the most similar new one; less than half alike is no pair.
+    A statement that moved says something else if the heading or requirement that it stood under is still there. An old one is paired with the most similar new one; less than half alike is no pair.
     """
     old, new = statements(before), statements(after)
     left, come = Counter(s for _, s in new), Counter(s for _, s in old)
-    gone, added = [], []
+    gone, added, moved = [], [], []
+    at, was, still = defaultdict(Counter), defaultdict(Counter), {p for p, _ in new}
+    for p, s in new:
+        at[s][p] += 1
+    for p, s in old:
+        was[s][p] += 1
+    for s in was.keys() & at.keys():
+        if not (m := DEFINED.match(s)) or not (len(was[s]) == 1 and m[1] in was[s]):       # one with an id says itself what it is
+            for p, q in zip((was[s] - at[s]).elements(), (at[s] - was[s]).elements()):
+                if p in still:
+                    moved.append((p, s, f"(now under “{q}”) {s}"))
     for p, s in old:
         left[s] -= 1
         if left[s] < 0:
@@ -107,7 +119,7 @@ def altered(before: str, after: str) -> tuple[list[tuple[str, str, str]], list[t
         if -a not in pair and -b not in used:
             pair[-a] = -b
             used.add(-b)
-    return ([(p, s, added[pair[a]][1]) for a, (p, s) in enumerate(gone) if a in pair], [x for a, x in enumerate(gone) if a not in pair])
+    return ([(p, s, added[pair[a]][1]) for a, (p, s) in enumerate(gone) if a in pair] + moved, [x for a, x in enumerate(gone) if a not in pair])
 
 
 def _pointed(text: str, known: dict) -> set[str]:
@@ -145,6 +157,23 @@ def named(reply: str) -> set[str]:
     return set(re.findall(r"(\d+)\s*번", reply)) | {n for g in re.findall(r"(?m)^\W*(\d+(?:\s*,\s*\d+)*)\s*[:)]", reply) for n in re.findall(r"\d+", g)}
 
 
+def _grams(s: str) -> set[str]:
+    return {w[i:i + 2] for w in re.findall(r"[가-힣A-Za-z]+", re.sub(r"\([^)]*\)", "", s)) for i in range(max(1, len(w) - 1))}
+
+
+def closest(rows: list[str], lines: list[str]) -> list[list[tuple[float, str]]]:
+    """For each row the three lines that share the most of its words, with the share (0 to 1). Words that many lines use count less."""
+    has = [_grams(x) for x in lines]
+    n = Counter(g for a in has for g in a)
+    weigh = lambda g: math.log((len(lines) + 1) / (n[g] + .5))
+    out = []
+    for r in rows:
+        q = {g: weigh(g) for g in _grams(r)}
+        whole = sum(q.values()) or 1
+        out.append(sorted(((sum(q[g] for g in q.keys() & a) / whole, x) for a, x in zip(has, lines)), key=lambda p: -p[0])[:3])
+    return out
+
+
 def check(before: str, after: str, said: str, told: str, reply: str) -> tuple[list[Issue], list[tuple[str, str, str]]]:
     """`said`: the request and the answers; `reply`: the answers alone; `told`: our messages. Returns findings and the old statements that changed."""
     old, new = ids(before), ids(after)
@@ -165,14 +194,22 @@ def check(before: str, after: str, said: str, told: str, reply: str) -> tuple[li
         mine = talk + " / " + _plain(was_here, known) if was_here else heard       # a rule that was there keeps its own numbers
         if lost := unheard(_plain(EXAMPLE.sub("", x), known), mine, strict=True):
             out.append(Issue("warn", "number-unsourced", where(x), f"{', '.join(lost)}: no answer, message or {'earlier wording of this rule' if was_here else 'older rule'} says so. Remove it, or show it as newly decided"))
-    if lost := unheard(_wanted(reply), all_of_it, strict=True):
+    if lost := unheard(wanted(reply), all_of_it, strict=True):
         out.append(Issue("error", "answer-unwritten", "reply", f"{', '.join(lost)}: answered, but the document does not say so"))
     other, heads = named(reply), set(map(_head, known))
     for n, (topic, rec, why) in shown(told).items():
         if gone := sorted({i for i in re.findall(rf"(?<![A-Za-z0-9.-])(?:{ID})(?![\d.]*\d)", why) if _head(i) in heads} - known.keys()):
             out.append(Issue("error", "basis-unknown", f"{n} {topic}", f"the recommendation rested on {', '.join(gone)}, which does not exist: tell the person that it was a guess"))
-        if n not in other and (lost := unheard(_wanted(_plain(rec, known)), all_of_it, strict=True)):
+        if n not in other and (lost := unheard(wanted(_plain(rec, known)), all_of_it, strict=True)):
             out.append(Issue("error", "shown-unwritten", f"{n} {topic}", f"{', '.join(lost)}: recommended and not objected to, but the document does not say so"))
+    rows = {n: r for n, r in shown(told).items() if n not in other and "답 필요" not in r[1]}
+    for (n, (topic, rec, _)), near in zip(rows.items(), closest([f"{t} {r}" for t, r, _ in rows.values()], fresh)):
+        best = near[0] if near else (0, "")
+        here = " / ".join(x for _, x in near)
+        if best[0] < .3:
+            out.append(Issue("warn", "shown-unfound", f"{n} {topic}", f"“{rec}” was not objected to, but no new sentence resembles it. The closest: “{best[1].strip(' -|*')[:100]}”. Write it, or find where it is"))
+        elif (lost := unheard(wanted(_plain(rec, known)), _plain(here, known), strict=True)) and not unheard(", ".join(lost), all_of_it, strict=True):
+            out.append(Issue("warn", "shown-elsewhere", f"{n} {topic}", f"{', '.join(lost)}: the document says so, but not where it speaks about this: “{best[1].strip(' -|*')[:100]}”"))
     for x in fresh:
         for i in sorted(_pointed(x, known) - new.keys()):
             out.append(Issue("error", "ref-unknown", where(x), f"points to {i}, which " + ("was removed" if i in old else "does not exist")))
@@ -201,3 +238,27 @@ def run(docs: list[str], before: list[str], request: list[str], told: list[str],
     read = lambda fs: "\n".join(Path(f).read_text(encoding="utf-8") for f in fs)
     old = read(before) if before else "\n".join(committed(Path(f)) for f in docs)
     return check(old, read(docs), read([*request, *reply]), read(told), read(reply))
+
+
+def arguments(s: argparse.ArgumentParser) -> argparse.ArgumentParser:
+    s.add_argument("docs", nargs="+", help="the changed documents")
+    s.add_argument("--before", nargs="+", default=[], help="copies from before the change; default: the last commit")
+    s.add_argument("--request", nargs="+", default=[], help="files with the request")
+    s.add_argument("--shown", nargs="+", default=[], help="files with our messages to the person, with the table of recommendations")
+    s.add_argument("--reply", nargs="+", required=True, help="files with the person's answers")
+    return s
+
+
+def main(a) -> int:
+    iss, changed = run(a.docs, a.before, a.request, a.shown, a.reply)
+    for i in sorted(iss, key=lambda i: (i.level != "error", i.code)):
+        print(i)
+    print(f"existing statements that changed: {len(changed) or 'none'}")
+    for where, old, new in changed:
+        print(f"  {where or 'document'}\n    - {old}\n    + {new}")
+    print("numbers, ids and words were compared, not the meaning of the sentences")
+    return int(any(i.level == "error" for i in iss))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(arguments(argparse.ArgumentParser(prog="specc compare", description=__doc__)).parse_args()))
